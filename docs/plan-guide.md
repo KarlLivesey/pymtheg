@@ -75,6 +75,9 @@ making another change. If a new wait is on a cycle, `receipt.dependencyCycle`
 shows one path starting with that wait, up to eight IDs. Check `omitted` for
 the rest. The draft is saved.
 
+A `question` record is asked and answered with the `questions` tool. Where
+it says `waits`, the records it is about wait for the answer in `next`.
+
 ## Change scope and finish
 
 Use `drop`, `carry` or `replan` with an item ID and optional reason. Use

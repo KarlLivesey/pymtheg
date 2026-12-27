@@ -5,6 +5,7 @@
  * - A decision, risk, actor or external system is settled by its status:
  *   `accepted`, `implemented` or `reviewed` (a risk mitigated or accepted).
  *   Code does not settle it, so it is `accepted`, never `built`.
+ * - A question answered in words is settled by its status too (`reviewed`).
  * - Any other item is built by its code links (`codeProgress`: a link whose
  *   code is new or changed since the item entered the version), or
  * - through the records that `satisfies` it or its parts (records whose
@@ -39,11 +40,15 @@ export const statusSettled: ReadonlySet<string> = new Set([
   "actor",
   "external-system",
 ]);
+/** The status of a question answered in words alone (question.ts),
+ * where no decision satisfies it. */
+export const answeredInWords = "reviewed";
 /** A record its own status settles: one of those kinds, accepted,
- * implemented or reviewed. Any other record is settled only by what
- * builds it (`progressContext`). */
+ * implemented or reviewed, or a question answered in words. Any other record
+ * is settled only by what builds it (`progressContext`). */
 export const settledByStatus = (record: { kind: string; status: string }) =>
-  statusSettled.has(record.kind) && settledStatuses.has(record.status);
+  (statusSettled.has(record.kind) && settledStatuses.has(record.status)) ||
+  (record.kind === "question" && record.status === answeredInWords);
 
 /** The code-link rule alone: built needs a present link whose code differs
  * from the baseline (or no baseline); a link the graph cannot confirm makes
@@ -184,6 +189,8 @@ export function progressContext(
         state: settledStatuses.has(record.status) ? "accepted" : "planned",
         because: "status",
       };
+    if (record && settledByStatus(record))
+      return { state: "accepted", because: "status" };
     // Made only of its parts (`requires: parts`): its own code links and
     // satisfiers never build it, so a direct link cannot skip a clause.
     if (record?.requires === "parts")

@@ -302,6 +302,14 @@ export function* openWork(
   }
 }
 
+/** What each outstanding record of the open version waits for. */
+export function openWaits(db: Database, plan: PlanReading, code: PlanCode) {
+  const open = table.openVersion(db);
+  return open
+    ? readOrder(db, plan, code, open.id, {}).waits
+    : new Map<string, Map<string, string>>();
+}
+
 /** Overview already judged progress in the same pass as its status. */
 export function buildOrder(
   plan: PlanReading,
