@@ -11,11 +11,10 @@ import {
   type RefObject,
 } from "react";
 import {
-  findingAt,
   sameFinding,
   type FindingGroup,
 } from "../../src/reporting/finding-list";
-import type { Span } from "../../src/shared/identity";
+import type { Finding, Span } from "../../src/shared/identity";
 import type { SourceRange } from "./run-navigation";
 import { isOneSided } from "./useDesignsSides";
 import { useRowKeys } from "./ui/useRowKeys";
@@ -25,6 +24,7 @@ export function useOpenFinding(
   groups: readonly FindingGroup[],
   {
     goneTo,
+    asked,
     file,
     follow,
     onLeave,
@@ -33,6 +33,8 @@ export function useOpenFinding(
     file: string;
     /** Where the text went last; another object each time. */
     goneTo: SourceRange | null;
+    /** The finding it went to, of all there are: a filter may hide it. */
+    asked: Finding | undefined;
     /** Takes the text along; undefined where it is of another version. */
     follow: ((span: Span) => void) | undefined;
     /** Escape with no row open, or the last row went with the focus on it. */
@@ -51,15 +53,7 @@ export function useOpenFinding(
   const [gone, setGone] = useState<{ to: SourceRange | null; in: unknown }>();
   if (goneTo !== gone?.to || (gone.in && gone.in !== groups)) {
     const span = goneTo?.finding;
-    // A press can come when another check has ended and is not drawn yet.
-    const all = places();
-    const finding =
-      span &&
-      findingAt(
-        all.map((place) => place.finding),
-        span,
-      );
-    const place = finding && all.find((one) => one.finding === finding);
+    const place = asked && places().find(({ finding }) => finding === asked);
     if (place) setOpen(place.name);
     setGone({ to: goneTo, in: span && !place ? groups : undefined });
   }

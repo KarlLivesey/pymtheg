@@ -46,8 +46,10 @@ try {
         said = "";
       for (;;) {
         ahead.push(part);
+        if (part.done) break;
         said += text.decode(part.value, { stream: true });
-        if (/"status":\s*"completed"/.test(said)) break;
+        // Its whole line: cut within it nothing would be read of it yet.
+        if (/"status":\s*"completed".*\n/.test(said)) break;
         part = await read.call(this);
       }
       globalThis.__pymHeld.arrived = true;
