@@ -26,7 +26,13 @@ const formatSchema = z.looseObject({
 });
 
 /** The design files are of a later release: nothing in them is at fault. */
-export class LaterDesign extends ArchitectureConflict {}
+export class LaterDesign extends ArchitectureConflict {
+  readonly code = "needs-later-release";
+  readonly retryable = false;
+  /** What an agent is told to do about it. */
+  readonly action =
+    "Tell your user that this plan needs a later Pymtheg. Leave the design files as they are: nothing in them is wrong. No complete answer is claimed.";
+}
 
 /** Refuses a folder of a later format, by the text of its `formatFile`; a file
  * that does not say one is at fault, and named. */
