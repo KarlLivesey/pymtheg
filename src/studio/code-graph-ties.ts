@@ -193,7 +193,37 @@ export function folderTies(store: SqliteGraphStore, asked: string): FolderTies {
   };
 }
 
-/** Counts by name, of which only the first few are asked for. */
+type Counted = [name: string, links: number];
+const mostFirst = ([a, x]: Counted, [b, y]: Counted) =>
+  y - x || compareText(a, b);
+/** Counts names that come sorted, and holds only the few most linked. */
+function countSorted() {
+  let total = 0,
+    now: Counted | undefined;
+  const first: Counted[] = [];
+  const end = () => {
+    if (!now) return;
+    total++;
+    first.push(now);
+    first.sort(mostFirst);
+    if (first.length > FEW) first.pop();
+    now = undefined;
+  };
+  return {
+    add(name: string, links: number) {
+      if (now?.[0] !== name) {
+        end();
+        now = [name, 0];
+      }
+      now[1] += links;
+    },
+    counted() {
+      end();
+      return { total, files: first.map(([name]) => name) };
+    },
+  };
+}
+/** Counts a folder's own entries, which come in any order. */
 function mostLinked() {
   const counts = new Map<string, number>();
   return {
@@ -202,14 +232,15 @@ function mostLinked() {
     total: () => counts.size,
     first: () =>
       [...counts]
-        .sort(([a, x], [b, y]) => y - x || compareText(a, b))
+        .sort(mostFirst)
         .slice(0, FEW)
         .map(([name]) => name),
   };
 }
 
-/** Rows come by place, then by file: one place at a time is held. Test code is
- * told apart where `tests` is given. */
+/** Rows come by place, then by file: of one place at a time a count is held,
+ * and as many names as are shown. Test code is told apart where `tests` is
+ * given. */
 function placesOf(
   rows: Iterable<FolderPlaceRow>,
   tests?: FolderTies["tests"],
@@ -218,17 +249,16 @@ function placesOf(
   let total = 0;
   let place = "",
     links = 0,
-    files = mostLinked(),
+    files = countSorted(),
     joined = mostLinked();
-  const inTests = mostLinked();
+  const inTests = countSorted();
   const end = () => {
     if (!links) return;
     total++;
     places.push({
       path: place,
       links,
-      files: files.first(),
-      total: files.total(),
+      ...files.counted(),
       with: joined.first(),
       withTotal: joined.total(),
     });
@@ -245,7 +275,7 @@ function placesOf(
       end();
       place = row.place;
       links = 0;
-      files = mostLinked();
+      files = countSorted();
       joined = mostLinked();
     }
     links += row.links;
@@ -254,8 +284,7 @@ function placesOf(
   }
   end();
   if (tests) {
-    tests.total = inTests.total();
-    tests.files = inTests.first();
+    Object.assign(tests, inTests.counted());
   }
   return { places, total };
 }

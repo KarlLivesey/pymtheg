@@ -2,9 +2,15 @@
 // What a file uses and is used by, by name: its links to and from other files
 // with the declaration at each end, and those that lead nowhere known. Counts
 // are of the links as decided; until a first index finishes there are none.
-import { STRUCTURE } from "../store-rollup.js";
 import type { LinkClass } from "../store-view.js";
-import { fileOfKey, firstKey } from "./keys.js";
+import { fileOfKey } from "./keys.js";
+import {
+  bounds,
+  counted,
+  membersOf,
+  standsForFile,
+  within,
+} from "./link-sql.js";
 import { read, symbolId } from "./read.js";
 import { fileNumber, statement, type NumberedStore } from "./store.js";
 import { textOf } from "./text.js";
@@ -39,12 +45,6 @@ export interface OpenLink {
   reason: string | null;
 }
 
-const counted = `l.kind IS NOT (SELECT id FROM word WHERE text='${STRUCTURE}')`;
-const within = (key: string) => `${key}>=:first AND ${key}<:end`;
-/** The symbol that stands for a file itself: its links are the file's own. */
-const standsForFile = (s: string) =>
-  `(${s}.key IN ('file','module') AND ${s}.kind IN (SELECT id FROM word WHERE text IN ('file','module')))`;
-
 /** The links between a file and others: `other` and `own` are the keys of the
  * two ends, null where the end is no declaration, and `file` is the other
  * file's number. */
@@ -52,18 +52,13 @@ const between = {
   out: `SELECT ${fileOfKey("l.target")} AS file,l.target AS other,l.source AS own,l.kind,'resolved' AS class
       FROM link l WHERE ${within("l.id")} AND l.target IS NOT NULL AND NOT (${within("l.target")}) AND ${counted}
     UNION ALL SELECT ${fileOfKey("c.symbol")},c.symbol,l.source,l.kind,'all-of'
-      FROM link l CROSS JOIN candidate c ON c.link=l.id
+      FROM ${membersOf}
       WHERE ${within("l.id")} AND l.target IS NULL AND NOT (${within("c.symbol")}) AND ${counted}`,
   in: `SELECT ${fileOfKey("l.id")} AS file,l.source AS other,l.target AS own,l.kind,'resolved' AS class
       FROM link l WHERE ${within("l.target")} AND NOT (${within("l.id")}) AND ${counted}
     UNION ALL SELECT ${fileOfKey("l.id")},l.source,c.symbol,l.kind,'all-of'
       FROM candidate c CROSS JOIN link l ON l.id=c.link
       WHERE ${within("c.symbol")} AND NOT (${within("l.id")}) AND ${counted}`,
-};
-
-const bounds = (store: NumberedStore, path: string) => {
-  const file = fileNumber(store, path) ?? -1;
-  return { first: firstKey(file), end: firstKey(file + 1) };
 };
 
 /** Every file with a link from (`in`) or to (`out`) this one, most first. */

@@ -4,11 +4,14 @@ import type { Level } from "./code-graph-draw";
 
 export function GraphBreadcrumbs({
   level,
+  passed,
   graph,
   ready,
   setLevel,
 }: {
   level: Level;
+  /** Folders with nothing to choose from: a way back to one leads here again. */
+  passed: ReadonlySet<string>;
   graph: RefObject<HTMLElement | null>;
   ready: boolean;
   setLevel: (level: Level) => void;
@@ -36,6 +39,8 @@ export function GraphBreadcrumbs({
           {i > 0 && " / "}
           {i === crumbs.length - 1 ? (
             <strong aria-current="location">{crumb.label}</strong>
+          ) : crumb.level.type === "folder" && passed.has(crumb.level.dir) ? (
+            crumb.label
           ) : (
             <button
               className="text-link"
