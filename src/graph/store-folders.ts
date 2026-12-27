@@ -151,7 +151,9 @@ const nestedChild = (column: string) =>
     THEN substr(${column},:width+1,instr(substr(${column},:width+1),'/')-1)
     ELSE substr(${column},:width+1) END`;
 
-function folderBounds(dir: string) {
+/** What a query over a folder is made of: whether a path is `inside` it, and
+ * the entry of it that a path is in (`childOf`). */
+export function folderBounds(dir: string) {
   const range = dir ? folderRange(dir) : null;
   // SQLite substr counts Unicode code points.
   const values: Record<string, string | number> = range

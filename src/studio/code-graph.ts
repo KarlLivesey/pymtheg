@@ -65,8 +65,8 @@ export interface FileView {
 }
 
 export const MORE = "@more";
-const OTHERS = "@others",
-  FILE_ITSELF = "@file";
+const OTHERS = "@others";
+export const FILE_ITSELF = "@file";
 /** Declaration kinds whose nested declarations are locals (folded). */
 const BODY_KINDS = new Set([
   "function",
@@ -193,18 +193,16 @@ export function sourceContext(
   return { line, firstLine, lines: structuredClone(lines) };
 }
 
-/** Fold before paging. A nested declaration follows its owner, including
- * when search opens it directly or an edge leads to a different page. */
-function declarationPage(
-  declarations: Declaration[],
-  starts: number[],
-  page: number,
-  anchor: string,
-) {
+/** A file's declarations as the page draws them: the outer ones, with how many
+ * are folded into each, and for each declaration the one it is folded into
+ * (`FILE_ITSELF` for none). They come by their place, the outer first. */
+export function foldDeclarations<
+  D extends Pick<FileDeclaration, "id" | "kind" | "start" | "end" | "scoped">,
+>(declarations: readonly D[]) {
   const owner = new Map<string, string>();
   const folded = new Map<string, number>();
-  const visible: Declaration[] = [];
-  const enclosing: Declaration[] = [];
+  const visible: D[] = [];
+  const enclosing: D[] = [];
   for (const d of declarations) {
     while (enclosing.length && enclosing.at(-1)!.end <= d.start)
       enclosing.pop();
@@ -223,6 +221,23 @@ function declarationPage(
     }
     enclosing.push(d);
   }
+  return { owner, folded, visible };
+}
+/** The order that folding needs. */
+export const byPlace = (
+  a: { start: number; end: number },
+  b: { start: number; end: number },
+) => a.start - b.start || b.end - a.end;
+
+/** Fold before paging. A nested declaration follows its owner, including
+ * when search opens it directly or an edge leads to a different page. */
+function declarationPage(
+  declarations: Declaration[],
+  starts: number[],
+  page: number,
+  anchor: string,
+) {
+  const { owner, folded, visible } = foldDeclarations(declarations);
   if (anchor) {
     const target = owner.get(anchor);
     const index = visible.findIndex((d) => d.id === target);
@@ -278,7 +293,7 @@ export function fileView(
         note: doc?.split("\n")[0]?.slice(0, 240) ?? null,
       }),
     )
-    .sort((a, b) => a.start - b.start || b.end - a.end);
+    .sort(byPlace);
   const { symbols, more, current, local } = declarationPage(
     declarations,
     starts,

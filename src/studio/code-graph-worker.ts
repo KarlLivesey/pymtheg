@@ -23,6 +23,7 @@ import {
   folderNodes,
   type FolderNodes,
 } from "./code-graph-folders.js";
+import { fileTies, folderTies } from "./code-graph-ties.js";
 import { nodeDetail, searchNodes, symbolSource } from "./code-graph-detail.js";
 import {
   type FocusLocations,
@@ -79,6 +80,10 @@ function read(
         request.page,
         request.anchor,
       );
+    case "file-ties":
+      return fileTies(store, request.path, state.source);
+    case "folder-ties":
+      return folderTies(store, request.path);
     case "source":
       return symbolSource(store, request.id, state.source);
     case "uses":

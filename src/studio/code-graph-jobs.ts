@@ -16,6 +16,8 @@ export type CodeGraphRequest =
       anchor: string;
     }
   | { op: "file"; path: string; page: number; anchor: string }
+  /** What uses a file or folder, and what it uses. */
+  | { op: "file-ties" | "folder-ties"; path: string }
   | { op: "source"; id: string }
   | { op: "may-use"; id: string; under: string; named: boolean }
   | ({ op: "uses"; id: string } & UsesQuery)
