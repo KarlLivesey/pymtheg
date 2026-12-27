@@ -2,8 +2,9 @@
 // What one is looking at, for a question about it: a record of the plan, or a
 // file with the line one is in.
 import type { Ask } from "../../../src/architecture/question";
+import type { WhyPage } from "../../../src/studio/questions-protocol";
 import { readAddress } from "../address";
-import { shownRecordId } from "../display";
+import { recordId, shownRecordId } from "../display";
 
 export type AskedAbout = NonNullable<Ask["about"]>[number];
 
@@ -15,7 +16,7 @@ export function aboutHere(
 ): AskedAbout | null {
   const here = readAddress(location.hash);
   if (here?.view === "plan" && here.record?.startsWith("plan:"))
-    return { of: "record", id: shownRecordId(here.record) };
+    return { of: "record", id: recordId(here.record) };
   if (here?.view === "code" && here.file)
     return { of: "file", path: here.file };
   if (here?.view !== "designs" || !design) return null;
@@ -32,7 +33,19 @@ export function aboutHere(
   };
 }
 
+/** What a question from an answer to "why" is about; null for words. */
+export function aboutOf({ is, about, place }: WhyPage): AskedAbout | null {
+  if (is === "record") return { of: "record", id: recordId(about) };
+  if (!place) return null;
+  const { path, asks } = place;
+  return {
+    of: "file",
+    path,
+    ...(asks ? { line: asks.line, text: asks.text } : {}),
+  };
+}
+
 export const aboutWords = (about: AskedAbout) =>
   about.of === "record"
-    ? about.id
+    ? shownRecordId(about.id)
     : about.path + (about.line ? `, line ${about.line}` : "");

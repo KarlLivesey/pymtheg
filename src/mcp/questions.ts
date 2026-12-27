@@ -6,20 +6,31 @@ import { z } from "zod";
 import type { Does } from "../architecture/question-talk.js";
 import { projectRoot } from "../architecture/code-links-store.js";
 import { loadDesignTextForRead } from "../architecture/design-read.js";
-import { askSchema, replySchema, type Who } from "../architecture/question.js";
+import {
+  askSchema,
+  placeSchema,
+  replySchema,
+  type Who,
+} from "../architecture/question.js";
 import {
   answerQuestion,
   askQuestion,
   takeAnswers,
   takeBackAnswer,
   withdrawQuestion,
-  writeToQuestion,
 } from "../architecture/questions-change.js";
+import type { Question } from "../architecture/questions-read.js";
+import { listQuestions } from "../architecture/questions-list.js";
 import {
-  listQuestions,
-  readQuestion,
-  type Question,
-} from "../architecture/questions-read.js";
+  namesFeedback,
+  readOne,
+  writeUnder,
+} from "../architecture/questions-and-feedback.js";
+import {
+  sayFeedback,
+  takeBackFeedback,
+  takeFeedback,
+} from "../architecture/feedback-change.js";
 import { discardDrafts, draftOf } from "../architecture/questions-drafts.js";
 import { heardFrom } from "../architecture/questions-news.js";
 import { lookedAt } from "../architecture/questions-seen.js";
@@ -49,6 +60,7 @@ const onlyHereMeans =
   "Drafts, only on this machine. Do not quote or mention them in anything you share: answers, remarks, records, code, commits. Reply with action draft.";
 const writes = new Set([
   "ask",
+  "say",
   "answer",
   "take-back",
   "withdraw",
@@ -72,6 +84,7 @@ Ask another agent: the same with "for":"agent" or its name.
 Answer {"action":"answer","question":"Q2","by":"Claude","reply":{"words":"I plan to use SQLite."}}
 Hand it back with choices {"action":"answer","question":"Q2","by":"Claude","reply":{"words":"I plan SQLite. Would you rather have Postgres?","choices":[{"title":"SQLite"},{"title":"Postgres"}],"pick":{"choice":"a"}}}
 Ask back {"action":"ask-back","question":"Q2","by":"Claude","words":"Do you mean the orders alone?"}
+Say what you notice and do not mend now, a fault or an idea, of a line, a record or the whole: {"action":"say","by":"Claude","words":"The list jumps","about":[{"of":"file","path":"src/list.ts","line":40}]}. That is feedback, F-7K3M: it changes no plan and stays open until a person says that it is resolved. It is in the same list. When it waits for an agent, take it up: read it, mend it or plan it, and say so with write, became (the record that came of it) or resolve.
 Why is it like this? {"action":"why","about":"src/store.ts:40"}, or a record or words. Ask that before you explain a choice somebody made, and tell what it says. Where nothing says why, say so: never give a reason of your own as theirs.
 Write a remark with write; it settles nothing. take-back undoes your own last answer while nobody has said anything since. When an answered question needs no more talk, say resolve: a person confirms it.
 Think it over with a person, only on this machine: {"action":"draft","question":"Q2","by":"Claude","words":"..."}. read gives such drafts in onlyHere, and list says draftForYou. Never quote or mention one in anything you share. Only the person shares: pymtheg questions share.
@@ -88,6 +101,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
               "list",
               "read",
               "ask",
+              "say",
               "answer",
               "take-back",
               "withdraw",
@@ -140,7 +154,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
             .max(4000)
             .optional()
             .describe(
-              "write, ask-back, draft; optional with resolve and reopen",
+              "say, write, ask-back, draft; optional with resolve and reopen",
             ),
           drafts: z
             .array(z.string().max(20))
@@ -148,11 +162,17 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
             .optional()
             .describe("discard: the ids of drafts of your own"),
           about: z
-            .string()
-            .max(1000)
+            .union([z.string().max(1000), z.array(placeSchema).max(50)])
             .optional()
             .describe(
-              "why: a record, question or decision (R1), a place or symbol in the code (src/store.ts:40), or words",
+              "why: a record, question or decision (R1), a place or symbol in the code (src/store.ts:40), or words. say: a list of records of the plan, or files with a line",
+            ),
+          became: z
+            .string()
+            .max(120)
+            .optional()
+            .describe(
+              "write, resolve, of feedback: the record that came of it",
             ),
           talkOffset: z.number().int().min(0).default(0),
           reason: z.string().max(4000).optional().describe("withdraw"),
@@ -203,6 +223,9 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
                 if (isWrite) throw error;
                 return [];
               });
+        // What is refused has changed nothing: only a look brings it home.
+        if (a.action === "list" || a.action === "read")
+          await takeFeedback({ root });
         if (!isWrite) await loadDesignTextForRead(root);
         const common = {
           root,
@@ -228,6 +251,20 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
                 by: who(),
               })),
             });
+          case "say":
+            if (typeof a.about === "string")
+              throw new PlanVersionError(
+                "invalid-input",
+                'say takes about as a list: [{"of":"record","id":"R1"}].',
+              );
+            return answer({
+              ...(await sayFeedback({
+                ...common,
+                by: who(),
+                words: need(a.words, "words: what you notice"),
+                about: a.about ?? [],
+              })),
+            });
           case "answer":
             return answer({
               ...(await answerQuestion({
@@ -240,6 +277,17 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
               })),
             });
           case "take-back":
+            if (
+              a.question !== undefined &&
+              (await namesFeedback({ ...common, question: a.question }))
+            )
+              return answer({
+                ...(await takeBackFeedback({
+                  ...common,
+                  question: a.question,
+                  by: who(),
+                })),
+              });
             return answer({
               ...(await takeBackAnswer({
                 ...common,
@@ -283,16 +331,22 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
           case "reopen": {
             const does = talk[a.action];
             return answer({
-              ...(await writeToQuestion({
+              ...(await writeUnder({
                 ...common,
                 question: need(a.question, "question: its ID"),
                 by: who(),
                 ...(a.words ? { words: a.words } : {}),
                 ...(does ? { does } : {}),
+                ...(a.became ? { became: a.became } : {}),
               })),
             });
           }
           case "why":
+            if (typeof a.about === "object")
+              throw new PlanVersionError(
+                "invalid-input",
+                "why takes about as text: a record, a place in the code, or words.",
+              );
             return answer({
               ...(await whyOf({
                 ...common,
@@ -312,7 +366,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
               };
               const found =
                 a.action === "read"
-                  ? await readQuestion({
+                  ? await readOne({
                       ...page,
                       talkOffset: a.talkOffset,
                       question: need(a.question, "question: its ID"),
@@ -321,7 +375,10 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
                       ...page,
                       you: { is: "agent", ...(a.by ? { name: a.by } : {}) },
                     });
-              const { nextOffset, ...rest } = found;
+              const { nextOffset = null, ...rest } = {
+                nextOffset: undefined,
+                ...found,
+              };
               const hasDrafts = "onlyHere" in found;
               const nextTalk = "talk" in found ? found.talk.nextOffset : null;
               return {

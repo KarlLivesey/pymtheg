@@ -13,9 +13,18 @@ import type {
   draftOf,
 } from "../architecture/questions-drafts.js";
 import type {
-  QuestionDetail,
+  FeedbackChanged,
+  takeBackFeedback,
+} from "../architecture/feedback-change.js";
+import type {
+  FeedbackDetail,
+  FeedbackRow,
+} from "../architecture/feedback-read.js";
+import type {
   QuestionList,
-} from "../architecture/questions-read.js";
+  QuestionRow,
+} from "../architecture/questions-list.js";
+import type { QuestionDetail } from "../architecture/questions-read.js";
 import type { Why } from "../architecture/questions-why.js";
 
 /** Who the page speaks for: Git's name in a trusted project, else none. */
@@ -26,11 +35,15 @@ interface ForYou {
   readAs: string | null;
 }
 export type QuestionPage = QuestionDetail & ForYou;
-export type QuestionsPage = QuestionList &
+export type FeedbackPage = FeedbackDetail & ForYou;
+/** Of questions alone, unless the page asks for feedback too (`feedback=1`). */
+export type QuestionsPage<Row = QuestionRow> = Omit<QuestionList, "items"> &
   ForYou & {
+    items: Row[];
     /** The first that waits for them, whole, where the page asked for it. */
     first?: QuestionPage;
   };
+export type TalkPage = QuestionsPage<QuestionRow | FeedbackRow>;
 /** Why something is as it is. */
 export type WhyPage = Why & ForYou;
 
@@ -51,7 +64,11 @@ export type AskResult = Outcome<AskedQuestion>;
 export type WithdrawResult = Outcome<
   Awaited<ReturnType<typeof withdrawQuestion>>
 >;
-export type WriteResult = Outcome<WrittenMessage>;
+export type SayResult = Outcome<FeedbackChanged>;
+export type WriteResult = Outcome<WrittenMessage | FeedbackChanged>;
+export type TakeBackFeedbackResult = Outcome<
+  Awaited<ReturnType<typeof takeBackFeedback>>
+>;
 export type TakeBackResult = Outcome<
   Awaited<ReturnType<typeof takeBackAnswer>>
 >;

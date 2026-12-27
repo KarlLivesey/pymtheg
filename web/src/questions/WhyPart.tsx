@@ -14,7 +14,7 @@ import { NotRead } from "../home/NotRead";
 import { useRead, type Read } from "../home/useRead";
 import { shownState } from "../ui/state";
 import type { AskedAbout } from "./asked-about";
-import { AskWhy } from "./AskWhy";
+import { AskWhy, type Asked } from "./AskWhy";
 import { forWhom } from "./question-words";
 import { QuestionSign } from "./QuestionSign";
 import { asYou, useYourName } from "./your-name";
@@ -34,49 +34,68 @@ export function WhyPart({
   read: { value, error },
   title,
   about,
-  isPlain = false,
+  on,
+  heading = "Why",
+  onAsk,
   onAgain,
 }: {
   read: Read<WhyPage>;
   /** What it is asked of, as one calls it. */
   title: string;
-  about: AskedAbout;
-  /** Below its link, without a heading. */
-  isPlain?: boolean;
+  /** What a question from here is about, where it can be said. */
+  about: AskedAbout | null;
+  /** The record on whose own page it stands. */
+  on?: string;
+  /** Null where what stands above it says it already. */
+  heading?: string | null;
+  /** Asks the same of one of the several it fits. */
+  onAsk?: (fit: { id: string; title: string }) => void;
   onAgain: () => void;
 }) {
-  const label = isPlain ? `Why ${title}` : "Why";
+  const label = heading ?? `Why ${title}`;
   // What one is writing stays, whatever is read meanwhile, until it is sent
-  // and stands above, or is given up.
-  const [asking, setAsking] = useState<"no" | "writes" | "sent">("no");
-  const isSaid = !!value && value.reasons.length + value.undecided.length > 0;
-  if (asking === "sent" && isSaid) setAsking("no");
+  // or given up.
+  const [asking, setAsking] = useState<"no" | "writes" | Asked>("no");
+  const isSaid =
+    !!value &&
+    (value.reasons.length + value.undecided.length > 0 || !!value.fits);
+  // What was asked stands here, whether or not what one looks at finds it.
+  const asked = typeof asking === "object" ? asking : null;
+  const isFound = value?.undecided.some(({ id }) => id === asked?.question);
   // On a record's own page what it says itself stands above already.
-  const own = about.of === "record" && !isPlain ? about.id : undefined;
   if (
     asking === "no" &&
     value?.reasons.length === 1 &&
-    isOwn(value.reasons[0]!, own) &&
+    isOwn(value.reasons[0]!, on) &&
     !value.undecided.length
   )
     return null;
   return (
     <section className="why" aria-label={label} tabIndex={-1}>
-      {!isPlain && <h3>Why</h3>}
-      {value ? (
-        <Told page={value} own={own} isSaid={isSaid} />
+      {heading && <h3>{heading}</h3>}
+      {value?.fits ? (
+        <Several page={value} fits={value.fits} onAsk={onAsk} />
+      ) : value ? (
+        <Told page={value} own={on} isSaid={isSaid} />
       ) : (
         <NotRead error={error} rows={1} onRetry={onAgain} />
       )}
-      {(asking !== "no" || (value && !isSaid)) && (
+      {asked && !isFound && <JustAsked asked={asked} />}
+      {(asking === "writes" || (value && !asked)) && (
         <AskWhy
           title={title}
           about={about}
           you={value ? value.you : null}
-          isOpen={asking !== "no"}
+          isOpen={asking === "writes"}
+          isSaid={isSaid}
           onOpen={(isOpen) => setAsking(isOpen ? "writes" : "no")}
-          onAsked={() => {
-            setAsking("sent");
+          symbol={
+            value?.place?.line === undefined
+              ? value?.place?.symbolId
+              : undefined
+          }
+          onAsked={(now) => {
+            setAsking(now);
             onAgain();
           }}
           onTakenBack={() => {
@@ -91,6 +110,44 @@ export function WhyPart({
 /** What the record says itself, without a question. */
 const isOwn = ({ question, decision }: Reason, own: string | undefined) =>
   !question && decision === own;
+
+function Several({
+  page: { is, fitsTotal = 0 },
+  fits,
+  onAsk,
+}: {
+  page: WhyPage;
+  fits: NonNullable<WhyPage["fits"]>;
+  onAsk: ((fit: { id: string; title: string }) => void) | undefined;
+}) {
+  return (
+    <>
+      <p>
+        {is === "code"
+          ? `${fitsTotal} places in the code are called that. Which one?`
+          : `${fitsTotal} questions and decisions have these words. Which one?`}
+      </p>
+      <ul>
+        {fits.map((fit) => (
+          <li key={fit.id}>
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => onAsk?.(fit)}
+            >
+              {fit.title}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {fitsTotal > fits.length && (
+        <p className="why-quiet">
+          and {fitsTotal - fits.length} more: say it more exactly
+        </p>
+      )}
+    </>
+  );
+}
 
 function Told({
   page,
@@ -137,7 +194,7 @@ function Told({
       ))}
       {fallen.length > 0 && (
         <div>
-          <h4>Said of it, and not decided</h4>
+          <p className="why-title">Said of it, and not decided</p>
           <ul>
             {fallen.map(({ id, title: name, state, note }) => (
               <li key={id}>
@@ -287,7 +344,7 @@ const More = ({
 }) =>
   children.length > 0 && (
     <div>
-      <h4>{title}</h4>
+      <p className="why-title">{title}</p>
       <ul>
         {children.map(({ text, quiet }, i) => (
           <li key={i}>
@@ -299,6 +356,15 @@ const More = ({
     </div>
   );
 
+const JustAsked = ({ asked: { question, title } }: { asked: Asked }) => (
+  <div className="why-said">
+    <QuestionSign look="others" />
+    <strong>Asked</strong>
+    <p>
+      <ToQuestion id={question}>{title}</ToQuestion>
+    </p>
+  </div>
+);
 const Open = ({
   question: { id, title, waitsFor, askedIn, way },
 }: {

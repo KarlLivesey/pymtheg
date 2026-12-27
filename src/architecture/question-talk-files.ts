@@ -33,6 +33,14 @@ export const talkName = (record: string, { key }: Asked) =>
     ? key
     : `of-${fileName(record)}`;
 
+/** Feedback is a folder beside the questions' talk, and its name says so
+ * (feedback-read.ts). The letters and digits do not look alike. */
+export const alphabet = "23456789abcdefghjkmnpqrstvwxyz";
+const feedbackFolder = new RegExp(`^f-[${alphabet}]{16}$`);
+export const isFeedback = (folder: string) => feedbackFolder.test(folder);
+/** What one is called: at least the first four. */
+export const feedbackName = new RegExp(`^f-[${alphabet}]{4,16}$`, "i");
+
 /** One place where talk is kept: in the design, which goes into Git, or for
  * this machine alone. */
 export interface TalkPlace {

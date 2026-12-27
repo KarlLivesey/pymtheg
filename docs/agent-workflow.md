@@ -43,6 +43,11 @@ ask what the plan, the code or a sensible default answers.
 - Before you explain why something is as it is, or change it, ask `why` about the
   record or the line. Tell what it says and who said it. Where nothing says why,
   say that; never put a reason of your own in its place.
+- When you notice something that you do not mend now, a fault or an idea, say it
+  with `say`: a sentence, and the line or record it is about. It stays open until
+  a person says that it is resolved. Feedback (`F-…`) that waits for an agent is
+  yours to take up: mend it or plan it, then `resolve` it, with `became` where a
+  record came of it.
 - What `read` gives in `onlyHere` is a person's draft, on this machine alone.
   Answer it with `draft`. Never quote or mention it in answers, remarks, records,
   code or commits, not even as "your draft". The person shares it.

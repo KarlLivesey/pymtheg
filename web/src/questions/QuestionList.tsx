@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The plan's questions: what waits for you, then for others, then what is
 // answered, in the order the core gives them.
-import type { QuestionRow } from "../../../src/architecture/questions-read";
+import type { QuestionRow } from "../../../src/architecture/questions-list";
 import type { QuestionsPage } from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
 import { QuestionSign } from "./QuestionSign";

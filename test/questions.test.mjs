@@ -37,16 +37,15 @@ import {
   withdrawQuestion,
   writeToQuestion,
 } from "../dist/architecture/questions-change.js";
-import {
-  listQuestions,
-  readQuestion,
-} from "../dist/architecture/questions-read.js";
+import { listQuestions } from "../dist/architecture/questions-list.js";
+import { readQuestion } from "../dist/architecture/questions-read.js";
 import {
   discardDrafts,
   draftOf,
   shareDraft,
 } from "../dist/architecture/questions-drafts.js";
 import { connect } from "./fixtures/mcp-graph/client.mjs";
+import { startStudio } from "../dist/studio/server.js";
 import { whyOf } from "../dist/architecture/questions-why.js";
 import { lookedAt } from "../dist/architecture/questions-seen.js";
 import {
@@ -55,11 +54,12 @@ import {
   takeFeedback,
   writeToFeedback,
 } from "../dist/architecture/feedback-change.js";
+import { readFeedback } from "../dist/architecture/feedback-read.js";
 import {
-  listFeedback,
-  readFeedback,
-} from "../dist/architecture/feedback-read.js";
-import { heardFrom, noNews } from "../dist/architecture/questions-news.js";
+  heardFrom,
+  newsFor,
+  noNews,
+} from "../dist/architecture/questions-news.js";
 import { tellingNews } from "../dist/mcp/news.js";
 import { loosened, together } from "../dist/architecture/question-together.js";
 import { otherCheckouts } from "../dist/shared/git-folders.js";
@@ -1964,7 +1964,7 @@ test("feedback is open until a person says that it is resolved", async () => {
     const say = (by, words, more = {}) =>
       sayFeedback({ ...there, by, words, ...more });
     const write = (feedback, by, words, does) =>
-      writeToFeedback({ ...there, feedback, by, words, does });
+      writeToFeedback({ ...there, question: feedback, by, words, does });
     // Whose turn it is, whoever began: [who, what it does], then for whom it
     // waits, where Sam began it and where Claude did.
     const agent = ["agent", "agent"],
@@ -2015,7 +2015,7 @@ test("feedback is open until a person says that it is resolved", async () => {
     assert.match(wide, /^F-[2-9A-HJKMNP-Z]{4,}$/);
     const lineNow = async () => {
       const [{ line, nowAt }] = (
-        await readFeedback({ ...there, feedback: wide.toLowerCase() })
+        await readFeedback({ ...there, question: wide.toLowerCase() })
       ).about;
       return line ?? nowAt;
     };
@@ -2041,14 +2041,14 @@ test("feedback is open until a person says that it is resolved", async () => {
       about: [{ of: "file", path: "ts/form.ts", line: 1 }],
     });
     await writeFile(file, `${long}two\n`);
-    const [cut] = (await readFeedback({ ...there, feedback: paragraph })).about;
+    const [cut] = (await readFeedback({ ...there, question: paragraph })).about;
     assert.deepEqual([cut.line, cut.nowAt, cut.isCut], [undefined, [1], true]);
     // The plan says what a word names, and not how it looks.
     await made.plans({ item: "R1.1", title: "With a dot" });
     await writeFile(join(tree, "R2.1"), "a file\n");
     const named = async (word) => {
       const { question } = await say(sam, `About ${word}`, { about: [word] });
-      const [one] = (await readFeedback({ ...there, feedback: question }))
+      const [one] = (await readFeedback({ ...there, question: question }))
         .about;
       return [one.of, one.id ?? one.path, one.wasLine];
     };
@@ -2059,13 +2059,33 @@ test("feedback is open until a person says that it is resolved", async () => {
     await assert.rejects(say(sam, "All", { about: Array(51).fill("B") }), {
       message: /50 places at most\. Nothing was said/,
     });
+    // What came of it has the state that the plan shows, and where that does
+    // not have the record, only its name.
+    await made.plans({ item: "EXTRA", title: "Wider" });
+    const { question: grown } = await say(sam, "It grows");
+    await writeToFeedback({
+      ...there,
+      question: grown,
+      by: claude,
+      became: "EXTRA",
+    });
+    await changePlanVersion({ ...there, action: "drop", item: "EXTRA" });
+    for (const [input, became] of [
+      [there, { record: "EXTRA", title: "Wider", state: "dropped" }],
+      [at, { record: "EXTRA" }],
+    ]) {
+      const read = await readFeedback({ ...input, question: grown });
+      const { items } = await listQuestions({ ...input, you: sam, limit: 500 });
+      const row = items.find((one) => one.question === grown);
+      assert.deepEqual([read.became, row.became], [became, became]);
+    }
     // From another worktree it is answered there; the one that has it takes
     // that into its design, and nothing is left behind.
-    const reply = { ...inThird, feedback: wide, by: claude, words: "On it" };
+    const reply = { ...inThird, question: wide, by: claude, words: "On it" };
     assert.equal((await writeToFeedback(reply)).waitsFor, "agent");
     assert.equal((await writeToFeedback(reply)).already, true);
     const under = async (input) =>
-      (await readFeedback({ ...input, feedback: wide })).talk.messages.map(
+      (await readFeedback({ ...input, question: wide })).talk.messages.map(
         (one) => one.words,
       );
     assert.deepEqual(await under(there), ["On it"]);
@@ -2092,13 +2112,13 @@ test("feedback is open until a person says that it is resolved", async () => {
     assert.ok(!waiting.some((one) => one.startsWith("f-")));
     // One's own is taken back while nobody else has written under it.
     await assert.rejects(
-      takeBackFeedback({ ...there, feedback: wide, by: sam }),
+      takeBackFeedback({ ...there, question: wide, by: sam }),
       { message: /^Claude has written under .* Nothing was changed\.$/ },
     );
     const { question: slip } = await say(sam, "A slip");
     assert.equal((await say(sam, "A slip")).already, true);
-    await takeBackFeedback({ ...there, feedback: slip, by: sam });
-    await assert.rejects(readFeedback({ ...there, feedback: slip }), {
+    await takeBackFeedback({ ...there, question: slip, by: sam });
+    await assert.rejects(readFeedback({ ...there, question: slip }), {
       code: "item-not-found",
     });
     // A beginning that Git left conflicted is named.
@@ -2107,7 +2127,7 @@ test("feedback is open until a person says that it is resolved", async () => {
       begins = join(talk, broken, "start.json"),
       whole = await readFile(begins, "utf8");
     await writeFile(begins, "<<<<<<< ours\n");
-    const { unreadable } = await listFeedback({ ...there, you: sam });
+    const { unreadable } = await listQuestions({ ...there, you: sam });
     assert.deepEqual(unreadable, [broken]);
     await writeFile(begins, whole);
     // One that cannot be read can be the one that is meant.
@@ -2115,7 +2135,7 @@ test("feedback is open until a person says that it is resolved", async () => {
       twin = join(talk, `f-${short}${"2".repeat(12)}`);
     await mkdir(twin);
     await writeFile(join(twin, "start.json"), "<<<<<<< ours\n");
-    await assert.rejects(readFeedback({ ...there, feedback: `F-${short}` }), {
+    await assert.rejects(readFeedback({ ...there, question: `F-${short}` }), {
       message: /^F-.* fits 2: .*its start\.json cannot be read/,
     });
     await rm(twin, { recursive: true });
@@ -2194,7 +2214,179 @@ test("feedback is open until a person says that it is resolved", async () => {
       `There is no feedback ${slip}.\n`,
     ]);
     assert.equal((await planBuildOrder(there)).revision, before);
-    assert.ok((await listFeedback({ ...at, you: sam })).resolved > 0);
+    assert.ok((await listQuestions({ ...at, you: sam })).resolved > 0);
+  } finally {
+    await p.clean();
+  }
+});
+
+test("what waits for whom is one list, of questions and of feedback", async () => {
+  const p = await asked();
+  try {
+    const { twice, at, ask, answer } = p;
+    const flint = { name: "Flint", is: "agent" };
+    const say = async (by, words) =>
+      (await sayFeedback({ ...at, by, words })).question;
+    const under = (question, by, does, more = {}) =>
+      writeToFeedback({ ...at, question, by, does, ...more });
+    const seenBy = async (you, only) => {
+      const list = await listQuestions({ ...at, you, only, withYours: true });
+      const { waitsForYou, waitsForOthers, answered, resolved } = list;
+      assert.equal(list.yours.length, waitsForYou);
+      return [
+        [waitsForYou, waitsForOthers, answered, resolved],
+        ...list.items.map(({ kind, question }) => `${kind} ${question}`),
+      ];
+    };
+    assert.deepEqual(await seenBy(sam), [[0, 0, 0, 0]]);
+    // What holds work up is first, then the oldest, whichever it is; what is
+    // over is last.
+    const cut = await say(sam, "It is cut off"),
+      jumps = await say(sam, "It jumps");
+    await ask(claude, { ...offer, title: "Which way?" });
+    await ask(claude, { title: "Which day?" });
+    await under(cut, claude, "asks-back", { words: "Where?" });
+    const [one, two, three, four] = [
+      "question Q1",
+      `feedback ${cut}`,
+      "question Q2",
+      `feedback ${jumps}`,
+    ];
+    assert.deepEqual(await seenBy(sam), [[3, 1, 0, 0], one, two, three, four]);
+    assert.deepEqual(await seenBy(sam, "questions"), [
+      [2, 0, 0, 0],
+      one,
+      three,
+    ]);
+    assert.deepEqual((await seenBy(flint)).slice(0, 2), [[1, 3, 0, 0], four]);
+    // An agent hears of it by the rule for questions: not of its own words,
+    // and again once a person has opened it.
+    let clock = 0;
+    const news = noNews(() => clock);
+    heardFrom(news, "Flint");
+    const heard = async () => {
+      clock += 60_001;
+      const { lines, markTold } = await newsFor(news, at);
+      markTold();
+      return lines;
+    };
+    const waiting = [`${jumps} “It jumps” waits for an agent. Read it.`];
+    assert.deepEqual(await heard(), waiting);
+    assert.deepEqual(await heard(), []);
+    await under(jumps, flint, undefined, { words: "On it" });
+    assert.deepEqual(await heard(), []);
+    await answer("Q2", sam, { words: "Monday" });
+    await under(jumps, sam, "resolves");
+    assert.deepEqual(await heard(), []);
+    assert.deepEqual(await seenBy(sam), [[2, 0, 1, 1], one, two, three, four]);
+    await under(jumps, sam, "opens");
+    assert.deepEqual(await heard(), waiting);
+    // Over MCP it is the same tool.
+    const client = await connect(twice);
+    try {
+      const call = (action, more) =>
+        client.call("questions", { action, by: "Flint", ...more });
+      const listed = await call("list");
+      assert.deepEqual(
+        [listed.waitsForYou, listed.items[0].kind, listed.items[0].question],
+        [1, "feedback", jumps],
+      );
+      const became = await call("resolve", { question: jumps, became: "B" });
+      assert.deepEqual(became.resolved, { by: flint, isClaim: true });
+      const read = await call("read", { question: jumps });
+      assert.deepEqual(
+        [read.kind, read.waitsFor, read.became, read.talk.total],
+        ["feedback", "person", { record: "B", title: "B", state: "built" }, 4],
+      );
+      const slow = await call("say", {
+        words: "It is slow",
+        about: [{ of: "record", id: "B" }],
+      });
+      assert.equal(slow.waitsFor, "person");
+      await call("take-back", { question: slow.question });
+      const refused = async (action, more) =>
+        (await client.raw("questions", { action, by: "Flint", ...more })).body
+          .error.message;
+      const words = "So";
+      assert.match(
+        await refused("answer", { question: jumps, reply: { words } }),
+        /is feedback: it has no answer\. Write under it, or say that it is/,
+      );
+      assert.match(
+        await refused("write", { question: jumps, words, became: "R99" }),
+        /^There is no record R99\. Nothing was written\./,
+      );
+      assert.match(
+        await refused("write", { question: "Q1", words, became: "B" }),
+        /^Q1 is no feedback: .* Nothing was written\./,
+      );
+    } finally {
+      await client.close();
+    }
+    // Studio's page asks for feedback, or gets the questions alone.
+    const app = await startStudio({ path: twice });
+    try {
+      const studio = async (path, data) => {
+        const response = await fetch(
+          new URL("/api/questions" + path, app.url),
+          {
+            method: data ? "POST" : "GET",
+            headers: {
+              Authorization: "Bearer " + app.token,
+              ...(data ? { "Content-Type": "application/json" } : {}),
+            },
+            ...(data ? { body: JSON.stringify({ by: "Sam", ...data }) } : {}),
+          },
+        );
+        assert.equal(response.status, 200, path);
+        return response.json();
+      };
+      const kinds = async (path) =>
+        (await studio(path)).items.map((item) => item.question);
+      assert.deepEqual(await kinds("?by=Sam"), ["Q1", "Q2"]);
+      assert.deepEqual(await kinds("?by=Sam&feedback=1"), [
+        "Q1",
+        cut,
+        jumps,
+        "Q2",
+      ]);
+      const nowhere = [{ of: "file", path: "gone.ts" }];
+      const slip = await studio("/say", { words: "Here", about: nowhere });
+      assert.equal(slip.refused, "invalid-input");
+      const { saved } = await studio("/say", { words: "Too small" });
+      const { question } = saved;
+      const page = await studio(`/one?by=Sam&question=${question}`);
+      assert.deepEqual(
+        [page.words, page.stands, page.canTakeBack, page.readAs],
+        ["Too small", "waits", true, "Sam"],
+      );
+      const page2 = `/one?by=Sam&question=${jumps}&limit=1&talkOffset=`;
+      const [first, next] = [await studio(page2 + 0), await studio(page2 + 1)];
+      assert.equal(first.talk.nextOffset, 1);
+      assert.notDeepEqual(first.talk.messages, next.talk.messages);
+      const over = { question, does: "resolves", became: "N8" };
+      assert.equal((await studio("/write", over)).saved.waitsFor, undefined);
+      const { refused } = await studio("/answer", {
+        question,
+        seen: 0,
+        reply: { words: "So" },
+      });
+      assert.equal(refused, "invalid-input");
+      const back = await studio("/take-back", { question });
+      assert.equal(back.saved.question, question);
+    } finally {
+      await app.close();
+    }
+    // On the command line it is read and written under from either list.
+    const typed = async (...args) => (await pym(twice, ...args)).stdout;
+    assert.match(
+      await typed("questions", "read", cut, "--by", "Sam"),
+      /^F-\w+ {2}It is cut off\n.* · waits for a person\n/,
+    );
+    assert.match(
+      await typed("questions", "--by", "Sam"),
+      new RegExp(`^3 for you\n(.*\n)*  ${jumps}  .*\n.* · became B B, built\n`),
+    );
   } finally {
     await p.clean();
   }

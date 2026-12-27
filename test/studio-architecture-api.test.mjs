@@ -3464,6 +3464,38 @@ test("a planning record shows its requirement links to code and their state afte
         words: "Nobody looks sooner.",
       },
     });
+    // A question asked from a place in the code is found there again.
+    const { place } = await ok(
+      "questions/why?about=" + encodeURIComponent("total.ts:1"),
+    );
+    const [firstLine] = (await readFile(join(root, "total.ts"), "utf8")).split(
+      "\n",
+    );
+    assert.deepEqual(place.asks, {
+      line: 1,
+      text: firstLine.trim(),
+    });
+    // Changed since it was indexed, the file as a whole is asked about: never
+    // the line where another one like it stands.
+    const guard = join(root, "guard.ts"),
+      allowed = "  allowed() { return false; }",
+      guest = ["class Guest {", allowed, "}"],
+      member = ["class Member {", allowed, "}"],
+      placeOf = async (about) =>
+        (await ok("questions/why?about=" + about)).place;
+    await writeFile(guard, guest.join("\n"));
+    await reindex();
+    const { asks, symbolId } = await placeOf("Guest.allowed");
+    assert.deepEqual(asks, { line: 2, text: allowed.trim() });
+    guest[1] = allowed.replace("false", "true");
+    await writeFile(guard, [...guest, ...member].join("\n"));
+    assert.equal((await placeOf("Guest.allowed")).asks, undefined);
+    // Its name in the graph stays: what was begun there is not found elsewhere.
+    await reindex();
+    assert.equal((await placeOf("Guest.allowed")).symbolId, symbolId);
+    assert.notEqual((await placeOf("Member.allowed")).symbolId, symbolId);
+    await rm(guard);
+    await reindex();
     const why = await ok("questions/why?about=N3");
     assert.deepEqual(
       [

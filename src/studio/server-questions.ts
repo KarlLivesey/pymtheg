@@ -6,6 +6,7 @@ import { z } from "zod";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import {
   askSchema,
+  placeSchema,
   replySchema,
   wordsSchema,
 } from "../architecture/question.js";
@@ -14,14 +15,24 @@ import {
   askQuestion,
   takeBackAnswer,
   withdrawQuestion,
-  writeToQuestion,
 } from "../architecture/questions-change.js";
 import {
   discardDrafts,
   draftOf,
   shareDraft,
 } from "../architecture/questions-drafts.js";
-import { listQuestions, readQuestion } from "../architecture/questions-read.js";
+import { listQuestions } from "../architecture/questions-list.js";
+import {
+  namesFeedback,
+  readOne,
+  writeUnder,
+} from "../architecture/questions-and-feedback.js";
+import {
+  sayFeedback,
+  takeBackFeedback,
+  takeFeedback,
+} from "../architecture/feedback-change.js";
+import { readQuestion } from "../architecture/questions-read.js";
 import { whyOf } from "../architecture/questions-why.js";
 import { personInStudio } from "../architecture/recent-saves.js";
 import { nameInGit } from "../project/git-name.js";
@@ -30,7 +41,9 @@ import type {
   AskResult,
   DiscardResult,
   DraftResult,
+  SayResult,
   ShareResult,
+  TakeBackFeedbackResult,
   TakeBackResult,
   WithdrawResult,
   WriteResult,
@@ -50,14 +63,24 @@ const change = {
   evenIfBuilt: z.boolean().default(false),
 };
 const answerSchema = z.object({ ...change, reply: replySchema }).strict();
-const takeBackSchema = z.object(change).strict();
+const takeBackSchema = z
+  .object({ ...change, seen: change.seen.optional() })
+  .strict();
+const saySchema = z
+  .object({
+    by: own.by,
+    words: wordsSchema,
+    about: z.array(placeSchema).max(50).default([]),
+  })
+  .strict();
 const questionSchema = z.object({ ask: askSchema, by: own.by }).strict();
 const withdrawSchema = z.object(own).strict();
 const messageSchema = z
   .object({
     ...own,
     words: wordsSchema.optional(),
-    does: z.enum(["asks-back", "resolves"]).optional(),
+    does: z.enum(["asks-back", "resolves", "opens"]).optional(),
+    became: z.string().max(120).optional(),
   })
   .strict();
 const draftSchema = z.object({ ...own, words: wordsSchema }).strict();
@@ -80,7 +103,11 @@ const pageSchema = z.object({
   by: z.string().trim().max(120).default(""),
   /** With the first that waits for them, whole. */
   first: z.literal("1").optional(),
+  /** With the feedback among the questions. */
+  feedback: z.literal("1").optional(),
   offset: z.coerce.number().int().min(0).default(0),
+  /** Where the page of its talk begins. */
+  talkOffset: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(500).default(20),
 });
 function pageOf(url: URL) {
@@ -122,15 +149,19 @@ export async function questionsRoute({
   };
   try {
     if (page && url.pathname === "/api/questions") {
+      if (page.feedback) await takeFeedback(input);
       const list = await listQuestions({
         ...input,
         ...page,
         you,
+        ...(page.feedback ? {} : { only: "questions" as const }),
         withYours: true,
         withDrafts: true,
         withNames: true,
       });
-      const waits = page.first && list.items.find((one) => one.waitsForYou);
+      const waits =
+        page.first &&
+        list.items.find((one) => one.waitsForYou && one.kind === "question");
       const first = waits && {
         ...(await readQuestion({
           ...input,
@@ -143,7 +174,7 @@ export async function questionsRoute({
       return send({ ...list, ...(first ? { first } : {}), ...forYou });
     }
     if (page && url.pathname === "/api/questions/one") {
-      const detail = await readQuestion({
+      const detail = await readOne({
         ...input,
         ...page,
         you,
@@ -174,6 +205,13 @@ export async function questionsRoute({
       };
       return send(result);
     }
+    if (url.pathname === "/api/questions/say") {
+      const { by, ...said } = await sent(req, saySchema);
+      const result: SayResult = {
+        saved: await sayFeedback({ ...input, ...said, by: whoDoes(by) }),
+      };
+      return send(result);
+    }
     if (url.pathname === "/api/questions/withdraw") {
       const { by, question } = await sent(req, withdrawSchema);
       const result: WithdrawResult = {
@@ -186,16 +224,34 @@ export async function questionsRoute({
       return send(result);
     }
     if (url.pathname === "/api/questions/take-back") {
-      const { by, ...taken } = await sent(req, takeBackSchema);
+      const { by, seen, ...taken } = await sent(req, takeBackSchema);
+      const { question } = taken;
+      if (await namesFeedback({ ...input, question })) {
+        const result: TakeBackFeedbackResult = {
+          saved: await takeBackFeedback({
+            ...input,
+            question,
+            by: whoDoes(by),
+          }),
+        };
+        return send(result);
+      }
+      if (seen === undefined)
+        throw new StudioError(400, "This cannot be done to a question.");
       const result: TakeBackResult = {
-        saved: await takeBackAnswer({ ...changing, ...taken, by: whoDoes(by) }),
+        saved: await takeBackAnswer({
+          ...changing,
+          ...taken,
+          seen,
+          by: whoDoes(by),
+        }),
       };
       return send(result);
     }
     if (url.pathname === "/api/questions/write") {
       const { by, ...message } = await sent(req, messageSchema);
       const result: WriteResult = {
-        saved: await writeToQuestion({ ...input, ...message, by: whoDoes(by) }),
+        saved: await writeUnder({ ...input, ...message, by: whoDoes(by) }),
       };
       return send(result);
     }
@@ -228,7 +284,11 @@ export async function questionsRoute({
         error.code === "item-not-found" &&
         url.pathname === "/api/questions/share"
           ? "conflict"
-          : error.code;
+          : // A place that is not there: what was to be said about it is not.
+            error.code === "item-not-found" &&
+              url.pathname === "/api/questions/say"
+            ? "invalid-input"
+            : error.code;
       if (
         req.method === "POST" &&
         (code === "answer-is-built" ||
