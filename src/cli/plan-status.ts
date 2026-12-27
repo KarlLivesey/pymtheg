@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { projectRoot } from "../architecture/code-links-store.js";
+import { otherPlansLine } from "../architecture/other-plans.js";
 import {
   mkdirSync,
   mkdtempSync,
@@ -141,6 +143,8 @@ export async function printPlanStatus(
         },
       ),
     );
+  const others = otherPlansLine(await projectRoot(input.root));
+  if (others) lines.push(others);
   process.stdout.write(lines.join("\n") + "\n");
 }
 

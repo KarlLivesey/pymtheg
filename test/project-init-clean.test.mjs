@@ -3,6 +3,7 @@ import "./isolated-config.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  cp,
   mkdtemp,
   mkdir,
   writeFile,
@@ -19,6 +20,8 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import {
   readWorkspace,
+  findWorkspace,
+  checkoutTrust,
   initializeWorkspace,
 } from "../dist/project/workspace.js";
 import { loadConfig } from "../dist/project/config.js";
@@ -306,7 +309,7 @@ test("after init in a mixed-code repository with legacy data, every entry point 
       assert.equal(await readFile(join(root, key), "utf8"), before[key]);
   }));
 
-test("nested folders and monorepo packages open their parent; a nested Git root is independent", () =>
+test("nested folders and monorepo packages open their parent; one that is named, or a nested Git root, is independent", () =>
   fixture(async (root) => {
     const parent = await initializeWorkspace(root, "Monorepo");
     const packageRoot = join(root, "packages/api");
@@ -315,6 +318,15 @@ test("nested folders and monorepo packages open their parent; a nested Git root 
     assert.match(result.stdout, /opened Monorepo at /);
     assert.ok(result.stdout.includes(root));
     assert.deepEqual(await readdir(packageRoot), []);
+    // The same folder, named from elsewhere, is meant itself: also one that
+    // is not there yet.
+    for (const name of ["packages/api", "packages/new"]) {
+      const named = ok(cli(root, "init", name));
+      const at = join(root, name);
+      assert.ok(named.stdout.includes(`that of Monorepo at ${root} stays`));
+      assert.equal((await findWorkspace(at)).root, at);
+      assert.equal(await checkoutTrust(at), "source-only");
+    }
     const nested = join(root, "nested-repo");
     await mkdir(nested);
     git(nested, "init", "--quiet");
@@ -323,6 +335,33 @@ test("nested folders and monorepo packages open their parent; a nested Git root 
     );
     assert.equal(own.root, nested);
     assert.notEqual(own.workspace.id, parent.workspace.id);
+    // Whoever plans in one folder is told which others have a plan, by the way
+    // from where they stand: not one that Git ignores, of another checkout, or
+    // without a record.
+    git(root, "init", "--quiet");
+    const plan = (...args) => cli(root, "plan", ...args);
+    ok(plan("start", "v1", "--root", "packages/api"));
+    ok(plan("add", "R1", "--title", "One", "--root", "packages/api"));
+    for (const other of ["apps/shop", "scratch/old", "branches/topic"])
+      await cp(
+        join(packageRoot, ".pymtheg/design"),
+        join(root, other, ".pymtheg/design"),
+        { recursive: true },
+      );
+    await writeFile(join(root, ".gitignore"), "scratch/\n");
+    await writeFile(join(root, "branches/topic/.git"), "gitdir: elsewhere\n");
+    await mkdir(join(root, "packages/new/.pymtheg/design/versions"));
+    const read = "Read one: pymtheg plan status --root apps/shop\n";
+    assert.ok(
+      plan("status").stderr.endsWith(
+        `\nOther plans in this repository: apps/shop, packages/api. ${read}`,
+      ),
+    );
+    assert.ok(
+      ok(plan("status", "--root", "packages/api")).stdout.endsWith(
+        `\nOther plans in this repository: apps/shop. ${read}`,
+      ),
+    );
   }));
 
 test("init recovers from interrupted publication steps without changing existing metadata", () =>
@@ -456,7 +495,7 @@ test("name and ownership errors never suggest repairing valid metadata", () =>
       [
         nested,
         "Other",
-        `This folder belongs to “Original” at ${root}. Initialize outside that project to create a separate workspace.`,
+        `This folder belongs to “Original” at ${root}. For a plan of its own, name it from the folder above: pymtheg init "nested"`,
       ],
     ]) {
       const result = cli(cwd, "init", ".", "--name", name);
