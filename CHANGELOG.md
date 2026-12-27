@@ -19,7 +19,7 @@ Upgrading from 0.9.25 does not change your planning database, and your code is n
 ### Photos
 
 - `pymtheg feedback say "Cut off" --photo phone.jpg` adds a photo to feedback, and `--photo` with `write` to a remark under a question. PNG, JPEG or WebP, up to 20 MB and 50 million pixels each, four at a time (#2866).
-- The picture itself stays out of Git. That there is one, its size and what its file is called goes with the message (#2866).
+- The picture itself stays out of Git. The message says that there is one, how large it is, and a name made from its content; the name of your own file is not kept (#2866).
 - **Agents that work in the project can look at it**, and then it goes to whoever runs that agent. They can add photos too, from the project or the system's temporary folder (#2866).
 - To share one with everybody, a person takes it into the design: `pymtheg feedback photo F-7K3M a3f1 --with-design`, up to 1 MB. The command says what that means and does nothing until you add `--yes`. Once you commit and push, others have it, and **Git keeps it for good**, also after you remove it (#2866).
 - Pymtheg's copy leaves out where, when and with what a photo was taken; your own file stays as it is. What one sees in the picture stays: look at it before you share it (#2866).
