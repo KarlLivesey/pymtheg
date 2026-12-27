@@ -1407,6 +1407,27 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
         (await next("N9", { withOthers: false })).elsewhere,
         undefined,
       );
+      // Studio says it too, once it is asked to look.
+      const studio = await startStudio({ path: twice });
+      const remarks = async () => {
+        const answer = await fetch(
+          new URL("/api/plan-versions/elsewhere", studio.url),
+          { headers: { Authorization: "Bearer " + studio.token } },
+        );
+        return Object.entries(await answer.json()).flatMap(
+          ([id, { elsewhere = [] }]) =>
+            elsewhere.map(({ worktree }) => [id, worktree]),
+        );
+      };
+      try {
+        assert.deepEqual(await remarks(), [["N9", name]]);
+        assert.deepEqual(await remarks(), [["N9", name]]);
+        await changePlanVersion({ ...there, action: "drop", item: "N9" });
+        assert.deepEqual(await remarks(), []);
+        await changePlanVersion({ ...there, action: "replan", item: "N9" });
+      } finally {
+        await studio.close();
+      }
       const told = await projectReport({ ...at, you: sam });
       assert.equal(told.report.version.looksBuilt.count, 1);
       assert.ok(

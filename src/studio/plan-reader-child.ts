@@ -9,7 +9,7 @@ import {
   answerPlan,
   type ChildAsk,
   type ChildReply,
-  type OpenPlan,
+  type PlanHeld,
 } from "./plan-reader.js";
 import { createStudioService } from "./service.js";
 
@@ -17,7 +17,7 @@ process.on("disconnect", () => process.exit());
 const send = (reply: ChildReply) => process.send!(reply);
 
 const service = createStudioService(process.argv[2]!);
-const held: { plan?: OpenPlan } = {};
+const held: PlanHeld = {};
 // Studio watches the files; this process has its word for them.
 let notices: number | null = null;
 registerSource(service.root, {

@@ -23,6 +23,7 @@ import {
 } from "../architecture/plan-versions-store.js";
 import { StudioError } from "./service.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
+import { remarksElsewhere } from "./elsewhere-look.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
 
 const name = z.string().min(1).max(60);
@@ -160,6 +161,13 @@ export function planVersionRoutes(
               : {}),
           }),
         );
+      // What is said beside records of other worktrees: asked for once what
+      // is next is shown.
+      if (
+        req.method === "GET" &&
+        url.pathname === "/api/plan-versions/elsewhere"
+      )
+        return send(await remarksElsewhere(service, options.signal));
       // What to build next, in build order (one page).
       if (req.method === "GET" && url.pathname === "/api/plan-versions/next") {
         const readiness = url.searchParams.get("readiness");

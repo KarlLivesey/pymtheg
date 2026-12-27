@@ -9,7 +9,7 @@
  * How a record stands there says the plan there, as it was last loaded and
  * indexed. Nothing is written there and nothing is waited for; where it cannot
  * be told, nothing is said. */
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -34,6 +34,7 @@ import {
   type Reading,
 } from "./questions-read.js";
 import { recordsHeld } from "./report-held.js";
+import { onThisMachine } from "./question-talk-files.js";
 import { withOwnScope, keepRequestSnapshot } from "./request-scope.js";
 import type { PlanItem } from "./schema.js";
 import { closeArchitectureStore, openArchitectureStore } from "./store.js";
@@ -141,6 +142,34 @@ function stateOf(root: string) {
     }),
   );
   return { mark: marks.join(), last: new Date(last).toISOString() };
+}
+
+const changedAt = (path: string) =>
+  statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+/** Another whenever `othersHave` could say something else. It is told by the
+ * times of files, and no store is opened for it. */
+export function elsewhereMark(
+  root: string,
+  others: readonly OtherCheckout[],
+): string {
+  const one = (of: string) => {
+    try {
+      const talk = join(of, onThisMachine),
+        folder = join(of, designFolder);
+      return [
+        stateOf(of).mark,
+        branchOf(of),
+        ["plan/records", "links", "versions"].map((name) =>
+          changedAt(join(folder, name)),
+        ),
+        existsSync(talk) &&
+          readdirSync(talk).map((name) => [name, changedAt(join(talk, name))]),
+      ];
+    } catch {
+      return "closed";
+    }
+  };
+  return JSON.stringify([root, ...others.map((other) => other.root)].map(one));
 }
 
 /** What the plan there says of a record. */
@@ -325,17 +354,17 @@ export const askedElsewhere = (
   return found;
 };
 
-export async function othersHave(
+/** Looks at one worktree after the other, and rests after each: whoever looks
+ * can do something else before the next. */
+export async function* lookElsewhere(
   others: readonly OtherCheckout[],
   { outstanding, asked: questions }: OwnPlan,
-  signal?: AbortSignal,
-): Promise<OthersHave> {
+): AsyncGenerator<undefined, OthersHave> {
   const built = new Map<string, There[]>(),
     asked = new Map<string, string[]>(),
     unread: string[] = [];
   if (outstanding.size)
     for (const other of others) {
-      signal?.throwIfAborted();
       // One that is closed to us, locked, damaged, or of a release that keeps
       // it otherwise is told, and stops nothing.
       try {
@@ -351,8 +380,21 @@ export async function othersHave(
       } catch {
         unread.push(other.name);
       }
+      yield;
     }
   return { built, asked, unread };
+}
+export async function othersHave(
+  others: readonly OtherCheckout[],
+  own: OwnPlan,
+  signal?: AbortSignal,
+): Promise<OthersHave> {
+  const look = lookElsewhere(others, own);
+  for (;;) {
+    signal?.throwIfAborted();
+    const { done, value } = await look.next();
+    if (done) return value;
+  }
 }
 
 /** Where a record of this plan looks built: the same words are, by code that

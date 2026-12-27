@@ -6,7 +6,14 @@ import type {
   PlanListRow,
   PlanListVersion,
 } from "../../../src/shared/plan-list";
+import {
+  askedThereWords,
+  looksBuiltBriefly,
+  looksBuiltWords,
+  type Remarks,
+} from "../../../src/shared/elsewhere";
 import { shownRecordId } from "../display";
+import { remarkOf } from "../plan/useElsewhere";
 import { Button } from "../ui/Button";
 import { StateMark } from "../ui/StateMark";
 import { shownItemState } from "../ui/state";
@@ -28,6 +35,7 @@ export function firstSentence(text: string): string {
 
 export function NextToBuild({
   list,
+  elsewhere,
   most,
   acceptance,
   unsaid,
@@ -41,6 +49,8 @@ export function NextToBuild({
   onRetry,
 }: {
   list: Read<PlanList>;
+  /** What is said beside records of other worktrees. */
+  elsewhere: Remarks;
   /** How many are named here. */
   most: number;
   /** When the first record is done, as it says itself; "" says nothing, or is
@@ -74,7 +84,12 @@ export function NextToBuild({
         <NotRead error={list.error} rows={5} onRetry={onRetry} />
       ) : first ? (
         <>
-          <First row={first} acceptance={acceptance} onOpen={onOpen} />
+          <First
+            row={first}
+            remark={remarkOf(elsewhere, first)}
+            acceptance={acceptance}
+            onOpen={onOpen}
+          />
           {rest.length > 0 && (
             <ol>
               {rest.slice(0, most - 1).map((row) => (
@@ -88,7 +103,7 @@ export function NextToBuild({
                     <span className="home-name">{row.name}</span>
                     <code>{shownRecordId(row.id)}</code>
                     <span className="home-why">
-                      {row.trouble?.brief ?? toAnswer[row.kind]}
+                      {whyOf(row, remarkOf(elsewhere, row))}
                     </span>
                   </RecordLink>
                 </li>
@@ -134,6 +149,17 @@ export function NextToBuild({
   );
 }
 
+/** What is wrong with it, else where else it is, else what it waits for. */
+function whyOf(
+  { trouble, kind }: PlanListRow,
+  remark: Remarks[string] | undefined,
+): string | undefined {
+  if (trouble && !trouble.waits) return trouble.brief;
+  if (remark?.elsewhere) return looksBuiltBriefly(remark.elsewhere);
+  if (trouble) return trouble.brief;
+  return remark?.askedThere?.map(askedThereWords).join(", ") ?? toAnswer[kind];
+}
+
 /** The mark says how it stands, its name what it is. */
 const Mark = ({ row }: { row: PlanListRow }) => (
   <StateMark state={shownItemState(row.status, row.kind)}>
@@ -143,10 +169,12 @@ const Mark = ({ row }: { row: PlanListRow }) => (
 
 function First({
   row,
+  remark,
   acceptance,
   onOpen,
 }: {
   row: PlanListRow;
+  remark: Remarks[string] | undefined;
   acceptance: string;
   onOpen: (record: string) => void;
 }) {
@@ -159,6 +187,16 @@ function First({
         {row.gist && (
           <span className="home-gist">{firstSentence(row.gist)}</span>
         )}
+        {[
+          ...(remark?.elsewhere ?? []).map((one) =>
+            looksBuiltWords(one, new Date()),
+          ),
+          ...(remark?.askedThere ?? []).map(askedThereWords),
+        ].map((words) => (
+          <span key={words} className="home-look">
+            {capital(words)}
+          </span>
+        ))}
         {row.trouble ? (
           // Where even the first waits, nothing can begin before what it
           // waits for is settled.
