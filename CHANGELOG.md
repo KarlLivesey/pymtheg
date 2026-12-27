@@ -1,5 +1,31 @@
 # Changes
 
+## 0.9.21
+
+Questions are now in Studio: see what waits for your answer as soon as you open it, answer with one press or in your own words, and go on with the talk under it. Answering a question no longer raises a false alarm.
+
+Upgrading from 0.9.20 does not change your planning database, and nothing is indexed again.
+
+### Studio: questions
+
+- Home begins with what waits for you. The question that holds up most is open and can be answered there; up to three more stand below it. A number at Home and beside "Questions" says how many wait (#2835).
+- "Next to build" and "Needs attention" on Home leave questions out, since these have their own place now. The lists they lead to say how many are left out and can show them (#2835).
+- Plan has a new view, "Questions": what waits for you, what waits for others, and what was answered, each with what it holds up and what rests on it (#2831).
+- Answer with one press on a choice, or in your own words. What stands in the field goes along with a choice. If something is built on your answer already, you are asked before it changes (#2831).
+- "Ask … back" decides nothing. While somebody has asked you back, "Reply" comes first and "Decide" stands beside it (#2834).
+- "Undo" takes your last answer back, as long as nobody has said anything since and the decision was not edited in the plan. It stays in the history (#2834).
+- Answers and what is said between them are shown together in order of time. You can add something to a settled question without changing the decision, and agree when an agent says that it is resolved (#2834).
+- What you write is kept over another view, a reload, a save that fails, and somebody else's answer (#2831).
+- If Git has no name for you here, or you do not trust the project, Studio asks once who you are (#2834).
+
+### Fixes
+
+- After you answered a question, its decision and what had waited for it stood under "Needs attention" as "a linked record changed". That is gone, also for answers given with 0.9.20. Evidence that was recorded for another answer is still told as out of date (#2834).
+
+### For scripts
+
+- Studio's HTTP interface has `/api/questions`, `/api/questions/one`, `/api/questions/answer`, `/api/questions/take-back` and `/api/questions/write` (#2831, #2834).
+
 ## 0.9.20
 
 People and agents can now ask each other questions about a plan. When you answer a question that is for you, your answer becomes a decision you can look up later. In Studio, Designs works on a phone, from reading a result to mending a line.
