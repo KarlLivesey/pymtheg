@@ -12,16 +12,13 @@ import {
 } from "../shared/project-sentence.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { happened, type Happened } from "./happened.js";
-import type { PlanCode } from "./plan-code.js";
-import { openWaits, planBuildOrder } from "./plan-next.js";
+import { planBuildOrder } from "./plan-next.js";
 import { withPlan } from "./plan-snapshot.js";
 import { PlanVersionError } from "./plan-versions.js";
-import type { PlanReading } from "./plan-version-shape.js";
 import * as table from "./plan-versions-table.js";
-import { chunks } from "./view.js";
 import { howFar, planVersionStatus } from "./plan-version-status.js";
 import { listQuestions, type QuestionList } from "./questions-list.js";
-import type { You } from "./questions-read.js";
+import { heldUpBy, reading, type Reading, type You } from "./questions-read.js";
 import { isFeedback } from "./question-talk-files.js";
 import { readingPoint, type ReadingPoint } from "./report-point.js";
 
@@ -37,6 +34,9 @@ export interface Since {
   /** Nothing has happened since this was read last, at that time: so it still
    * looks back to before that. */
   nothingSince?: string;
+  /** So many more were not here at the last reading and have a day from before
+   * it: they are among those since `from`. */
+  late?: { count: number; from: string };
 }
 export interface Shown<T> {
   total: number;
@@ -147,7 +147,7 @@ async function askedSince(
     );
   if (!found.at)
     throw refuse(
-      `When ${text} was started is not kept on this machine. Give a day like 2026-12-20.`,
+      `When ${text} was started is not known here. Give a day like 2026-12-20.`,
     );
   return {
     at: found.at,
@@ -164,26 +164,30 @@ const countsIn = (found: Counted, kind: (typeof kinds)[number]) => {
 };
 const sum = (counts: readonly number[] = []) =>
   counts.reduce((a, b) => a + b, 0);
-/** The same as one number for each kind, from the first of the times on or
- * from `from`, the last of them. */
-function inOne(found: Happened, from?: string): Counted {
-  const { since, built, changes, answered, resolved } = found,
-    first = from ?? since;
-  const one = <T extends { counts: number[]; latest: { at: string }[] }>(
+/** The same from `first` on, with one number for each kind. */
+function inOne(
+  { built, changes, answered, resolved }: Happened,
+  first: string,
+  count: (kind: (typeof kinds)[number]) => number,
+): Counted {
+  const one = <T extends { latest: { at: string }[] }>(
+    kind: (typeof kinds)[number],
     all: T,
   ): T => ({
     ...all,
-    counts: [sum(from === undefined ? all.counts : all.counts.slice(-1))],
+    counts: [count(kind)],
     latest: all.latest.filter(({ at }) => at >= first),
   });
   return {
-    built: "counts" in built ? one(built) : built,
-    changes: "counts" in changes ? one(changes) : changes,
-    answered: one(answered),
-    resolved: "counts" in resolved ? one(resolved) : resolved,
+    built: "counts" in built ? one("built", built) : built,
+    changes: "counts" in changes ? one("changes", changes) : changes,
+    answered: one("answered", answered),
+    resolved: "counts" in resolved ? one("resolved", resolved) : resolved,
   };
 }
 
+/** How far back it is looked for what came late. */
+const lateDays = 14;
 /** What happened since whoever reads it last read, and from where the next
  * report looks back once this one was read. */
 async function sinceLastRead(
@@ -192,55 +196,62 @@ async function sinceLastRead(
   person: string,
   now: Date,
 ): Promise<{ since: Since; found: Counted; point: ReadingPoint }> {
-  const known = readingPoint(root, person),
-    first = midnightBefore(now, 6).toISOString();
-  // One from a clock that was ahead tells nothing.
-  const point =
-    known && known.from <= known.read && known.read < now.toISOString()
-      ? known
-      : undefined;
-  const bounds = point
-    ? point.from < point.read
-      ? [point.from, point.read]
-      : [point.read]
-    : [first];
-  const found = await happened({ ...input, bounds, most: mostOfAKind });
-  const shownOf = (one: Counted) =>
-    Object.fromEntries(kinds.map((kind) => [kind, sum(countsIn(one, kind))]));
-  const read = now.toISOString();
-  if (!point)
-    return {
-      since: { at: first, because: "first-look", said: "in the last 7 days" },
-      found: inOne(found),
-      point: { from: first, wasRead: false, read, shown: shownOf(found) },
-    };
-  const isNew = kinds.some((kind) => countsIn(found, kind)?.at(-1)),
-    // Brought by Git say, with a day from before: it was not shown yet.
-    isLate = kinds.some(
-      (kind) =>
-        sum(countsIn(found, kind)?.slice(0, -1)) > (point.shown[kind] ?? 0),
+  const read = now.toISOString(),
+    known = readingPoint(root, person),
+    // One from a clock that was ahead tells nothing.
+    last = known && known.read < read ? known : undefined;
+  const from = last?.from ?? midnightBefore(now, 6).toISOString(),
+    base = midnightBefore(now, lateDays).toISOString();
+  const bounds = [
+    ...new Set([base, from, ...(last ? [last.base, last.read] : [])]),
+  ].sort();
+  const all = await happened({ ...input, bounds, most: mostOfAKind });
+  /** How many of a kind from one of these times on, up to another. */
+  const count = (kind: (typeof kinds)[number], first: string, end?: string) =>
+    sum(
+      countsIn(all, kind)?.filter(
+        (_, i) =>
+          bounds[i]! >= first && (end === undefined || bounds[i]! < end),
+      ),
     );
-  if (isNew && !isLate) {
-    const newer = inOne(found, point.read);
+  const total = (first: string, end?: string) =>
+    sum(kinds.map((kind) => count(kind, first, end)));
+  // What is not known is left out: once it is, it was not told yet.
+  const point = {
+    read,
+    base,
+    known: Object.fromEntries(
+      kinds.flatMap((kind) =>
+        countsIn(all, kind) ? [[kind, count(kind, base)]] : [],
+      ),
+    ),
+  };
+  const back = (at: string) => inOne(all, at, (kind) => count(kind, at));
+  if (!last)
     return {
-      since: {
-        at: point.read,
-        because: "read",
-        said: `since ${moment(point.read, now)}`,
-      },
-      found: newer,
-      point: { from: point.read, wasRead: true, read, shown: shownOf(newer) },
+      since: { at: from, because: "first-look", said: "in the last 7 days" },
+      found: back(from),
+      point: { ...point, from, wasRead: false, late: 0 },
     };
-  }
+  const cameLate = sum(
+    kinds.map((kind) =>
+      Math.max(0, count(kind, last.base, last.read) - (last.known[kind] ?? 0)),
+    ),
+  );
+  const isNew = total(last.read) > 0 || cameLate > 0,
+    at = isNew ? last.read : last.from,
+    wasRead = isNew || last.wasRead,
+    late = isNew ? cameLate : last.late;
   return {
     since: {
-      at: point.from,
-      because: point.wasRead ? "read" : "first-look",
-      said: `since ${point.wasRead ? moment(point.from, now) : dayName(new Date(point.from), now)}`,
-      ...(isNew || isLate ? {} : { nothingSince: point.read }),
+      at,
+      because: wasRead ? "read" : "first-look",
+      said: `since ${wasRead ? moment(at, now) : dayName(new Date(at), now)}`,
+      ...(isNew ? {} : { nothingSince: last.read }),
+      ...(late ? { late: { count: late, from: last.base } } : {}),
     },
-    found: inOne(found),
-    point: { ...point, read, shown: shownOf(found) },
+    found: back(at),
+    point: { ...point, from: at, wasRead, late },
   };
 }
 
@@ -265,39 +276,25 @@ export interface ReportInput extends CodeLinkOptions {
   since?: string | undefined;
   now?: Date;
 }
-/** The group of the open version with most records that wait for answers to
- * these questions: each by the first question it waits for. */
-function heldGroup(
-  db: Database,
-  plan: PlanReading,
-  code: PlanCode,
-  questions: ReadonlySet<string>,
-): Standing["held"] {
-  const open = table.openVersion(db)?.id;
-  if (open === undefined) return undefined;
-  const isQuestion = (id: string) =>
-    plan.records.progressFacts(id)?.kind === "question";
-  const waiting = new Map<string, string>();
-  for (const [item, on] of openWaits(db, plan, code)) {
-    // Most wait for none of yours: only then is it looked at.
-    if (![...on.keys()].some((id) => questions.has(id))) continue;
-    const first = [...on.keys()].find(isQuestion);
-    if (first !== undefined && questions.has(first) && !isQuestion(item))
-      waiting.set(item, first);
-  }
-  const groups = new Map<string, string[]>();
-  for (const chunk of chunks(waiting.keys()))
-    for (const [item, { group }] of table.entriesOf(db, open, chunk))
-      if (group)
-        groups.set(group, [...(groups.get(group) ?? []), waiting.get(item)!]);
-  const [most] = [...groups].sort(([, a], [, b]) => b.length - a.length);
-  return (
-    most && {
-      group: most[0],
-      records: most[1].length,
-      answers: new Set(most[1]).size,
-    }
+/** The records that wait for answers to these questions, those behind them too,
+ * as the list counts them (`holdsUp`); their group, where all are in one. */
+function heldBy(now: Reading, questions: readonly string[]): Standing["held"] {
+  const heldUp = heldUpBy(now),
+    held = questions.map(heldUp).filter((ids) => ids.length),
+    records = new Set(held.flat());
+  if (!records.size) return undefined;
+  const db = now.store!.db,
+    open = table.openVersion(db)?.id,
+    entries = open && table.entriesOf(db, open, [...records]);
+  const groups = new Set(
+    [...records].map((id) => (entries && entries.get(id)?.group) || ""),
   );
+  const [group] = groups.size === 1 ? groups : [];
+  return {
+    ...(group ? { group } : {}),
+    records: records.size,
+    answers: held.length,
+  };
 }
 /** What a project says that has no plan yet: nothing, and no refusal. */
 const orNoPlan = <T>(read: Promise<T>): Promise<T | undefined> =>
@@ -337,9 +334,12 @@ export async function projectReport(
     ));
   else {
     since = await askedSince(common, asked, now);
-    found = inOne(
-      await happened({ ...common, bounds: [since.at], most: mostOfAKind }),
-    );
+    const all = await happened({
+      ...common,
+      bounds: [since.at],
+      most: mostOfAKind,
+    });
+    found = inOne(all, since.at, (kind) => sum(countsIn(all, kind)));
   }
   const ready = (limit: number, work?: "answer") =>
     orNoPlan(
@@ -357,21 +357,17 @@ export async function projectReport(
     listQuestions({ ...common, you, limit: mostOfAKind, withYours: true }),
     ready(mostOfAKind + toAnswer),
   ]);
-  const facts = await orNoPlan(
-    withPlan({ ...common, orEmpty: true }, false, ({ db }, plan, code) => ({
-      records: plan.records
-        .kindStatusCounts()
-        .reduce((n, { count }) => n + count, 0),
-      held: mine.yours?.length
-        ? heldGroup(
-            db,
-            plan,
-            code,
-            new Set(mine.yours.map(({ question }) => question)),
-          )
-        : undefined,
-    })),
-  );
+  const facts = await reading(common, (now) => ({
+    records: now.plan.records
+      .kindStatusCounts()
+      .reduce((n, { count }) => n + count, 0),
+    held: mine.yours?.length
+      ? heldBy(
+          now,
+          mine.yours.map(({ question }) => question),
+        )
+      : undefined,
+  }));
   const canBuild = (order?.ready ?? 0) - toAnswer;
   const feedback = (mine.yours ?? []).filter(({ said }) =>
       isFeedback(said.split(" ")[0]!),
@@ -429,7 +425,7 @@ export async function projectReport(
           }
         : {}),
       waits: { questions, feedback },
-      ...(facts?.held ? { held: facts.held } : {}),
+      ...(facts.held ? { held: facts.held } : {}),
     }).join(" "),
     since,
     forYou: {
@@ -437,7 +433,7 @@ export async function projectReport(
       items: waitsOf(mine, Math.min(mine.waitsForYou, mostOfAKind)),
     },
     ...(version ? { version } : {}),
-    records: facts?.records ?? 0,
+    records: facts.records,
     stuck: {
       total:
         held.length +

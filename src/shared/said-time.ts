@@ -26,3 +26,9 @@ export function moment(iso: string, now: Date): string {
 /** The midnight that so many days before `now` began with. */
 export const midnightBefore = (now: Date, days: number): Date =>
   new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+/** `2026-12-20`, as a command takes it. */
+export const dayOf = (iso: string): string => {
+  const date = new Date(iso),
+    two = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+};

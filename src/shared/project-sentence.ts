@@ -17,8 +17,9 @@ export interface Standing {
   /** What waits for whoever is told: questions, and what was said of the
    * project. Nothing where that is not known. */
   waits?: { questions: number; feedback: number };
-  /** The group with most records that wait for their answers. */
-  held?: { group: string; records: number; answers: number };
+  /** How many records wait for their answers, those behind them too; the group
+   * where all of them are in one. */
+  held?: { group?: string; records: number; answers: number };
 }
 /** The project in two short sentences: how far it is, and what waits for
  * whoever is told, the most important first. */
@@ -33,7 +34,7 @@ export function sentencesOf({ version, waits, held }: Standing): string[] {
         : !total
           ? `${name} has no records yet.`
           : done === total
-            ? `${name} has everything done.`
+            ? `${name} is done.`
             : done === 0
               ? `${name} has ${many(total, "record", "records")} to build.`
               : `${name} has ${done.toLocaleString("en")} of its ${total.toLocaleString("en")} records done.`,
@@ -43,7 +44,7 @@ export function sentencesOf({ version, waits, held }: Standing): string[] {
   const { questions, feedback } = waits;
   if (held)
     said.push(
-      `${capital(few(held.records, "record", "records"))} in ${held.group} ${held.records === 1 ? "waits" : "wait"} for ${few(held.answers, "answer", "answers")} from you.`,
+      `${capital(few(held.records, "record", "records"))}${held.group ? ` in ${held.group}` : ""} ${held.records === 1 ? "waits" : "wait"} for ${few(held.answers, "answer", "answers")} from you.`,
     );
   else if (questions)
     said.push(

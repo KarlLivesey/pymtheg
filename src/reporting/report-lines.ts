@@ -9,7 +9,7 @@ import type {
   Waits,
 } from "../architecture/report.js";
 import { many } from "../shared/project-sentence.js";
-import { moment } from "../shared/said-time.js";
+import { dayOf, moment } from "../shared/said-time.js";
 
 const records = (n: number) => many(n, "record", "records");
 /** "at 09:12", "yesterday, 17:40". */
@@ -53,7 +53,7 @@ function stuckRow(one: Stuck): [string, string] {
   if (one.of === "cycle")
     return [
       one.records.join(", "),
-      "wait for each other, so none of them can be started",
+      `wait for each other, so ${one.records.length === 2 ? "neither" : "none of them"} can be started`,
     ];
   if (one.of === "code-gone")
     return [
@@ -70,7 +70,11 @@ function stuckRow(one: Stuck): [string, string] {
 }
 
 /** How far the version is, beyond what the first sentence says. */
-function howFarLines({ version, records: all }: ProjectReport): string[] {
+function howFarLines({
+  version,
+  records: all,
+  happened,
+}: ProjectReport): string[] {
   if (!all)
     return [
       version?.open
@@ -84,9 +88,14 @@ function howFarLines({ version, records: all }: ProjectReport): string[] {
     left = total - done;
   if (!total)
     return [
-      `  ${inPlan}, none of them in this version. Add one: pymtheg plan add RECORD`,
+      `  ${inPlan}, ${all === 1 ? "and it is not" : "none of them"} in this version. Add ${all === 1 ? "it" : "one"}: pymtheg plan add RECORD`,
     ];
   if (!left) return ["  Finish it, and start the next: pymtheg plan finish ID"];
+  if ("unknown" in happened.built)
+    return [
+      `  ${records(left)} ${left === 1 ? "is" : "are"} left. Whether ${left === 1 ? "it is" : "they are"} built is not known: the code has not been read.`,
+      "  Read it: pymtheg graph index",
+    ];
   const waits = left - canBuild - toAnswer - unchecked;
   if (canBuild === left)
     return [
@@ -170,8 +179,6 @@ function happenedLines({ built, changes, answered, resolved }: Counted) {
 /** What is not known is said, and does not stand there as none. */
 const unknownLines = ({ built, changes, resolved }: Counted): string[] =>
   [
-    "unknown" in built &&
-      "Which records got their code is not known: the code has not been read. Read it: pymtheg graph index",
     "hasUndated" in built &&
       built.hasUndated &&
       "A record built by changing older code is not counted here: the day is not known.",
@@ -195,6 +202,11 @@ export function reportLines(report: ProjectReport, now: Date): string[] {
     ...section("For you", [
       ...inColumns(forYou.items.map(waitsRow)),
       ...more(forYou),
+      ...(forYou.items[0]
+        ? [
+            `  Read and answer: pymtheg questions read ${forYou.items[0].question}`,
+          ]
+        : []),
     ]),
     ...section("How far", howFarLines(report)),
     ...section("Stuck", [
@@ -209,14 +221,21 @@ export function reportLines(report: ProjectReport, now: Date): string[] {
     ]),
     ...section(
       since.nothingSince
-        ? `Nothing new since you read this, ${readAt(since.nothingSince, now)}. ${capital(since.said)}:`
+        ? `Nothing new since you read this ${readAt(since.nothingSince, now)}. It said then:`
         : since.because === "read"
           ? `Since you last read this, ${readAt(since.at, now)}`
           : capital(since.said),
       [
         ...(happened.length
           ? happened
-          : ["  Nothing that is counted here happened."]),
+          : since.late
+            ? []
+            : ["  Nothing that is counted here happened."]),
+        ...(since.late
+          ? [
+              `  ${since.late.count.toLocaleString("en")} more with an older day ${since.late.count === 1 ? "was" : "were"} not here when you read this before. All of it: pymtheg report --since ${dayOf(since.late.from)}`,
+            ]
+          : []),
         ...unknownLines(report.happened),
       ],
     ),

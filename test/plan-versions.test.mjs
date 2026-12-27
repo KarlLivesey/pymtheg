@@ -80,6 +80,7 @@ import { planShownStates } from "../dist/architecture/plan-shown-state.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { whyOf } from "../dist/architecture/questions-why.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
+import { projectReport } from "../dist/architecture/report.js";
 import { happened } from "../dist/architecture/happened.js";
 import { changesToMain } from "../dist/shared/git-changes.js";
 import { writeLocalTrust } from "../dist/project/local-trust.js";
@@ -1378,6 +1379,11 @@ test("plan versions: built comes from code links; finish needs every item built,
         (await codeLinkHistory(options)).entries,
       );
       assert.deepEqual(await designAt(clone), await designAt(root));
+      // A version was started when it was, and not when it was cloned.
+      const startOf = async (at) =>
+        (await projectReport({ ...at, you: { is: "person" }, since: "v1" }))
+          .report.since.at;
+      assert.equal(await startOf(cloned), await startOf(options));
       // Nobody set it up, and what it keeps of its own stays out of Git.
       const inClone = (...args) =>
         String(execFileSync("git", args, { cwd: clone, stdio: "pipe" }));
