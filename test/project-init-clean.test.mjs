@@ -3,6 +3,7 @@ import "./isolated-config.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  cp,
   mkdtemp,
   mkdir,
   writeFile,
@@ -334,6 +335,33 @@ test("nested folders and monorepo packages open their parent; one that is named,
     );
     assert.equal(own.root, nested);
     assert.notEqual(own.workspace.id, parent.workspace.id);
+    // Whoever plans in one folder is told which others have a plan, by the way
+    // from where they stand: not one that Git ignores, of another checkout, or
+    // without a record.
+    git(root, "init", "--quiet");
+    const plan = (...args) => cli(root, "plan", ...args);
+    ok(plan("start", "v1", "--root", "packages/api"));
+    ok(plan("add", "R1", "--title", "One", "--root", "packages/api"));
+    for (const other of ["apps/shop", "scratch/old", "branches/topic"])
+      await cp(
+        join(packageRoot, ".pymtheg/design"),
+        join(root, other, ".pymtheg/design"),
+        { recursive: true },
+      );
+    await writeFile(join(root, ".gitignore"), "scratch/\n");
+    await writeFile(join(root, "branches/topic/.git"), "gitdir: elsewhere\n");
+    await mkdir(join(root, "packages/new/.pymtheg/design/versions"));
+    const read = "Read one: pymtheg plan status --root apps/shop\n";
+    assert.ok(
+      plan("status").stderr.endsWith(
+        `\nOther plans in this repository: apps/shop, packages/api. ${read}`,
+      ),
+    );
+    assert.ok(
+      ok(plan("status", "--root", "packages/api")).stdout.endsWith(
+        `\nOther plans in this repository: apps/shop. ${read}`,
+      ),
+    );
   }));
 
 test("init recovers from interrupted publication steps without changing existing metadata", () =>

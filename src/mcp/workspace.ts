@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { noNews, type News } from "../architecture/questions-news.js";
+import { otherPlansLine } from "../architecture/other-plans.js";
 import { designFilesReport } from "../architecture/design-report.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
 import {
@@ -348,6 +349,9 @@ export async function project(
     inventoryId,
     options,
   );
+  const others = options.offset
+    ? ""
+    : otherPlansLine(workspace.root, workspace.root);
   return {
     ...page,
     initialised: page.workspace !== null,
@@ -362,6 +366,7 @@ export async function project(
       : {}),
     // The store and the shared design files on different revisions.
     ...(page.workspace ? await designFilesReport(workspace.root) : {}),
+    ...(others ? { otherPlans: others } : {}),
     ...(page.workspace === null
       ? {
           initialisation: `This project is not initialised: it has no .pymtheg/project.json. Trusted lets the languages' official tools run on it, as building it would; source only: ${sourceOnlyMeaning} ${trustNextStep}`,

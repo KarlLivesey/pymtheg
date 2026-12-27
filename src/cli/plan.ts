@@ -10,6 +10,7 @@ import { z } from "zod";
 import { useGraphRunner } from "../architecture/code-links.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { projectRoot } from "../architecture/code-links-store.js";
+import { otherPlansLine } from "../architecture/other-plans.js";
 import { keepDesign, keptAside } from "../architecture/design-load.js";
 import { chosenIn } from "../architecture/design-question.js";
 import { planDrift } from "../architecture/plan-drift.js";
@@ -215,6 +216,14 @@ async function fileItems(values: Map<string, string>) {
     );
   return items.data;
 }
+
+/** Where there is no plan, those of the repository are named. */
+const plansBeside = (args: readonly string[]) => {
+  const at = args.indexOf("--root");
+  return projectRoot(at < 0 ? undefined : args[at + 1])
+    .then((root) => otherPlansLine(root).replace(/^(?=.)/, "\n"))
+    .catch(() => "");
+};
 
 export async function planCommand(
   args: string[],
@@ -599,7 +608,8 @@ export async function planCommand(
         : "error";
     const message =
       (error instanceof Error ? error.message : String(error)) +
-      (code === "item-not-found" ? unknownRecordHint : "");
+      (code === "item-not-found" ? unknownRecordHint : "") +
+      (code === "no-plan" ? await plansBeside(args) : "");
     const exitCode = signal.aborted ? 130 : code === "unfinished-items" ? 1 : 3;
     if (json)
       process.stdout.write(
