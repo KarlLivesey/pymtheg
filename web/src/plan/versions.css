@@ -1,0 +1,274 @@
+/* SPDX-License-Identifier: MIT */
+.plan-versions {
+  display: grid;
+  gap: var(--space-8);
+  max-width: 1200px;
+  padding: var(--space-2) var(--space-4) var(--space-8);
+}
+.plan-versions > :is(p, form, header, .code-index-notice, .version-now) {
+  margin: 0;
+}
+.plan-versions h3 {
+  margin: 0;
+  font-family: var(--title);
+  font-size: var(--text-title);
+  line-height: 1.25;
+}
+.plan-versions ul,
+.plan-versions ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.version-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: baseline;
+}
+.version-top h3 {
+  font-size: var(--text-display);
+}
+.version-top h3 small {
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: var(--text-body);
+  font-weight: 400;
+}
+.version-top p {
+  margin: 0;
+  color: var(--ink-2);
+}
+.version-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  margin-left: auto;
+}
+.version-tools .version-picker {
+  margin: 0;
+  font-weight: 400;
+}
+/* What is asked for with a button. */
+.version-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  align-items: end;
+  padding: var(--space-4);
+  border-radius: var(--corner-panel);
+  background: var(--surface);
+}
+.version-form > p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.version-form > label {
+  display: grid;
+  gap: var(--space-1);
+}
+.version-form > :not(p, label, .button) {
+  flex: 1 1 20rem;
+  max-width: 32rem;
+}
+.version-form > .button.primary {
+  order: 1;
+}
+.version-now {
+  display: grid;
+  grid-template-columns: minmax(0, 660px) minmax(260px, 1fr);
+  gap: var(--space-8) 64px;
+  align-items: start;
+}
+.version-now > section {
+  display: grid;
+  gap: var(--space-3);
+}
+.version-now > section > p {
+  margin: 0;
+}
+.version-now ol > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: baseline;
+  min-height: var(--row);
+  padding: 7px 0;
+}
+.version-now ol > li > .state-mark {
+  align-self: center;
+}
+.version-now .text-link {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
+.next-why .text-link {
+  display: inline;
+}
+.version-now ol > li > .text-link {
+  max-width: calc(100% - 26px);
+  font-weight: 500;
+  text-align: left;
+}
+.version-now code {
+  color: var(--ink-2);
+}
+.next-why {
+  margin-left: auto;
+  color: var(--ink-2);
+  text-align: right;
+}
+.version-before li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 0 var(--space-3);
+  padding: 6px 0;
+}
+.version-before li > :is(a, .text-link) {
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+}
+.version-before li > :is(a, .text-link):is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.version-before small {
+  grid-column: 2;
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.version-before .state-mark {
+  align-self: start;
+  margin-top: 4px;
+}
+.version-part {
+  border-top: 1px solid var(--line);
+}
+.version-part + .version-part {
+  margin-top: calc(-1 * var(--space-8));
+}
+.version-part > summary {
+  padding: var(--space-3) 0;
+  cursor: pointer;
+}
+.version-part > summary > strong {
+  font-family: var(--title);
+  font-size: var(--text-group);
+  font-weight: 640;
+}
+.version-part > summary > small {
+  margin-left: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.version-part > :not(summary) {
+  margin: var(--space-2) 0 var(--space-6);
+}
+/* Its name stands above it already. */
+.version-part > section > h3:first-child {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.planned-records small {
+  margin-left: var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.version-records {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+}
+.version-records > .button {
+  margin-left: auto;
+}
+/* Which of the work: one choice of three. */
+.work-readiness {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.work-readiness label {
+  position: relative;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--corner);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.work-readiness label:has(:checked) {
+  background: var(--selection);
+  color: var(--ink);
+  font-weight: 600;
+}
+.work-readiness label:has(:focus-visible) {
+  outline: 2px solid var(--action);
+}
+.work-readiness input {
+  position: absolute;
+  opacity: 0;
+}
+/* A list, not a grid of cells. */
+.plan-versions .data-table,
+.plan-versions .data-table thead {
+  background: none;
+}
+.plan-versions .data-table th {
+  padding: var(--space-1) var(--space-3) var(--space-1) 0;
+  font-weight: 400;
+}
+.plan-versions .data-table td {
+  padding: 9px var(--space-3) 9px 0;
+  border-color: var(--line);
+  vertical-align: top;
+}
+@media (max-width: 1100px) {
+  .version-now {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .plan-versions .planned-records td {
+    padding: 0;
+  }
+  .plan-versions .planned-records td:empty {
+    display: none;
+  }
+  .plan-versions {
+    gap: var(--space-6);
+    padding-inline: var(--space-3);
+  }
+  .version-tools {
+    margin-left: 0;
+  }
+  .version-now ol > li {
+    position: relative;
+    padding-left: 26px;
+  }
+  .version-now ol > li > .state-mark {
+    position: absolute;
+    top: 11px;
+    left: 0;
+  }
+  .version-now ol > li > .text-link {
+    max-width: 100%;
+  }
+  .next-why {
+    flex: 1 0 100%;
+    min-width: 0;
+    margin-left: 0;
+    text-align: left;
+  }
+}
+@media (forced-colors: active) {
+  .work-readiness label:has(:checked) {
+    outline: 2px solid Highlight;
+  }
+}

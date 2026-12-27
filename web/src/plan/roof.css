@@ -1,9 +1,12 @@
 /* SPDX-License-Identifier: MIT */
 .roof {
   display: grid;
-  grid-template-columns: minmax(0, 880px) auto;
+  /* As wide as its slates need, so that what explains them stands near. */
+  grid-template-columns:
+    minmax(0, min(880px, 15.5rem + var(--longest) * 50px))
+    auto;
   justify-content: start;
-  gap: var(--space-4) var(--space-8);
+  gap: var(--space-4) 48px;
   align-items: end;
   --line-high: 26px;
   --apart: 2px;

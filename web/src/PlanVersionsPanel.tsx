@@ -29,6 +29,18 @@ import { CodeIndexNotice } from "./ReindexCode";
 import { shownRecordId } from "./display";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 import { SaveButton } from "./SaveButton";
+import { Button } from "./ui/Button";
+import { versionName } from "../../src/shared/project-sentence";
+import type { IsYours } from "./plan/slates";
+import { VersionPart } from "./plan/VersionPart";
+import {
+  BeforeFinished,
+  useVersionRoof,
+  VersionRoof,
+} from "./plan/VersionStanding";
+import "./plan/versions.css";
+
+const bare = (id: string) => id.replace(/^plan:/, "");
 
 interface Counts {
   total: number;
@@ -78,6 +90,8 @@ export function PlanVersionsPanel({
   changes = 0,
   changedAt = 0,
   goTo,
+  isYours,
+  onOpenGroup,
 }: {
   onChanged: () => void;
   onOpenRecord: (item: string) => void;
@@ -86,6 +100,9 @@ export function PlanVersionsPanel({
   changedAt?: number;
   /** Where someone comes to; another `count` each time. */
   goTo?: { at: ViewPart; count: number } | undefined;
+  /** Whether a question is one that whoever is here answers. */
+  isYours: IsYours;
+  onOpenGroup: (group: string) => void;
 }) {
   const [selected, setSelected] = useState("");
   const [toBuildOnly, setToBuildOnly] = useState(false);
@@ -101,15 +118,13 @@ export function PlanVersionsPanel({
   // Both stand once the versions are read.
   const nextName = useRef<HTMLInputElement>(null);
   const reviews = useRef<HTMLHeadingElement>(null);
-  const cameTo = useRef(0);
-  useEffect(() => {
-    if (!goTo || cameTo.current === goTo.count) return;
-    const part = goTo.at === "form" ? nextName.current : reviews.current;
-    if (!part || !status) return;
-    cameTo.current = goTo.count;
-    part.scrollIntoView({ block: "start" });
-    part.focus({ preventScroll: true });
-  }, [goTo, status]);
+  /** What is done seldom stands behind a button, until it is asked for or
+   * something is written in it. */
+  const [isAdding, setIsAdding] = useState(false),
+    [isFinishing, setIsFinishing] = useState(false),
+    [leftForm, setLeftForm] = useState(0);
+  const isAskedFor = goTo?.at === "form" && goTo.count !== leftForm;
+  const isFormOpen = isFinishing || isAskedFor || !!(nextId || nextTitle);
   const [marking, setMarking] = useState<ScopeDraft | null>(null);
   const [adding, setAdding] = useState<PickedRecord | null>(null);
   const [addGroup, setAddGroup] = useState("");
@@ -244,68 +259,204 @@ export function PlanVersionsPanel({
   const choice = selected || v?.id || "";
   const switching = !!selected && v?.id !== selected;
   const versionSelect = useRef<HTMLSelectElement>(null);
-  const recordFilter = useRef<HTMLInputElement>(null);
+  /** Those one has opened; the records of a finished version are what it is. */
+  const [parts, setParts] = useState({
+    records: false,
+    reviews: false,
+    drift: false,
+  });
+  const openPart = (part: keyof typeof parts, isOpen = true) =>
+    setParts((old) =>
+      old[part] === isOpen ? old : { ...old, [part]: isOpen },
+    );
+  const reviewsAsked = goTo?.at === "reviews" ? goTo.count : 0,
+    [reviewsShown, setReviewsShown] = useState(0);
+  if (reviewsAsked !== reviewsShown) {
+    setReviewsShown(reviewsAsked);
+    if (reviewsAsked) openPart("reviews");
+  }
+  const cameTo = useRef(0);
+  useEffect(() => {
+    if (!goTo || cameTo.current === goTo.count) return;
+    const part = goTo.at === "form" ? nextName.current : reviews.current;
+    if (!part || !status) return;
+    cameTo.current = goTo.count;
+    part.scrollIntoView({ block: "start" });
+    part.focus({ preventScroll: true });
+  }, [goTo, status, isFormOpen, parts.reviews]);
+  const lost = useRef<HTMLHeadingElement>(null);
+  const roof = useVersionRoof(reads);
+  /** The same as its slate shows. */
+  const held = new Set(
+    roof?.roof?.courses.flatMap(({ slates }) =>
+      (slates ?? [])
+        .filter(({ waitsForAnswers }) => waitsForAnswers?.some(isYours))
+        .map(({ id }) => bare(id)),
+    ),
+  );
+  const showPart = (part: HTMLElement | null) => {
+    part?.focus({ preventScroll: true });
+    part?.scrollIntoView({ block: "start" });
+  };
   const canStart = status && !status.versions.some((x) => x.status === "open");
   const open = v?.status === "open";
-  const bare = (id: string) => id.replace(/^plan:/, "");
   const filtering = status?.toBuildOnly !== toBuildOnly;
   const stale = status?.graph?.staleFiles ?? [];
   const content = (
     <Activity mode={loaded ? "visible" : "hidden"}>
+      {status?.versions.length ? (
+        <header className="version-top">
+          {v && !switching && (
+            <>
+              <h3>
+                {versionName(v)}
+                {!open && <small> finished</small>}
+              </h3>
+              <p aria-label="Version progress">
+                {open && roof?.builtUnknown
+                  ? `${v.progress.total.toLocaleString("en")} ${v.progress.total === 1 ? "record" : "records"}; what is built is not known`
+                  : progressText(v.progress)}
+              </p>
+            </>
+          )}
+          <div className="version-tools">
+            {(status.versionsTotal > 1 || switching) && (
+              <span className="version-picker">
+                <PlanVersionPicker
+                  label="Version"
+                  showId
+                  plan={status}
+                  selected={choice}
+                  select={versionSelect}
+                  onChoose={chooseVersion}
+                />
+              </span>
+            )}
+            {open && !switching && !isFormOpen && (
+              <Button onClick={() => setIsFinishing(true)}>
+                Finish this version
+              </Button>
+            )}
+          </div>
+        </header>
+      ) : status ? (
+        <p className="muted">No plan version yet.</p>
+      ) : null}
       <CodeIndexNotice
         reads={reads}
         staleFiles={stale.length}
         onIndexed={() => readNow(versions.current, read)}
       />
-      {status?.versions.length ? (
-        <div className="version-picker">
-          <PlanVersionPicker
-            label="Version"
-            showId
-            plan={status}
-            selected={choice}
-            select={versionSelect}
-            onChoose={chooseVersion}
-          />
-          {v && !switching && (
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => {
-                recordFilter.current?.focus();
-                recordFilter.current?.scrollIntoView({ block: "center" });
-              }}
-            >
-              Jump to planned records
-            </button>
-          )}
-        </div>
-      ) : status ? (
-        <p className="muted">No plan version yet.</p>
-      ) : null}
       {switching && !readError && (
         <p role="status">Reading version {selected}…</p>
       )}
+      {!switching && ((open && isFormOpen) || canStart) ? (
+        <form
+          className="version-form"
+          aria-label={open ? "Finish version" : "Start version"}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next = {
+              id: nextId.trim(),
+              ...(nextTitle.trim() ? { title: nextTitle.trim() } : {}),
+            };
+            void change(
+              open
+                ? { action: "finish", next, expectedEntries: v?.entriesDigest }
+                : { action: "start", ...next },
+              () => {
+                chooseVersion("");
+                setNextId("");
+                setNextTitle("");
+                setIsFinishing(false);
+                setLeftForm(goTo?.count ?? 0);
+              },
+            );
+          }}
+        >
+          {open && (
+            <p>
+              What is still to build goes on in the next version, or is dropped
+              or carried below first.
+            </p>
+          )}
+          <label>
+            {open ? "Next version name" : "New version name"}{" "}
+            <input
+              ref={nextName}
+              autoFocus={isFinishing}
+              value={nextId}
+              required
+              maxLength={60}
+              onChange={(e) => setNextId(e.target.value)}
+            />
+          </label>{" "}
+          <label>
+            Title{" "}
+            <input
+              value={nextTitle}
+              maxLength={240}
+              onChange={(e) => setNextTitle(e.target.value)}
+            />
+          </label>{" "}
+          {open && (
+            <Button
+              onClick={() => {
+                setIsFinishing(false);
+                setLeftForm(goTo?.count ?? 0);
+                setNextId("");
+                setNextTitle("");
+              }}
+            >
+              Cancel
+            </Button>
+          )}
+          <SaveButton
+            look="primary"
+            type="submit"
+            disabled={busy || !nextId.trim()}
+          >
+            {open ? "Finish and start next" : "Start version"}
+          </SaveButton>
+        </form>
+      ) : null}
       {v && !switching ? (
         <>
-          <div className="version-progress">
-            <h3>
-              Version {v.id}
-              {v.title ? `: ${v.title}` : ""} ({v.status})
-            </h3>
-            <p aria-label="Version progress">{progressText(v.progress)}</p>
-          </div>
+          {v.note ? <p className="version-note">{v.note}</p> : null}
           {open && (
-            <NextToBuild
-              key={v.id}
-              version={v.id}
-              reads={reads}
-              refresh={() => readNow(versions.current, read)}
-              onOpenRecord={onOpenRecord}
-            />
+            <>
+              <VersionRoof
+                list={roof}
+                isYours={isYours}
+                onOpenRecord={onOpenRecord}
+                onOpenGroup={onOpenGroup}
+              />
+              <div className="version-now">
+                <NextToBuild
+                  key={v.id}
+                  version={v.id}
+                  reads={reads}
+                  refresh={() => readNow(versions.current, read)}
+                  isYours={isYours}
+                  isHeld={(item) => held.has(item)}
+                  onOpenRecord={onOpenRecord}
+                />
+                <BeforeFinished
+                  list={roof}
+                  isYours={isYours}
+                  reads={reads}
+                  missingCode={v.missingCodeTotal}
+                  onReviews={() => {
+                    openPart("reviews");
+                    // Once it is there.
+                    requestAnimationFrame(() => showPart(reviews.current));
+                  }}
+                  onMissing={() => showPart(lost.current)}
+                />
+              </div>
+            </>
           )}
-          {v.note ? <p>{v.note}</p> : null}
-          {v.groups.some((g) => g.group) ? (
+          {!open && v.groups.some((g) => g.group) ? (
             <table className="data-table" aria-label="Progress by group">
               <thead>
                 <tr>
@@ -316,7 +467,7 @@ export function PlanVersionsPanel({
               <tbody>
                 {v.groups.map((g) => (
                   <tr key={g.group}>
-                    <td>{g.group || "(no group)"}</td>
+                    <td>{g.group || "No group"}</td>
                     <td>{progressText(g.progress)}</td>
                   </tr>
                 ))}
@@ -325,7 +476,9 @@ export function PlanVersionsPanel({
           ) : null}
           {v.missingCodeTotal ? (
             <section aria-label="Planned code no longer there">
-              <h4>Planned code no longer there ({v.missingCodeTotal})</h4>
+              <h4 ref={lost} tabIndex={-1}>
+                Planned code no longer there ({v.missingCodeTotal})
+              </h4>
               <ul>
                 {v.missingCode.map((m) => (
                   <li key={m.item}>
@@ -343,147 +496,145 @@ export function PlanVersionsPanel({
               </ul>
             </section>
           ) : null}
-          <h3>Planned records</h3>
-          <label>
-            <input
-              ref={recordFilter}
-              type="checkbox"
-              checked={toBuildOnly}
-              onChange={(e) => {
-                setReadError("");
-                setToBuildOnly(e.target.checked);
-              }}
-            />{" "}
-            Show only records to build
-          </label>
-          {filtering && !readError && <p role="status">Reading records…</p>}
-          {!filtering && toBuildOnly && !v.itemsTotal && (
-            <p role="status">No records left to build in this version.</p>
-          )}
-          {!filtering && status && (
-            <PlannedRecords
-              key={v.id}
-              first={v}
-              revision={status.revision}
-              toBuildOnly={toBuildOnly}
-              refresh={() => readNow(versions.current, read)}
-              onOpenRecord={onOpenRecord}
-              busy={busy}
-              change={change}
-              takeBack={takeBack}
-              draft={marking}
-              setDraft={setMarking}
-            />
-          )}
-          {open ? (
-            <form
-              aria-label="Add records to this version"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!adding) return;
-                void change(
-                  {
-                    action: "plan",
-                    items: [
-                      {
-                        item: bare(adding.id),
-                        ...(addGroup.trim() ? { group: addGroup.trim() } : {}),
-                        // Offered as not in this version: refused if it is now.
-                        expectedEntry: null,
-                      },
-                    ],
-                  },
-                  () => {
+          <VersionPart
+            name="Its records"
+            about={`${v.progress.total.toLocaleString("en")}: add, drop, carry to the next or leave out`}
+            isOpen={parts.records || !open}
+            onOpen={(isOpen) => openPart("records", isOpen)}
+          >
+            <div className="version-records">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={toBuildOnly}
+                  onChange={(e) => {
+                    setReadError("");
+                    setToBuildOnly(e.target.checked);
+                  }}
+                />{" "}
+                Show only records to build
+              </label>
+              {open && !isAdding && !adding && (
+                <Button onClick={() => setIsAdding(true)}>Add records</Button>
+              )}
+            </div>
+            {open && (isAdding || adding) ? (
+              <form
+                className="version-form"
+                aria-label="Add records to this version"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!adding) return;
+                  void change(
+                    {
+                      action: "plan",
+                      items: [
+                        {
+                          item: bare(adding.id),
+                          ...(addGroup.trim()
+                            ? { group: addGroup.trim() }
+                            : {}),
+                          // Offered as not in this version: refused if it is now.
+                          expectedEntry: null,
+                        },
+                      ],
+                    },
+                    () => {
+                      setAdding(null);
+                      setAddGroup("");
+                    },
+                  );
+                }}
+              >
+                <RecordPicker
+                  key={`${v.id}:${saves}`}
+                  label="Add a record"
+                  scope="plan"
+                  notInVersion={v.id}
+                  placeholder="Search the plan's records not in this version"
+                  onPick={setAdding}
+                />
+                {adding ? (
+                  <p>
+                    Adding {shownRecordId(adding.id)} {adding.name} (
+                    {adding.kind})
+                  </p>
+                ) : null}
+                <label>
+                  Group{" "}
+                  <input
+                    value={addGroup}
+                    maxLength={120}
+                    onChange={(e) => setAddGroup(e.target.value)}
+                  />
+                </label>{" "}
+                <Button
+                  onClick={() => {
+                    setIsAdding(false);
                     setAdding(null);
                     setAddGroup("");
-                  },
-                );
-              }}
-            >
-              <RecordPicker
-                key={`${v.id}:${saves}`}
-                label="Add a record"
-                scope="plan"
-                notInVersion={v.id}
-                placeholder="Search the plan's records not in this version"
-                onPick={setAdding}
+                  }}
+                >
+                  Close
+                </Button>
+                <SaveButton
+                  look="primary"
+                  type="submit"
+                  disabled={busy || !adding}
+                >
+                  Add to {v.id}
+                </SaveButton>
+              </form>
+            ) : null}
+            {filtering && !readError && <p role="status">Reading records…</p>}
+            {!filtering && toBuildOnly && !v.itemsTotal && (
+              <p role="status">No records left to build in this version.</p>
+            )}
+            {!filtering && status && (
+              <PlannedRecords
+                key={v.id}
+                first={v}
+                revision={status.revision}
+                toBuildOnly={toBuildOnly}
+                refresh={() => readNow(versions.current, read)}
+                onOpenRecord={onOpenRecord}
+                busy={busy}
+                change={change}
+                takeBack={takeBack}
+                draft={marking}
+                setDraft={setMarking}
               />
-              {adding ? (
-                <p>
-                  Adding {shownRecordId(adding.id)} {adding.name} ({adding.kind}
-                  )
-                </p>
-              ) : null}
-              <label>
-                Group{" "}
-                <input
-                  value={addGroup}
-                  maxLength={120}
-                  onChange={(e) => setAddGroup(e.target.value)}
-                />
-              </label>{" "}
-              <SaveButton type="submit" disabled={busy || !adding}>
-                Add to {v.id}
-              </SaveButton>
-            </form>
-          ) : null}
+            )}
+          </VersionPart>
         </>
       ) : null}
-      {!switching && (open || canStart) ? (
-        <form
-          aria-label={open ? "Finish version" : "Start version"}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const next = {
-              id: nextId.trim(),
-              ...(nextTitle.trim() ? { title: nextTitle.trim() } : {}),
-            };
-            void change(
-              open
-                ? { action: "finish", next, expectedEntries: v?.entriesDigest }
-                : { action: "start", ...next },
-              () => {
-                chooseVersion("");
-                setNextId("");
-                setNextTitle("");
-              },
-            );
-          }}
-        >
-          <label>
-            {open ? "Next version name" : "New version name"}{" "}
-            <input
-              ref={nextName}
-              value={nextId}
-              required
-              maxLength={60}
-              onChange={(e) => setNextId(e.target.value)}
-            />
-          </label>{" "}
-          <label>
-            Title{" "}
-            <input
-              value={nextTitle}
-              maxLength={240}
-              onChange={(e) => setNextTitle(e.target.value)}
-            />
-          </label>{" "}
-          <SaveButton type="submit" disabled={busy || !nextId.trim()}>
-            {open ? "Finish and start next" : "Start version"}
-          </SaveButton>
-        </form>
-      ) : null}
-      <ReviewGates
-        reads={reads}
-        heading={reviews}
-        onOpenRecord={onOpenRecord}
-      />
       {status && (
-        <VersionDrift
-          reads={reads}
-          onOpenRecord={onOpenRecord}
-          onOpenCode={onOpenCode}
-        />
+        <VersionPart
+          name="Review gates"
+          about="who has to accept what before it counts"
+          isOpen={parts.reviews}
+          onOpen={(isOpen) => openPart("reviews", isOpen)}
+        >
+          <ReviewGates
+            reads={reads}
+            heading={reviews}
+            onOpenRecord={onOpenRecord}
+          />
+        </VersionPart>
+      )}
+      {status && (
+        <VersionPart
+          name="Plan and code compared"
+          about="what records are connected in one and not in the other"
+          isOpen={parts.drift}
+          onOpen={(isOpen) => openPart("drift", isOpen)}
+        >
+          <VersionDrift
+            reads={reads}
+            onOpenRecord={onOpenRecord}
+            onOpenCode={onOpenCode}
+          />
+        </VersionPart>
       )}
     </Activity>
   );

@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: MIT
+// The open version at a glance: its roof, and beside what comes next all that
+// stands between it and being finished, each leading to where it is.
+import type { ReactNode } from "react";
+import type { PlanList } from "../../../src/shared/plan-list";
+import { writeAddress, type Address } from "../address";
+import { versionName } from "../../../src/shared/project-sentence";
+import type { Gate } from "../ReviewTargets";
+import { usePanelRead } from "../usePanelRead";
+import { usePhone } from "../useCompactArchitecture";
+import { StateMark } from "../ui/StateMark";
+import { shownState, waitsForYou, type ShownState } from "../ui/state";
+import { Roof } from "./Roof";
+import { countLooks, type IsYours } from "./slates";
+
+const roofOf = "architecture/plan-list?view=next&withRoof=1&offset=0&limit=1";
+
+/** The open version by its groups, read again with every read of the panel. */
+export const useVersionRoof = (reads: number) =>
+  usePanelRead<PlanList>(roofOf, reads).last;
+
+export function VersionRoof({
+  list,
+  isYours,
+  onOpenRecord,
+  onOpenGroup,
+}: {
+  list: PlanList | undefined;
+  isYours: IsYours;
+  onOpenRecord: (item: string) => void;
+  onOpenGroup: (group: string) => void;
+}) {
+  const isPhone = usePhone();
+  if (!list?.roof || !list.version) return null;
+  return (
+    <Roof
+      roof={list.roof}
+      name={versionName(list.version)}
+      isYours={isYours}
+      isPhone={isPhone}
+      onOpen={(id) => onOpenRecord(id.replace(/^plan:/, ""))}
+      onGroup={onOpenGroup}
+    />
+  );
+}
+
+/** Nothing stands between: it says so. */
+export function BeforeFinished({
+  list,
+  isYours,
+  reads,
+  missingCode,
+  onReviews,
+  onMissing,
+}: {
+  list: PlanList | undefined;
+  isYours: IsYours;
+  reads: number;
+  /** Records whose linked code is gone. */
+  missingCode: number;
+  onReviews: () => void;
+  onMissing: () => void;
+}) {
+  const reviews = usePanelRead<{ gates: Gate[] }>(
+    "plan-versions/reviews",
+    reads,
+  ).last;
+  if (!list?.roof) return null;
+  const { half, slipped } = countLooks(list.roof.counts, isYours);
+  const rows: ReactNode[] = [];
+  const many = (n: number, one: string, more: string) =>
+    n === 1 ? `1 record ${one}` : `${n.toLocaleString("en")} records ${more}`;
+  // Questions of one's own, and what cannot be built before.
+  const held = list.roof.counts.filter((one) =>
+      one.waitsForAnswers?.some(isYours),
+    ),
+    asked = new Set(
+      held.flatMap(({ waitsForAnswers = [] }) =>
+        waitsForAnswers.filter(isYours),
+      ),
+    ).size,
+    behind = held.reduce(
+      (n, { kind, count }) => n + (kind === "question" ? 0 : count),
+      0,
+    );
+  if (asked)
+    rows.push(
+      <Row
+        key="waits"
+        state={waitsForYou}
+        title={`${asked.toLocaleString("en")} ${asked === 1 ? "question waits" : "questions wait"} for you`}
+        to={{ view: "plan", show: "questions" }}
+      >
+        {behind
+          ? `${behind.toLocaleString("en")} ${behind === 1 ? "record" : "records"} behind ${asked === 1 ? "it" : "them"}`
+          : "nothing else waits for that"}
+      </Row>,
+    );
+  if (half)
+    rows.push(
+      <Row
+        key="half"
+        state={shownState("unverified")}
+        title={many(half, "is not checked", "are not checked")}
+        to={{ view: "plan", state: "unverified" }}
+      >
+        code is linked, and could not be compared
+      </Row>,
+    );
+  if (slipped)
+    rows.push(
+      <Row
+        key="slipped"
+        state={shownState("changed")}
+        title={many(slipped, "drifted", "drifted")}
+        to={{ view: "plan", show: "attention" }}
+      >
+        the code changed after it was looked at
+      </Row>,
+    );
+  if (missingCode)
+    rows.push(
+      <Row
+        key="missing"
+        state={shownState("missing")}
+        title={many(missingCode, "lost its code", "lost their code")}
+        onOpen={onMissing}
+      >
+        what was linked is no longer there
+      </Row>,
+    );
+  for (const gate of reviews?.gates ?? [])
+    if (gate.accepted < gate.targets)
+      rows.push(
+        <Row
+          key={`gate ${gate.id}`}
+          state={shownState("planned")}
+          title={gate.title || gate.id}
+          onOpen={onReviews}
+        >
+          {gate.accepted.toLocaleString("en")} of{" "}
+          {gate.targets.toLocaleString("en")} accepted
+        </Row>,
+      );
+  return (
+    <section
+      className="version-before"
+      aria-labelledby="version-before-heading"
+    >
+      <h3 id="version-before-heading">Before it is finished</h3>
+      {rows.length ? (
+        <ul>{rows}</ul>
+      ) : (
+        <p className="muted">
+          {list.builtUnknown
+            ? "The code was not read yet, so what is built is not known."
+            : list.version?.done === list.version?.total
+              ? "Nothing: it can be finished."
+              : "Only what is still to build."}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Row({
+  state,
+  title,
+  to,
+  onOpen,
+  children,
+}: {
+  state: ShownState;
+  title: string;
+  to?: Address;
+  onOpen?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <li>
+      <StateMark state={state}>{""}</StateMark>
+      {to ? (
+        <a href={writeAddress(to)}>{title}</a>
+      ) : (
+        <button type="button" className="text-link opens" onClick={onOpen}>
+          {title}
+        </button>
+      )}
+      <small>{children}</small>
+    </li>
+  );
+}

@@ -201,18 +201,20 @@ try {
   // ready, in the version's order.
   await expect(
     panel.getByRole("list", { name: "Next to build" }).getByRole("listitem"),
-  ).toHaveText(["Start (R1) — ready", "Total (R2) — ready"]);
-  await expect(panel).toContainText(
-    "2 of 2 ready now; each later record waits for the ones it names.",
-  );
+  ).toHaveText([/Start\s*R1\s*can begin/, /Total\s*R2\s*can begin/]);
+  await expect(panel).toContainText("All can begin now.");
   // Current work precedes the scope controls, even on a short screen.
-  const ready = panel.getByRole("button", { name: "Start (R1)", exact: true });
+  const ready = panel
+    .getByRole("list", { name: "Next to build" })
+    .getByRole("button", { name: "Start", exact: true });
   await expect(ready).toBeInViewport({ ratio: 1 });
-  const jump = panel.getByRole("button", { name: "Jump to planned records" });
-  await jump.press("Tab");
-  await expect(ready).toBeFocused();
+  /** What is seldom needed is one press away, and stays open. */
+  const openPart = (name) =>
+    panel.locator("summary").filter({ hasText: name }).press("Enter");
   await page.setViewportSize({ width: 1920, height: 1080 });
   const nextName = panel.getByLabel("Next version name");
+  await panel.getByRole("button", { name: "Finish this version" }).click();
+  await expect(nextName).toBeFocused();
   await nextName.fill("v2");
   await ready.press("Enter");
   await expect(
@@ -241,6 +243,7 @@ try {
   await expect(old).toHaveCount(0);
   await expect(finishing).not.toHaveAttribute("aria-disabled");
   const items = panel.getByRole("table", { name: "Planned records" });
+  await openPart("Its records");
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts unchanged",
   );
@@ -273,6 +276,7 @@ try {
   // The link checks below use the record list and detail side by side.
   await page.setViewportSize({ width: 1280, height: 800 });
   // Drift: total calls start, and the plan has no R2–R1 connection.
+  await openPart("Plan and code compared");
   await expect(panel.getByRole("region", { name: "Drift" })).toContainText(
     "1 not in the plan",
   );
@@ -377,6 +381,7 @@ try {
   await later.goto(app.url);
   await later.getByRole("link", { name: "Plan", exact: true }).click();
   await later.getByRole("button", { name: "Versions", exact: true }).click();
+  await later.locator("summary").filter({ hasText: "Its records" }).click();
   const start1 = later.getByRole("row", { name: /R1 Start/ });
   await start1.getByRole("button", { name: /^Actions for/ }).click();
   await start1.getByRole("menuitem", { name: /^Disable/ }).click();
@@ -392,8 +397,6 @@ try {
   await later.close();
   await expect(progress).toHaveText("0 of 2 built, 1 carried, 1 to build");
   const remaining = panel.getByLabel("Show only records to build");
-  await jump.press("Enter");
-  await expect(remaining).toBeFocused();
   await remaining.check();
   await expect(items.locator("tbody tr")).toHaveText([/R1 Start/]);
   await start.press("Enter");
@@ -415,7 +418,7 @@ try {
   const finish = panel.getByRole("form", { name: "Finish version" });
   await finish.getByRole("button", { name: "Finish and start next" }).click();
   await expect(
-    panel.getByRole("heading", { name: "Version v2 (open)" }),
+    panel.getByRole("heading", { name: "Version 2", exact: true }),
   ).toBeVisible();
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "planned",
@@ -465,15 +468,16 @@ try {
   );
   // R1, dropped from v1, is an existing record: add it to v2 from here.
   const add = panel.getByRole("form", { name: "Add records to this version" });
+  await panel.getByRole("button", { name: "Add records" }).click();
   // A searched page from the server: R2, already in v2, is not offered.
   await add.getByLabel("Add a record").fill("R");
   await expect(add.getByText("1 match", { exact: true })).toBeVisible();
   await add.getByRole("button", { name: "R1 Start (requirement)" }).click();
   await add.getByLabel("Group").fill("core");
   await add.getByRole("button", { name: "Add to v2" }).click();
-  await expect(
-    items.getByRole("row", { name: /R1 Start \[core\]/ }),
-  ).toContainText("planned");
+  await expect(items.getByRole("row", { name: /R1 Start core/ })).toContainText(
+    "planned",
+  );
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 2 to build",
   );
@@ -488,10 +492,8 @@ try {
   const queue = panel.getByRole("list", { name: "Next to build" });
   await panel.getByRole("radio", { name: "All (3)" }).press("ArrowRight");
   await expect(queue.getByRole("listitem")).toHaveCount(2);
-  await panel.getByRole("radio", { name: "Ready (2)" }).press("ArrowRight");
-  await expect(queue.getByRole("listitem")).toHaveText([
-    /Refund .*waits for Start/,
-  ]);
+  await panel.getByRole("radio", { name: "Can begin (2)" }).press("ArrowRight");
+  await expect(queue.getByRole("listitem")).toHaveText([/Refund.*after Start/]);
   await page.getByRole("button", { name: "List", exact: true }).click();
   await page.locator(".plan-row").filter({ hasText: "Total" }).first().click();
   const linked = page.getByRole("region", { name: "Linked code" });
@@ -712,12 +714,15 @@ try {
   await expect(picker).toHaveValue("v1");
   await expect(panel.getByText("Reading version v1")).toBeVisible();
   await expect(finish).toHaveCount(0);
+  await expect(
+    panel.getByRole("button", { name: "Finish this version" }),
+  ).toHaveCount(0);
   const v2Read = page.waitForResponse(/\/api\/plan-versions\?version=v2$/);
   await picker.selectOption("v2");
   releaseV1();
   await v2Read;
   await expect(
-    panel.getByRole("heading", { name: "Version v2 (open)" }),
+    panel.getByRole("heading", { name: "Version 2", exact: true }),
   ).toBeVisible();
   await expect(picker).toHaveValue("v2");
   await page.unroute(v1Read);
@@ -743,7 +748,7 @@ try {
   await picker.selectOption("v1");
   await expect(picker.locator("option:checked")).toHaveText("v1 (finished)");
   await expect(
-    panel.getByRole("heading", { name: "Version v1 (finished)" }),
+    panel.getByRole("heading", { name: "Version 1 finished" }),
   ).toBeVisible();
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 dropped, 1 carried",
@@ -757,8 +762,6 @@ try {
   await panel.getByRole("button", { name: "Previous records" }).press("Enter");
   await expect(items.locator("tbody tr")).toHaveText([/R1 Start/]);
   await expect(items).toBeFocused();
-  await jump.press("Enter");
-  await expect(remaining).toBeFocused();
   await expect(items.getByRole("button")).toHaveCount(0);
   await page.unroute(v1Read);
   // Home follows what happens elsewhere, and says who did it.
