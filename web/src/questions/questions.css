@@ -327,3 +327,55 @@
   color: var(--ink-2);
   cursor: pointer;
 }
+.ask,
+.ask-fields {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.ask-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ask p {
+  margin: 0;
+}
+.ask-with,
+.ask-about,
+.ask-choice,
+.ask .ask-waits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.ask-with > select {
+  flex: 0 1 12rem;
+}
+.ask-about {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ask summary {
+  min-height: var(--control);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.ask-more {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+.ask-more > :is(.field, .ask-choice) {
+  width: 100%;
+}
+.ask-choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ask-choice > input {
+  flex: 1 1 10rem;
+}
