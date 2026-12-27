@@ -68,7 +68,9 @@ export interface Reason {
   overruled?: { title: string; by?: string };
   /** What whoever offered the choices would have taken. */
   pick?: { by?: string; title: string; why?: string };
-  notTaken: { title: string; means?: string }[];
+  /** That is what was taken: its reason is one for what stands. */
+  tookPick?: true;
+  notTaken: { title: string; means?: string; isPick?: true }[];
   /** What stood earlier, the latest first. */
   before: { title: string; by?: string; at?: string }[];
   /** What was said since, the latest first. */
@@ -376,13 +378,15 @@ function answer(now: Reading, about: string, target: Target): Why {
   } else {
     const one = named(now, about)!;
     if (isQuestion(one)) add({ subject: one, way: [], rank: 0 });
-    else if (one.kind === "question" || one.kind === "decision")
-      add({ subject: subjectOf(now, one), way: [], rank: 0 });
-    else starts = [{ record: one.id, how: "" }];
+    else {
+      // What it says itself, and then what was asked about it.
+      if (one.kind === "question" || one.kind === "decision")
+        add({ subject: subjectOf(now, one), way: [], rank: 0 });
+      starts = [{ record: one.id, how: "" }];
+    }
   }
   const passed = climb(now, starts, add);
   const all = [...found.values()].sort((a, b) => a.rank - b.rank);
-  const isDirect = target.is === "record" && !starts.length;
   const said = all.filter((one) => says(now, one.subject));
   why.reasonsTotal = said.length;
   why.reasons = said.slice(0, reasonsShown).map((one) => reasonOf(now, one));
@@ -390,14 +394,13 @@ function answer(now: Reading, about: string, target: Target): Why {
     .filter((one) => !said.includes(one))
     .flatMap((one) => undecided(now, one))
     .slice(0, reasonsShown);
-  if (isDirect || !said.length)
-    why.fallen = all
-      .filter((one) => !said.includes(one))
-      .flatMap((one) => fallen(now, one))
-      .slice(0, reasonsShown);
+  why.fallen = all
+    .filter((one) => !said.includes(one) && (!said.length || !one.rank))
+    .flatMap((one) => fallen(now, one))
+    .slice(0, reasonsShown);
   if (!said.length)
     why.nearest = passed
-      .filter(({ detail }) => detail.trim())
+      .filter(({ id, detail }) => detail.trim() && !found.has(id))
       .slice(0, 3)
       .map(({ id, title, detail }) => ({
         record: id,
@@ -672,6 +675,10 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
   const turns = turnsOf(asked, answers);
   const offer = turns.findLast((turn) => !!turn.choices),
     pick = offer?.choices?.find(({ id }) => id === offer.pick?.choice);
+  // An answer can word the choice it takes in its own way. What the plan says
+  // names no choice.
+  const isAnswer = ({ id, title }: { id: string; title: string }) =>
+    answer.choice === undefined ? title === answer.title : id === answer.choice;
   const since = talkSince(
     talk.places,
     talk.name,
@@ -699,12 +706,14 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
           },
         }
       : {}),
+    ...(pick && isAnswer(pick) ? { tookPick: true as const } : {}),
     notTaken: (offer?.choices ?? [])
-      .filter(({ title }) => title !== answer.title)
+      .filter((one) => !isAnswer(one))
       .slice(0, listed)
-      .map(({ title, means }) => ({
+      .map(({ id, title, means }) => ({
         title,
         ...(means ? { means: cut(means, 600) } : {}),
+        ...(id === pick?.id ? { isPick: true as const } : {}),
       })),
     before: stoodBefore(subject, answers),
     since: since

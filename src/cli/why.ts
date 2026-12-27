@@ -56,7 +56,7 @@ function reasonLines(one: Reason): string[] {
       : []),
     ...(pick
       ? [
-          `  ${pick.by ?? "Whoever asked"} would have taken ${pick.title}${pick.why ? `: ${pick.why}` : ""}`,
+          `  ${pick.by ?? "Whoever asked"} ${one.tookPick ? "recommended it" : `would have taken ${pick.title}`}${pick.why ? `: ${pick.why}` : ""}`,
         ]
       : []),
     ...one.notTaken.map(

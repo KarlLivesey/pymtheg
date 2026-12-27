@@ -9,7 +9,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useChanged } from "./useChanged";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { sayLeaving } from "./useScrollMemory";
 import {
   listedRevisionSchema,
@@ -346,6 +346,22 @@ export function useArchitectureOverview({
         revision: selectedIndex.id,
       });
   }
+  /** The list can have a record already that the design shown has not. */
+  async function readListed(
+    { revision, id }: SelectionTarget & { kind: "record" },
+    request: AbortController,
+  ) {
+    const { signal } = request;
+    try {
+      return await readRecord(revision, id, signal);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) throw error;
+      if (revision !== activeRevision) throw error;
+      const newest = (await fetchOverview(request)).index?.id;
+      if (!newest || newest === revision) throw error;
+      return readRecord(newest, id, signal);
+    }
+  }
   // The reader stays on its current contents until the new selection is ready.
   // A retry keeps the original revision and document fragment.
   async function openSelection(
@@ -373,7 +389,7 @@ export function useArchitectureOverview({
     }
     try {
       if (target.kind === "record") {
-        const record = await readRecord(target.revision, target.id, signal);
+        const record = await readListed(target, request);
         if (signal.aborted) return;
         sayLeaving();
         opened.current = { ...target, id: record.entity.id };
@@ -410,8 +426,7 @@ export function useArchitectureOverview({
       setOpening(null);
     } catch (e) {
       if (signal.aborted) return;
-      // It stays wanted: the list can have a record already that comes to
-      // this view with the next reading, which then opens it.
+      underWay.current = null;
       setOpening({
         ...pending,
         error: e instanceof Error ? e.message : String(e),

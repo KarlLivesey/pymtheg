@@ -2,6 +2,7 @@
 // Why something is as it is, the same wherever it stands: what was decided, to
 // what, by whom and in whose words; the rest is one press away. Where nothing
 // says why, that is said, and one can ask it right there.
+import { useState } from "react";
 import type {
   Reason,
   Undecided,
@@ -45,28 +46,68 @@ export function WhyPart({
   onAgain: () => void;
 }) {
   const label = isPlain ? `Why ${title}` : "Why";
-  const heading = isPlain ? null : <h3>Why</h3>;
-  if (!value)
-    return (
-      <section className="why" aria-label={label} tabIndex={-1}>
-        {heading}
-        <NotRead error={error} rows={1} onRetry={onAgain} />
-      </section>
-    );
-  const { undecided, notes, readAs } = value;
+  // What one is writing stays, whatever is read meanwhile, until it is sent
+  // and stands above, or is given up.
+  const [asking, setAsking] = useState<"no" | "writes" | "sent">("no");
+  const isSaid = !!value && value.reasons.length + value.undecided.length > 0;
+  if (asking === "sent" && isSaid) setAsking("no");
   // On a record's own page what it says itself stands above already.
   const own = about.of === "record" && !isPlain ? about.id : undefined;
-  const reasons = value.reasons.filter(
-      ({ question, decision }) => question || decision !== own,
-    ),
-    fallen = value.fallen.filter(({ id }) => id !== own),
-    nearest = value.nearest.filter(({ record }) => record !== own);
-  const more = value.reasonsTotal - value.reasons.length;
-  const isSaid = reasons.length > 0 || undecided.length > 0;
-  if (!isSaid && value.reasons.length > 0) return null;
+  if (
+    asking === "no" &&
+    value?.reasons.length === 1 &&
+    isOwn(value.reasons[0]!, own) &&
+    !value.undecided.length
+  )
+    return null;
   return (
     <section className="why" aria-label={label} tabIndex={-1}>
-      {heading}
+      {!isPlain && <h3>Why</h3>}
+      {value ? (
+        <Told page={value} own={own} isSaid={isSaid} />
+      ) : (
+        <NotRead error={error} rows={1} onRetry={onAgain} />
+      )}
+      {(asking !== "no" || (value && !isSaid)) && (
+        <AskWhy
+          title={title}
+          about={about}
+          you={value ? value.you : null}
+          isOpen={asking !== "no"}
+          onOpen={(isOpen) => setAsking(isOpen ? "writes" : "no")}
+          onAsked={() => {
+            setAsking("sent");
+            onAgain();
+          }}
+          onTakenBack={() => {
+            setAsking("no");
+            onAgain();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+/** What the record says itself, without a question. */
+const isOwn = ({ question, decision }: Reason, own: string | undefined) =>
+  !question && decision === own;
+
+function Told({
+  page,
+  own,
+  isSaid,
+}: {
+  page: WhyPage;
+  own: string | undefined;
+  isSaid: boolean;
+}) {
+  const { undecided, notes, readAs } = page;
+  const reasons = page.reasons.filter((reason) => !isOwn(reason, own)),
+    fallen = page.fallen.filter(({ id }) => id !== own),
+    nearest = page.nearest.filter(({ record }) => record !== own);
+  const more = page.reasonsTotal - page.reasons.length;
+  return (
+    <>
       {reasons.map((reason) => (
         <Said
           key={reason.question ?? reason.decision}
@@ -109,10 +150,7 @@ export function WhyPart({
           </ul>
         </div>
       )}
-      {!isSaid && (
-        <AskWhy title={title} about={about} page={value} onAsked={onAgain} />
-      )}
-    </section>
+    </>
   );
 }
 
@@ -190,6 +228,12 @@ function Said({ reason, you }: { reason: Reason; you: string | null }) {
           <span className="why-quiet">That means:</span> {means}
         </p>
       )}
+      {pick && reason.tookPick && (
+        <p>
+          <span className="why-quiet">{name(pick.by)} recommended it</span>
+          {pick.why && `: ${pick.why}`}
+        </p>
+      )}
       {said.map(({ by: who, words }, i) => (
         <blockquote key={i}>
           {!isOne && <span className="why-quiet">{name(who)}: </span>}
@@ -201,11 +245,12 @@ function Said({ reason, you }: { reason: Reason; you: string | null }) {
         <details>
           <summary>What else was offered, and what stood before</summary>
           <More title="Not taken">
-            {notTaken.map(({ title, means: meant }) => ({
+            {notTaken.map(({ title, means: meant, isPick }) => ({
               text: title,
               quiet: [
                 meant,
-                pick?.title === title &&
+                isPick &&
+                  pick &&
                   `${name(pick.by)} would have taken this${pick.why ? `: ${pick.why}` : ""}.`,
               ],
             }))}

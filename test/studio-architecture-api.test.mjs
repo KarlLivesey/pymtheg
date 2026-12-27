@@ -3450,6 +3450,7 @@ test("a planning record shows its requirement links to code and their state afte
           { title: "Weekly", means: "Little to read." },
           { title: "Daily" },
         ],
+        pick: { choice: "a", why: "It is due on Monday." },
         about: [{ of: "record", id: "N3" }],
       },
     });
@@ -3457,25 +3458,78 @@ test("a planning record shows its requirement links to code and their state afte
       by: "Sam",
       question: saved.question,
       seen: 0,
-      reply: { choice: "a", words: "Nobody looks sooner." },
+      reply: {
+        choice: "a",
+        title: "On Mondays",
+        words: "Nobody looks sooner.",
+      },
     });
     const why = await ok("questions/why?about=N3");
     assert.deepEqual(
       [
         why.reasons.map(({ because, means, said }) => [because, means, said]),
+        why.reasons[0].pick,
+        why.reasons[0].tookPick,
+        why.reasons[0].notTaken,
         why.undecided.map((one) => one.id),
       ],
       [
         [
           [
-            "Weekly",
+            "On Mondays",
             "Little to read.",
             [{ by: "Sam", words: "Nobody looks sooner." }],
           ],
         ],
+        // The choice taken is known by its ID, whatever the answer calls it.
+        {
+          by: "Robin",
+          title: "Weekly",
+          why: "It is due on Monday.",
+        },
+        true,
+        [{ title: "Daily" }],
         [clock],
       ],
     );
+    // What was asked about a decision counts as for any record, after what it
+    // says itself; and the question it answers is told once.
+    await changePlanVersion({
+      root,
+      action: "plan",
+      items: ["proposed", "accepted"].map((status, i) => ({
+        item: `RULE${i}`,
+        title: `Read on the ${status} day`,
+        kind: "decision",
+        status,
+      })),
+    });
+    const { saved: rule } = await ok("questions/ask", {
+      by: "Robin",
+      ask: {
+        title: "Why this day?",
+        for: "person",
+        about: [0, 1].map((i) => ({ of: "record", id: `RULE${i}` })),
+      },
+    });
+    await ok("questions/answer", {
+      by: "Sam",
+      question: rule.question,
+      seen: 0,
+      reply: { words: "The shop is shut then" },
+    });
+    const told = async (about) => {
+      const { reasons, undecided, fallen } = await ok(
+        "questions/why?about=" + about,
+      );
+      return [reasons, undecided, fallen].map((some) =>
+        some.map((one) => one.question ?? one.decision ?? one.id),
+      );
+    };
+    assert.deepEqual(await told("RULE0"), [[rule.question], [], ["RULE0"]]);
+    assert.deepEqual(await told("RULE1"), [["RULE1", rule.question], [], []]);
+    for (const about of [rule.question, `${rule.question}-answer`])
+      assert.deepEqual(await told(about), [[rule.question], [], []]);
     // Drift is read one page at a time (100 of a kind, a hang backstop):
     // the gaps it lists say how many there are in all. D0 supports 101
     // records, each with its own code, and no code connects them.

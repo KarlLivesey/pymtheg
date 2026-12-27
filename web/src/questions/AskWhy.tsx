@@ -2,10 +2,7 @@
 // Asks why, where nothing says it. It goes to anyone: only who decided it knows,
 // and that is seldom an agent.
 import { useId, useRef, useState } from "react";
-import type {
-  AskResult,
-  WhyPage,
-} from "../../../src/studio/questions-protocol";
+import type { AskResult } from "../../../src/studio/questions-protocol";
 import { api } from "../api";
 import { keepFocus } from "../home/NotRead";
 import { Button } from "../ui/Button";
@@ -19,32 +16,59 @@ import { useYourName } from "./your-name";
 
 const targets = ["anyone", "person", "agent"];
 
+/** Most letters a question has, and how much of them a name may take. */
+const most = 240,
+  mostName = 200;
+function shortened(name: string) {
+  if (name.length <= mostName) return name;
+  const start = name.slice(0, mostName),
+    end = start.lastIndexOf(" ");
+  return `${end > 0 ? start.slice(0, end) : start}…`;
+}
+
 export function AskWhy({
   title,
   about,
-  page: { you },
+  you: inGit,
+  isOpen,
+  onOpen,
   onAsked,
+  onTakenBack,
 }: {
   title: string;
   about: AskedAbout;
-  page: WhyPage;
+  /** Git's name for whoever is here. */
+  you: string | null;
+  isOpen: boolean;
+  onOpen: (isOpen: boolean) => void;
   onAsked: () => void;
+  onTakenBack: () => void;
 }) {
   const id = useId(),
     name = useYourName();
-  const [isOpen, setOpen] = useState<boolean>(),
-    [words, setWords] = useState(`Why is “${title}” as it is?`.slice(0, 240)),
+  const [written, setWritten] = useState<string>(),
     [target, setTarget] = useState("anyone");
-  const [isSaving, setSaving] = useState(false),
+  // Until somebody changes it, it goes by what the thing is called now.
+  const words = written ?? `Why is “${shortened(title)}” as it is?`;
+  /** Who Git says one is, from when it was opened. */
+  const [you, setYou] = useState<string | null>(),
+    [isSaving, setSaving] = useState(false),
     [trouble, setTrouble] = useState("");
   const form = useRef<HTMLFormElement>(null);
   if (!isOpen)
     return (
-      <Button autoFocus={isOpen === false} onClick={() => setOpen(true)}>
+      <Button
+        autoFocus={you !== undefined}
+        onClick={() => {
+          setYou(inGit);
+          onOpen(true);
+        }}
+      >
         Ask why
       </Button>
     );
-  if (!you && !name) return <WhoAreYou before="" onNamed={() => {}} />;
+  if (!you && !name)
+    return <WhoAreYou before="" onNamed={() => {}} autoFocus />;
   const own = words.trim();
   async function send() {
     if (!own || isSaving) return;
@@ -66,7 +90,7 @@ export function AskWhy({
             ? undefined
             : async () => {
                 await withdrawAsked(question, you ? undefined : name);
-                onAsked();
+                onTakenBack();
               },
           here: () => !!at?.getClientRects().length,
         });
@@ -98,11 +122,11 @@ export function AskWhy({
         id={id}
         className="text-input"
         rows={2}
-        maxLength={240}
+        maxLength={most}
         autoFocus
         value={words}
         readOnly={isSaving}
-        onChange={(event) => setWords(event.target.value.replace(/\n/g, " "))}
+        onChange={(event) => setWritten(event.target.value.replace(/\n/g, " "))}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
             return;
@@ -127,7 +151,7 @@ export function AskWhy({
           </select>
         </label>
         <span className="why-quiet">All who have the project read it.</span>
-        <Button onClick={() => setOpen(false)}>Cancel</Button>
+        <Button onClick={() => onOpen(false)}>Cancel</Button>
         <Button
           type="submit"
           look={own ? "primary" : "secondary"}
