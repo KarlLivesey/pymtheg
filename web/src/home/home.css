@@ -2,11 +2,14 @@
 .home {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 460px);
+  grid-template-rows: auto 1fr;
   flex: 1 0 auto;
   background: var(--surface);
 }
-.home > .home-failed {
+.home-top {
   grid-column: 1 / -1;
+}
+.home-top > .home-failed {
   padding: var(--space-4) var(--space-4) 0;
 }
 .home-unread {
@@ -247,6 +250,7 @@
   }
   .home {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
   }
   .home-beside {
     border-top: 1px solid var(--line);
@@ -258,7 +262,6 @@
 }
 @media (max-width: 700px) {
   .home {
-    grid-template-rows: auto 1fr;
     min-height: calc(100vh - 100px);
   }
   .home-next .version-progress {
