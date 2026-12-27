@@ -96,6 +96,20 @@ export function CodeGraphView({
   const [pathStart, setPathStart] = useState<FocusTarget | null>(null);
   // Folder nodes and links arrive separately. Read the plan once for the
   // same nodes and version, even when a refresh replaces their objects.
+  // Folders that are the only thing in the one above them are gone through:
+  // what stands on the screen is of the first with a choice.
+  const dir =
+    data && level.type === "folder" && "dir" in data ? data.dir : undefined;
+  const shownLevel =
+    level.type === "folder" && dir !== undefined && dir !== level.dir
+      ? { ...level, dir }
+      : level;
+  const [passed, setPassed] = useState<ReadonlySet<string>>(new Set<string>());
+  if (level.type === "folder" && dir !== undefined && dir !== level.dir) {
+    const between = foldersBetween(level.dir, dir);
+    if (between.some((folder) => !passed.has(folder)))
+      setPassed(new Set([...passed, ...between]));
+  }
   const planShape = useMemo(() => {
     const ask = planRequest(level, dataForPlan);
     return (
@@ -290,7 +304,7 @@ export function CodeGraphView({
         planning={{
           group:
             level.type === "folder"
-              ? level.dir
+              ? (dir ?? level.dir)
               : level.type === "file"
                 ? level.path
                 : "",
@@ -352,6 +366,17 @@ export function CodeGraphView({
       />
     </OneAction>
   );
+  // One line below what it is about; above it where the index fails.
+  const index = !initialStatusPending && (
+    <ReindexCode
+      statusError={statusError}
+      graphSync={status?.autoSync}
+      hideIdle
+      isQuiet={!statusError}
+      focusTarget={graph}
+      onIndexed={onIndexed}
+    />
+  );
   return (
     <section
       ref={graph}
@@ -364,25 +389,18 @@ export function CodeGraphView({
     >
       <Slot name="where">
         <GraphBreadcrumbs
-          level={level}
+          level={shownLevel}
+          passed={passed}
           graph={graph}
           ready={!!drawn}
           setLevel={setLevel}
         />
       </Slot>
       {statusFailure}
-      {!initialStatusPending && (
-        <ReindexCode
-          statusError={statusError}
-          graphSync={status?.autoSync}
-          hideIdle
-          focusTarget={graph}
-          onIndexed={onIndexed}
-        />
-      )}
+      {statusError && index}
       <Slot name="filter">
         <CodeGraphSearch
-          level={level}
+          level={shownLevel}
           codeChanges={codeChanges}
           problems={
             (status?.counts?.failed ?? 0) + (status?.counts?.partial ?? 0)
@@ -662,6 +680,14 @@ export function CodeGraphView({
           {`${data.more}${data.atLeast ? " or more" : ""} more ${data.depth > 1 ? "are within reach" : data.direction === "in" ? "use it directly" : "are used directly"}; not drawn.`}
         </p>
       )}
+      {!statusError && index}
     </section>
   );
+}
+
+/** The folders gone through on the way from one down to another below it. */
+function foldersBetween(from: string, to: string): string[] {
+  const parts = to.split("/"),
+    start = from ? from.split("/").length : 0;
+  return parts.slice(start).map((_, i) => parts.slice(0, start + i).join("/"));
 }

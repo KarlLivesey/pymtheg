@@ -14,6 +14,8 @@ export type CodeGraphRequest =
       dir: string;
       offset: number;
       anchor: string;
+      /** Go on into a folder that is all there is, to where there is a choice. */
+      enter: boolean;
     }
   | { op: "file"; path: string; page: number; anchor: string }
   /** What uses a file or folder, and what it uses. */

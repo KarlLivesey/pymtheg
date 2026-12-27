@@ -73,6 +73,17 @@ export function folderNodes(
   };
 }
 
+/** The folder itself, or the first below it with more than one entry: a level
+ * with a single folder in it is nothing to choose from. */
+export function firstWithChoice(rollup: FolderRollup, dir: string): string {
+  for (;;) {
+    const { nodes, more } = folderNodes(rollup, dir);
+    const [only] = nodes;
+    if (!only || nodes.length > 1 || more || only.type !== "dir") return dir;
+    dir = only.path;
+  }
+}
+
 /** Count links against exactly the children already ranked for this page. */
 export function folderLinks(
   rollup: FolderRollup,

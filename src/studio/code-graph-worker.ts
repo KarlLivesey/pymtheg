@@ -18,6 +18,7 @@ import {
 } from "./code-graph.js";
 import { FOLDER_PAGE_SIZE, matchesFilePage } from "../shared/graph-pages.js";
 import {
+  firstWithChoice,
   folderLinks,
   type FolderLinks,
   folderNodes,
@@ -153,9 +154,12 @@ function remember(state: WorkerState, key: string, answer: Answer) {
 function folderAnswer(
   state: WorkerState,
   store: SqliteGraphStore,
-  { op, dir, offset, anchor }: FolderRequest,
+  { op, dir: asked, offset, anchor, enter }: FolderRequest,
   version: number,
 ) {
+  const dir = enter
+    ? firstWithChoice(graphStore.currentRollup(store), asked)
+    : asked;
   const key = JSON.stringify([dir, offset, anchor]);
   const exact = state.answers.get(key);
   let cached = exact && "folder" in exact ? exact : undefined;
