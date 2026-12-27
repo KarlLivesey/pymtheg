@@ -35,7 +35,7 @@ export function changeTickets(
   for (const one of add) {
     if (!ticketSchema.safeParse(one).success)
       throw refuse(
-        `cannot name the ticket ${JSON.stringify(one)}: a name has 1–100 characters and no spaces, such as SHOP-142`,
+        `cannot name the ticket ${JSON.stringify(one)}: a name has 1–100 characters and no spaces or commas, such as SHOP-142`,
       );
     if (!tickets.some((has) => same(has, one))) tickets.push(one);
   }

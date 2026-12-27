@@ -25,7 +25,7 @@ export function InPlace({
   most,
   offers,
   hint,
-  blocked: busy,
+  notNow,
   of,
 }: {
   /** What it is, as one would say it: "title". */
@@ -44,13 +44,14 @@ export function InPlace({
   offers?: readonly string[] | undefined;
   /** What to know while one writes. */
   hint?: string;
-  blocked: boolean;
+  /** Why nothing can be kept here now. What is begun stays as it is. */
+  notNow: string | undefined;
   /** Whose words these are, among those of the tab. */
   of: string;
 }) {
   /** Nothing can be saved now, and why. */
-  const waits = useSavingWaits();
-  const blocked = busy || !!waits;
+  const waits = useSavingWaits() ?? notNow;
+  const blocked = !!waits;
   const edit = useEdit(of);
   const refused = edit?.refused;
   const text = edit && !edit.isSent && !refused ? edit.words : null;
@@ -88,7 +89,7 @@ export function InPlace({
     });
   }
   function close(isKept: boolean, back: boolean) {
-    if (closed.current || !edit) return;
+    if (closed.current || !edit || (isKept && blocked)) return;
     closed.current = true;
     const next = edit.words.trim();
     if (isKept && next !== edit.was && (next || !needed)) {
@@ -146,12 +147,20 @@ export function InPlace({
           </datalist>
         )}
         <small id={told}>
-          {hint && <span>{hint} </span>}
-          <span className="for-keys">
-            Enter keeps it{long && ", Shift Enter begins a line"}, Escape puts
-            it back
-          </span>
-          <span className="for-touch">Enter or a tap beside it keeps it</span>
+          {waits ? (
+            `Not kept yet. ${waits}`
+          ) : (
+            <>
+              {hint && <span>{hint} </span>}
+              <span className="for-keys">
+                Enter keeps it{long && ", Shift Enter begins a line"}, Escape
+                puts it back
+              </span>
+              <span className="for-touch">
+                Enter or a tap beside it keeps it
+              </span>
+            </>
+          )}
         </small>
       </div>
     );
