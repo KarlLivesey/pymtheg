@@ -1271,6 +1271,13 @@ mentions a draft in what it shares, and cannot share one: a person does, with
 `pymtheg questions share`, in words they have seen. The drafts they name are then
 gone. `discard` throws away an agent's own.
 
+`why` says why something is as it is: `about` a record, a place or symbol in the
+code, or words. It gives what somebody decided and said, what else was offered
+and what stood before, at most five `reasons`, the nearest first. An open
+question is in `undecided`, and is no reason. Where nothing says why, `reasons`
+is empty and `nearest` has the notes of the records closest to it: say that, and
+give no reason of your own instead.
+
 ```js
 // verified-mcp
 // questions: a person asks and is handed choices; an agent asks openly
@@ -1348,6 +1355,16 @@ await call("questions", {
   by: "Codex",
   drafts: [drafted.draft],
 });
+const reason = await call("questions", {
+  action: "why",
+  about: askedByPerson.question,
+});
+expect(reason.reasons[0].because && reason.reasons[0].by.name === "Sam");
+const unknown = await call("questions", {
+  action: "why",
+  about: "words that nobody said",
+});
+expect(unknown.reasonsTotal === 0);
 const allAnswered = await call("questions", {});
 expect(allAnswered.waitsForYou === 0 && allAnswered.answered === 3);
 const openly = await call("questions", {

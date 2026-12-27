@@ -40,6 +40,9 @@ ask what the plan, the code or a sensible default answers.
   per choice.
 - Give your name when you look (`by`). If `changed` says that an answer you had
   read stands no more, check what you did because of it.
+- Before you explain why something is as it is, or change it, ask `why` about the
+  record or the line. Tell what it says and who said it. Where nothing says why,
+  say that; never put a reason of your own in its place.
 - What `read` gives in `onlyHere` is a person's draft, on this machine alone.
   Answer it with `draft`. Never quote or mention it in answers, remarks, records,
   code or commits, not even as "your draft". The person shares it.
