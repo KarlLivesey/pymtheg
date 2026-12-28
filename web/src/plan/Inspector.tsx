@@ -194,6 +194,7 @@ export function Inspector({
     detail,
     place,
     top,
+    past,
   );
   const onEdit = () => whenSaved(openForm);
   const own: Record<EditedField, string> = {

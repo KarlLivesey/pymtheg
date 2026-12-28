@@ -19,6 +19,8 @@ export interface Edit {
   };
   /** Opened by a press: the field takes the focus. */
   isAsked?: boolean;
+  /** It came back with the page, and nobody has written on it since. */
+  isBack?: boolean;
 }
 
 export const editOf = (record: string, field: string) => `${record} ${field}`;
@@ -29,7 +31,7 @@ const edits = draftsIn<Edit>("edits", {
     words === was
       ? undefined
       : // What was on its way when the page went may not have arrived.
-        { words, was, ...(refused ? { refused } : {}) },
+        { words, was, isBack: true, ...(refused ? { refused } : {}) },
 });
 export const useEdit = edits.useDraft;
 export const editNow = edits.now;
@@ -40,6 +42,12 @@ export function keepEdit(of: string, edit: Edit) {
 export function dropEdit(of: string, edit: Edit | undefined) {
   edits.drop(of, edit);
   guard();
+}
+/** Lets go of what was left behind and is what stands there now: it was kept
+ * after all. What one is writing stays, whatever stands there. */
+export function dropIfKept(of: string, isKept: (words: string) => boolean) {
+  const edit = edits.now(of);
+  if ((edit?.isBack || edit?.refused) && isKept(edit.words)) dropEdit(of, edit);
 }
 /** Opens a field with what stands there. */
 export const beginEdit = (of: string, was: string, words = was) =>

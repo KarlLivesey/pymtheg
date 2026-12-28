@@ -282,6 +282,32 @@ try {
       return [title, acceptance];
     })
     .toEqual(["Track requirement twice", "It is seen twice"]);
+  // What was kept, though the page went before it was told so, is no draft: it
+  // stands there, and the browser does not ask for it again.
+  await expect(lookAgain).toHaveCount(0);
+  let isKept = () => {};
+  const kept = new Promise<void>((done) => (isKept = done));
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    await route.fetch();
+    isKept();
+  });
+  await write("Change title", "title", "Track requirement, kept");
+  await kept;
+  const questions: string[] = [];
+  page.on("dialog", (dialog) => {
+    questions.push(dialog.type());
+    void dialog.accept();
+  });
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Track requirement, kept", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("title", { exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Change title", exact: true }),
+  ).toBeVisible();
+  assert.deepEqual(questions, ["beforeunload"]);
   await write("Change title", "title", "Track requirement");
   await told(/^Changed the title of /);
   // Twice the same is no second connection.

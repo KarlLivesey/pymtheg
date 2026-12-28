@@ -20,6 +20,7 @@ import { isFocusFree } from "./focus-free";
 import { isJustAsSent, whatStands } from "./what-stands";
 import {
   dropEdit,
+  dropIfKept,
   editNow,
   editOf,
   holdUntilKnown,
@@ -77,6 +78,8 @@ const isPlace = (field: RecordField): field is PlaceField =>
 /** What was typed, as it is stored: nobody is written another way. */
 const stored = (field: RecordField, words: string) =>
   field === "owner" ? words || "unassigned" : words;
+const asKept = (field: EditedField, typed: string) =>
+  field === "tickets" ? namesTyped(typed).join(" ") : typed;
 const isIn = (item: PlanItem, field: RecordField) =>
   field === "tickets"
     ? ticketsOf(item).join(" ")
@@ -137,6 +140,8 @@ export function useRecordEdit(
   place: RecordInVersion["place"],
   /** What stands at the top of the record on the screen. */
   top: RefObject<HTMLElement | null>,
+  /** An earlier version is open: what stands there is not what is stored. */
+  isPast: boolean,
 ) {
   const [told, setTold] = useState<Partial<Record<EditedField, Told>>>({});
   const [refused, setRefused] = useState<{
@@ -164,6 +169,19 @@ export function useRecordEdit(
     lookAgain: () => void;
   }>();
   const giveUp = useRef<(() => void) | undefined>(undefined);
+  /** The focus was on "Look again", which goes with the answer. */
+  const hasLooked = useRef(false);
+  /** Takes back, and leaves the focus where it was unless one had to look. */
+  async function takeBack(undo: () => Promise<unknown>, focus: () => void) {
+    hasLooked.current = false;
+    try {
+      await next(undo);
+    } catch (error) {
+      throw error instanceof ApiError ? Error(reasonOf(error)) : error;
+    } finally {
+      if (hasLooked.current && isFocusFree()) focus();
+    }
+  }
   const untilAsked = (isKept: boolean) =>
     new Promise<void>((resolve, reject) => {
       const end = () => (giveUp.current = undefined);
@@ -178,6 +196,7 @@ export function useRecordEdit(
         // Its button stays, and the focus on it, until that is answered.
         lookAgain: () => {
           end();
+          hasLooked.current = true;
           resolve();
         },
       });
@@ -215,6 +234,21 @@ export function useRecordEdit(
   const left = useRef<(Base & { from: string }) | undefined>(undefined);
   const id = detail.entity.id;
   const name = id.replace(/^plan:/, "");
+
+  // An answer can be lost with the page it was for: what came back with the
+  // next one may be kept already.
+  const group = place?.group;
+  useEffect(() => {
+    if (isPast) return;
+    const { item } = planEdit(detail);
+    for (const field of Object.keys(words) as EditedField[])
+      dropIfKept(editOf(id, field), (typed) => {
+        const value = asKept(field, typed.trim());
+        return field === "group"
+          ? value === group
+          : stored(field, value) === isIn(item, field);
+      });
+  }, [detail, id, group, isPast]);
 
   const readOf = (field: EditedField) =>
     field === "group" ? now.current.place?.entry : now.current.detail.revision;
@@ -312,7 +346,7 @@ export function useRecordEdit(
   /** Keeps `value` where one saw `was`. */
   function keep(field: EditedField, typed: string, was: string) {
     setRefused(undefined);
-    const value = field === "tickets" ? namesTyped(typed).join(" ") : typed;
+    const value = asKept(field, typed);
     // The words stay until it is known that they are kept.
     const of = editOf(id, field);
     if (value === was && field === "tickets") return dropEdit(of, editNow(of));
@@ -343,13 +377,7 @@ export function useRecordEdit(
             ? {
                 text,
                 undo: async () => {
-                  try {
-                    await next(undo);
-                  } catch (error) {
-                    throw error instanceof ApiError
-                      ? Error(reasonOf(error))
-                      : error;
-                  }
+                  await takeBack(undo, toField);
                   settle(was);
                 },
               }
@@ -418,23 +446,16 @@ export function useRecordEdit(
         });
       throw Error(reason);
     });
+    const focus = () => toAdd(top.current?.parentElement);
     tellDone({
       ...(back
         ? {
             text: done,
-            undo: async () => {
-              try {
-                await next(back);
-              } catch (error) {
-                throw error instanceof ApiError
-                  ? Error(reasonOf(error))
-                  : error;
-              }
-            },
+            undo: () => takeBack(back, focus),
           }
         : { text: done + noWayBack }),
       here: () => !!top.current?.getClientRects().length,
-      focus: () => toAdd(top.current?.parentElement),
+      focus,
     });
   }
   /** Goes on with the record as it is saved, once all saves are done, if it
