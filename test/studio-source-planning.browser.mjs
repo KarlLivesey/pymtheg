@@ -35,10 +35,6 @@ try {
   await form
     .getByLabel("How will we know it is done?")
     .fill("One provider request per order");
-  const link = form.getByRole("region", {
-    name: "Source link source:pay.pym#charge",
-    exact: true,
-  });
   await form
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
@@ -75,8 +71,10 @@ try {
     .locator(".plan-row")
     .filter({ hasText: "Charge every order once" })
     .click();
-  const work = page.getByRole("region", { name: "What needs attention" });
-  await expect(work).toContainText("pay.pym#Order changed");
+  const designs = page.getByRole("region", { name: "Its designs" });
+  await expect(designs).toContainText(
+    "Order in pay.pym, which charge uses, is another now.",
+  );
   console.log("Found source drift in Attention");
   // Taken off and put back, it is as it was: what changed since is told still,
   // also where the design is gone by then.
@@ -106,8 +104,12 @@ try {
       0,
     );
     assert.deepEqual(await stored(), linked);
-    if (isGone) await rename(join(root, "pay.away"), join(root, "pay.pym"));
-    else await expect(work).toContainText("pay.pym#Order changed");
+    if (isGone) {
+      await rename(join(root, "pay.away"), join(root, "pay.pym"));
+      // Back from another program, as whoever moved it is.
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    }
+    await expect(designs).toContainText("Order in pay.pym");
   }
   // The planning overview's categories are on the records view.
   await page.getByRole("button", { name: "All", exact: true }).click();
@@ -118,43 +120,25 @@ try {
     .locator(".plan-row")
     .filter({ hasText: "Charge every order once" })
     .click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  await expect(link).toContainText(
-    "This component or a current dependency changed since this plan was saved:",
-  );
-  await link
-    .getByRole("button", { name: "Inspect source:pay.pym#Order", exact: true })
-    .click();
-  const typeLink = link.getByRole("region", {
-    name: "Source link source:pay.pym#Order",
-    exact: true,
-  });
-  await expect(typeLink).toContainText("amount: Int");
-  await typeLink
-    .getByText("Source when this plan was last reviewed", { exact: true })
-    .click();
-  await expect(typeLink).toContainText("amount: Nat");
-  await link
-    .getByText("Source when this plan was last reviewed", { exact: true })
-    .last()
-    .click();
-  await expect(link.locator("details pre").last()).toContainText("flow charge");
+  // What changed is looked at there, also in the design itself, and said to fit.
+  const order = designs.locator('[data-changed="source:pay.pym#Order"]');
+  await order.getByRole("button", { name: "Look at the change" }).click();
+  await expect(order.locator(".diff-removed")).toContainText("amount: Nat");
+  await expect(order.locator(".diff-added")).toContainText("amount: Int");
   await page.screenshot({
     path: browserEvidence("product-audit/source-linked-plan.png"),
     fullPage: true,
   });
-  await form
-    .getByRole("button", {
-      name: "I reviewed these source components and dependencies",
-      exact: true,
-    })
-    .click();
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  await expect(form).toHaveCount(0);
+  await order.getByRole("button", { name: "Open pay.pym" }).click();
+  await expect(page.locator(".cm-editor")).toBeVisible();
+  await page.goBack();
+  const fits = designs.getByRole("button", { name: "It still fits" });
+  await fits.click();
+  await expect(designs).toHaveCount(0);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(designs).toContainText("Order in pay.pym");
+  await fits.click();
+  await expect(designs).toHaveCount(0);
   const reviewed = await queries.architectureOverview(app.service.architecture);
   assert.ok(
     !(
@@ -165,6 +149,10 @@ try {
       )
     ).some((w) => w.kind === "changed-target"),
   );
+  // Of all records, not of those of the filter from before.
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByLabel("Record type").selectOption("");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Attention", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Nothing needs attention" }),
@@ -172,22 +160,6 @@ try {
   await expect(page.locator(".architecture-workspace")).not.toContainText(
     "has changed since this plan reviewed it",
   );
-  await page.getByRole("button", { name: "All", exact: true }).click();
-  await page.getByRole("button", { name: /^Filters/ }).click();
-  await page.getByLabel("Record type").selectOption("requirement");
-  await page.keyboard.press("Escape");
-  await page
-    .locator(".plan-row")
-    .filter({ hasText: "Charge every order once" })
-    .click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  await link
-    .getByRole("button", { name: "Open pay.pym in source editor", exact: true })
-    .last()
-    .click();
-  await expect(page.locator(".cm-editor")).toBeVisible();
   console.log(
     "A new plan links checked source, detects a dependent type edit after reload, retains its earlier source, saves explicit review and opens the source editor.",
   );

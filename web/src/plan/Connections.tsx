@@ -14,6 +14,7 @@ import type { Detail } from "../ArchitectureViewData";
 import { shownRecordId } from "../display";
 import { IconButton } from "../ui/IconButton";
 import { verbOf } from "./AddConnection";
+import { aboutPart } from "./DesignParts";
 import { isFocusFree } from "./focus-free";
 import { LinkedTargetComparison } from "../LinkedTargetComparison";
 import { useSavingWaits } from "../SaveButton";
@@ -34,6 +35,8 @@ const said: Partial<Record<WorkIssue["kind"], string>> = {
   "retitled-target": "renamed",
 };
 export const besideLink = (issue: WorkIssue, edges: Detail["edges"]) =>
+  // What a design says is told in a place of its own (DesignParts.tsx).
+  !aboutPart(issue) &&
   issue.kind in said &&
   edges.some(({ to, unresolved }) => to === issue.target && !unresolved);
 
@@ -70,27 +73,30 @@ export function Connections({
   const savingWaits = useSavingWaits();
   /** The button that took a line off, while it has the focus, and which it was:
    * the next one gets it, once that is gone. */
-  const taken = useRef<{ at: number; button: HTMLElement }>(undefined);
-  const root = useRef<HTMLDivElement>(null);
+  const taken = useRef<{
+    at: number;
+    button: HTMLElement;
+    record: Element | null;
+  }>(undefined);
   useLayoutEffect(() => {
     if (!taken.current || taken.current.button.isConnected) return;
-    const { at } = taken.current;
+    const { at, record } = taken.current;
     taken.current = undefined;
     if (!isFocusFree()) return;
-    const left = root.current?.querySelectorAll<HTMLElement>(".connection-off");
+    const left = record?.querySelectorAll<HTMLElement>(".connection-off");
     (
-      left?.[Math.min(at, left.length - 1)] ??
-      root.current?.closest(".architecture-detail")?.querySelector("h2")
+      left?.[Math.min(at, left.length - 1)] ?? record?.querySelector("h2")
     )?.focus({ preventScroll: true });
   });
   async function remove(
     edge: Detail["edges"][number],
     button: HTMLButtonElement,
   ) {
-    const lines = root.current?.querySelectorAll(".connection-off") ?? [];
+    const record = button.closest(".architecture-detail"),
+      lines = record?.querySelectorAll(".connection-off") ?? [];
     taken.current =
       button === document.activeElement
-        ? { at: [...lines].indexOf(button), button }
+        ? { at: [...lines].indexOf(button), button, record }
         : undefined;
     setSaving(true);
     setError("");
@@ -245,7 +251,7 @@ export function Connections({
   const waiting = ordered.filter(({ kind }) => waitsForTarget.has(kind)),
     others = ordered.filter(({ kind }) => !waitsForTarget.has(kind));
   return (
-    <div ref={root}>
+    <>
       {waiting.length > 0 &&
         few(
           "Needs",
@@ -258,6 +264,6 @@ export function Connections({
         )}
       {changed.length > 1 && editable && fits}
       {error && <p role="alert">Not saved: {error}</p>}
-    </div>
+    </>
   );
 }

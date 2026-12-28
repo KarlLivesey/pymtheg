@@ -473,7 +473,7 @@ export function ArchitectureView({
   const blockedByEdit = editOpen || !!draft.restored;
   const shownNotice =
     openRecord?.action && busy && !blockedByEdit
-      ? `Opening the ${openRecord.action === "edit" ? openRecord.kind : openRecord.action === "add-module" ? "module" : openRecord.action === "add" ? "record" : "function"} editor after the design refreshes…`
+      ? `Opening the ${openRecord.action === "add-module" ? "module" : openRecord.action === "add" ? "record" : "function"} editor after the design refreshes…`
       : notice;
   useGraphEditor(
     openRecord,
@@ -486,7 +486,7 @@ export function ArchitectureView({
       ? (indexId ?? "")
       : undefined,
     blockedByEdit,
-    (request, revision, item, target) => {
+    (request, revision, item) => {
       setNotice("");
       // A record belongs to the plan, wherever it was asked for.
       if (request.action === "add") {
@@ -495,7 +495,7 @@ export function ArchitectureView({
         begin();
         return;
       }
-      openPlanEditor(revision, item, target, false, request);
+      openPlanEditor(revision, item, undefined, false, request);
     },
     setError,
     (request) => setGraphAsk(request.count),
@@ -678,8 +678,6 @@ export function ArchitectureView({
   const openName =
     openTarget?.kind === "record" ? openTarget.label : openTarget?.path;
   const graphForm = planning && !!graphRequest;
-  const graphFocus =
-    graphRequest?.action === "edit" ? graphRequest.focus : undefined;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   const newLine = isNew &&
     view === "records" &&
@@ -927,7 +925,7 @@ export function ArchitectureView({
       )}
       {planning && (
         <PlanEditor
-          graphFocus={graphForm ? (graphFocus ?? "title") : undefined}
+          fromGraph={graphForm}
           onOpenSource={onOpenSource}
           revision={draftBase}
           entitiesRevision={index?.id ?? draftBase}
@@ -1214,6 +1212,7 @@ export function ArchitectureView({
               {(row, offers) => (
                 <ArchitectureViewDetail
                   offers={offers}
+                  revisions={revisions}
                   past={!atHead}
                   rowStatus={row?.status}
                   drifted={!!row?.trouble?.drift}

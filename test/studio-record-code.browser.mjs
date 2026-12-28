@@ -444,6 +444,28 @@ try {
   await expect(linked).toContainText(
     "Moved? Planned as total in lib.ts; the only total that can carry it is in app.ts.",
   );
+  // How a function is meant to work is said on its page, each part in its place.
+  const report = page.locator(".architecture-detail");
+  await report.getByRole("button", { name: "Add to this record" }).click();
+  await report.getByRole("menuitem", { name: "How it works" }).click();
+  await report.getByLabel("what it is given", { exact: true }).fill("A number");
+  await page.keyboard.press("Enter");
+  const works = report.getByRole("region", { name: "How it works" });
+  await expect(
+    works.getByRole("button", { name: "Change what it is given" }),
+  ).toBeFocused();
+  await works.getByRole("button", { name: "Say what can go wrong" }).click();
+  await works.getByLabel("what can go wrong", { exact: true }).fill("Nothing");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText("Changed the “can go wrong” of R6"),
+  ).toBeVisible();
+  await expect(works).toContainText(/Given\s*A number/);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(
+    works.getByRole("button", { name: "Say what can go wrong" }),
+  ).toBeVisible();
+  await expect(works).toContainText(/Given\s*A number/);
   // Auto-sync: an edit on disk reaches the open record's links with no click,
   // and no re-index button is offered while the index keeps itself current.
   // A machine whose watches are used up cannot show it (it syncs on demand).

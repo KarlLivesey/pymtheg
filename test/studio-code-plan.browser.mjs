@@ -512,26 +512,20 @@ try {
   );
   assert.match(nowRow, /function[^]*\bbuilt\nits code changed$/);
   assert.equal(nowBadge, "built");
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
   const editor = page.getByRole("region", {
     name: "Planning record",
     exact: true,
   });
-  await expect(editor.getByRole("textbox", { name: "Inputs" })).toHaveValue(
-    "Line amounts",
-  );
-  await editor
-    .getByRole("textbox", { name: "Recovery" })
-    .fill("Ask for revised amounts.");
-  await editor.getByRole("button", { name: "Save planning record" }).click();
-  await expect(editor).toHaveCount(0);
-  await page
-    .locator(".plan-row")
-    .filter({ hasText: "Compute the total" })
-    .first()
+  const works = page.getByRole("region", { name: "How it works" });
+  await expect(works).toContainText("Line amounts");
+  await works
+    .getByRole("button", { name: /^(Say|Change) what happens then$/ })
     .click();
+  await works
+    .getByLabel("what happens then", { exact: true })
+    .fill("Ask for revised amounts.");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Changed the “then” of TOTAL/)).toBeVisible();
   await expect(page.locator(".architecture-detail")).toContainText(
     "Ask for revised amounts.",
   );
@@ -613,18 +607,25 @@ try {
     record.getByRole("heading", { name: "Compute the total" }),
   ).toBeVisible();
   await expect(incoming.getByText("Zone part 21")).toBeVisible();
-  // Edit in place without resetting the current page of links.
+  // It is edited on its page, and the map is as it was after that.
+  const onPage = page.locator(".architecture-detail"),
+    backToMap = page.getByRole("button", { name: "Back to the map" });
   await record
     .getByRole("button", { name: "Edit function", disabled: false })
     .press("Enter");
-  const description = editor.getByLabel("What it does");
+  const itsTitle = onPage.getByLabel("title", { exact: true });
+  await expect(itsTitle).toBeFocused();
+  await expect(itsTitle).toHaveValue("Compute the total");
+  await itsTitle.press("Escape");
+  await onPage
+    .getByRole("button", { name: "Change what it is", exact: true })
+    .click();
+  const description = onPage.getByLabel("what it is", { exact: true });
   await expect(description).toHaveValue("Sum the lines, then the tax.");
-  await expect(description).toBeInViewport({ ratio: 1 });
   await description.fill("Sum all amounts after tax.");
-  await editor.getByRole("button", { name: "Save function" }).click();
-  await expect(
-    record.getByRole("heading", { name: "Compute the total" }),
-  ).toBeFocused();
+  await description.press("Enter");
+  await expect(page.getByText(/^Changed the note of TOTAL/)).toBeVisible();
+  await backToMap.click();
   await expect(record).toContainText("Sum all amounts after tax.");
   await expect(record).toContainText("Ask for revised amounts.");
   await expect(incoming.getByText("Zone part 21")).toBeVisible();
@@ -687,16 +688,19 @@ try {
   await call.getByRole("button", { name: /TAX Tax/ }).click();
   await call.getByRole("button", { name: "Save call" }).click();
   await expect(outgoing).toContainText("Calls");
-  // Moving the function keeps its call and returns to the same card.
+  // Moving the function keeps its call, and the map its card.
   await record
     .getByRole("button", { name: "Change parent", disabled: false })
     .press("Enter");
-  const parentSearch = editor.getByRole("textbox", { name: "Part of" });
+  const parentSearch = onPage.getByRole("textbox", {
+    name: "What it is part of",
+  });
   await expect(parentSearch).toBeFocused();
   await expect(parentSearch).toBeInViewport({ ratio: 1 });
   await parentSearch.fill("Z01");
-  await editor.getByRole("button", { name: /Z01 Zone 01/ }).click();
-  await saveFunction.click();
+  await onPage.getByRole("button", { name: /Z01 Zone 01/ }).click();
+  await expect(page.getByText(/^Changed the parent of /)).toBeVisible();
+  await backToMap.click();
   await expect(record.getByRole("button", { name: "Zone 01" })).toBeVisible();
   await outgoing.getByRole("button", { name: /^Tax / }).click();
   await expect(incoming).toContainText("Called by");

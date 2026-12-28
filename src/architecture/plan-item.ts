@@ -148,8 +148,10 @@ function isOneSave(
             JSON.parse(readStoreDocument(store, revision, path).text),
           ).items
         : [];
-      text =
-        JSON.stringify(items.filter((item) => item.id === id)[ordinal]) ?? "";
+      const named = (id: string) =>
+        items.filter((item) => item.id === id)[ordinal];
+      // Before that save it can have had another ID.
+      text = JSON.stringify(named(id) ?? named(former.id)) ?? "";
       texts.set(hash, text);
     }
     return text;
@@ -360,7 +362,8 @@ export async function savePlanItem(
     const former =
       target?.backTo === undefined
         ? undefined
-        : formerRecord(store, target.backTo, path, originalId, ordinal);
+        : // Under the ID it had then, where that was another.
+          formerRecord(store, target.backTo, path, item.id, ordinal);
     if (
       JSON.stringify(before) !== JSON.stringify(now) &&
       (former || JSON.stringify(now) !== JSON.stringify(item))
@@ -601,6 +604,7 @@ export async function savePlanItem(
     // Renamed as by `renameFrom`: it says which ID it had, unless that is still
     // another's, whom this one gave way to.
     if (
+      !former &&
       target &&
       now &&
       item.id !== originalId &&

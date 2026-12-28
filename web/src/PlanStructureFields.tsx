@@ -20,13 +20,13 @@ const placedKinds = new Set([
 
 /** A record's place in the design: what it is part of, and where it will live. */
 export function PlanStructureFields({
-  graphFocus,
+  isParentFolded,
   item,
   byId,
   revision,
   onChange,
 }: {
-  graphFocus: "title" | "parent" | undefined;
+  isParentFolded: boolean;
   item: PlanItem;
   /** Records looked up by ID (the parent among them). */
   byId: Map<string, ArchitectureEntity>;
@@ -82,7 +82,6 @@ export function PlanStructureFields({
         )}
       </p>
       <RecordPicker
-        autoFocus={graphFocus === "parent"}
         label="Part of"
         scope="planning"
         revision={revision}
@@ -104,7 +103,7 @@ export function PlanStructureFields({
   );
   return (
     <>
-      {graphFocus === "title" ? (
+      {isParentFolded ? (
         <details className="graph-parent">
           <summary>
             {item.parent

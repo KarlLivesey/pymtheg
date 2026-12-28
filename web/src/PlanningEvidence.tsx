@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { object, status, type Detail } from "./ArchitectureViewData";
+import { status, type Detail } from "./ArchitectureViewData";
 import { QuestionAnswer } from "./QuestionAnswer";
 import { RecordTitle } from "./RecordTitle";
 import type { EntityLookup } from "./useEntityLookup";
@@ -23,23 +23,12 @@ export function PlanningEvidence({
   limit: number;
   showMore: () => void;
 }) {
-  const data = object(detail.data) ? detail.data : {};
   const { answeredBy } = detail;
   const answers = new Set(answeredBy);
   const question = detail.entity.kind === "question";
   return (
     <>
-      <h3>Evidence and review</h3>
-      {typeof data.evidence === "string" && data.evidence ? (
-        <p>{data.evidence}</p>
-      ) : (
-        !incoming.length && <p>No supporting evidence recorded.</p>
-      )}
-      {typeof data.evidenceRevision === "string" && data.evidenceRevision && (
-        <p>
-          Concerns revision <code>{data.evidenceRevision.slice(0, 12)}</code>
-        </p>
-      )}
+      <h3>{question ? "Its answer" : "What speaks of it"}</h3>
       {question && (!answers.size || !incoming.length) && (
         <QuestionAnswer
           answers={answeredBy ?? []}

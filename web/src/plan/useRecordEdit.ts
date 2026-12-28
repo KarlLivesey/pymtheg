@@ -13,8 +13,11 @@ import {
 } from "../../../src/shared/ticket-names";
 import { api, ApiError, NotKnown } from "../api";
 import { planEdit, readRecord, type Detail } from "../ArchitectureViewData";
+import { readAddress, writeAddress } from "../address";
 import { tellDone } from "../ui/undo";
 import { placeFields, type PlaceField } from "./PlannedPlace";
+import { functionDesignOf } from "../../../src/architecture/function-design";
+import { designFields, type DesignField } from "./HowItWorks";
 import { toAdd } from "./to-add";
 import { isFocusFree } from "./focus-free";
 import { isJustAsSent, whatStands } from "./what-stands";
@@ -38,6 +41,10 @@ export type RecordField =
   | "kind"
   | "parent"
   | "requires"
+  | "evidence"
+  | "evidenceRevision"
+  | "id"
+  | DesignField
   | PlaceField;
 export type EditedField = RecordField | "group";
 interface Told {
@@ -51,6 +58,8 @@ export interface Base {
   revision: string;
   item: PlanItem;
   target: ReturnType<typeof planEdit>["target"];
+  /** By what its page is found: with `plan:`. */
+  shown: string;
 }
 
 const words: Record<EditedField, string> = {
@@ -67,14 +76,29 @@ const words: Record<EditedField, string> = {
   path: "planned file",
   symbol: "planned name",
   signature: "planned signature",
+  evidence: "evidence",
+  evidenceRevision: "version its evidence is about",
+  id: "ID",
+  why: "reason",
+  inputs: "“given”",
+  outputs: "“gives back”",
+  failures: "“can go wrong”",
+  recovery: "“then”",
 };
 /** Chosen, not written: why one was not kept is told at the top, of all else
  * beside its words (InPlace.tsx). */
-export type ChosenField = "status" | "kind" | "parent" | "requires";
+export type ChosenField =
+  | "status"
+  | "kind"
+  | "parent"
+  | "requires"
+  | "evidenceRevision";
 const isChosen = (field: EditedField): field is ChosenField =>
-  ["status", "kind", "parent", "requires"].includes(field);
+  ["status", "kind", "parent", "requires", "evidenceRevision"].includes(field);
 const isPlace = (field: RecordField): field is PlaceField =>
   (placeFields as readonly string[]).includes(field);
+const isDesign = (field: RecordField): field is DesignField =>
+  (designFields as readonly string[]).includes(field);
 /** What was typed, as it is stored: nobody is written another way. */
 const stored = (field: RecordField, words: string) =>
   field === "owner" ? words || "unassigned" : words;
@@ -85,7 +109,9 @@ const isIn = (item: PlanItem, field: RecordField) =>
     ? ticketsOf(item).join(" ")
     : isPlace(field)
       ? (item.location?.[field] ?? "")
-      : (item[field] ?? "");
+      : isDesign(field)
+        ? (functionDesignOf(item)?.[field] ?? "")
+        : (item[field] ?? "");
 function changedItem(
   item: PlanItem,
   field: RecordField,
@@ -97,6 +123,15 @@ function changedItem(
     if (value) next[field] = value;
     else delete next[field];
     return Object.keys(next).length ? { ...rest, location: next } : rest;
+  }
+  if (isDesign(field)) {
+    const { functionDesign, ...rest } = item,
+      next = { ...functionDesignOf(item) };
+    if (functionDesign !== undefined && !functionDesignOf(item))
+      throw Error("This record uses “functionDesign” for something else.");
+    if (value) next[field] = value;
+    else delete next[field];
+    return Object.keys(next).length ? { ...rest, functionDesign: next } : rest;
   }
   if (field === "parent" || field === "requires") {
     const next = { ...item };
@@ -202,20 +237,26 @@ export function useRecordEdit(
         },
       });
     });
-  /** Reads the record until that is answered. */
-  async function readSurely(revision: string | undefined): Promise<Detail> {
+  /** Reads the record, by the first of its names that is there, until that is
+   * answered. */
+  async function readSurely(
+    revision: string | undefined,
+    [name, ...others]: readonly string[],
+  ): Promise<Detail> {
     for (;;)
       try {
         const at =
           revision ??
           ((await api("architecture?summary=1")) as { activeRevision: string })
             .activeRevision;
-        const read = await readRecord(at, id, never, (path, signal) =>
+        const read = await readRecord(at, name!, never, (path, signal) =>
           api(path, undefined, signal),
         );
         setUnsure(undefined);
         return read;
       } catch (error) {
+        if (others.length && error instanceof ApiError && error.status === 404)
+          return readSurely(revision, others);
         if (isAnswer(error)) {
           setUnsure(undefined);
           throw error;
@@ -264,7 +305,11 @@ export function useRecordEdit(
     const { detail } = now.current;
     return left.current?.from === detail.revision
       ? left.current
-      : { revision: detail.revision, ...planEdit(detail) };
+      : {
+          revision: detail.revision,
+          ...planEdit(detail),
+          shown: detail.entity.id,
+        };
   }
   async function write(
     at: Base,
@@ -273,36 +318,46 @@ export function useRecordEdit(
     /** Puts the record back as this revision has it. */
     backTo?: string,
   ) {
-    let revision: string | undefined, lost: unknown;
+    let saved: { id: string; record: string } | undefined, lost: unknown;
     try {
-      ({ id: revision } = (await api("architecture/plan", {
+      saved = (await api("architecture/plan", {
         revision: at.revision,
         target: { ...at.target, backTo },
         item,
         label: label.slice(0, 150),
         answer: "saved",
-      })) as { id: string });
+      })) as { id: string; record: string };
     } catch (error) {
       if (isAnswer(error)) throw error;
       lost = error;
     }
     // As it is stored: a save can change more than it was given.
-    const stored = await readSurely(revision),
+    const stored = saved
+        ? await readSurely(saved.id, [saved.record])
+        : // Where nobody said whether its ID is another by now, it is one of two.
+          await readSurely(undefined, [`plan:${item.id}`, at.shown]),
       edit = planEdit(stored);
-    if (revision === undefined) {
+    if (!saved) {
       const stands = whatStands(at.item, item, edit.item);
       if (stands === "not kept") throw lost;
       if (stands === "another")
         throw new ChangedElsewhere("The record was changed elsewhere since.");
     }
+    // Under another ID it has another page: whoever still is on this one goes
+    // along.
+    const record = stored.entity.id,
+      here = readAddress(location.hash);
+    if (record !== at.shown && here?.record === at.shown)
+      location.hash = writeAddress({ ...here, record });
     left.current = {
       ...edit,
+      shown: record,
       revision: stored.revision,
       from: now.current.detail.revision,
     };
     return {
       ...left.current,
-      isChangedSince: revision === undefined && !isJustAsSent(item, edit.item),
+      isChangedSince: !saved && !isJustAsSent(item, edit.item),
     };
   }
   async function saveField(field: RecordField, next: string, seen: string) {
@@ -312,7 +367,13 @@ export function useRecordEdit(
     if (isIn(before.item, field) !== was) throw changedSince(field);
     const after = await write(
       before,
-      changedItem(before.item, field, value),
+      {
+        ...changedItem(before.item, field, value),
+        // It is about the plan as one sees it while one writes it.
+        ...(field === "evidence"
+          ? { evidenceRevision: value && before.revision }
+          : {}),
+      },
       `Update: ${field === "title" ? value : before.item.title}`,
     );
     if (after.isChangedSince) return undefined;
