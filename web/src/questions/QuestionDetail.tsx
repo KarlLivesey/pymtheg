@@ -25,6 +25,7 @@ import { QuestionSign } from "./QuestionSign";
 import { QuestionTurns } from "./QuestionTurns";
 import {
   forWhom,
+  lastTurn,
   overruledWords,
   seenWords,
   stillSaid,
@@ -70,7 +71,7 @@ export function QuestionDetail({
   // for a person to say the same.
   const claim = answer && waitsFor && detail.resolved?.isClaim;
   const isSettled = !!answer && (!waitsFor || !!claim);
-  const claimWords = claim && talk.messages[0]?.words;
+  const claimWords = claim && lastTurn(talk)?.words;
   const isRemark = open === "remark";
   // Everything here is drawn for one person. Until it is known who that is, and
   // read for them, there is nothing to press but to say it.
