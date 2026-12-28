@@ -58,14 +58,14 @@ try {
     .locator(".plan-row")
     .filter({ hasText: "Keep the historical component" })
     .click();
+  // One of the two is taken off where it stands, though neither is found.
+  await page.getByRole("button", { name: "Take off: supports b" }).click();
+  await expect(page.getByText(/^Took off what P supports/)).toBeVisible();
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })
     .click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Status", { exact: true }).selectOption("superseded");
-  await form
-    .getByRole("button", { name: "Remove link 2", exact: true })
-    .click();
   const complete = page.waitForResponse(
     (r) =>
       r.url().endsWith("/api/architecture/plan") &&

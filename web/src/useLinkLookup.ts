@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// A link of a planning record is added or replaced once the server has said
+// A link of a planning record is added once the server has said
 // which record its text means. A save pressed before that waits for it here,
 // and saves the record with it.
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
@@ -9,7 +9,7 @@ import { api } from "./api";
 type Answer = { change: (old: PlanItem) => PlanItem } | { refused: string };
 interface Asked {
   /** The text of a new link that is looked up: it stands in its field. */
-  added: string | undefined;
+  added: string;
   answer: Promise<Answer>;
 }
 
@@ -33,7 +33,6 @@ export function useLinkLookup(
     text: string,
     edit: (old: PlanItem, id: string) => PlanItem,
     onFound: () => void,
-    isNew: boolean,
   ) {
     setError("");
     const earlier = asked.current;
@@ -62,7 +61,7 @@ export function useLinkLookup(
       return { change: (old) => one.change(before.change(old)) };
     };
     const mine: Asked = {
-      added: isNew ? text : earlier?.added,
+      added: text,
       answer: look(),
     };
     asked.current = mine;

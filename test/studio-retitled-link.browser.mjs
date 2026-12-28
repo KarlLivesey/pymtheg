@@ -69,27 +69,10 @@ try {
   await work.getByRole("button", { name: "Look at the change" }).click();
   await expect(work).toContainText("Write ahead log");
   await expect(work).toContainText("Separate journal");
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  const form = page.getByRole("region", { name: "Planning record" });
-  await expect(form).toContainText("Separate journal");
-  await expect(
-    form.getByRole("region", { name: "Previously reviewed target" }),
-  ).toContainText("Use WAL.");
-  await expect(
-    form.getByRole("region", { name: "Current linked target" }),
-  ).toContainText("Use a separate journal.");
-  await form
-    .getByRole("button", {
-      name: "I reviewed these linked targets",
-      exact: true,
-    })
-    .click();
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  await expect(form).toHaveCount(0);
+  await expect(work).toContainText("Use WAL.");
+  await expect(work).toContainText("Use a separate journal.");
+  await work.getByRole("button", { name: /still fits$/ }).click();
+  await expect(work).not.toContainText("renamed since");
   await page.getByRole("button", { name: "Attention", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Nothing needs attention" }),

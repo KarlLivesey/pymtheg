@@ -22,3 +22,15 @@ export async function newRecordInForm(page: Page, title: string) {
   await form.waitFor();
   return form;
 }
+/** Opens what adds a connection on the page of a record, and looks for these
+ * words. */
+export async function connectWith(page: Page, words: string, how?: string) {
+  await page.getByRole("button", { name: "Add to this record" }).click();
+  await page.getByRole("menuitem", { name: "What it needs" }).click();
+  const adding = page.getByRole("region", {
+    name: "What it is connected with",
+  });
+  if (how) await adding.getByLabel("How it is connected").selectOption(how);
+  await adding.getByRole("textbox").fill(words);
+  return adding;
+}

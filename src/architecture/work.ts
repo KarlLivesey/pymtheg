@@ -481,6 +481,17 @@ export function* workIssues(
             linkReview,
           );
       }
+    // Evidence about a target as it is now was given with its change seen.
+    const seenWithEvidence =
+      plan.hasEvidence && plan.evidenceRevision
+        ? previousEntities.get(plan.evidenceRevision)
+        : undefined;
+    const isSeenByEvidence = (to: string, now: FrozenEntity) => {
+      const seen = seenWithEvidence?.get(to);
+      return (
+        !!seen && !targetChanged("link", seen, now, outgoing.get(to) ?? [])
+      );
+    };
     // A record is never stale with respect to itself. A target linked by
     // several connection kinds is compared once, not once per kind.
     const compared = new Set<string>();
@@ -551,9 +562,9 @@ export function* workIssues(
           linkReview,
         );
       else if (
-        !plan.hasEvidence &&
         before &&
         after &&
+        !isSeenByEvidence(link.to, after) &&
         targetChanged("link", before, after, outgoing.get(link.to) ?? [])
       )
         addLink(

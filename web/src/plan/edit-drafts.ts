@@ -14,9 +14,13 @@ export interface Edit {
     reason: string;
     /** Someone else changed the record: their text stands now. */
     elsewhere: boolean;
+    /** Nobody could say whether it was kept. */
+    isUnknown?: boolean;
   };
   /** Opened by a press: the field takes the focus. */
   isAsked?: boolean;
+  /** It came back with the page, and nobody has written on it since. */
+  isBack?: boolean;
 }
 
 export const editOf = (record: string, field: string) => `${record} ${field}`;
@@ -27,12 +31,56 @@ const edits = draftsIn<Edit>("edits", {
     words === was
       ? undefined
       : // What was on its way when the page went may not have arrived.
-        { words, was, ...(refused ? { refused } : {}) },
+        { words, was, isBack: true, ...(refused ? { refused } : {}) },
 });
 export const useEdit = edits.useDraft;
 export const editNow = edits.now;
-export const keepEdit = edits.keep;
-export const dropEdit = edits.drop;
+export function keepEdit(of: string, edit: Edit) {
+  edits.keep(of, edit);
+  guard();
+}
+export function dropEdit(of: string, edit: Edit | undefined) {
+  edits.drop(of, edit);
+  guard();
+}
+/** Lets go of what was left behind and is what stands there now: it was kept
+ * after all. What one is writing stays, whatever stands there. */
+export function dropIfKept(of: string, isKept: (words: string) => boolean) {
+  const edit = edits.now(of);
+  if ((edit?.isBack || edit?.refused) && isKept(edit.words)) dropEdit(of, edit);
+}
 /** Opens a field with what stands there. */
 export const beginEdit = (of: string, was: string, words = was) =>
-  edits.keep(of, { words, was, isAsked: true });
+  keepEdit(of, { words, was, isAsked: true });
+
+let underWay = 0;
+/** Counts as unsaved until it is known what became of it. */
+export function holdUntilKnown(saving: Promise<unknown>) {
+  underWay++;
+  guard();
+  const end = () => {
+    underWay--;
+    guard();
+  };
+  void saving.then(end, end);
+}
+/** The browser asks before the page goes with something that is not known to be
+ * kept. */
+const warn = (event: BeforeUnloadEvent) => {
+  event.preventDefault();
+  event.returnValue = "";
+};
+function guard() {
+  const isUnsaved =
+    underWay > 0 ||
+    edits
+      .all()
+      .some(
+        ({ words, was, isSent, refused }) =>
+          isSent || refused || words.trim() !== was,
+      );
+  if (isUnsaved) window.addEventListener("beforeunload", warn);
+  else window.removeEventListener("beforeunload", warn);
+}
+// What came back with the page is not kept yet either.
+guard();

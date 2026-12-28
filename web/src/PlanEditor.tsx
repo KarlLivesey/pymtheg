@@ -9,7 +9,6 @@ import { DecisionComparison } from "./DecisionComparison";
 import { useLinkLookup } from "./useLinkLookup";
 import { RecordPicker } from "./RecordPicker";
 import type { EntityLookup } from "./useEntityLookup";
-import { LinkedTargetComparison } from "./LinkedTargetComparison";
 import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
 import { PlanStructureFields } from "./PlanStructureFields";
@@ -23,7 +22,6 @@ import {
 import { useShownState } from "./ArchitectureViewBrowser";
 import { api, ApiError } from "./api";
 import {
-  linkComparisonBase,
   newLinkSourceFields,
   planItemSchema,
   planKinds,
@@ -143,12 +141,6 @@ export function PlanEditor({
   const draftStored = useRef(false);
   const [conflict, setConflict] = useState(false);
   const [sourceBusy, setSourceBusy] = useState(false);
-  const [replacementTargets, setReplacementTargets] = useState<
-    Record<number, string>
-  >({});
-  const [previousTargets, setPreviousTargets] = useState<
-    Record<number, string>
-  >({});
   const [revisionQuery, setRevisionQuery] = useState("");
   const matchingRevisions = revisions
     .filter((r) =>
@@ -493,163 +485,92 @@ export function PlanEditor({
           placeholder="Describe an observable result or acceptance check."
         />
       </label>
-      <fieldset>
-        <legend>Link to another planning record or document</legend>
-        <p>
-          For a source component, use “Connect to a checked component” below.
-        </p>
-        <Relationship
-          decision={item.kind === "decision"}
-          value={relation}
-          onChange={setRelation}
-        />
-        <RecordPicker
-          label="Planning record or document"
-          scope="targets"
-          revision={revision}
-          value={target}
-          onChange={(value) => {
-            setError("");
-            setTarget(value);
-          }}
-          onPick={(r) => {
-            setError("");
-            setTarget(r.id);
-          }}
-          placeholder="Find a planning record or document"
-        />
-        <button
-          className="button secondary"
-          disabled={!target.trim()}
-          onClick={() => {
-            if (target.trim().startsWith("source:"))
-              setError(
-                "Use Connect to a checked component below to select current source.",
-              );
-            else
-              links.ask(
-                target,
-                (old, id) =>
-                  old.links.some(
-                    (link) => link.kind === relation && link.target === id,
-                  )
-                    ? old
-                    : {
-                        ...old,
-                        links: [...old.links, { kind: relation, target: id }],
-                      },
-                () => setTarget((now) => (now === target ? "" : now)),
-                true,
-              );
-          }}
-        >
-          Add link
-        </button>
-        {item.links.some((link) => !link.target.startsWith("source:")) && (
-          <section aria-label="Review linked targets">
-            <p>
-              Check that the linked records below still describe the decisions
-              you intended. Review the current titles and content; this does not
-              verify their correctness or evidence.
-            </p>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => change("linkReviewRevision", entitiesRevision)}
-            >
-              I reviewed these linked targets
-            </button>
-            {item.linkReviewRevision === entitiesRevision && (
-              <p>
-                Linked targets reviewed against this displayed version. Save the
-                record to keep this acknowledgement.
-              </p>
-            )}
-          </section>
-        )}
-        {item.links.map((link, i) => (
-          <div key={i}>
-            <p>
-              {link.kind} ·{" "}
-              {(() => {
-                const target = byId.get(link.target);
-                if (link.target.startsWith("source:")) {
-                  const separator = link.target.lastIndexOf("#");
-                  return `${link.target.slice(separator + 1)} · ${link.target.slice(7, separator)}`;
-                }
-                return target
-                  ? `${target.name} · ${target.document}`
-                  : link.target;
-              })()}{" "}
-              <button
-                className="text-link"
-                aria-label={"Remove link " + (i + 1)}
-                onClick={() =>
-                  change(
-                    "links",
-                    item.links.filter((_, j) => i !== j),
-                  )
-                }
-              >
-                Remove
-              </button>
-            </p>
-            {!link.target.startsWith("source:") && (
-              <details>
-                <summary>Choose a different target for this link</summary>
-                <p>
-                  Compare the old and new target before saving. This changes
-                  only this plan’s link.
-                </p>
-                <input
-                  className="text-input"
-                  aria-label={`Replacement target for link ${i + 1}`}
-                  list="architecture-record-targets"
-                  value={replacementTargets[i] ?? ""}
-                  onChange={(e) =>
-                    setReplacementTargets((old) => ({
-                      ...old,
-                      [i]: e.target.value,
-                    }))
-                  }
-                />
-                <button
-                  className="button secondary"
-                  disabled={!replacementTargets[i]?.trim()}
-                  onClick={() =>
-                    links.ask(
-                      replacementTargets[i]!,
-                      (old, id) => ({
-                        ...old,
-                        links: old.links.map((entry, j) =>
-                          j === i ? { ...entry, target: id } : entry,
-                        ),
-                      }),
-                      () =>
-                        setPreviousTargets((old) => ({
+      {hasAll && (
+        <fieldset>
+          <legend>Link to another planning record or document</legend>
+          <p>
+            For a source component, use “Connect to a checked component” below.
+          </p>
+          <Relationship
+            decision={item.kind === "decision"}
+            value={relation}
+            onChange={setRelation}
+          />
+          <RecordPicker
+            label="Planning record or document"
+            scope="targets"
+            revision={revision}
+            value={target}
+            onChange={(value) => {
+              setError("");
+              setTarget(value);
+            }}
+            onPick={(r) => {
+              setError("");
+              setTarget(r.id);
+            }}
+            placeholder="Find a planning record or document"
+          />
+          <button
+            className="button secondary"
+            disabled={!target.trim()}
+            onClick={() => {
+              if (target.trim().startsWith("source:"))
+                setError(
+                  "Use Connect to a checked component below to select current source.",
+                );
+              else
+                links.ask(
+                  target,
+                  (old, id) =>
+                    old.links.some(
+                      (link) => link.kind === relation && link.target === id,
+                    )
+                      ? old
+                      : {
                           ...old,
-                          [i]: old[i] ?? link.target,
-                        })),
-                      false,
+                          links: [...old.links, { kind: relation, target: id }],
+                        },
+                  () => setTarget((now) => (now === target ? "" : now)),
+                );
+            }}
+          >
+            Add link
+          </button>
+          {item.links.map((link, i) => (
+            <div key={i}>
+              <p>
+                {link.kind} ·{" "}
+                {(() => {
+                  const target = byId.get(link.target);
+                  if (link.target.startsWith("source:")) {
+                    const separator = link.target.lastIndexOf("#");
+                    return `${link.target.slice(separator + 1)} · ${link.target.slice(7, separator)}`;
+                  }
+                  return target
+                    ? `${target.name} · ${target.document}`
+                    : link.target;
+                })()}{" "}
+                <button
+                  className="text-link"
+                  aria-label={"Remove link " + (i + 1)}
+                  onClick={() =>
+                    change(
+                      "links",
+                      item.links.filter((_, j) => i !== j),
                     )
                   }
                 >
-                  Replace link {i + 1}
+                  Remove
                 </button>
-              </details>
-            )}
-            {!link.target.startsWith("source:") && (
-              <LinkedTargetComparison
-                beforeTarget={previousTargets[i]}
-                target={link.target}
-                before={linkComparisonBase(item, link.target).revision}
-                label={linkComparisonBase(item, link.target).label}
-                after={entitiesRevision}
-                initiallyOpen={item.links.length === 1}
-              />
-            )}
-          </div>
-        ))}
+              </p>
+            </div>
+          ))}
+        </fieldset>
+      )}
+      {/* What was looked at of a design is said here still. */}
+      {(hasAll ||
+        item.links.some(({ target }) => target.startsWith("source:"))) && (
         <SourcePlanLinks
           item={item}
           revision={entitiesRevision}
@@ -657,7 +578,7 @@ export function PlanEditor({
           onOpenSource={onOpenSource}
           onBusyChange={setSourceBusy}
         />
-      </fieldset>
+      )}
       <details>
         <summary>Record supporting evidence</summary>
         <p>
