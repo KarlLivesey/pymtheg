@@ -21,6 +21,8 @@ export function useWorkspaceConnection(
   const [message, setMessage] = useState("Opening workspace…");
   /** What the browser or Studio said to the last try. */
   const [detail, setDetail] = useState("");
+  /** Why it could not open the project, where it answered at all. */
+  const [refusal, setRefusal] = useState("");
   const [canRetry, setCanRetry] = useState(false);
   const [isStartedAgain, setStartedAgain] = useState(false);
   const [enter, setEnter] = useState<(() => void) | null>(null);
@@ -68,13 +70,20 @@ export function useWorkspaceConnection(
         );
         return;
       }
-      // Why it does not is not known here, nor whether it will.
+      // Whatever has a status is an answer. Why there is none is not known
+      // here, nor whether it will come.
+      const why = error instanceof ApiError ? error.message : "";
+      setRefusal(why);
+      const kept =
+        "What was not sent is only in this tab: keep it open. It tries again by itself.";
       setMessage(
-        opened.current
-          ? "Studio does not answer. What was not sent is only in this tab: keep it open. It tries again by itself."
-          : "Studio does not answer yet. This page tries again by itself.",
+        why
+          ? `Studio answers, but could not open the project: ${why}${opened.current ? ` ${kept}` : ""}`
+          : opened.current
+            ? `Studio does not answer. ${kept}`
+            : "Studio does not answer yet. This page tries again by itself.",
       );
-      setDetail(String(error));
+      setDetail(why ? "" : String(error));
       setCanRetry(true);
       timer = window.setTimeout(retry, delay.current);
       delay.current = Math.min(delay.current * 2, 30000);
@@ -87,9 +96,11 @@ export function useWorkspaceConnection(
   /** Null while it answers, or was not reached for the first time yet. */
   const away: Away | null =
     isStartedAgain || enter
-      ? { is: "started again" }
+      ? { is: "started again", enter }
       : canRetry
-        ? { is: "silent", askAgain: retry }
+        ? refusal
+          ? { is: "refusing", why: refusal, askAgain: retry }
+          : { is: "silent", askAgain: retry }
         : null;
   return {
     away,

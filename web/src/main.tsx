@@ -48,6 +48,7 @@ import { MapView } from "./map/MapView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { FileExplorer } from "./FileExplorer";
 import { NoDesigns } from "./NoDesigns";
+import { WhileUnread } from "./StudioAway";
 import { Home } from "./home/Home";
 import { FormDialogs } from "./FormDialogs";
 import { ProjectSetup } from "./ProjectSetup";
@@ -1298,7 +1299,12 @@ function App() {
                 setNotice("");
               }}
             />
-            {hasNoDesign && project ? (
+            {!project ? (
+              // What is written before it is read would have no file to go to.
+              <section className="no-designs" aria-label="Design">
+                <WhileUnread />
+              </section>
+            ) : hasNoDesign ? (
               <NoDesigns onNew={openNewDesign} />
             ) : (
               <WorkArea

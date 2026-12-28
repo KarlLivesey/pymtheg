@@ -50,8 +50,9 @@ shows the others.
 
 ## First modelling session
 
-1. In an empty project, choose **Open the plan** to start with a
-   requirement or decision, or **Start with a recipe** for a small checked design.
+1. In an empty project, choose **Start a design** in Designs for a small
+   checked design, or **Write the first record** in Plan to start with a
+   requirement or decision.
    With existing source, choose a file in the explorer. A file argument opens it
    first; project configuration can also set `defaultFile`.
    If the open file matches your filters but is on a later page, its path

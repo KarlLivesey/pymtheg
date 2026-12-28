@@ -129,6 +129,23 @@ try {
   await page.goto(`${app.url}&view=home`);
   await page.getByRole("button", { name: "Finish the version" }).press("Enter");
   await expect(page.getByLabel("Next version name")).toBeFocused();
+  // Studio answers, but cannot open the project: it is said why, and nothing
+  // can be written in a design before that is read.
+  await page.route("**/api/project", (route) =>
+    route.fulfill({ status: 500, json: { error: "The settings are broken." } }),
+  );
+  await page.goto("about:blank");
+  await page.goto(`${app.url}&view=designs`);
+  const refused = page.locator(".no-designs .empty-state");
+  await expect(refused).toContainText("Studio could not open the project");
+  await expect(refused).toContainText("The settings are broken.");
+  await expect(page.locator(".cm-content")).toHaveCount(0);
+  await page.unroute("**/api/project");
+  await refused.getByRole("button", { name: "Try again" }).click();
+  await expect(refused).toHaveCount(0);
+  await page.goto("about:blank");
+  await page.goto(`${app.url}&view=home`);
+  await expect(page.locator(".home-none")).toBeVisible();
   // Studio is ended: a place that was not read yet says so, also one whose part
   // of the page was never shown. Nobody is told to load the page again.
   const port = Number(new URL(app.url).port);
