@@ -11,6 +11,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { interceptFirst } from "./browser-intercept.ts";
+import { newRecordInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -278,12 +279,6 @@ try {
   }
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "New record", exact: true }).click();
-  await page.getByRole("button", { name: "All fields" }).click();
-  await expect(
-    page.getByRole("region", { name: "Planning record" }),
-  ).toBeVisible();
-  // The form lists the project's code, a long file name included.
-  await expect(page.locator(".source-link-choice code").first()).toBeVisible();
   // No control of the two rows lies under another: a press on its middle or
   // either quarter reaches it.
   const covered = () =>
@@ -308,7 +303,8 @@ try {
         }),
       );
   const widths = Array.from({ length: 57 }, (_, i) => 320 + i * 20);
-  for (const width of widths) {
+  /** With records in the plan the tools may take a second line. */
+  const holds = async (width: number, hasRecords = false) => {
     await resize(page, { width, height: 844 });
     const layout = await page.evaluate(() => {
       const box = (name: string) =>
@@ -347,11 +343,24 @@ try {
     assert.ok(layout.whereHolds && layout.toolsHold && layout.inOrder, said);
     // All five places can be pressed at every width.
     assert.ok(layout.places, said);
-    if (width > 900) assert.ok(layout.rows <= 96, said);
+    if (width > 900 && !hasRecords) assert.ok(layout.rows <= 96, said);
     if (width <= 700) assert.ok(layout.railBottom <= 844 + 1, said);
     assert.deepEqual(await covered(), [], said);
-  }
+  };
+  for (const width of widths) await holds(width);
+  // The form lists the project's code, a long file name included.
+  await resize(page, { width: 1440, height: 844 });
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await newRecordInForm(page, "Keep one customer record");
+  await expect(page.locator(".source-link-choice code").first()).toBeVisible();
+  for (const width of widths) await holds(width, true);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  // The list with nothing open: an open record lies over it on a narrow page.
+  await expect(page).not.toHaveURL(/edit=1/);
+  await page.evaluate(() => {
+    location.hash = "#view=plan";
+  });
+  await expect(page.locator(".architecture-detail")).toHaveCount(0);
   for (const view of ["Map", "List"]) {
     await page.getByRole("button", { name: view, exact: true }).click();
     for (const width of widths) {

@@ -9,9 +9,10 @@ import { newPlanItem } from "../dist/architecture/planning.js";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { newRecordInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { interceptFirst } from "./browser-intercept.ts";
-import { openMap } from "./studio-places.ts";
+import { openList, openMap } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-arch-navigation-")),
   other = await mkdtemp(join(tmpdir(), "pym-arch-navigation-other-"));
@@ -31,8 +32,8 @@ try {
   await page.clock.install();
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByRole("button", { name: "New record", exact: true }).click();
-  await page.getByRole("button", { name: "All fields" }).click();
+  await openMap(page);
+  await page.getByRole("button", { name: "Add module", exact: true }).click();
   let started;
   const ready = new Promise((r) => (started = r)),
     gate = new Promise((r) => (release = r));
@@ -75,9 +76,7 @@ try {
   const response = await persisted;
   assert.ok(response);
   assert.equal(response.ok(), true);
-  await expect(
-    page.getByText("Draft saved for recovery", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Draft kept", { exact: true })).toBeVisible();
   // The browser's Back goes to Designs and to the open form, then closes the
   // form as Cancel does: the draft is kept.
   await page.goBack();
@@ -90,6 +89,7 @@ try {
   );
   await page.goBack();
   await expect(page.getByLabel("Short title")).toHaveCount(0);
+  await openList(page);
   await page
     .getByRole("button", { name: "Discard recovered draft", exact: true })
     .click();
@@ -333,17 +333,21 @@ try {
   await everything.fill("Nowhere yet");
   await expect(chosen).toHaveText(/New record “Nowhere yet”/);
   await page.keyboard.press("Enter");
-  // It stands in the line for a new one; what more there is to say, the form
-  // takes over from there.
+  // It stands in the line for a new one; what more there is to say, its own
+  // page takes from there, and the form.
   await expect(page.getByLabel("What it is called")).toHaveValue("Nowhere yet");
-  await page.getByRole("button", { name: "All fields" }).click();
+  await page.getByRole("button", { name: "Add and go on" }).click();
+  await page
+    .getByRole("textbox", { name: "what it is", exact: true })
+    .press("Escape");
+  await page
+    .getByRole("button", { name: "Edit planning record", exact: true })
+    .click();
   await expect(page.getByLabel("Short title")).toHaveValue("Nowhere yet");
   await expect(page).toHaveURL(/#view=plan&.*edit=1/);
   await page.getByLabel("Short title").fill("Nowhere yet, but soon");
   // Opening something else leaves the form as a click does: kept as a draft.
-  await expect(
-    page.getByText("Draft saved for recovery", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Draft kept", { exact: true })).toBeVisible();
   await page.keyboard.press("Control+k");
   await everything.fill("R1");
   await page.keyboard.press("Enter");
@@ -394,8 +398,7 @@ try {
     return { asked: asked.promise, answer: answer.resolve };
   };
   const newRecord = async (title) => {
-    await page.getByRole("button", { name: "New record", exact: true }).click();
-    await page.getByRole("button", { name: "All fields" }).click();
+    await newRecordInForm(page, `To be ${title}`);
     await form.fill(title);
   };
   const save = page.getByRole("button", { name: /^Save (planning|module)/ });

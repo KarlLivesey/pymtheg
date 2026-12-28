@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { expect as baseExpect } from "@playwright/test";
+import { newRecordInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -10,8 +10,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
-const expect = baseExpect.configure({ timeout: 0 }),
-  root = await mkdtemp(join(tmpdir(), "pym-create-only-ui-"));
+const root = await mkdtemp(join(tmpdir(), "pym-create-only-ui-"));
 let app, browser;
 try {
   app = await startStudio({ path: root });
@@ -36,10 +35,7 @@ try {
   });
   const page = await context.newPage();
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "New record", exact: true }).click();
-  await page.getByRole("button", { name: "All fields" }).click();
-  const form = page.getByRole("region", { name: "Planning record" });
-  await expect(form).toBeVisible();
+  await newRecordInForm(page, "Keep one customer record");
   const audit = await new AxeBuilder({ page }).analyze();
   const violations = audit.violations.map((v) => ({
     id: v.id,

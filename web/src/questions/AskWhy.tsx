@@ -44,6 +44,10 @@ const keyOf = (
           : ["file", about.path, about.text ?? "", about.line ?? 0],
   );
 
+/** Whether something was begun about it and not asked yet. */
+export const useIsWhyBegun = (about: AskedAbout | null, title: string) =>
+  !!useWhyDraft(keyOf(about, title, undefined));
+
 export interface Asked {
   question: string;
   title: string;
@@ -77,11 +81,18 @@ export function AskWhy({
   const id = useId(),
     name = useYourName();
   /** Who Git says one is, and what it is about, from when it was opened. */
-  const [begun, setBegun] = useState<{
-      you: string | null;
-      about: AskedAbout | null;
-      key: string;
-    }>(),
+  const [begun, setBegun] = useState<
+      | {
+          you: string | null;
+          about: AskedAbout | null;
+          key: string;
+        }
+      | undefined
+    >(() =>
+      isOpen
+        ? { you: inGit, about, key: keyOf(about, title, symbol) }
+        : undefined,
+    ),
     [isEmptied, setEmptied] = useState(false),
     [isSaving, setSaving] = useState(false),
     [trouble, setTrouble] = useState("");

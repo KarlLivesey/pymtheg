@@ -585,8 +585,12 @@ try {
     .click();
   // Where nothing says why, one asks it there, of anyone, and can take it back.
   const why = page.getByRole("region", { name: "Why", exact: true });
-  await expect(why).toContainText("Nothing says why.");
-  await why.getByRole("button", { name: "Ask why" }).click();
+  await expect(why).toHaveCount(0);
+  const askWhy = async () => {
+    await page.getByRole("button", { name: "Add to this record" }).click();
+    await page.getByRole("menuitem", { name: "Why it is so" }).click();
+  };
+  await askWhy();
   const asksWhy = why.getByLabel("Your question");
   await expect(asksWhy).toBeFocused();
   await expect(asksWhy).toHaveValue("Why is “Count the writes” as it is?");
@@ -617,9 +621,33 @@ try {
   ).toBeVisible();
   await expect(fact.getByRole("heading")).toHaveText("Count every write");
   await expect(page).toHaveURL(/record=plan:count-accepted-writes/);
+  // Of one that waits for one's answer the question is told on top alone: why
+  // it is so can be asked all the same.
+  const { question: howLate } = await asked("How late is later?", {
+    about: [{ of: "record", id: "LATER" }],
+    meanwhile: "waits",
+  });
+  const lineOf = (hasText) => page.locator(".plan-row").filter({ hasText });
+  await lineOf("Read them later").click();
+  await expect(
+    page.getByRole("group", { name: "What to do next" }),
+  ).toContainText("Waits for your answer");
+  await expect(why).toHaveCount(0);
+  await askWhy();
+  await expect(asksWhy).toBeFocused();
+  await why.getByRole("button", { name: "Cancel" }).click();
+  await answerQuestion({
+    root,
+    source,
+    by: sam,
+    question: howLate,
+    reply: { words: "In a year" },
+  });
+  await lineOf("Count every write").click();
+  await expect(fact.getByRole("heading")).toHaveText("Count every write");
   // It is asked by the name it has now; and what one writes stays while
   // somebody else asks, and when it is refused.
-  await why.getByRole("button", { name: "Ask why" }).click();
+  await askWhy();
   await expect(asksWhy).toHaveValue("Why is “Count every write” as it is?");
   await asksWhy.fill("Why every single one?");
   const { question: counted } = await asked("Which writes are counted?", {
@@ -844,7 +872,7 @@ try {
   await expect(waits).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "‹ All talk" }).click();
-  await expect(list).toContainText("Answered 9");
+  await expect(list).toContainText("Answered 10");
   await expect(page.locator(".question-page")).toHaveCount(0);
   // On a phone what sends an answer stands above the bar, also when a whole
   // text is put in at once and more is said below the field.

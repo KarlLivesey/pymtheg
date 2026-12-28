@@ -14,6 +14,7 @@ import {
 import { api, ApiError } from "../api";
 import { planEdit, readRecord, type Detail } from "../ArchitectureViewData";
 import { tellDone } from "../ui/undo";
+import { placeFields, type PlaceField } from "./PlannedPlace";
 import { dropEdit, editNow, editOf, keepEdit, type Edit } from "./edit-drafts";
 
 export type RecordField =
@@ -22,7 +23,11 @@ export type RecordField =
   | "status"
   | "owner"
   | "acceptance"
-  | "tickets";
+  | "tickets"
+  | "kind"
+  | "parent"
+  | "requires"
+  | PlaceField;
 export type EditedField = RecordField | "group";
 interface Told {
   value: string;
@@ -45,13 +50,46 @@ const words: Record<EditedField, string> = {
   acceptance: "“done when”",
   tickets: "tickets",
   group: "group",
+  kind: "kind",
+  parent: "parent",
+  requires: "rule",
+  path: "planned file",
+  symbol: "planned name",
+  signature: "planned signature",
 };
+/** Chosen, not written: why one was not kept is told at the top, of all else
+ * beside its words (InPlace.tsx). */
+export type ChosenField = "status" | "kind" | "parent" | "requires";
+const isChosen = (field: EditedField): field is ChosenField =>
+  ["status", "kind", "parent", "requires"].includes(field);
+const isPlace = (field: RecordField): field is PlaceField =>
+  (placeFields as readonly string[]).includes(field);
 /** What was typed, as it is stored: nobody is written another way. */
 const stored = (field: RecordField, words: string) =>
   field === "owner" ? words || "unassigned" : words;
 const isIn = (item: PlanItem, field: RecordField) =>
-  field === "tickets" ? ticketsOf(item).join(" ") : item[field];
-function changedItem(item: PlanItem, field: RecordField, value: string) {
+  field === "tickets"
+    ? ticketsOf(item).join(" ")
+    : isPlace(field)
+      ? (item.location?.[field] ?? "")
+      : (item[field] ?? "");
+function changedItem(
+  item: PlanItem,
+  field: RecordField,
+  value: string,
+): PlanItem {
+  if (isPlace(field)) {
+    const { location, ...rest } = item,
+      next = { ...location };
+    if (value) next[field] = value;
+    else delete next[field];
+    return Object.keys(next).length ? { ...rest, location: next } : rest;
+  }
+  if (field === "parent" || field === "requires") {
+    const next = { ...item };
+    delete next[field];
+    return value ? { ...next, [field]: value } : next;
+  }
   if (field !== "tickets") return { ...item, [field]: value };
   const { tickets, ...rest } = item;
   if (tickets !== undefined && !ticketsOf(item).length)
@@ -85,9 +123,8 @@ export function useRecordEdit(
   top: RefObject<HTMLElement | null>,
 ) {
   const [told, setTold] = useState<Partial<Record<EditedField, Told>>>({});
-  /** A status is chosen and not written: why it was not kept is told here,
-   * of all else beside its words (InPlace.tsx). */
   const [refused, setRefused] = useState<{
+    field: ChosenField;
     value: string;
     reason: string;
   }>();
@@ -199,7 +236,7 @@ export function useRecordEdit(
     const of = editOf(id, field);
     if (value === was && field === "tickets") return dropEdit(of, editNow(of));
     const sent: Edit = { words: value, was, isSent: true };
-    if (field !== "status") keepEdit(of, sent);
+    if (!isChosen(field)) keepEdit(of, sent);
     setTold((old) => ({ ...old, [field]: { value, saved: false } }));
     const settle = (value: string) =>
       setTold((old) => ({
@@ -225,7 +262,9 @@ export function useRecordEdit(
           here: () => !!top.current?.getClientRects().length,
           focus: () =>
             top.current?.parentElement
-              ?.querySelector<HTMLElement>(`[data-field="${field}"] button`)
+              ?.querySelector<HTMLElement>(
+                `[data-field="${field}"] :is(button, select, input)`,
+              )
               ?.focus(),
         });
       },
@@ -233,7 +272,7 @@ export function useRecordEdit(
         const reason = reasonOf(error);
         setTold((old) => ({ ...old, [field]: undefined }));
         const newer = editNow(of);
-        if (field === "status") setRefused({ value, reason });
+        if (isChosen(field)) setRefused({ field, value, reason });
         else if (newer && newer !== sent) {
           // One writes on already: against what stands there after all.
           if (!newer.isSent) keepEdit(of, { ...newer, was });
