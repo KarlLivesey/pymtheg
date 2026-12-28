@@ -13,7 +13,7 @@ import {
   type Transaction,
 } from "@codemirror/state";
 import { EditorView, GutterMarker, gutter } from "@codemirror/view";
-import { isCut, linesOfWords, wordsOf } from "../../src/shared/line-words";
+import { isCut, linesOfWords } from "../../src/shared/line-words";
 import { feedbackFlag } from "./questions/QuestionSign";
 
 /** A line that something was said about. */
@@ -96,29 +96,23 @@ function look(
   flags: RangeSet<Said>,
   tr?: Transaction,
 ) {
-  const had = new Map<string, { words: string; line: number | null }>();
-  const before = (tr?.startState ?? state).doc;
+  const before = (tr?.startState ?? state).doc,
+    had = new Map<string, number | null>();
   flags.between(0, before.length, (at, _, { of }) => {
     const line = before.lineAt(at);
-    had.set(keyOf(of), {
-      words: wordsOf(line.text),
-      line: tr?.docChanged ? lineAfter(line, tr) : line.number,
-    });
+    had.set(keyOf(of), tr ? lineAfter(line, tr) : line.number);
   });
-  const having = linesOfWords(state.doc.iterLines(), [
-    ...said.lines.map(({ words }) => words),
-    ...[...had.values()].map(({ words }) => words),
-  ]);
-  const alone = (words: string) => {
-    const lines = isCut(words) ? [] : having.get(words)!;
-    return lines.length === 1 ? lines[0]! : null;
-  };
+  const having = linesOfWords(
+    state.doc.iterLines(),
+    said.lines.map(({ words }) => words),
+  );
   return RangeSet.of(
     said.lines.flatMap((one): Range<Said>[] => {
-      const edited = having.get(one.words)!.length ? null : had.get(keyOf(one));
-      const line =
-        alone(one.words) ?? (edited && (edited.line ?? alone(edited.words)));
-      return line ? [new Said(one).range(state.doc.line(line).from)] : [];
+      const lines = isCut(one.words) ? [] : having.get(one.words)!,
+        line = lines.length ? lines[0] : had.get(keyOf(one));
+      return line && lines.length < 2
+        ? [new Said(one).range(state.doc.line(line).from)]
+        : [];
     }),
     true,
   );

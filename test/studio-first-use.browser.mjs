@@ -585,9 +585,16 @@ try {
     ["cut", ["Home", "Shift+ArrowDown", `${mod}x`], null, "its line is gone"],
     ["pasted at the top", [`${mod}Home`, `${mod}v`], 1],
     ["edited", ["ArrowUp", "End", "x"], 1],
-    ["a line above the edited one", ["Home", "Enter"], 2],
-    ["the one above moved past it", ["ArrowUp", "Alt+ArrowDown"], 1],
-    ["the edited one moved down", ["ArrowUp", "Alt+ArrowDown"], 2],
+    ["the edited one moved down", ["Alt+ArrowDown"], 2],
+    ["a line above the edited one", ["Home", "Enter"], 3],
+    [
+      "the edited one deleted, beside another with its words",
+      ["End", "Shift+Alt+ArrowDown", `${mod}Shift+K`],
+      null,
+      "its line is gone",
+    ],
+    ["pasted again", [`${mod}Home`, `${mod}v`], 1],
+    ["edited again", ["ArrowUp", "End", "x"], 1],
   ]) {
     await text.focus();
     for (const key of keys) await page.keyboard.press(key);
