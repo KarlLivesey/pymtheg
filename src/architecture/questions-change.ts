@@ -1088,18 +1088,23 @@ export interface WrittenMessage {
   /** Those that came with it, and where they are. */
   photos?: PhotoNow[];
 }
-/** What photos without words come with: what they were sent with, where that
- * is by the same hand. */
-function photoWords(
+/** What photos without words say: what they belong to, where that is by the
+ * same hand. */
+function ofPhotos(
   { answers, asked }: Pick<Question, "answers" | "asked">,
   by: Who,
-) {
-  const { by: before } = answers.at(-1) ?? asked;
-  return before?.name !== by.name || before.is !== by.is
-    ? "Photos"
-    : answers.length
-      ? "Photos with the answer"
-      : "Photos with the question";
+  does: Does | undefined,
+): Pick<Message, "words" | "withAnswer"> {
+  const last = answers.at(-1),
+    { by: before } = last ?? asked;
+  if (does || last?.takesBack || !before || !sameWho(before, by))
+    return { words: "Photos" };
+  return last
+    ? {
+        words: "Photos with the answer",
+        ...(last.id === undefined ? {} : { withAnswer: last.id }),
+      }
+    : { words: "Photos with the question" };
 }
 /** Writes under a question, which answers nothing: a remark, asking back, or
  * that it is resolved. It goes into the design folder, and with it into Git,
@@ -1150,13 +1155,16 @@ export async function writeToQuestion(
         [id],
       );
     const { name, places } = question.talk;
-    const words = said || (photos.length ? photoWords(question, by) : "");
     // Said again, a message says nothing; after another answer it does.
     const last = talkSince(places, name, lastAnswer(answers)?.at ?? "").at(-1);
     const message: Message = {
       by,
       at: timeOfNext(question, input.now),
-      ...(words ? { words } : {}),
+      ...(said
+        ? { words: said }
+        : photos.length
+          ? ofPhotos(question, by, does)
+          : {}),
       ...(does ? { does } : {}),
       ...notesOf(photos),
     };
