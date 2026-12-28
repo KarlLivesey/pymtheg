@@ -563,7 +563,9 @@ try {
     await route.fallback();
   });
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox").fill("Keep the letters");
+  await page
+    .getByRole("combobox", { name: "Search everything" })
+    .fill("Keep the letters");
   await page.getByRole("option", { name: /^New record/ }).click();
   await expect(calledIt).toHaveValue("Keep the letters");
   await expect(newLine).toContainText("Begun before: Half a thought");
@@ -603,39 +605,25 @@ try {
   await page.getByRole("button", { name: /^Undo/ }).click();
   await expect(page.getByText(`${others[0]} changed since`)).toBeVisible();
   await expect(rowOf("thought on")).toHaveCount(1);
-  // All fields: what was chosen in the line goes along, and can be changed.
+  // Add and go on: it goes where the line says, and one writes on at its page.
   await calledIt.fill("Say it in full");
   await newLine.getByLabel("Group").fill("later");
-  // Its draft holds what an earlier release knows, which refuses any other; the
-  // place is there again all the same.
-  const draftSent = page.waitForResponse(
-    (r) =>
-      r.url().endsWith("/api/architecture/draft") &&
-      r.request().postDataJSON()?.draft?.item?.title === "Say it in full",
-  );
-  await newLine.getByRole("button", { name: "All fields" }).click();
-  const inFull = page.getByRole("region", { name: "Planning record" });
-  await expect(inFull.getByLabel("Group")).toHaveValue("later");
-  assert.deepEqual(
-    Object.keys((await draftSent).request().postDataJSON().draft).sort(),
-    ["baseRevision", "item", "kind"],
-  );
-  await page.reload();
-  await page
-    .getByRole("button", { name: "Restore architecture draft" })
-    .click();
-  await expect(inFull.getByLabel("Group")).toHaveValue("later");
-  await expect(inFull.getByLabel("Version")).toHaveValue("open");
-  await inFull.getByLabel("Group").fill("last");
-  await inFull.getByRole("button", { name: "Save planning record" }).click();
+  await newLine.getByRole("button", { name: "Add and go on" }).click();
+  const whatItIs = page.getByRole("textbox", {
+    name: "what it is",
+    exact: true,
+  });
+  await expect(whatItIs).toBeFocused();
+  await whatItIs.fill("All that is to say of it.");
+  await whatItIs.press("Enter");
   await expect(page.locator(".architecture-detail")).toContainText(
-    /Say it in full[^]*Group\s*last/,
+    /Say it in full[^]*Group\s*later[^]*All that is to say of it\./,
   );
   others.push(await idOf("Say it in full"));
   for (const item of others) await removePlanRecord({ ...options, item });
   await expect(rowOf("thought on")).toHaveCount(0);
   await rowOf("Total").first().click();
-  const linked = page.getByRole("region", { name: "Linked code" });
+  const linked = page.getByRole("region", { name: "Code", exact: true });
   /** Its line, by the name that shows its source. */
   const codeOf = (name) =>
     linked.getByRole("button", {
@@ -685,7 +673,7 @@ try {
   await removeCodeLink({ ...options, link: started.id });
   await expect(codeOf("start")).toHaveCount(0);
   await expect(
-    linked.getByRole("heading", { name: "Linked code" }),
+    linked.getByRole("heading", { name: "Code", exact: true }),
   ).toBeFocused();
   await createCodeLink({ ...options, record: "R2", selector: "start" });
   await expect(codeOf("start")).toBeVisible();
@@ -750,7 +738,8 @@ try {
   assert.equal(staleDelete.status, 409, await staleDelete.text());
   await page.locator(".plan-row").filter({ hasText: "Report" }).click();
   // Nothing shares a word with it: that is said too.
-  await linked.getByText("Link its code", { exact: true }).click();
+  await detail.getByRole("button", { name: "Add to this record" }).click();
+  await detail.getByRole("menuitem", { name: "Its code", exact: true }).click();
   await expect(linked).toContainText(
     "No code clearly fits this record. Search for it below.",
   );
@@ -771,7 +760,8 @@ try {
   const candidate = suggested.getByRole("listitem");
   // Of three declarations none stands out: that is said, and what comes
   // nearest is shown when asked for.
-  await linked.getByText("Link its code", { exact: true }).click();
+  await detail.getByRole("button", { name: "Add to this record" }).click();
+  await detail.getByRole("menuitem", { name: "Its code", exact: true }).click();
   await expect(suggested).toContainText("No code clearly fits this record.");
   await expect(candidate).toHaveCount(0);
   await suggested
@@ -818,7 +808,7 @@ try {
     "return n + 1;",
   );
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await expect(linked).toContainText("No code is linked to this record yet.");
+  await expect(linked).toContainText("None is linked yet.");
   await suggested.getByRole("button", { name: "Link start" }).click();
   await expect(linked).toContainText(/unchanged\s*start\s*app\.ts:1/);
   await expect(suggested).toHaveCount(0);
@@ -1106,7 +1096,7 @@ try {
     await writeFile(join(root, "app.ts"), startFresh);
     await expect(linked).toContainText("not found");
     await expect(
-      linked.getByRole("heading", { name: "Linked code" }),
+      linked.getByRole("heading", { name: "Code", exact: true }),
     ).toBeFocused();
     // An exact selector can locate the renamed declaration from the new index.
     await linked

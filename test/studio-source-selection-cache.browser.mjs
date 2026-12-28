@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { newRecordInForm } from "./browser-new-record.ts";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -27,10 +28,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByRole("button", { name: "New record", exact: true }).click();
-  await page.getByRole("button", { name: "All fields" }).click();
-  const form = page.getByRole("region", { name: "Planning record" });
-  await form.getByLabel("Short title").fill("Keep my selected component");
+  const form = await newRecordInForm(page, "Keep my selected component");
   await form.getByRole("button", { name: "Link charge", exact: true }).click();
   await expect(
     form

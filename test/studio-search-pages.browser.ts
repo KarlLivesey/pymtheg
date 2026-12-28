@@ -525,13 +525,13 @@ try {
   await which("Next").click();
   await line("Step 9").click();
   await expect(detail).toContainText("Waits for");
-  await expect(detail).toContainText("N1 Step 1");
+  await expect(detail).toContainText("Step 1 N1");
   // It says so all the while another writer saves and it is read again.
   await detail.evaluate((e) => {
     const seen = window as unknown as { gaps: number };
     seen.gaps = 0;
     new MutationObserver(() => {
-      if (!/Waits for.*N1 Step 1/.test(e.textContent)) seen.gaps++;
+      if (!/Waits for.*Step 1 N1/.test(e.textContent)) seen.gaps++;
     }).observe(e, { childList: true, subtree: true, characterData: true });
   });
   const waitsRead = page.waitForResponse(/record-in-version\?/);
@@ -548,7 +548,7 @@ try {
     await page.evaluate(() => (window as unknown as { gaps: number }).gaps),
     0,
   );
-  await detail.getByRole("button", { name: "N1 Step 1" }).first().click();
+  await detail.getByRole("button", { name: "Step 1 N1" }).first().click();
   await expect(
     detail.getByRole("heading", { name: "Step 1", exact: true }),
   ).toBeVisible();

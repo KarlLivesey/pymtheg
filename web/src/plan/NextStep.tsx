@@ -17,9 +17,14 @@ export const Named = ({
     | undefined;
 }) => (
   <>
-    {id.startsWith("plan:") && <code>{shownRecordId(id)}</code>}{" "}
     {record?.name || record?.key || (id.startsWith("plan:") ? "" : id)}
     {record?.kind === "heading" && ` (section of ${record.document})`}
+    {id.startsWith("plan:") && (
+      <>
+        {" "}
+        <code>{shownRecordId(id)}</code>
+      </>
+    )}
   </>
 );
 

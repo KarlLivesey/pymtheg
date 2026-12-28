@@ -585,8 +585,12 @@ try {
     .click();
   // Where nothing says why, one asks it there, of anyone, and can take it back.
   const why = page.getByRole("region", { name: "Why", exact: true });
-  await expect(why).toContainText("Nothing says why.");
-  await why.getByRole("button", { name: "Ask why" }).click();
+  await expect(why).toHaveCount(0);
+  const askWhy = async () => {
+    await page.getByRole("button", { name: "Add to this record" }).click();
+    await page.getByRole("menuitem", { name: "Why it is so" }).click();
+  };
+  await askWhy();
   const asksWhy = why.getByLabel("Your question");
   await expect(asksWhy).toBeFocused();
   await expect(asksWhy).toHaveValue("Why is “Count the writes” as it is?");
@@ -619,7 +623,7 @@ try {
   await expect(page).toHaveURL(/record=plan:count-accepted-writes/);
   // It is asked by the name it has now; and what one writes stays while
   // somebody else asks, and when it is refused.
-  await why.getByRole("button", { name: "Ask why" }).click();
+  await askWhy();
   await expect(asksWhy).toHaveValue("Why is “Count every write” as it is?");
   await asksWhy.fill("Why every single one?");
   const { question: counted } = await asked("Which writes are counted?", {

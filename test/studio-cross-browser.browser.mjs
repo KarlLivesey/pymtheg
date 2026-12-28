@@ -10,6 +10,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { newRecordInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -63,10 +64,7 @@ try {
   await expect(finding(page, "T002")).toHaveCount(0);
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByRole("button", { name: "New record", exact: true }).click();
-  await page.getByRole("button", { name: "All fields" }).click();
-  const form = page.getByRole("region", { name: "Planning record" });
-  await form.getByLabel("Short title").fill("Keep one customer record");
+  const form = await newRecordInForm(page, "Keep one customer record");
   await form
     .getByLabel("How will we know it is done?")
     .fill("A repeated import keeps one record.");

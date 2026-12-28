@@ -1540,6 +1540,7 @@
 .plan-editor-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
 }
 .plan-editor-head > [role="alert"] {

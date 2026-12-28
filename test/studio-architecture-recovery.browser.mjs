@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
+import { openList, openMap } from "./studio-places.ts";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -21,11 +22,12 @@ try {
   });
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByRole("button", { name: "New record", exact: true }).click();
-  await page.getByRole("button", { name: "All fields" }).click();
+  await openMap(page);
+  await page.getByRole("button", { name: "Add module" }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await expect(form).toBeVisible();
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await openList(page);
   // A reload stays on the screen the tab showed.
   await page.reload();
   await expect(
@@ -40,8 +42,8 @@ try {
       exact: true,
     }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "New record", exact: true }).click();
-  await page.getByRole("button", { name: "All fields" }).click();
+  await openMap(page);
+  await page.getByRole("button", { name: "Add module" }).click();
   const stored = page.waitForResponse(
     (r) =>
       r.url().endsWith("/api/architecture/draft") &&
@@ -51,9 +53,7 @@ try {
   await form.getByLabel("Short title").fill("Unfinished idea");
   const response = await stored;
   if (!response.ok()) throw Error(await response.text());
-  await expect(
-    page.getByText("Draft saved for recovery", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Draft kept", { exact: true })).toBeVisible();
   await app.close();
   app = await startStudio({ path: root });
   await page.goto(app.url + "&view=editor");
@@ -61,7 +61,7 @@ try {
     page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText(/Unsaved requirement “Unfinished idea”/),
+    page.getByText(/Unsaved module “Unfinished idea”/),
   ).toBeVisible();
   const addRecord = page.getByRole("button", {
     name: "New record",
@@ -112,8 +112,8 @@ try {
   ).toHaveCount(0);
   // A draft is kept per tab: a new tab is not blocked by this one's, and
   // may take it over as its own recovered draft.
-  await page.getByRole("button", { name: "New record", exact: true }).click();
-  await page.getByRole("button", { name: "All fields" }).click();
+  await openMap(page);
+  await page.getByRole("button", { name: "Add module" }).click();
   const left = page.waitForResponse(
     (r) =>
       r.url().endsWith("/api/architecture/draft") &&
@@ -131,13 +131,13 @@ try {
   ).toBeEnabled();
   const notice = other.getByRole("region", { name: "Draft in another tab" });
   await expect(notice).toContainText(
-    "Unsaved requirement “Left in a tab” is kept for another tab",
+    "Unsaved module “Left in a tab” is kept for another tab",
   );
   await notice
     .getByRole("button", { name: "Take over that draft", exact: true })
     .click();
   await expect(
-    other.getByText(/Unsaved requirement “Left in a tab”, started from/),
+    other.getByText(/Unsaved module “Left in a tab”, started from/),
   ).toBeVisible();
   await other
     .getByRole("button", { name: "Discard recovered draft", exact: true })

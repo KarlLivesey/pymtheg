@@ -9,6 +9,7 @@ import {
 } from "../../../src/architecture/plan-status";
 import {
   planItemSchema,
+  planKinds,
   planTextLimit,
   type ArchitectureEntity,
 } from "../../../src/architecture/schema";
@@ -43,11 +44,19 @@ import { IconButton } from "../ui/IconButton";
 import { footSigns } from "../Rail";
 import { writeAddress } from "../address";
 import type { IsYours } from "./slates";
+import { AddToRecord } from "./AddToRecord";
 import { InPlace } from "./InPlace";
+import { PartOf } from "./PartOf";
+import { placeFields, PlannedPlace } from "./PlannedPlace";
 import { beginEdit, editOf, useEdit, type Edit } from "./edit-drafts";
 import { Tickets } from "./Tickets";
 import { mostTickets, ticketsOf } from "../../../src/shared/ticket-names";
-import { useRecordEdit, type Base, type EditedField } from "./useRecordEdit";
+import {
+  useRecordEdit,
+  type Base,
+  type ChosenField,
+  type EditedField,
+} from "./useRecordEdit";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
 import { besideLink, Connections } from "./Connections";
@@ -112,17 +121,11 @@ export function Inspector({
   const id = typeof data.id === "string" ? data.id : shownRecordId(entity.id);
   const evidence = typeof data.evidence === "string" && data.evidence;
   const was = Array.isArray(data.previousIds) ? data.previousIds : [];
-  const parent = typeof data.parent === "string" ? data.parent : "";
-  /** Where its code will be, as the plan has it. */
-  const lives = object(data.location)
-    ? ["path", "symbol", "signature"]
-        .flatMap(
-          (part) => (data.location as Record<string, string>)[part] ?? [],
-        )
-        .join(" · ")
-    : "";
+  const location = object(data.location) ? data.location : {};
   const needs = edges.filter((edge) => edge.kind !== "part-of");
   const question = entity.kind === "question";
+  /** What one asked for in the menu, where it is not written but chosen. */
+  const [asked, setAsked] = useState({ parent: false, code: false, why: 0 });
   // All of it from one reading, so that nothing on the page denies another.
   // The plan as it is has no revision here: right after a save the one shown
   // is an earlier one.
@@ -143,7 +146,7 @@ export function Inspector({
     why.value?.reasons.map(({ decision }) => `plan:${decision ?? ""}`),
   );
   const near = [...new Set([...impact.direct, ...impact.planning])].filter(
-    (other) => !led.has(other) && !decided.has(other),
+    (other) => !led.has(other) && !decided.has(other) && !parts.includes(other),
   );
   const incoming = detail.incoming.filter(({ from }) => !led.has(from));
   const far = impact.transitive.filter(
@@ -172,8 +175,7 @@ export function Inspector({
       ) &&
       !besideLink(issue, needs),
   );
-  const text = (field: string) =>
-    typeof data[field] === "string" ? data[field] : "";
+  const text = (field: string) => textOf(data, field);
   const place = stands?.place;
   const top = useRef<HTMLParagraphElement>(null);
   // A connection removed elsewhere takes its button with it.
@@ -193,6 +195,12 @@ export function Inspector({
     acceptance: text("acceptance"),
     tickets: ticketsOf(data).join(" "),
     group: place?.group ?? "",
+    kind: text("kind"),
+    parent: text("parent"),
+    requires: text("requires"),
+    path: textOf(location, "path"),
+    symbol: textOf(location, "symbol"),
+    signature: textOf(location, "signature"),
   };
   const notNow = past
     ? "This is an earlier version of the plan. Go to the current one to change it."
@@ -216,6 +224,9 @@ export function Inspector({
   const tickets = valueOf("tickets", own.tickets);
   const owner = valueOf("owner", entity.owner).replace(/^unassigned$/, "");
   const ownStatus = valueOf("status", entity.status);
+  const kind = valueOf("kind", own.kind) || entity.kind,
+    parent = valueOf("parent", own.parent),
+    requiresParts = valueOf("requires", own.requires) === "parts";
   // What was kept a moment ago shows in the state too, where that was it.
   const state = shownItemState(
     status === entity.status ? ownStatus : status,
@@ -229,7 +240,13 @@ export function Inspector({
   );
   const shownWord = state.word;
   const setWord = shownState(ownStatus).word;
-  type Added = "detail" | "owner" | "acceptance" | "tickets";
+  type Added =
+    | "detail"
+    | "owner"
+    | "acceptance"
+    | "tickets"
+    | "group"
+    | (typeof placeFields)[number];
   // Something is written there, though nothing is said there yet.
   const isWritten = (edit: Edit | undefined) =>
     !!edit && !(edit.isSent && !edit.words);
@@ -238,10 +255,18 @@ export function Inspector({
     owner: isWritten(useEdit(editOf(entity.id, "owner"))),
     acceptance: isWritten(useEdit(editOf(entity.id, "acceptance"))),
     tickets: isWritten(useEdit(editOf(entity.id, "tickets"))),
+    group: isWritten(useEdit(editOf(entity.id, "group"))),
+    path: isWritten(useEdit(editOf(entity.id, "path"))),
+    symbol: isWritten(useEdit(editOf(entity.id, "symbol"))),
+    signature: isWritten(useEdit(editOf(entity.id, "signature"))),
   };
+  const isPlaceWritten = placeFields.some((name) => written[name]),
+    isPlaced = placeFields.some((name) => valueOf(name, own[name]));
+  const canChange = !past && editable;
+  const begin = (name: Added) => beginEdit(editOf(entity.id, name), "");
   /** Nothing is said there yet: one can, in its place. */
   const add = (name: Added, words: string) => {
-    if (past || !editable) return null;
+    if (!canChange) return null;
     // It stays while nothing can be saved, and the focus with it.
     const waits = savingWaits ?? notNow;
     return (
@@ -251,7 +276,7 @@ export function Inspector({
         title={waits}
         aria-disabled={!!waits || undefined}
         onClick={() => {
-          if (!waits) beginEdit(editOf(entity.id, name), "");
+          if (!waits) begin(name);
         }}
       >
         {words}
@@ -259,18 +284,32 @@ export function Inspector({
     );
   };
   /** Leads to what the sentence speaks of, further down. */
-  const goTo = (what: string, or = what) => {
+  const goTo = (
+    what: string,
+    or = what,
+    isShown = false,
+  ): HTMLElement | undefined => {
     const record = top.current?.parentElement;
     const at =
       record?.querySelector<HTMLElement>(what) ??
       record?.querySelector<HTMLElement>(or);
-    if (!at) return;
+    if (!at) {
+      // Its code stands there once one asks for it.
+      if (or !== codeHeading || isShown) return;
+      toCode();
+      return;
+    }
     const folded = at.matches("summary") && at.closest("details");
     if (folded) folded.open = true;
     at.focus({ preventScroll: true });
     at.scrollIntoView({ block: "nearest" });
     return at;
   };
+  /** Shows its code, also where there is none, and goes there. */
+  function toCode() {
+    setAsked((now) => ({ ...now, code: true }));
+    requestAnimationFrame(() => goTo("[data-more-code]", codeHeading, true));
+  }
   /** Presses what is further down, or leads there while it is not offered. */
   const pressAt = (button: string, or: string) => {
     const at = goTo(button, or);
@@ -283,6 +322,24 @@ export function Inspector({
       hash={entity.contentHash}
       changes={changes}
       never={question || statusSettled.has(entity.kind)}
+      isAsked={asked.code}
+      planned={
+        isPlaced || isPlaceWritten
+          ? {
+              place: Object.fromEntries(
+                placeFields.map((name) => [name, valueOf(name, own[name])]),
+              ),
+              isWritten: isPlaceWritten,
+              shown: (
+                <PlannedPlace
+                  field={field}
+                  isWritten={(name) => written[name]}
+                  add={add}
+                />
+              ),
+            }
+          : undefined
+      }
     />
   );
   const link = (target: string, note?: string) => (
@@ -324,7 +381,25 @@ export function Inspector({
           label={id}
           accessibleName={`Copy record ID ${id}`}
         />
-        <span>{entity.kind.replaceAll("-", " ")}</span>
+        {canChange ? (
+          <select
+            className="in-place-choice"
+            aria-label="Kind"
+            data-field="kind"
+            title={savingWaits ?? notNow}
+            disabled={!!(savingWaits ?? notNow)}
+            value={kind}
+            onChange={({ target }) => keep("kind", target.value, kind)}
+          >
+            {planKinds.map((one) => (
+              <option key={one} value={one}>
+                {one.replaceAll("-", " ")}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span>{entity.kind.replaceAll("-", " ")}</span>
+        )}
         <IconButton
           className="where-say"
           label="Say something about it"
@@ -399,27 +474,12 @@ export function Inspector({
             </small>
             {refused && (
               <span role="alert" className="in-place-refused">
-                “{shownState(refused.value).word}” was not kept.{" "}
-                {refused.reason}
+                {notKept(refused)} {refused.reason}
               </span>
             )}
           </dd>
         </div>
-        {parent && (
-          <div>
-            <dt>Part of</dt>
-            <dd>{link(parent)}</dd>
-          </div>
-        )}
-        {lives && (
-          <div>
-            <dt>Place</dt>
-            <dd>
-              <code>{lives}</code>
-            </dd>
-          </div>
-        )}
-        {place && (
+        {place && (own.group || valueOf("group", "") || written.group) && (
           <div>
             <dt>Group</dt>
             <dd data-field="group">
@@ -436,12 +496,10 @@ export function Inspector({
             </dd>
           </div>
         )}
-        <div>
-          <dt>Owner</dt>
-          <dd data-field="owner">
-            {!owner && !written.owner ? (
-              (add("owner", "nobody yet") ?? "nobody yet")
-            ) : (
+        {(owner || written.owner) && (
+          <div>
+            <dt>Owner</dt>
+            <dd data-field="owner">
               <InPlace
                 label="owner"
                 most={120}
@@ -449,9 +507,33 @@ export function Inspector({
                 {...field("owner")}
                 value={owner}
               />
-            )}
-          </dd>
-        </div>
+            </dd>
+          </div>
+        )}
+        {(parent || asked.parent) && (
+          <div className="part-of">
+            <dt>Part of</dt>
+            <dd data-field="parent">
+              {canChange ? (
+                <PartOf
+                  id={entity.id}
+                  parent={parent}
+                  revision={revision}
+                  notNow={notNow}
+                  isOpen={asked.parent}
+                  onOpen={(isOpen) =>
+                    setAsked((now) => ({ ...now, parent: isOpen }))
+                  }
+                  onKeep={(value, before) => keep("parent", value, before)}
+                >
+                  {link(parent)}
+                </PartOf>
+              ) : (
+                link(parent)
+              )}
+            </dd>
+          </div>
+        )}
         {was.length > 0 && (
           <div>
             <dt>ID before</dt>
@@ -525,26 +607,29 @@ export function Inspector({
           title={own.title}
           about={{ of: "record", id }}
           on={id}
+          askedFor={asked.why}
           onAgain={() => setAgain((n) => n + 1)}
         />
       )}
-      {(!question || acceptance || written.acceptance) && (
+      {acceptance || written.acceptance ? (
         <section data-field="acceptance">
           <h3>Done when</h3>
-          {!acceptance && !written.acceptance ? (
-            (add("acceptance", "Say when it is done") ?? (
-              <p className="muted">Not said yet.</p>
-            ))
-          ) : (
-            <InPlace
-              label="when it is done"
-              long
-              most={planTextLimit}
-              {...field("acceptance")}
-            />
-          )}
+          <InPlace
+            label="when it is done"
+            long
+            most={planTextLimit}
+            {...field("acceptance")}
+          />
         </section>
+      ) : (
+        !question && (
+          <div data-field="acceptance">
+            {add("acceptance", "Say when it is done")}
+          </div>
+        )
       )}
+      <FunctionDesignSummary design={functionDesignOf(data)} />
+      {code}
       {(wrong.length > 0 || read.error) && (
         <RecordIssues
           read={{
@@ -573,13 +658,29 @@ export function Inspector({
           ))}
         </Few>
       )}
+      {(parts.length > 0 || requiresParts) && canChange && (
+        <label className="needs-parts" data-field="requires">
+          <input
+            type="checkbox"
+            checked={requiresParts}
+            disabled={!!(savingWaits ?? notNow)}
+            onChange={({ target }) =>
+              keep(
+                "requires",
+                target.checked ? "parts" : "",
+                requiresParts ? "parts" : "",
+              )
+            }
+          />{" "}
+          Built only when all its parts are
+        </label>
+      )}
       {entity.kind === "decision" && object(data.previousDecision) && (
         <p className="message notice-message">
           The decision wording changed. Choose Edit to compare it with the
           earlier wording and accept it again.
         </p>
       )}
-      <FunctionDesignSummary design={functionDesignOf(data)} />
       {(evidence || incoming.length > 0 || question) && (
         <PlanningEvidence
           detail={detail}
@@ -604,71 +705,121 @@ export function Inspector({
           ))}
         </Few>
       )}
-      {(!question || tickets || written.tickets) && (
+      {(tickets || written.tickets) && (
         <section
           className="inspector-links"
           aria-label="Tickets"
           data-field="tickets"
         >
-          {!tickets && !written.tickets ? (
-            add("tickets", "Add a ticket")
-          ) : (
-            <>
-              <h3>Tickets</h3>
-              <InPlace
-                label="tickets"
-                most={mostTickets * 101}
-                hint="A space between two. The names go into Git with the plan."
-                {...field("tickets")}
-              >
-                {tickets && (
-                  <Tickets names={tickets} patterns={stands?.ticketPatterns} />
-                )}
-              </InPlace>
-            </>
-          )}
+          <h3>Tickets</h3>
+          <InPlace
+            label="tickets"
+            most={mostTickets * 101}
+            hint="A space between two. The names go into Git with the plan."
+            {...field("tickets")}
+          >
+            {tickets && (
+              <Tickets names={tickets} patterns={stands?.ticketPatterns} />
+            )}
+          </InPlace>
         </section>
       )}
-      {code}
-      <History key={`history ${entity.id}`} item={id} changes={changes} />
-      <details>
-        <summary>More about this record</summary>
-        {typeof data.originRevision === "string" && (
+      {canChange && (
+        <AddToRecord
+          waits={savingWaits ?? notNow}
+          items={[
+            !owner && {
+              label: "Who does it",
+              onSelect: () => begin("owner"),
+            },
+            !!place &&
+              !valueOf("group", own.group) && {
+                label: "Its group",
+                onSelect: () => begin("group"),
+              },
+            !parent && {
+              label: "What it is part of",
+              onSelect: () => setAsked((now) => ({ ...now, parent: true })),
+            },
+            !question &&
+              !statusSettled.has(entity.kind) &&
+              !isPlaced && {
+                label: "Where its code will be",
+                onSelect: () => begin("path"),
+              },
+            !question &&
+              !statusSettled.has(entity.kind) && {
+                label: "Its code",
+                onSelect: toCode,
+              },
+            !question && {
+              label: "Why it is so",
+              onSelect: () => setAsked((now) => ({ ...now, why: now.why + 1 })),
+            },
+            !tickets && {
+              label: "A ticket",
+              onSelect: () => begin("tickets"),
+            },
+          ]}
+        />
+      )}
+      <div className="record-folds">
+        <History key={`history ${entity.id}`} item={id} changes={changes} />
+        <details>
+          <summary>More about this record</summary>
+          {typeof data.originRevision === "string" && (
+            <p>
+              Based on stored revision{" "}
+              <code>{data.originRevision.slice(0, 12)}</code>. This is a
+              proposal, not a rewritten imported contract.
+            </p>
+          )}
           <p>
-            Based on stored revision{" "}
-            <code>{data.originRevision.slice(0, 12)}</code>. This is a proposal,
-            not a rewritten imported contract.
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => void openDocument(entity.document)}
+            >
+              Open original document ↗
+            </button>
           </p>
-        )}
-        <p>
-          <button
-            type="button"
-            className="text-link"
-            onClick={() => void openDocument(entity.document)}
-          >
-            Open original document ↗
-          </button>
-        </p>
-        {native && entity.conflictOf ? (
-          // Delete works by ID, which names every duplicate definition.
-          <p className="muted">
-            This ID has more than one definition. Edit one of them to a new ID
-            to resolve the duplicate; then either can be deleted.
-          </p>
-        ) : native ? (
-          <RemovePlanRecord
-            key={`remove ${entity.id}`}
-            id={planItemSchema.parse(detail.data).id}
-            contentHash={entity.contentHash}
-            disabled={blocked}
-            onRemoved={onRemoved}
-          />
-        ) : null}
-        <pre>{JSON.stringify(detail.data, null, 2)}</pre>
-      </details>
+          {native && entity.conflictOf ? (
+            // Delete works by ID, which names every duplicate definition.
+            <p className="muted">
+              This ID has more than one definition. Edit one of them to a new ID
+              to resolve the duplicate; then either can be deleted.
+            </p>
+          ) : native ? (
+            <RemovePlanRecord
+              key={`remove ${entity.id}`}
+              id={planItemSchema.parse(detail.data).id}
+              contentHash={entity.contentHash}
+              disabled={blocked}
+              onRemoved={onRemoved}
+            />
+          ) : null}
+          <pre>{JSON.stringify(detail.data, null, 2)}</pre>
+        </details>
+      </div>
     </>
   );
 }
+
+/** Where its code stands on the page. */
+const codeHeading = "#record-code-links";
+
+const textOf = (data: Record<string, unknown>, field: string) =>
+  typeof data[field] === "string" ? data[field] : "";
+
+/** Said of what was chosen and refused. */
+const notKept = ({ field, value }: { field: ChosenField; value: string }) =>
+  field === "status"
+    ? `“${shownState(value).word}” was not kept.`
+    : field === "kind"
+      ? `“${value.replaceAll("-", " ")}” was not kept.`
+      : field === "parent"
+        ? "What it is part of was not changed."
+        : "How its parts count was not changed.";
 
 const Marked = ({ state }: { state: ShownState }) => (
   <StateMark state={state}>

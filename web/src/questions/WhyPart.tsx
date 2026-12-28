@@ -2,7 +2,7 @@
 // Why something is as it is, the same wherever it stands: what was decided, to
 // what, by whom and in whose words; the rest is one press away. Where nothing
 // says why, that is said, and one can ask it right there.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type {
   Reason,
   Undecided,
@@ -14,7 +14,8 @@ import { NotRead } from "../home/NotRead";
 import { useRead, type Read } from "../home/useRead";
 import { shownState } from "../ui/state";
 import type { AskedAbout } from "./asked-about";
-import { AskWhy, type Asked } from "./AskWhy";
+import { toAdd } from "../plan/to-add";
+import { AskWhy, useIsWhyBegun, type Asked } from "./AskWhy";
 import { forWhom } from "./question-words";
 import { QuestionSign } from "./QuestionSign";
 import { asYou, useYourName } from "./your-name";
@@ -37,6 +38,7 @@ export function WhyPart({
   on,
   heading = "Why",
   onAsk,
+  askedFor,
   onAgain,
 }: {
   read: Read<WhyPage>;
@@ -46,6 +48,9 @@ export function WhyPart({
   about: AskedAbout | null;
   /** The record on whose own page it stands. */
   on?: string;
+  /** Shown only once something says why, or it was asked for: each new number
+   * opens the question. */
+  askedFor?: number;
   /** Null where what stands above it says it already. */
   heading?: string | null;
   /** Asks the same of one of the several it fits. */
@@ -56,12 +61,21 @@ export function WhyPart({
   // What one is writing stays, whatever is read meanwhile, until it is sent
   // or given up.
   const [asking, setAsking] = useState<"no" | "writes" | Asked>("no");
+  const [opened, setOpened] = useState(0);
+  if (askedFor && askedFor !== opened) {
+    setOpened(askedFor);
+    if (asking === "no") setAsking("writes");
+  }
   const isSaid =
     !!value &&
     (value.reasons.length + value.undecided.length > 0 || !!value.fits);
   // What was asked stands here, whether or not what one looks at finds it.
   const asked = typeof asking === "object" ? asking : null;
   const isFound = value?.undecided.some(({ id }) => id === asked?.question);
+  const section = useRef<HTMLElement>(null);
+  const isBegun = useIsWhyBegun(about, title);
+  const isQuiet = askedFor !== undefined && !error && isEmpty(value, on);
+  const isNothingToTell = isQuiet && asking === "no" && !isBegun;
   // On a record's own page what it says itself stands above already.
   if (
     asking === "no" &&
@@ -70,8 +84,9 @@ export function WhyPart({
     !value.undecided.length
   )
     return null;
+  if (isNothingToTell) return null;
   return (
-    <section className="why" aria-label={label} tabIndex={-1}>
+    <section ref={section} className="why" aria-label={label} tabIndex={-1}>
       {heading && <h3>{heading}</h3>}
       {value?.fits ? (
         <Several page={value} fits={value.fits} onAsk={onAsk} />
@@ -88,7 +103,14 @@ export function WhyPart({
           you={value ? value.you : null}
           isOpen={asking === "writes"}
           isSaid={isSaid}
-          onOpen={(isOpen) => setAsking(isOpen ? "writes" : "no")}
+          onOpen={(isOpen) => {
+            setAsking(isOpen ? "writes" : "no");
+            if (isOpen || !isQuiet) return;
+            const record = section.current?.closest(".architecture-detail");
+            requestAnimationFrame(() => {
+              if (!section.current) toAdd(record);
+            });
+          }}
           symbol={
             value?.place?.line === undefined
               ? value?.place?.symbolId
@@ -107,6 +129,14 @@ export function WhyPart({
     </section>
   );
 }
+/** Nothing says why, nor anything near it. */
+const isEmpty = (page: WhyPage | undefined | null, own: string | undefined) =>
+  !page ||
+  (!page.fits &&
+    !page.notes.length &&
+    ![...page.reasons, ...page.undecided].length &&
+    page.fallen.every(({ id }) => id === own) &&
+    page.nearest.every(({ record }) => record === own));
 /** What the record says itself, without a question. */
 const isOwn = ({ question, decision }: Reason, own: string | undefined) =>
   !question && decision === own;

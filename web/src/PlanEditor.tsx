@@ -65,6 +65,8 @@ export function PlanEditor({
   place,
   onPlace,
   round,
+  isRepair,
+  draftStatus,
   busy,
   onSaving,
   onRefused,
@@ -92,6 +94,11 @@ export function PlanEditor({
   onPlace: (place: NewPlace) => void;
   /** Counts the changes of the plan. */
   round: number;
+  /** Its own page cannot change it: an ID with two definitions, or a draft
+   * that came back. All of it is here then. */
+  isRepair: boolean;
+  /** What became of what is written and not saved. */
+  draftStatus: string;
   /** A save is under way. The view knows it, so that leaving waits for the
    * answer: the text is saved or a draft, never both. */
   busy: boolean;
@@ -239,6 +246,8 @@ export function PlanEditor({
     setItem((old) => ({ ...old, [field]: value }));
   };
   const fromGraph = !!graphFocus;
+  // The rest is changed where it stands, on the record's page.
+  const hasAll = !targetRecord || fromGraph || isRepair;
   const focusParent = graphFocus === "parent";
   // Bring Save and Cancel into view with the first focused field.
   const head = useRef<HTMLDivElement>(null);
@@ -299,8 +308,8 @@ export function PlanEditor({
           {graphKind
             ? `${editing ? "Edit" : "Add"} ${graphKind}`
             : editing
-              ? "Edit planning record"
-              : "What does this design need?"}
+              ? initial?.title || "Edit planning record"
+              : `New ${item.kind.replaceAll("-", " ")}`}
         </h2>
         <div className="plan-editor-actions">
           <SaveButton
@@ -333,6 +342,9 @@ export function PlanEditor({
           >
             Cancel
           </button>
+          <span role="status" className="muted">
+            {changed && draftStatus}
+          </span>
         </div>
         {error && <p role="alert">{error}</p>}
       </div>
@@ -378,12 +390,7 @@ export function PlanEditor({
           }}
         />
       )}
-      {!graphEditable(item.kind) && (
-        <p>
-          Keep one requirement, decision or open question here. Link it to the
-          parts it affects. Saving keeps the previous revision.
-        </p>
-      )}
+      {!fromGraph && titleField}
       {item.originRevision && (
         <p>
           Proposal based on stored revision{" "}
@@ -391,23 +398,6 @@ export function PlanEditor({
           leaves the imported contract unchanged.
         </p>
       )}
-      <details>
-        <summary>Record identity</summary>
-        <p>
-          Links use this ID. Changing it does not silently redirect existing
-          links.
-        </p>
-        <label>
-          Record ID
-          <input
-            className="text-input"
-            value={item.id}
-            maxLength={120}
-            placeholder={editing ? "" : "Assigned when saved (R1, R2, …)"}
-            onChange={(e) => change("id", e.target.value)}
-          />
-        </label>
-      </details>
       {place && where.version && (
         <div className="plan-form-grid">
           <WhereNewGoes
@@ -422,20 +412,22 @@ export function PlanEditor({
         </div>
       )}
       <div className="plan-form-grid">
-        <label>
-          Kind
-          <select
-            aria-label="Kind"
-            value={item.kind}
-            onChange={(e) => change("kind", e.target.value)}
-          >
-            {planKinds.map((k) => (
-              <option key={k} value={k}>
-                {k.replaceAll("-", " ")}
-              </option>
-            ))}
-          </select>
-        </label>
+        {hasAll && (
+          <label>
+            Kind
+            <select
+              aria-label="Kind"
+              value={item.kind}
+              onChange={(e) => change("kind", e.target.value)}
+            >
+              {planKinds.map((k) => (
+                <option key={k} value={k}>
+                  {k.replaceAll("-", " ")}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           Status
           <select
@@ -480,7 +472,6 @@ export function PlanEditor({
             is not set here; the status above is its design status.
           </p>
         )}
-        {!fromGraph && titleField}
         <label>
           Owner or team
           <input
@@ -490,7 +481,7 @@ export function PlanEditor({
           />
         </label>
       </div>
-      {!focusParent && structure}
+      {hasAll && !focusParent && structure}
       {!fromGraph && behaviour}
       <label>
         How will we know it is done?
@@ -725,6 +716,23 @@ export function PlanEditor({
         >
           Use currently viewed revision
         </button>
+      </details>
+      <details>
+        <summary>Record identity</summary>
+        <p>
+          Links use this ID. Changing it does not silently redirect existing
+          links.
+        </p>
+        <label>
+          Record ID
+          <input
+            className="text-input"
+            value={item.id}
+            maxLength={120}
+            placeholder={editing ? "" : "Assigned when saved (R1, R2, …)"}
+            onChange={(e) => change("id", e.target.value)}
+          />
+        </label>
       </details>
       {idConflict && (
         <p role="alert">

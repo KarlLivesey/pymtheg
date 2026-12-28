@@ -2,7 +2,6 @@
 // A new record in one line: what it is called, and Enter. All else is said on
 // its own page, or by an agent that asks. The line stays for the next one.
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
-import type { NewPlace } from "./draft-place";
 import { newPlanItem } from "../../../src/architecture/planning";
 import {
   planItemSchema,
@@ -17,7 +16,6 @@ import { StateMark } from "../ui/StateMark";
 import { shownItemState } from "../ui/state";
 import { tellDone } from "../ui/undo";
 import {
-  endNewDraft,
   keepNewDraft,
   newKinds,
   refusedNewDraft,
@@ -28,6 +26,7 @@ import {
   type NewDraft,
 } from "./new-draft";
 import { wasAddedAlready } from "./sent-draft";
+import { beginEdit, editOf } from "./edit-drafts";
 import { useLooksLike } from "./useLooksLike";
 import { intoOf, useWhereNew } from "./useWhereNew";
 import { WhereNewGoes } from "./WhereNewGoes";
@@ -53,7 +52,6 @@ export function NewLine({
   round,
   onAdded,
   onOpen,
-  onForm,
   onClose,
 }: {
   /** What the plan is now; none before the first save. */
@@ -61,10 +59,9 @@ export function NewLine({
   /** The record that was open as it was begun: it goes to its group. */
   beside: string | undefined;
   round: number;
-  onAdded: (id: string) => void;
+  /** `goesOn`: one goes on writing on its own page. */
+  onAdded: (id: string, goesOn: boolean) => void;
   onOpen: (id: string) => void;
-  /** All that can be said of it, in the form. */
-  onForm: (item: PlanItem, place: NewPlace) => void;
   onClose: () => void;
 }) {
   const where = useWhereNew(revision, beside, round);
@@ -88,6 +85,7 @@ export function NewLine({
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => field.current?.focus(), []);
   const id = useId();
+  const goOn = useRef(false);
   const alike = useLooksLike(now.words);
   const title = now.words.trim();
   const write = (change: Partial<NewDraft>) => {
@@ -104,8 +102,9 @@ export function NewLine({
   };
   const isPlaceKnown = into !== undefined;
   /** Adds it, once it is known where it goes. */
-  function add() {
+  function add(goesOn = false) {
     if (!title || isSaving || waits) return;
+    goOn.current = goesOn;
     setTrouble("");
     if (!isPlaceKnown && where.error) where.retry();
     setWaiting(true);
@@ -164,7 +163,11 @@ export function NewLine({
         here: () => !!at?.getClientRects().length,
         focus: () => at?.focus(),
       });
-      onAdded(record.startsWith("plan:") ? record : `plan:${record}`);
+      const plan = `plan:${recordId(record)}`;
+      // Words that stay in the line come first.
+      const goesOn = goOn.current && !isOther;
+      if (goesOn) beginEdit(editOf(plan, "detail"), "");
+      onAdded(plan, goesOn);
     } catch (error) {
       const isRefused = error instanceof ApiError && error.status < 500;
       // Then there is nothing to ask about, unless an earlier try is open.
@@ -240,21 +243,6 @@ export function NewLine({
             ))}
           </select>
           <WhereNewGoes where={where} place={now} onChange={write} />
-          <button
-            type="button"
-            className="text-link"
-            onClick={() => {
-              // They go along, and are the form's from there.
-              endNewDraft(now.key);
-              const { isPlanned, group } = now;
-              onForm(
-                { ...newPlanItem(""), kind: now.kind, title: now.words },
-                { isPlanned, group, beside },
-              );
-            }}
-          >
-            All fields
-          </button>
         </div>
         {(trouble || (isWaiting && placeError)) && (
           <p role="alert">
@@ -310,10 +298,19 @@ export function NewLine({
               : (waits ?? (title ? undefined : "Say what it is called"))
           }
           title="Enter"
-          onClick={add}
+          onClick={() => add()}
         >
           {isAdding ? "Adding…" : "Add"}
         </Button>
+        {title && !isAdding && (
+          <Button
+            reason={waits}
+            title="Adds it and opens its page"
+            onClick={() => add(true)}
+          >
+            Add and go on
+          </Button>
+        )}
         <Button onClick={onClose}>Close</Button>
       </div>
     </section>
