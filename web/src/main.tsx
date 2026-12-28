@@ -629,6 +629,8 @@ function App() {
     checkAsIEdit.turnOn();
     await runCheck("check", path);
   }
+  /** The line for a new record, above the list. */
+  const beginRecord = () => places.requestRecord({ action: "add", title: "" });
   const { refused, asks, isLater, noPlan } = useLastPlan(
     planningChange.count,
     () =>
@@ -902,8 +904,7 @@ function App() {
               go: places.go,
               showInPlan: places.openRecords,
               showMap: places.openMap,
-              newRecord: () =>
-                places.requestRecord({ action: "add", title: "" }),
+              newRecord: beginRecord,
               newDesign: openNewDesign,
               check:
                 file && connected && !active
@@ -1096,9 +1097,7 @@ function App() {
               );
             }}
             onCodeRead={observeCode}
-            onFirstRecord={() =>
-              places.requestRecord({ action: "add", title: "" })
-            }
+            onFirstRecord={beginRecord}
           />
         )}
         {shown === "code" && (
@@ -1136,6 +1135,7 @@ function App() {
               jump(span);
             }}
             onOpenRecord={places.openRecordFromMap}
+            onFirstRecord={beginRecord}
           />
         )}
         {places.visited && (

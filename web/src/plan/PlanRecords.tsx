@@ -14,6 +14,7 @@ import { Divider, useKeptWidth, type Widths } from "../ui/Divider";
 import { Empty } from "../ui/Empty";
 import { placeLeft } from "./list-place";
 import { forView } from "./plan-filters";
+import { NoRecords } from "./NoRecords";
 import { PlanList } from "./PlanList";
 import { PlanTools } from "./PlanTools";
 import { versionName } from "../../../src/shared/project-sentence";
@@ -54,6 +55,7 @@ export function PlanRecords({
   isYours,
   saidWaits,
   above,
+  onNew,
   children,
 }: {
   revision: string;
@@ -73,6 +75,8 @@ export function PlanRecords({
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
   saidWaits: SaidWaits;
+  /** Begins a record, in its line. */
+  onNew: () => void;
   /** What stands above the list. */
   above: ReactNode;
   /** The open record, given its line. */
@@ -252,6 +256,7 @@ export function PlanRecords({
             narrowed={narrowed}
             onClear={clear}
             onAll={() => onFilter({ ...noFilters, view: "all" })}
+            onNew={onNew}
           />
         )}
         {own && !!head?.questions && (
@@ -332,11 +337,13 @@ function Nothing({
   narrowed,
   onClear,
   onAll,
+  onNew,
 }: {
   filters: PlanFilters;
   narrowed: boolean;
   onClear: () => void;
   onAll: () => void;
+  onNew: () => void;
 }) {
   if (narrowed)
     return (
@@ -344,8 +351,9 @@ function Nothing({
         <Button onClick={onClear}>Clear filters</Button>
       </Empty>
     );
+  // The bar has the full button.
+  if (view === "all") return <NoRecords onClick={onNew} />;
   const says = {
-    all: ["No records yet", "Write the first with New record."],
     next: [
       "Nothing is left to build",
       "Start a version, or plan more records in the open one.",
@@ -359,7 +367,7 @@ function Nothing({
   return (
     <Empty title={says[0]!}>
       <p>{says[1]}</p>
-      {view !== "all" && <Button onClick={onAll}>Show all records</Button>}
+      <Button onClick={onAll}>Show all records</Button>
     </Empty>
   );
 }

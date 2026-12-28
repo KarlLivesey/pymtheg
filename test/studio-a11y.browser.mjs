@@ -121,17 +121,14 @@ try {
     [
       "architecture",
       () =>
-        screen(
-          "Plan",
-          page.getByText("No records or documents yet.", { exact: true }),
-        ),
+        screen("Plan", page.getByRole("heading", { name: "No records yet" })),
     ],
     [
       "code-graph",
       () =>
         screen(
           "Code",
-          page.getByRole("heading", { name: "No code graph yet" }),
+          page.getByRole("heading", { name: "The code has not been read yet" }),
         ),
     ],
   ];

@@ -29,7 +29,9 @@ try {
     await page.goto(app.url + "&view=editor");
     await page.getByRole("link", { name: "Plan", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "New record", exact: true }),
+      page.getByRole("button", {
+        name: /^(New record|Write the first record)$/,
+      }),
     ).toBeEnabled();
   }
   // Each tab keeps its own recovery draft: two tabs editing at once never

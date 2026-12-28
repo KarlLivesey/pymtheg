@@ -5,7 +5,9 @@
 import type { Page } from "@playwright/test";
 
 export async function addAndGoOn(page: Page, title: string) {
-  await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page
+    .getByRole("button", { name: /^(New record|Write the first record)$/ })
+    .click();
   await page.getByLabel("What it is called").fill(title);
   await page.getByRole("button", { name: "Add and go on" }).click();
   // One writes on at once: what it is.

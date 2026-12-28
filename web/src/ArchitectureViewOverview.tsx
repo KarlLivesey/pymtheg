@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+import type { ComponentProps } from "react";
+import { SaveButton } from "./SaveButton";
+import { Empty } from "./ui/Empty";
 import type {
   ArchitectureIndex,
   OverviewSummary,
@@ -127,15 +130,26 @@ export function ArchitectureViewOverview({
   );
 }
 
-/** Shown before any architecture is stored, or while it loads. */
-export function ArchitectureViewEmpty({
+/** Documents without one. */
+export const NoDocuments = (button: ComponentProps<typeof SaveButton>) => (
+  <Empty title="No documents yet">
+    <p>
+      Texts that say what the software should do are kept here. Their headings
+      can become records.
+    </p>
+    <SaveButton look="primary" {...button}>
+      Import documents
+    </SaveButton>
+  </Empty>
+);
+
+/** Shown while the plan is read, and where that failed or waits. */
+export function ArchitectureViewUnread({
   overviewPending,
   error,
-  restored,
 }: {
   overviewPending: boolean;
   error: string;
-  restored: boolean;
 }) {
   return (
     <div className="empty-state">
@@ -146,20 +160,12 @@ export function ArchitectureViewEmpty({
           Architecture could not be loaded. Your saved records have not been
           replaced.
         </p>
-      ) : restored ? (
+      ) : (
         <>
           <h2>Continue your unfinished architecture work</h2>
           <p>
             Restore or discard the recovered draft above. Its fields are kept
             until you choose.
-          </p>
-        </>
-      ) : (
-        <>
-          <p>No records or documents yet.</p>
-          <p>
-            Start with <strong>New record</strong>, or bring what you have with{" "}
-            <strong>Import documents</strong>.
           </p>
         </>
       )}

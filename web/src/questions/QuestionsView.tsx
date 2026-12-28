@@ -56,11 +56,7 @@ export function QuestionsView({
   if (isEmpty && !selected)
     return (
       <Empty title="Nothing said yet">
-        <p>
-          Say what you notice, wherever you are in Studio: an agent reads it
-          when it works here, and what became of it stands here. When an agent
-          has to know something only you can say, it asks here too.
-        </p>
+        <p>What you notice, and what your agent asks you, stands here.</p>
         <Button onClick={onAsk}>Say something</Button>
       </Empty>
     );

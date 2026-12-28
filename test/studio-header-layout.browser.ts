@@ -278,7 +278,9 @@ try {
     }
   }
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page
+    .getByRole("button", { name: /^(New record|Write the first record)$/ })
+    .click();
   // No control of the two rows lies under another: a press on its middle or
   // either quarter reaches it.
   const covered = () =>

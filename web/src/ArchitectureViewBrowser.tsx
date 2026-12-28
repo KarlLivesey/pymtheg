@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+import { NoDocuments } from "./ArchitectureViewOverview";
+import { Button } from "./ui/Button";
+import { Empty } from "./ui/Empty";
 import "./record-browser.css";
 import { ReadStatus } from "./ReadStatus";
 import { AttachmentsPanel } from "./AttachmentsPanel";
@@ -71,8 +74,11 @@ export function ArchitectureViewBrowser({
   workspaceFileLimit,
   setWorkspaceFileLimit,
   openDocument,
+  onImport,
   children,
 }: {
+  /** Opens the form for an import, or closes it; none while it cannot. */
+  onImport: (() => void) | undefined;
   index: ArchitectureIndex;
   query: string;
   setQuery: (query: string) => void;
@@ -139,70 +145,95 @@ export function ArchitectureViewBrowser({
     (searching
       ? documentPage && documentPage.nextOffset !== null
       : paths.length > visibleCount);
+  const hasNoMatch =
+    !!query && documentCount === 0 && !pending && !error && !moreAvailable;
+  const isNone = !documents.length || hasNoMatch;
   return (
-    <div className="architecture-browser documents-mode">
+    <div
+      className="architecture-browser documents-mode"
+      // Without any there is none to choose, nor a place to show it in.
+      data-none={isNone && selected === undefined ? "" : undefined}
+    >
       <div className="architecture-list">
-        <Slot name="filter">
-          <input
-            className="search"
-            data-filter
-            title="Filter (/)"
-            ref={search}
-            enterKeyHint="search"
-            aria-keyshortcuts="ArrowDown Enter"
-            onKeyDown={navigate}
-            onBlur={() => setSubmittedKey(null)}
-            aria-label="Search architecture"
-            placeholder={
-              pathsOnly
-                ? "Filter document paths…"
-                : "Search paths and contents…"
-            }
-            value={query}
-            onChange={(e) => {
-              if (!pathsOnly) documentResults.delaySearch();
-              setQuery(e.target.value);
-            }}
-          />
-          <label className="compare-toggle">
+        {documents.length > 0 && (
+          <Slot name="filter">
             <input
-              type="checkbox"
-              checked={pathsOnly}
-              onChange={(e) => setPathsOnly(e.target.checked)}
-            />
-            Paths only
-          </label>
-          {(query || pathsOnly) && (
-            <button
-              className="text-link"
-              onClick={() => {
-                clearFilters();
-                search.current?.focus();
+              className="search"
+              data-filter
+              title="Filter (/)"
+              ref={search}
+              enterKeyHint="search"
+              aria-keyshortcuts="ArrowDown Enter"
+              onKeyDown={navigate}
+              onBlur={() => setSubmittedKey(null)}
+              aria-label="Search architecture"
+              placeholder={
+                pathsOnly
+                  ? "Filter document paths…"
+                  : "Search paths and contents…"
+              }
+              value={query}
+              onChange={(e) => {
+                if (!pathsOnly) documentResults.delaySearch();
+                setQuery(e.target.value);
               }}
-            >
-              Clear filters
-            </button>
-          )}
-          <p className="muted count" role="status">
-            {documentCount !== undefined &&
-              (query && documentCount === 0 ? (
-                "No matching documents."
-              ) : (
-                <Count
-                  shown={visibleDocuments.length}
-                  total={documentCount}
-                  what={documentCount === 1 ? "document" : "documents"}
-                />
-              ))}
-            {pending &&
-              (documentPage ? " · Loading more…" : "Searching documents…")}
-          </p>
-        </Slot>
-        {!query && paths.length === 0 && (
-          <p>
-            No design documents yet. Add a document or start a planning record.
-            Workspace data is available below.
-          </p>
+            />
+            <label className="compare-toggle">
+              <input
+                type="checkbox"
+                checked={pathsOnly}
+                onChange={(e) => setPathsOnly(e.target.checked)}
+              />
+              Paths only
+            </label>
+            {(query || pathsOnly) && (
+              <button
+                className="text-link"
+                onClick={() => {
+                  clearFilters();
+                  search.current?.focus();
+                }}
+              >
+                Clear filters
+              </button>
+            )}
+            <p className="muted count" role="status">
+              {documentCount !== undefined &&
+                (query && documentCount === 0 ? (
+                  "No matching documents."
+                ) : (
+                  <Count
+                    shown={visibleDocuments.length}
+                    total={documentCount}
+                    what={documentCount === 1 ? "document" : "documents"}
+                  />
+                ))}
+              {pending &&
+                (documentPage ? " · Loading more…" : "Searching documents…")}
+            </p>
+          </Slot>
+        )}
+        {!documents.length ? (
+          <NoDocuments disabled={!onImport} onClick={onImport} />
+        ) : (
+          hasNoMatch && (
+            <Empty title={`Nothing matches “${query.trim()}”`}>
+              <p>
+                {pathsOnly
+                  ? "Only the paths were looked through."
+                  : "Paths and texts were looked through."}
+              </p>
+              <Button
+                look="primary"
+                onClick={() => {
+                  clearFilters();
+                  search.current?.focus();
+                }}
+              >
+                Clear the filter
+              </Button>
+            </Empty>
+          )
         )}
         <ul
           className="architecture-rows"

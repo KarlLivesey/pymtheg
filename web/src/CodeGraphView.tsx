@@ -15,6 +15,7 @@ import { CodeGraphCanvas, short } from "./CodeGraphCanvas";
 import { CallPathResult, CallPathStart } from "./CodeGraphPath";
 import { CodeGraphPanel, type FocusTarget } from "./CodeGraphPanel";
 import { GraphReadError } from "./GraphReadError";
+import { Empty } from "./ui/Empty";
 import { ReindexCode } from "./ReindexCode";
 import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
@@ -258,23 +259,22 @@ export function CodeGraphView({
       <section
         ref={graph}
         tabIndex={-1}
-        className="code-graph-view empty-state"
+        className="code-graph-view"
         aria-label="Code graph"
       >
-        <h2>No code graph yet</h2>
-        {statusFailure}
-        <ReindexCode
-          statusError={statusError}
-          graphSync={status.autoSync}
-          onIndexed={retryStatus}
-          focusTarget={graph}
-          saysAge={false}
-        />
-        <p>
-          The graph will appear here once the project is indexed. You can also
-          run <code>pymtheg graph index</code> in the project folder or ask your
-          agent to use the <code>code_graph</code> tool.
-        </p>
+        <Empty title="The code has not been read yet">
+          <p>Once it is, you see here what each file uses and what uses it.</p>
+          {statusFailure}
+          <ReindexCode
+            first
+            look="primary"
+            statusError={statusError}
+            graphSync={status.autoSync}
+            onIndexed={retryStatus}
+            focusTarget={graph}
+            saysAge={false}
+          />
+        </Empty>
       </section>
     );
   const focusOn = (

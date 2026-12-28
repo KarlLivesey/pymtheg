@@ -36,6 +36,7 @@ import { courseOfFiles, tiesOfFile } from "./design-files";
 import { FileRecord } from "./FileRecord";
 import { LinesKey, LooksKey } from "./MapKey";
 import { PlanMap, slateOf, stateOf } from "./PlanMap";
+import { Empty } from "../ui/Empty";
 import { StateMark } from "../ui/StateMark";
 import "../design-graph.css";
 import "./plan-map.css";
@@ -52,6 +53,7 @@ export function MapView({
   symbols,
   dependencies,
   onOpenRecord,
+  onFirstRecord,
   onOpenDeclaration,
 }: {
   start: DesignPosition | null;
@@ -71,6 +73,8 @@ export function MapView({
   dependencies: Report["dependencies"];
   /** Opens or creates a planning record and keeps the way back to the map. */
   onOpenRecord: (action: RecordAction, position: DesignPosition) => void;
+  /** Begins the first record of an empty plan, in its line. */
+  onFirstRecord: () => void;
   /** Opens a declaration of the design files in the design editor. */
   onOpenDeclaration: (span: Span) => void;
 }) {
@@ -169,8 +173,8 @@ export function MapView({
       onChoose={(next) => (next === "map" ? showWhole() : onOpenView(next))}
     />
   );
-  const addModule = (look: "primary" | "secondary") => (
-    <SaveButton look={look} onClick={() => inspect({ action: "add-module" })}>
+  const addModule = (
+    <SaveButton onClick={() => inspect({ action: "add-module" })}>
       Add module
     </SaveButton>
   );
@@ -183,14 +187,13 @@ export function MapView({
         aria-label="Map of the plan"
       >
         {views}
-        <div className="design-start">
-          <h2>Start with a module</h2>
-          <p>
-            Give one part of your application a name. Then add its functions and
-            connect them to show which ones call each other.
-          </p>
-          {addModule("primary")}
-        </div>
+        <Slot name="actions">{addModule}</Slot>
+        <Empty title="Nothing to draw yet">
+          <p>The map draws itself from the records and what they need.</p>
+          <SaveButton look="primary" onClick={onFirstRecord}>
+            Write the first record
+          </SaveButton>
+        </Empty>
       </section>
     );
 
@@ -255,7 +258,7 @@ export function MapView({
       <Slot name="filter">
         <DesignSearch follow={follow} planningChanges={recordChanges} />
       </Slot>
-      <Slot name="actions">{addModule("secondary")}</Slot>
+      <Slot name="actions">{addModule}</Slot>
       {read.error && (
         <p role="alert" className="message">
           {plan

@@ -57,10 +57,7 @@ try {
   await expect(
     page.getByText("Loading saved architecture…", { exact: true }),
   ).toBeVisible();
-  const button = page.getByRole("button", {
-    name: "Import documents",
-    exact: true,
-  });
+  const button = page.getByRole("button", { name: "More", exact: true });
   await button.hover();
   await page.mouse.down();
   // A pressed button gives way a little; from here on it stays.
@@ -77,6 +74,7 @@ try {
     "Primary action must not move when the architecture response arrives",
   );
   await page.mouse.up();
+  await page.getByRole("menuitem", { name: "Import documents" }).click();
   await expect(
     page.getByRole("heading", { name: "Bring the existing design with you" }),
   ).toBeVisible();

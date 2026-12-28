@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
+import { Empty } from "./ui/Empty";
 import type { ViewPart } from "./usePlaces";
 import { Activity, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
@@ -70,6 +71,14 @@ interface Status {
   version: Version | null;
   graph: { staleFiles: string[]; complete: boolean } | null;
 }
+
+const nothingStored: Status = {
+  revision: "",
+  versions: [],
+  versionsTotal: 0,
+  version: null,
+  graph: null,
+};
 
 const progressText = (c: Counts) =>
   `${c.built} of ${c.total} built` +
@@ -167,7 +176,12 @@ export function PlanVersionsPanel({
       setReadError("");
     } catch (e) {
       if (versions.current.closed || choice !== shownFor.current) return false;
-      setReadError(e instanceof Error ? e.message : String(e));
+      // Nothing is stored yet: the first version begins the plan.
+      if (e instanceof ApiError && e.status === 404 && !choice.selected) {
+        setStatus({ ...nothingStored, toBuildOnly: choice.toBuildOnly });
+        setLoaded(true);
+        setReadError("");
+      } else setReadError(e instanceof Error ? e.message : String(e));
     }
     return true;
   };
@@ -305,7 +319,7 @@ export function PlanVersionsPanel({
     part?.scrollIntoView({ block: "start" });
   };
   const title = useRef<HTMLHeadingElement>(null),
-    finishButton = useRef<HTMLButtonElement>(null),
+    formButton = useRef<HTMLButtonElement>(null),
     addButton = useRef<HTMLButtonElement>(null),
     addForm = useRef<HTMLFormElement>(null),
     codeNotice = useRef<HTMLDivElement>(null);
@@ -315,11 +329,19 @@ export function PlanVersionsPanel({
     if (saves && document.activeElement === document.body)
       addForm.current?.querySelector("input")?.focus();
   }, [saves]);
+  /** After a new version is begun: its title comes with the next read. */
+  const goesToTitle = useRef(false);
+  useEffect(() => {
+    if (!goesToTitle.current || busy || !title.current) return;
+    goesToTitle.current = false;
+    title.current.focus();
+  }, [status, busy]);
   /** Once it stands there: what was pressed is gone by then. */
   const focusOn = (find: () => HTMLElement | null | undefined) =>
     requestAnimationFrame(() => find()?.focus());
   const canStart = status && !status.versions.some((x) => x.status === "open");
   const open = v?.status === "open";
+  const isNone = !!status && !status.versions.length;
   const filtering = status?.toBuildOnly !== toBuildOnly;
   const stale = status?.graph?.staleFiles ?? [];
   const content = (
@@ -353,26 +375,41 @@ export function PlanVersionsPanel({
               </span>
             )}
             {open && !switching && !isFormOpen && (
-              <Button ref={finishButton} onClick={() => setIsFinishing(true)}>
+              <Button ref={formButton} onClick={() => setIsFinishing(true)}>
                 Finish this version
               </Button>
             )}
           </div>
         </header>
-      ) : status ? (
-        <p className="muted">No plan version yet.</p>
+      ) : isNone && !isFormOpen ? (
+        <Empty title="No version yet">
+          <p>
+            A version holds the records that are built together, and says how
+            far they are.
+          </p>
+          <SaveButton
+            ref={formButton}
+            look="primary"
+            onClick={() => setIsFinishing(true)}
+          >
+            Start a version
+          </SaveButton>
+        </Empty>
       ) : null}
       <div ref={codeNotice} className="version-notice">
-        <CodeIndexNotice
-          reads={reads}
-          staleFiles={stale.length}
-          onIndexed={() => readNow(versions.current, read)}
-        />
+        {!isNone && (
+          <CodeIndexNotice
+            reads={reads}
+            staleFiles={stale.length}
+            onIndexed={() => readNow(versions.current, read)}
+          />
+        )}
       </div>
       {switching && !readError && (
         <p role="status">Reading version {selected}…</p>
       )}
-      {!switching && ((open && isFormOpen) || canStart) ? (
+      {!switching &&
+      (((open || isNone) && isFormOpen) || (canStart && !isNone)) ? (
         <form
           className="version-form"
           aria-label={open ? "Finish version" : "Start version"}
@@ -392,7 +429,7 @@ export function PlanVersionsPanel({
                 setNextTitle("");
                 setIsFinishing(false);
                 setLeftForm(goTo?.count ?? 0);
-                focusOn(() => title.current);
+                goesToTitle.current = true;
               },
             );
           }}
@@ -422,14 +459,14 @@ export function PlanVersionsPanel({
               onChange={(e) => setNextTitle(e.target.value)}
             />
           </label>{" "}
-          {open && (
+          {(open || isNone) && (
             <Button
               onClick={() => {
                 setIsFinishing(false);
                 setLeftForm(goTo?.count ?? 0);
                 setNextId("");
                 setNextTitle("");
-                focusOn(() => finishButton.current);
+                focusOn(() => formButton.current);
               }}
             >
               Cancel
@@ -651,7 +688,7 @@ export function PlanVersionsPanel({
           </VersionPart>
         </>
       ) : null}
-      {status && (
+      {status?.revision && (
         <VersionPart
           name="Review gates"
           about="who has to accept what before it counts"
@@ -666,7 +703,7 @@ export function PlanVersionsPanel({
           />
         </VersionPart>
       )}
-      {status && (
+      {status?.revision && (
         <VersionPart
           name="Plan and code compared"
           about="what records are connected in one and not in the other"

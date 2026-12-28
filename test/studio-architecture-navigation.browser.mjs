@@ -523,7 +523,7 @@ try {
   const content = {
     Home: page.getByRole("heading", { name: "Next to build", exact: true }),
     Plan: page.getByRole("group", { name: "Views of the plan" }),
-    Documents: page.getByLabel("Paths only"),
+    Documents: page.getByRole("heading", { name: "No documents yet" }),
     Designs: page.getByRole("navigation", { name: "Design files" }),
     Code: page.getByRole("region", { name: "Code graph", exact: true }),
   };

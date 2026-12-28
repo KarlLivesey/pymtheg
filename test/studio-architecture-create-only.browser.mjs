@@ -57,7 +57,7 @@ try {
     page.getByText("Loading saved architecture…", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("No records or documents yet.", { exact: true }),
+    page.getByRole("heading", { name: "No records yet" }),
   ).toHaveCount(0);
   releaseOverview();
   await expect(page.locator(".architecture-workspace")).toHaveAttribute(

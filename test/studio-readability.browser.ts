@@ -43,8 +43,30 @@ try {
     .getByRole("button", { name: "Open the plan", exact: true })
     .click();
   await expect(
-    page.getByText("No records or documents yet.", { exact: true }),
+    page.getByRole("heading", { name: "No records yet" }),
   ).toBeVisible();
+  // Every empty place offers one thing to do, and the bar the rest.
+  const offers = page.locator(".empty-state button").filter({ visible: true });
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(offers).toHaveText(["Import documents"]);
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Add document" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await expect(offers).toHaveText(["Write the first record"]);
+  await offers.press("Enter");
+  await expect(offers).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(offers).toBeFocused();
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
+  await expect(offers).toHaveText(["Start a version"]);
+  await offers.press("Enter");
+  await expect(page.getByLabel("New version name")).toBeFocused();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(offers).toBeFocused();
+  await page.getByRole("button", { name: "List", exact: true }).click();
   const theme = page.getByRole("combobox", { name: "Colour theme" });
   // The theme is one of Studio's settings; the page behind them shows it.
   const settings = async (act: () => Promise<unknown>) => {

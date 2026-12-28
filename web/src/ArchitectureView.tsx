@@ -32,7 +32,8 @@ import {
 } from "./ArchitectureViewForms";
 import { ArchitectureViewImport } from "./ArchitectureViewImport";
 import {
-  ArchitectureViewEmpty,
+  ArchitectureViewUnread,
+  NoDocuments,
   ArchitectureViewOverview,
 } from "./ArchitectureViewOverview";
 import {
@@ -51,6 +52,7 @@ import { Button } from "./ui/Button";
 import { Notice } from "./ui/Notice";
 import { useArchitectureAddress } from "./useArchitectureAddress";
 import { NewLine } from "./plan/NewLine";
+import { NoRecords } from "./plan/NoRecords";
 import { beginNewDraft } from "./plan/new-draft";
 import { showOf, viewOf, type ViewRequest } from "./usePlaces";
 import { readAddress, type Address } from "./address";
@@ -121,6 +123,8 @@ export function ArchitectureView({
   onOpenMap: () => void;
 }) {
   /** A new record is written, in a line above the list. */
+  /** The line for a new record was closed again. */
+  const [leftLine, setLeftLine] = useState(false);
   const [isNew, setIsNew] = useState<{ beside: string | undefined } | null>(
     null,
   );
@@ -681,6 +685,8 @@ export function ArchitectureView({
   const graphFocus =
     graphRequest?.action === "edit" ? graphRequest.focus : undefined;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
+  const isEmpty = !index && !overviewPending;
+  const toggleImport = () => setImporting((old) => !old);
   const newLine = isNew &&
     view === "records" &&
     !editOpen &&
@@ -705,6 +711,7 @@ export function ArchitectureView({
         onClose={() => {
           cancelSelection();
           setIsNew(null);
+          setLeftLine(true);
         }}
       />
     );
@@ -719,7 +726,8 @@ export function ArchitectureView({
         <ArchitectureViewHeader
           index={index}
           onAsk={onAsk}
-          empty={!index && !overviewPending}
+          empty={isEmpty && !draft.restored}
+          noDocuments={!index || !designDocumentCount}
           activeRevision={activeRevision}
           draft={draft}
           planning={planning}
@@ -1076,12 +1084,46 @@ export function ArchitectureView({
           onOpenRecord={onOpenPlanRecord}
         />
       )}
+      {/* Keep drafts and page positions while inspecting a record. The
+              panel's read effects stop while hidden and restart on return. */}
+      <Activity
+        mode={view === "versions" && (index || isEmpty) ? "visible" : "hidden"}
+      >
+        <PlanVersionsPanel
+          onOpenRecord={onOpenPlanRecord}
+          onOpenCode={onOpenCode}
+          changes={planningChange.count}
+          changedAt={planningChange.at}
+          isYours={isYours}
+          onOpenGroup={(group) => {
+            setFilters({ ...everyRecord, group });
+            setView("records");
+          }}
+          goTo={openView?.at && { at: openView.at, count: openView.count }}
+          onChanged={() => {
+            void load().catch(failed);
+          }}
+        />
+      </Activity>
       {!index ? (
-        view !== "questions" && (
-          <ArchitectureViewEmpty
+        view === "questions" ||
+        planning ||
+        editing ||
+        newLine ? null : overviewPending || error || draft.restored ? (
+          <ArchitectureViewUnread
             overviewPending={overviewPending}
             error={error}
-            restored={!!draft.restored}
+          />
+        ) : view === "versions" ? null : view === "documents" ? (
+          <NoDocuments disabled={busy} onClick={toggleImport} />
+        ) : (
+          <NoRecords
+            look="primary"
+            disabled={!!planningActionHelp}
+            title={planningActionHelp || undefined}
+            // Back from the line, the focus is where it began.
+            autoFocus={leftLine}
+            onClick={begin}
           />
         )
       ) : (
@@ -1126,25 +1168,6 @@ export function ArchitectureView({
               closeOpened={closeSelection}
             />
           )}
-          {/* Keep drafts and page positions while inspecting a record. The
-              panel's read effects stop while hidden and restart on return. */}
-          <Activity mode={view === "versions" ? "visible" : "hidden"}>
-            <PlanVersionsPanel
-              onOpenRecord={onOpenPlanRecord}
-              onOpenCode={onOpenCode}
-              changes={planningChange.count}
-              changedAt={planningChange.at}
-              isYours={isYours}
-              onOpenGroup={(group) => {
-                setFilters({ ...everyRecord, group });
-                setView("records");
-              }}
-              goTo={openView?.at && { at: openView.at, count: openView.count }}
-              onChanged={() => {
-                void load().catch(failed);
-              }}
-            />
-          </Activity>
           {view === "versions" || view === "questions" ? null : view ===
             "changes" ? (
             <ArchitectureViewChanges
@@ -1188,10 +1211,15 @@ export function ArchitectureView({
                   isYours,
                   saidWaits,
                   above: newLine,
+                  onNew: begin,
                 }
               }
               documents={{
                 onBack: closeSelection,
+                onImport:
+                  busy || planning || editing || naming || draft.restored
+                    ? undefined
+                    : toggleImport,
                 index,
                 query,
                 setQuery,

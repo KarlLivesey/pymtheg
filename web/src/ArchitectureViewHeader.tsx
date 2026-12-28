@@ -13,6 +13,7 @@ import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
 export function ArchitectureViewHeader({
   index,
   empty,
+  noDocuments,
   activeRevision,
   draft,
   planning,
@@ -36,8 +37,12 @@ export function ArchitectureViewHeader({
   onNew: () => void;
   /** It is being written: that is what one does now. */
   isNew: boolean;
-  /** Nothing is stored yet: both ways to begin are offered. */
+  /** Nothing is stored yet. The page offers the one thing to do, and this menu
+   * the rest. */
   empty: boolean;
+  /** The same for the documents alone, and while it is not known: what stood
+   * in the bar would go from under the pointer. */
+  noDocuments: boolean;
   activeRevision: string;
   draft: ReturnType<typeof useArchitectureDraft>;
   planning: boolean;
@@ -92,7 +97,8 @@ export function ArchitectureViewHeader({
     <>
       <Slot name="actions">
         {!phone &&
-          (view === "documents" || (empty && view !== "questions")) &&
+          view === "documents" &&
+          !noDocuments &&
           documentActions.map(({ label, disabled, onSelect }) => (
             <SaveButton key={label} bar disabled={disabled} onClick={onSelect}>
               {label}
@@ -104,7 +110,7 @@ export function ArchitectureViewHeader({
             Say something
           </SaveButton>
         )}
-        {view !== "documents" && view !== "questions" && (
+        {view !== "documents" && view !== "questions" && !empty && (
           <SaveButton
             bar
             look={view === "versions" || isNew ? "secondary" : "primary"}
@@ -125,7 +131,18 @@ export function ArchitectureViewHeader({
           className="button secondary in-bar"
           buttonRef={moreButton}
           items={[
-            ...(phone && view === "documents"
+            ...(empty && view !== "documents" && view !== "questions"
+              ? [
+                  {
+                    label: "New record",
+                    disabled: !!planningActionHelp,
+                    reason: waits && menuReason,
+                    onSelect: onNew,
+                  },
+                ]
+              : []),
+            ...((view === "documents" ? phone || noDocuments : empty) &&
+            view !== "questions"
               ? documentActions.map((action) => ({
                   ...action,
                   reason: waits && menuReason,

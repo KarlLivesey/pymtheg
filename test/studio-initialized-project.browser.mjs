@@ -34,7 +34,7 @@ try {
     .getByRole("button", { name: "Open the plan", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "New record", exact: true }),
+    page.getByRole("button", { name: /^(New record|Write the first record)$/ }),
   ).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/init-empty-workspace.png"),
