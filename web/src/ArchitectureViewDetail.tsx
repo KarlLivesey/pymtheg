@@ -170,6 +170,9 @@ export function ArchitectureViewDetail({
           onOpenCopy={openCopy}
           changes={planningChanges}
           blocked={planBlocked || stale}
+          // What is written in its place is checked against what stood there,
+          // so it need not wait while the record is read again.
+          fieldsBlocked={planBlocked || (stale && !reading)}
           past={past}
           offers={offers}
           onEdit={({ item, target, revision }) =>

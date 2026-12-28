@@ -6,6 +6,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PlanItem } from "../../../src/architecture/schema";
 import type { RecordInVersion } from "../../../src/shared/plan-list";
+import {
+  namesTyped,
+  ticketsOf,
+  wrongTickets,
+} from "../../../src/shared/ticket-names";
 import { api, ApiError } from "../api";
 import { planEdit, readRecord, type Detail } from "../ArchitectureViewData";
 import { tellDone } from "../ui/undo";
@@ -16,7 +21,8 @@ export type RecordField =
   | "detail"
   | "status"
   | "owner"
-  | "acceptance";
+  | "acceptance"
+  | "tickets";
 export type EditedField = RecordField | "group";
 interface Told {
   value: string;
@@ -37,8 +43,25 @@ const words: Record<EditedField, string> = {
   status: "status",
   owner: "owner",
   acceptance: "“done when”",
+  tickets: "tickets",
   group: "group",
 };
+/** What was typed, as it is stored: nobody is written another way. */
+const stored = (field: RecordField, words: string) =>
+  field === "owner" ? words || "unassigned" : words;
+const isIn = (item: PlanItem, field: RecordField) =>
+  field === "tickets" ? ticketsOf(item).join(" ") : item[field];
+function changedItem(item: PlanItem, field: RecordField, value: string) {
+  if (field !== "tickets") return { ...item, [field]: value };
+  const { tickets, ...rest } = item;
+  if (tickets !== undefined && !ticketsOf(item).length)
+    throw Error("This record uses “tickets” for something else.");
+  if (!value) return rest;
+  const names = value.split(" "),
+    wrong = wrongTickets(names);
+  if (wrong) throw Error(wrong);
+  return { ...rest, tickets: names };
+}
 const never = new AbortController().signal;
 /** What stands there is not what one saw. */
 class ChangedElsewhere extends Error {}
@@ -131,16 +154,13 @@ export function useRecordEdit(
     });
   }
   async function saveField(field: RecordField, next: string, seen: string) {
-    // Nobody is written another way than it is stored.
-    const stored = (words: string) =>
-      field === "owner" ? words || "unassigned" : words;
-    const value = stored(next),
-      was = stored(seen);
+    const value = stored(field, next),
+      was = stored(field, seen);
     const before = base();
-    if (before.item[field] !== was) throw changedSince(field);
+    if (isIn(before.item, field) !== was) throw changedSince(field);
     const after = await write(
       before,
-      { ...before.item, [field]: value },
+      changedItem(before.item, field, value),
       `Update: ${field === "title" ? value : before.item.title}`,
     );
     return async () => {
@@ -172,11 +192,13 @@ export function useRecordEdit(
   }
 
   /** Keeps `value` where one saw `was`. */
-  function keep(field: EditedField, value: string, was: string) {
+  function keep(field: EditedField, typed: string, was: string) {
     setRefused(undefined);
+    const value = field === "tickets" ? namesTyped(typed).join(" ") : typed;
     // The words stay until it is known that they are kept.
-    const of = editOf(id, field),
-      sent: Edit = { words: value, was, isSent: true };
+    const of = editOf(id, field);
+    if (value === was && field === "tickets") return dropEdit(of, editNow(of));
+    const sent: Edit = { words: value, was, isSent: true };
     if (field !== "status") keepEdit(of, sent);
     setTold((old) => ({ ...old, [field]: { value, saved: false } }));
     const settle = (value: string) =>

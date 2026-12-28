@@ -3,6 +3,7 @@
  * `plan add --file` take it (src/architecture/plan-records.ts applies it). */
 import { z } from "zod";
 import { functionDesignSchema } from "./function-design.js";
+import { ticketSchema, mostTickets } from "../shared/ticket-names.js";
 import {
   planConnectionKinds,
   planItemSchema,
@@ -97,6 +98,18 @@ export const plannedItemSchema = z
         .describe(
           "planned connections from this record, removed; each must exist",
         ),
+      tickets: z
+        .array(ticketSchema)
+        .max(mostTickets)
+        .optional()
+        .describe(
+          "names of tickets in a tracker that this record is about (SHOP-142), added; they go into Git with the plan, and nothing is fetched. item takes a ticket's name too: look there first, so that no ticket gets two records",
+        ),
+      dropTickets: z
+        .array(ticketSchema)
+        .max(mostTickets)
+        .optional()
+        .describe("tickets taken off this record; each must be on it"),
       code: z
         .array(z.string().min(1).max(4096))
         .min(1)

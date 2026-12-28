@@ -352,6 +352,16 @@ Reloading the tab keeps your place on the map and reads the latest design.
 **Code** shows the project's last code index one level at a time, from
 folders and files to the declarations in a file. It begins where there is
 something to choose from: a folder that holds only one other is gone through.
+A folder and a file read in three columns: what uses it, what is in it, and what
+it uses. In a folder each entry says how much of what is planned for it is
+built, and the other folders are named with the files that matter; in a file
+each declaration says the records it was built for. Tests and links into
+libraries are one line each, and in a file a link that is not known says on
+which line and why. Choose something in the middle, or go there with ↑ and ↓:
+what goes with it stands out on both sides, and what is known of it is beside
+it. Enter or a double click goes into a folder or file; on a phone a tap does.
+**Draw it** shows the same as a graph; with much in it, what you chose with up
+to 24 others, and **As a list** goes back.
 When auto-sync is off or unavailable, a line below the graph says that the code
 is as it was when it was last read; choose **Read it again** there. You can
 keep browsing an existing graph, cancel indexing or leave and return to see
@@ -425,7 +435,7 @@ Choose **Plan something here**. Under **What it is**, choose any record kind
 available in Plan, such as a component, field or question. Use **Done
 when** to describe how you will know the work is complete.
 Use **Older versions** and **Newer versions** to browse long histories.
-**Show** holds what the graph draws. Choose a version under **As of** there.
+**Show** holds what a graph draws. Choose a version under **As of** there.
 Notes in finished versions are read-only. Choose **Switch to open version**
 to see the current text, then **Edit note, criteria or connection** in the
 record’s panel. To connect a new or existing item to one

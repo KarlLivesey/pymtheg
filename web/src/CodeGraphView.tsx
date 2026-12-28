@@ -3,7 +3,7 @@
 // Folders and files first; open a folder to go down, open a file to see its
 // declarations. Links between nodes are counted per pair, never drawn one
 // by one, so a large project stays responsive.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useGraphPlace, type GraphStart } from "./code-graph-history";
 import { GraphBreadcrumbs } from "./GraphBreadcrumbs";
 import { GraphLevelLoading, GraphPages } from "./GraphPages";
@@ -11,17 +11,20 @@ import { CodeGraphSearch } from "./CodeGraphSearch";
 import { draw, panelFor } from "./code-graph-draw";
 import { apiJson } from "./api";
 import { useGraphLevel } from "./useGraphLevel";
-import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
+import { CodeGraphCanvas, short } from "./CodeGraphCanvas";
 import { CallPathResult, CallPathStart } from "./CodeGraphPath";
 import { CodeGraphPanel, type FocusTarget } from "./CodeGraphPanel";
-import { PlanVersionPicker } from "./PlanVersionPicker";
 import { GraphReadError } from "./GraphReadError";
 import { ReindexCode } from "./ReindexCode";
 import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
 import { Slot } from "./Slots";
 import { CodeUses } from "./CodeUses";
-import { Popover } from "./ui/Popover";
+import { allShown, DrawingMenu } from "./code/DrawingMenu";
+import { FileColumns } from "./code/FileColumns";
+import { FolderColumns } from "./code/FolderColumns";
+import { drawnPart } from "./code/drawn-part";
+import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
 import type { Address } from "./address";
 import type { Ask } from "./useAddress";
@@ -54,6 +57,8 @@ export function CodeGraphView({
     goingInto,
     listed: amount,
     setListed,
+    isDrawn: isDrawingAsked = false,
+    setDrawn,
   } = useGraphPlace(start, ask, onShown);
   const {
     status,
@@ -69,10 +74,8 @@ export function CodeGraphView({
     cancelSearch,
     refreshingLinks,
   } = useGraphLevel(level, codeChanges);
-  const [kinds, setKinds] = useState(
-    () => new Set(KIND_GROUPS.map((g) => g.id)),
-  );
-  const [showOpen, setShowOpen] = useState(true);
+  const [shown, setShown] = useState(allShown);
+  const { kinds, showOpen, showPlan, planOnly } = shown;
   // The plan as the server works it out for this level's nodes; the last
   // answer is kept for the legend while the next level's is read.
   const [planRead, setPlanRead] = useState<{
@@ -82,14 +85,11 @@ export function CodeGraphView({
     plan: PlanStatus;
   } | null>(null);
   const plan = planRead?.plan ?? null;
-  const [showPlan, setShowPlan] = useState(true);
-  const [planOnly, setPlanOnly] = useState(false);
   // Read the plan again after planning from the graph (or any change to
   // the planning store, by Studio, the CLI or an agent).
   const [planTick, setPlanTick] = useState(0);
   // The version shown: the open one (or the latest) unless one is chosen.
   const [planVersion, setPlanVersion] = useState("");
-  const versionSelect = useRef<HTMLSelectElement>(null);
   const openVersion = plan?.versions.find((v) => v.status === "open");
   const viewedVersion = planVersion || plan?.version?.id;
   // The declaration a call path starts from, chosen in the panel.
@@ -145,18 +145,64 @@ export function CodeGraphView({
     return () => abort.abort();
   }, [planKey, planShape]);
 
+  // Of a file that is not in the index there is nothing to draw.
+  const isDrawn =
+    isDrawingAsked && !(data && "symbols" in data && !data.exists);
+  // A file or a folder is read as a list; its drawing is there for who asks
+  // for it.
+  const file =
+    level.type === "file" && data && "symbols" in data && !isDrawn
+      ? data
+      : null;
+  const folder =
+    level.type === "folder" && data && "linksReady" in data && !isDrawn
+      ? data
+      : null;
+  const isList = !!file || !!folder;
+  const isPlanShown = showPlan || isList;
   const overlay = useMemo(
     () =>
-      data && showPlan && planRead?.shape === planShape && plan?.version
+      data && isPlanShown && planRead?.shape === planShape && plan?.version
         ? planOverlay(plan, data)
         : null,
-    [data, showPlan, planRead, planShape, plan],
+    [data, isPlanShown, planRead, planShape, plan],
   );
   const drawn = useMemo(
     () => (data ? draw(data, kinds, overlay) : null),
     [data, kinds, overlay],
   );
   const graph = useRef<HTMLElement>(null);
+  // Where what one chose takes the place of the file, the focus goes along.
+  // Told by the press: once the row is hidden, nothing says where it was.
+  const choseInFile = useRef(false);
+  const toFile = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (choseInFile.current && toFile.current?.offsetParent)
+      toFile.current.focus();
+    choseInFile.current = false;
+  }, [selected]);
+  const choose = (id: string | null) => {
+    choseInFile.current = id !== null;
+    setSelected(id);
+  };
+  // What is chosen in a folder is gone into on a narrow page, but for what is
+  // only planned: that is shown in the folder's place.
+  const takenPlace =
+    selected === null
+      ? null
+      : (file?.path ??
+        (folder && selected.startsWith("plan:")
+          ? folder.dir || "Project"
+          : null));
+  /** The button that was pressed goes: the focus stays with the code. */
+  const drawIt = (isDrawn: boolean) => {
+    setDrawn(isDrawn);
+    graph.current?.focus({ preventScroll: true });
+  };
+  const drawing =
+    drawn && (level.type === "file" || level.type === "folder")
+      ? drawnPart(drawn, selected)
+      : drawn;
   // The graph holds focus only until this visit's file detail arrives.
   const [problem, setProblem] = useState<{
     path: string;
@@ -292,6 +338,7 @@ export function CodeGraphView({
             : null
         }
         listed={listed?.direction}
+        isDrawn={!isList}
         onShowInFile={
           panelNode?.type === "file" ||
           level.type === "focus" ||
@@ -315,7 +362,7 @@ export function CodeGraphView({
           revision: plan && "revision" in plan ? String(plan.revision) : "",
           // Keep the requested version while its overlay is loading.
           version:
-            showPlan && plan && viewedVersion
+            isPlanShown && plan && viewedVersion
               ? {
                   id: viewedVersion,
                   finished: viewedVersion !== openVersion?.id,
@@ -414,111 +461,25 @@ export function CodeGraphView({
         />
       </Slot>
       <Slot name="views">
-        <Popover label="Show" name="What the map shows">
-          <div
-            className="code-graph-legend"
-            role="group"
-            aria-label="Link kinds"
-          >
-            {KIND_GROUPS.map((g) => (
-              <label key={g.id} className={`kind-${g.id}`}>
-                <input
-                  type="checkbox"
-                  checked={kinds.has(g.id)}
-                  onChange={() =>
-                    setKinds((old) => {
-                      const next = new Set(old);
-                      if (next.has(g.id)) next.delete(g.id);
-                      else next.add(g.id);
-                      return next;
-                    })
-                  }
-                />
-                <span className="swatch" /> {g.label}
-              </label>
-            ))}
-            <span className="all-of-key">
-              <span className="swatch" /> all of several targets
-            </span>
-            {plan?.version && showPlan && (
-              <span className="planned-key">
-                <span className="swatch" /> planned connection
-              </span>
-            )}
-            <label>
-              <input
-                type="checkbox"
-                checked={showOpen}
-                onChange={() => setShowOpen((v) => !v)}
-              />{" "}
-              Show unresolved and library-only counts
-            </label>
-            {planShape && planRead?.key !== planKey && !planError && (
-              <span className="muted" role="status">
-                Reading the plan…
-              </span>
-            )}
-            {plan?.version && (
-              <>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={showPlan}
-                    onChange={() => setShowPlan((v) => !v)}
-                  />{" "}
-                  Plan {plan.version.title || plan.version.id}:{" "}
-                  {plan.version.progress.built}/{plan.version.progress.total}{" "}
-                  built
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={planOnly}
-                    disabled={!showPlan}
-                    onChange={() => setPlanOnly((v) => !v)}
-                  />{" "}
-                  Only planned code
-                </label>
-                {overlay && plan.plannedTotal > overlay.planned.length && (
-                  <span role="status">
-                    Showing the first {overlay.planned.length} of{" "}
-                    {plan.plannedTotal} planned nodes at this level.
-                  </span>
-                )}
-                {plan.versions.length > 1 && viewedVersion && (
-                  <PlanVersionPicker
-                    label="As of"
-                    plan={plan}
-                    selected={viewedVersion}
-                    select={versionSelect}
-                    onChoose={setPlanVersion}
-                  />
-                )}
-              </>
-            )}
-            {status?.counts && (
-              <p className="muted">
-                {short(status.counts.files)} files ·{" "}
-                {short(status.counts.symbols)} declarations ·{" "}
-                {short(status.counts.links)} links{" "}
-                {status.syntaxOnly
-                  ? "(from syntax only: the first index has not finished, so links have no targets yet)"
-                  : "(from the last index)"}
-              </p>
-            )}
-            {firstProblem && (
-              <button
-                type="button"
-                className="text-link"
-                title={firstProblem}
-                aria-description={firstProblem}
-                onClick={() => openProblem(firstProblem)}
-              >
-                Open first indexing problem
-              </button>
-            )}
-          </div>
-        </Popover>
+        {(level.type === "file" || level.type === "folder") && isDrawn && (
+          <Button bar onClick={() => drawIt(false)}>
+            As a list
+          </Button>
+        )}
+        {!isList && (
+          <DrawingMenu
+            shown={shown}
+            onShow={(part) => setShown((old) => ({ ...old, ...part }))}
+            plan={plan}
+            isReading={!!planShape && planRead?.key !== planKey && !planError}
+            drawnOfPlan={overlay?.planned.length}
+            version={viewedVersion}
+            onVersion={setPlanVersion}
+            status={status}
+            firstProblem={firstProblem}
+            onProblem={openProblem}
+          />
+        )}
       </Slot>
       {pathStart && (
         <CallPathStart
@@ -605,7 +566,7 @@ export function CodeGraphView({
         <CallPathResult data={data} to={level.to} onTrace={tracePath} />
       )}
       {!listed && leftOut}
-      {(linksPending || refreshingLinks) && !levelError && (
+      {!isList && (linksPending || refreshingLinks) && !levelError && (
         <p className="muted" role="status">
           {refreshingLinks
             ? "Refreshing folder links…"
@@ -648,10 +609,40 @@ export function CodeGraphView({
         />
       ) : (
         <div className="code-graph-body">
-          {drawn ? (
+          {file ? (
+            <FileColumns
+              key={file.path}
+              file={file}
+              overlay={overlay}
+              selected={selected}
+              onSelect={choose}
+              onShow={(path, id) => setLevel({ type: "file", path }, id)}
+              onFolder={(dir) => setLevel({ type: "folder", dir })}
+              onOpen={open}
+              onDraw={() => drawIt(true)}
+              codeChanges={codeChanges}
+            />
+          ) : folder ? (
+            <FolderColumns
+              key={folder.dir}
+              folder={folder}
+              overlay={overlay}
+              selected={selected}
+              onSelect={choose}
+              onGo={setLevel}
+              onOpen={open}
+              onDraw={() => drawIt(true)}
+              codeChanges={codeChanges}
+            />
+          ) : drawn && !drawing ? (
+            <p className="code-graph-loading muted">
+              There is too much in here for one drawing. Choose something in the
+              list, then draw it with what goes with it.
+            </p>
+          ) : drawing ? (
             <CodeGraphCanvas
-              nodes={drawn.nodes}
-              edges={drawn.edges}
+              nodes={drawing.nodes}
+              edges={drawing.edges}
               selected={selected}
               reveal={
                 level.type === "folder" || level.type === "file"
@@ -672,7 +663,24 @@ export function CodeGraphView({
               graph={graph}
             />
           )}
-          {about}
+          <div className="code-graph-about">
+            {takenPlace && (
+              <div className="file-back">
+                <button
+                  ref={toFile}
+                  type="button"
+                  className="text-link"
+                  onClick={() => setSelected(null)}
+                >
+                  ← {takenPlace.slice(takenPlace.lastIndexOf("/") + 1)}
+                </button>
+                <Button bar onClick={() => drawIt(true)}>
+                  Draw it
+                </Button>
+              </div>
+            )}
+            {about}
+          </div>
         </div>
       )}
       {data && "focus" in data && !listed && data.more > 0 && (
