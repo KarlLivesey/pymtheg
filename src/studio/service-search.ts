@@ -160,10 +160,13 @@ const otherNames = new WeakMap<
   OtherNames & { revision: string }
 >();
 /** The rows of a piece of the plan that have such names, and these alone: a
- * record can be long. */
+ * record can be long. A plan can use a field of that name for something else,
+ * which is no list. */
 const namingRows = ({ db }: ArchitectureStore) => {
+  const list = (field: string) =>
+    `CASE json_type(body, '$.${field}') WHEN 'array' THEN json_extract(body, '$.${field}') END`;
   const rows = db.prepare(
-    `SELECT document, position, length(title) AS length, json_extract(body, '$.previousIds') AS ids, json_extract(body, '$.tickets') AS tickets FROM plan_records WHERE rowid > ? AND rowid <= ? AND (instr(body, '"previousIds"') > 0 OR instr(body, '"tickets"') > 0)`,
+    `SELECT document, position, length(title) AS length, ${list("previousIds")} AS ids, ${list("tickets")} AS tickets FROM plan_records WHERE rowid > ? AND rowid <= ? AND (instr(body, '"previousIds"') > 0 OR instr(body, '"tickets"') > 0)`,
   );
   return (after: number) => rows.all(after, after + recordsAtOnce);
 };
@@ -172,9 +175,7 @@ function addNames(
   rows: ReturnType<ReturnType<typeof namingRows>>,
 ) {
   const listed = (value: unknown) =>
-    typeof value === "string" && value.startsWith("[")
-      ? (JSON.parse(value) as unknown)
-      : undefined;
+    typeof value === "string" ? (JSON.parse(value) as unknown[]) : [];
   for (const { document, position, length, ...names } of rows) {
     const row = {
       document: String(document),
@@ -182,8 +183,10 @@ function addNames(
       length: Number(length),
       rank: matchRanks.prefix,
     };
-    for (const id of (listed(names.ids) as string[] | undefined) ?? [])
+    for (const id of listed(names.ids)) {
+      if (typeof id !== "string") continue;
       ids.set(id.toLowerCase(), [...(ids.get(id.toLowerCase()) ?? []), row]);
+    }
     for (const ticket of ticketsOf({ tickets: listed(names.tickets) }))
       tickets.push({ name: ticket.toLowerCase(), ticket, row });
   }
@@ -193,13 +196,19 @@ function addNames(
 function namedBy({ ids, tickets }: OtherNames, query: string): RankedRow[] {
   const typed = query.trim().toLowerCase();
   const found = [...(ids.get(typed) ?? [])];
-  let begun: RankedRow[] = [];
+  let begun: RankedRow[] = [],
+    last: RankedRow | undefined;
   for (const { name, ticket, row } of tickets) {
     if (!name.startsWith(typed)) continue;
     if (name === typed) found.push({ ...row, rank: matchRanks.exact, ticket });
-    // Very many can begin so: a longer title than the best have is no better.
-    else if (begun.length <= foundLimit || row.length < begun.at(-1)!.length)
-      begun = keepBest(begun, [{ ...row, rank: matchRanks.name, ticket }]);
+    // A record's tickets follow each other: it takes one place, by the first
+    // that begins so.
+    else if (row !== last) {
+      last = row;
+      // Very many can: a longer title than the best have is no better.
+      if (begun.length <= foundLimit || row.length < begun.at(-1)!.length)
+        begun = keepBest(begun, [{ ...row, rank: matchRanks.name, ticket }]);
+    }
   }
   // Each once, by the best of its names.
   const best = new Map<string, RankedRow>();

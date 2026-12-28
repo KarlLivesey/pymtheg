@@ -4006,6 +4006,20 @@ test("the overview lists the newest revisions and pages older ones from the stor
           found,
           typed,
         );
+      // Each record counts once, however many of its tickets begin so. (One
+      // record there uses the field for a text, and stops no search.)
+      for (const [typed, count, more] of [
+        ["app-", 8, false],
+        ["web-", 12, true],
+        ["as it was", 1, false],
+      ]) {
+        const answer = await search(typed);
+        assert.deepEqual(
+          [new Set(answer.items.map(({ id }) => id)).size, answer.more],
+          [count, more],
+          typed,
+        );
+      }
       // Without its accent this is two words, and this one letter four.
       for (const typed of ["a¨b", "ﷺ", "a\0b"]) await search(typed);
       const older = await ok("architecture/revisions?offset=100&limit=100");
@@ -4120,6 +4134,18 @@ test("the overview lists the newest revisions and pages older ones from the stor
                           title: "Told",
                           detail: "As shop-1 has it.",
                         },
+                        {
+                          ...newPlanItem("K4"),
+                          title: "As it was",
+                          tickets: "[issue](link)",
+                        },
+                        ...Array.from({ length: 21 }, (_, n) => ({
+                          ...newPlanItem("W" + n),
+                          title: "Thing " + n,
+                          tickets: ["-" + n, `-${n}0`].map(
+                            (name) => (n < 8 ? "APP" : "WEB") + name,
+                          ),
+                        })),
                         ...Array.from({ length: 14 }, (_, n) => ({
                           ...newPlanItem("T" + n),
                           title: "Note " + n,
