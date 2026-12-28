@@ -81,17 +81,6 @@
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
-.file-icon {
-  border: 1px solid var(--line-control);
-  color: var(--action);
-  border-radius: var(--corner);
-  font-size: var(--text-body);
-  line-height: 14px;
-  width: 15px;
-  text-align: center;
-  font-family: var(--mono);
-  flex-shrink: 0;
-}
 .file-words {
   min-width: 0;
   color: var(--ink-2);
@@ -3558,26 +3547,6 @@
   padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--line);
 }
-.code-graph-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.code-graph-list button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: var(--space-2) var(--space-2);
-  background: none;
-  border: 0;
-  border-radius: var(--corner);
-  overflow-wrap: anywhere;
-}
-.code-graph-list button:hover,
-.code-graph-list button:focus-visible,
-.code-graph-list button[aria-pressed="true"] {
-  background: var(--selection);
-}
 .code-graph-start {
   padding: var(--space-2) var(--space-3);
   border-left: 3px solid var(--action);
@@ -3843,6 +3812,10 @@
 }
 .code-graph-plan-items {
   padding-left: var(--space-4);
+}
+/* The dot stands at the first line of a title that takes several. */
+.code-graph-plan-items .text-link {
+  vertical-align: top;
 }
 .planned-title {
   color: var(--ink);

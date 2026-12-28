@@ -3,14 +3,16 @@ import type { DrawnEdge, DrawnNode } from "../CodeGraphCanvas";
 import { weightOf } from "../code-graph-ties";
 
 /** Boxes that can still be read in one drawing. */
-export const MOST_DRAWN = 25;
+const MOST_DRAWN = 25;
+/** The same on a phone. */
+const MOST_ON_PHONE = 8;
 
 /** All of a drawing where it can be read, else the chosen one with what goes
- * with it most; null where none is chosen. */
+ * with it most: on a phone always that. Null where none is chosen. */
 export function drawnPart<
   Drawn extends { nodes: DrawnNode[]; edges: DrawnEdge[] },
->(drawn: Drawn, chosen: string | null): Drawn | null {
-  if (drawn.nodes.length <= MOST_DRAWN) return drawn;
+>(drawn: Drawn, chosen: string | null, onPhone: boolean): Drawn | null {
+  if (!onPhone && drawn.nodes.length <= MOST_DRAWN) return drawn;
   if (!drawn.nodes.some(({ id }) => id === chosen)) return null;
   const links = new Map<string, number>();
   for (const edge of drawn.edges) {
@@ -21,7 +23,7 @@ export function drawnPart<
   }
   const near = [...links]
     .toSorted(([, a], [, b]) => b - a)
-    .slice(0, MOST_DRAWN - 1)
+    .slice(0, (onPhone ? MOST_ON_PHONE : MOST_DRAWN) - 1)
     .map(([id]) => id);
   const there = new Set([chosen, ...near]);
   return {

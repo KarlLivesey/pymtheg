@@ -28,6 +28,7 @@ import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
 import type { Address } from "./address";
 import type { Ask } from "./useAddress";
+import { usePhone } from "./useCompactArchitecture";
 
 export function CodeGraphView({
   start,
@@ -199,9 +200,10 @@ export function CodeGraphView({
     setDrawn(isDrawn);
     graph.current?.focus({ preventScroll: true });
   };
+  const onPhone = usePhone();
   const drawing =
     drawn && (level.type === "file" || level.type === "folder")
-      ? drawnPart(drawn, selected)
+      ? drawnPart(drawn, selected, onPhone)
       : drawn;
   // The graph holds focus only until this visit's file detail arrives.
   const [problem, setProblem] = useState<{

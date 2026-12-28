@@ -16,7 +16,7 @@ import { Button } from "../ui/Button";
 import { shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { useRowKeys } from "../ui/useRowKeys";
-import { useNarrow } from "../useCompactArchitecture";
+import { useNarrow, usePhone } from "../useCompactArchitecture";
 import { counted } from "./tie-words";
 import "./file-columns.css";
 
@@ -91,14 +91,18 @@ export function Columns({
   }, [selected]);
   const isKnown = isRead && !isEarly;
   const isNarrow = useNarrow();
+  const onPhone = usePhone();
   return (
     <div className="file-columns" data-chosen={takesPlace ? "" : undefined}>
       <header>
         <h2>{title}</h2>
         <p>{said}</p>
-        <Button bar onClick={onDraw}>
-          Draw it
-        </Button>
+        {/* On a phone only what is chosen is drawn, with what goes with it. */}
+        {(!onPhone || selected !== null) && (
+          <Button bar onClick={onDraw}>
+            Draw it
+          </Button>
+        )}
       </header>
       {(read.error || !isKnown) && (
         <div className="file-columns-state">

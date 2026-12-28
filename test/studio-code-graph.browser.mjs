@@ -151,9 +151,16 @@ try {
   const toFile = graph.getByRole("button", { name: "← sample.ts" });
   await expect(toFile).toBeFocused();
   await expect(readRow).toBeHidden();
-  await expect(graph.getByRole("button", { name: "Draw it" })).toBeVisible();
+  // A drawing there has only the chosen one and what goes with it.
+  await graph.getByRole("button", { name: "Draw it" }).press("Enter");
+  const boxes = graph.locator(".code-graph-node");
+  await expect(boxes.filter({ hasText: "readValue" })).toBeVisible();
+  assert.ok((await boxes.count()) <= 8);
+  await page.goBack();
+  await toFile.focus();
   await toFile.press("Enter");
   await expect(readRow).toBeFocused();
+  await expect(graph.getByRole("button", { name: "Draw it" })).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await inFile.filter({ hasText: "other" }).press("Space");
   // An address can outlive its file: that is said, with the way on.

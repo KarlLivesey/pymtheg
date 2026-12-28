@@ -6,11 +6,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { NODE_HEIGHT, NODE_WIDTH, type layout } from "./code-graph-layout";
+import { NODE_HEIGHT, NODE_WIDTH, type Layout } from "./code-graph-layout";
 import { IconButton } from "./ui/IconButton";
 import { Button } from "./ui/Button";
 
-type Layout = ReturnType<typeof layout>;
 type View = {
   x: number;
   y: number;
