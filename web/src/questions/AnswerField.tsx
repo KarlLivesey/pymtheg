@@ -106,7 +106,10 @@ export function AnswerField({
       ...said,
       ...(left === undefined
         ? {}
-        : { words: `The answer is saved. ${photosLeftWords(left)}` }),
+        : {
+            words: "The answer is saved.",
+            warning: photosLeftWords(left),
+          }),
       turns: result.turn,
       messages: talk.total + (result.photos ? 1 : 0),
     });
@@ -298,7 +301,10 @@ export function AnswerField({
         <span>
           {isSaving
             ? "Saving…"
-            : `${whoReads(many, !!notes)}${offer && (own || many) ? ` Your ${many ? (own ? "words and photos" : "photos") : "words"} go along with a choice.` : ""}`}
+            : whoReads(many, {
+                isYetTo: !!notes,
+                withChoice: !!offer && isBegun,
+              })}
         </span>
         {onKeep && (
           <Button

@@ -246,7 +246,8 @@ and you stay where you are. An agent reads it when it works here. **Undo** takes
 
 Up to four photos go along: paste one, drop it, or choose **Add a photo**, also in a
 reply, with a question and with an answer. They are made smaller and stay on this machine; others read that they
-are there. In **Talk**, press one to see it large.
+are there. In **Talk**, press one to see it large; there you take it into the
+design, for everybody and for good, or remove it.
 
 **Plan**, **Talk** has it, with all that was said to it and what became of it. When an
 agent says that it is resolved, it counts once you agree: **Yes, resolved**, or write

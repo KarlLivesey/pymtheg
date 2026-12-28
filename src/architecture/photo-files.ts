@@ -22,6 +22,7 @@ import {
 import { join } from "node:path";
 import { isFileError } from "../shared/file-errors.js";
 import { otherCheckouts } from "../shared/git-folders.js";
+import { mostPhotos } from "../shared/photo-limits.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { photoIn, type Photo } from "./photo.js";
 import { PlanVersionError } from "./plan-versions.js";
@@ -38,12 +39,9 @@ import {
 } from "./question-talk-files.js";
 import type { Message, PhotoNote } from "./question-talk.js";
 
-export const mostPhotos = 4;
 const megabyte = 1024 * 1024,
   mostBytes = 20 * megabyte,
   mostPixels = 50_000_000;
-/** Git keeps it for good, in every clone. */
-export const mostInDesign = megabyte;
 
 export const refusePhoto = (why: string) =>
   new PlanVersionError("invalid-input", why);

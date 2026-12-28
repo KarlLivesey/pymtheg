@@ -7,6 +7,7 @@ import { moment } from "../home/moment";
 import { IconButton } from "../ui/IconButton";
 import { useBackCloses } from "../ui/useBackCloses";
 import { useModal } from "../ui/useModal";
+import { PhotoDeeds, type Asks } from "./PhotoDeeds";
 import { photoUrl, usePhoto } from "./photo-read";
 import { weightOf } from "./draw-anew";
 import "./photos.css";
@@ -26,18 +27,35 @@ export function PhotosShown({
   photos: readonly PhotoNow[] | undefined;
   of: SaidWith;
 }) {
-  const [open, setOpen] = useState<number | null>(null);
+  /** The one that is large, by its file: whatever is added or removed, it is
+   * no other. */
+  const [open, setOpen] = useState<string | null>(null),
+    /** What there is to know of one that was removed. */
+    [told, setTold] = useState("");
   const list = useRef<HTMLUListElement>(null),
     /** The one that was large last: it has the focus again, once the page
      * behind can have it. */
-    last = useRef<number | null>(null);
+    last = useRef<string | null>(null);
+  const removed = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (open === null && last.current !== null)
-      list.current?.querySelectorAll("button")[last.current]?.focus();
+    if (open === null && last.current !== null) {
+      // One that was removed is soon no button any more.
+      if (told) removed.current?.focus();
+      else
+        list.current
+          ?.querySelector<HTMLElement>(`[data-photo="${last.current}"]`)
+          ?.focus();
+    }
     last.current = open;
-  }, [open]);
+  }, [open, told]);
   if (!photos?.length) return null;
-  const here = photos.filter(({ where }) => where !== "not-here");
+  const here = photos.filter(({ where }) => where !== "not-here"),
+    at = here.findIndex(({ file }) => file === open);
+  // Removed elsewhere while it was large: what was asked of it is over too.
+  if (open !== null && at < 0) {
+    setOpen(null);
+    setTold("That photo is not here any more.");
+  }
   const who = of.by === "you" ? "You" : of.by,
     inWords = `${who}, ${moment(of.at)}${of.words ? `: “${firstWords(of.words)}”` : ""}`;
   return (
@@ -52,27 +70,37 @@ export function PhotosShown({
             {photo.where === "not-here" ? (
               <p className="photo-away">
                 <strong>Not here</strong>
-                {of.by} added it on another machine, or it was removed.
+                {who} added it on another machine, or it was removed.
               </p>
             ) : (
               <Small
                 question={of.question}
                 photo={photo}
                 label={`Photo${photos.length > 1 ? ` ${i + 1} of ${photos.length}` : ""}. ${inWords}. Show it large`}
-                onOpen={() => setOpen(here.indexOf(photo))}
+                onOpen={() => {
+                  setTold("");
+                  setOpen(photo.file);
+                }}
               />
             )}
           </li>
         ))}
       </ul>
-      {open !== null && here[open] && (
+      <p ref={removed} role="status" tabIndex={-1} className="photos-told">
+        {told}
+      </p>
+      {at >= 0 && (
         <Large
           question={of.question}
           photos={here}
-          at={open}
+          at={at}
           inWords={inWords}
-          onGo={setOpen}
+          onGo={(to) => setOpen(here[to]!.file)}
           onClose={() => setOpen(null)}
+          onRemoved={(words) => {
+            setTold(words);
+            setOpen(null);
+          }}
         />
       )}
     </>
@@ -99,6 +127,7 @@ function Small({
     <button
       type="button"
       className="photo-small"
+      data-photo={photo.file}
       aria-label={error ? `${label}. ${error}` : label}
       // Its place is there before it is: nothing moves when it comes.
       style={{ aspectRatio: `${photo.width} / ${photo.height}` }}
@@ -116,6 +145,7 @@ function Large({
   inWords,
   onGo,
   onClose,
+  onRemoved,
 }: {
   question: string;
   photos: readonly PhotoNow[];
@@ -123,12 +153,38 @@ function Large({
   inWords: string;
   onGo: (at: number) => void;
   onClose: () => void;
+  onRemoved: (told: string) => void;
 }) {
-  const photo = photos[at]!,
+  const read = photos[at]!,
+    /** What was heard of it since it was read. */
+    [heard, setHeard] = useState<{ of: PhotoNow; now: PhotoNow | undefined }>(),
+    isUnknown = heard?.of === read && !heard.now,
+    photo = (heard?.of === read && heard.now) || read,
     { url, error } = usePhoto(question, photo.file);
-  const modal = useModal(true, onClose);
+  const modal = useModal(true, onClose),
+    [asked, setAsked] = useState<{ of: string; asks: Asks }>();
+  // Asked of this photo where it is: what is so now ends what was asked before.
+  const place = `${photo.file} ${isUnknown ? "" : photo.where} ${photo.designOf ?? ""}`,
+    asks = asked?.of === place ? asked.asks : null,
+    setAsks = (next: Asks) => setAsked({ of: place, asks: next });
+  // Over is over, also where it comes back to the same place.
+  if (asked && asked.of !== place) setAsked(undefined);
   useBackCloses(onClose);
-  const go = (by: number) => onGo((at + by + photos.length) % photos.length);
+  const go = (by: number) => {
+    setAsks(null);
+    onGo((at + by + photos.length) % photos.length);
+  };
+  // What had the focus can be gone with a step or a press: without it the keys
+  // would do nothing.
+  const { ref: dialog } = modal;
+  useEffect(() => {
+    const node = dialog.current;
+    if (!node || node.contains(document.activeElement)) return;
+    const next =
+      node.querySelector<HTMLElement>(".photo-deeds button") ??
+      node.querySelector<HTMLElement>("header button");
+    next?.focus();
+  }, [dialog, photo, place, asks]);
   // The next is read already when one goes on to it.
   const next = photos[(at + 1) % photos.length]!.file;
   useEffect(
@@ -141,6 +197,13 @@ function Large({
       className="photo-large"
       aria-label={`Photo. ${inWords}`}
       onKeyDown={(event) => {
+        // Held down, Enter presses once.
+        if (event.key === "Enter" && event.repeat) event.preventDefault();
+        // At the key: the dialog's own `cancel` cannot always be prevented.
+        if (event.key === "Escape" && asks) {
+          event.preventDefault();
+          setAsks(null);
+        }
         if (photos.length < 2) return;
         if (event.key === "ArrowRight") go(1);
         else if (event.key === "ArrowLeft") go(-1);
@@ -179,17 +242,32 @@ function Large({
             <span aria-hidden="true">←</span>
           </IconButton>
         )}
-        <small>
-          {photo.width} × {photo.height}, {weightOf(photo.bytes)} ·{" "}
-          {photo.where === "design"
-            ? "goes with the design"
-            : "only on this machine"}
+        <small role="status">
+          {photo.width} × {photo.height}, {weightOf(photo.bytes)}
+          {!isUnknown && " · "}
+          {isUnknown
+            ? ""
+            : photo.where === "design"
+              ? "goes with the design"
+              : photo.designOf === undefined
+                ? "only on this machine"
+                : `in the design of worktree ${photo.designOf}`}
         </small>
         {photos.length > 1 && (
           <IconButton label="The next one" onClick={() => go(1)}>
             <span aria-hidden="true">→</span>
           </IconButton>
         )}
+        <PhotoDeeds
+          key={place}
+          question={question}
+          photo={photo}
+          isUnknown={isUnknown}
+          asks={asks}
+          onAsk={setAsks}
+          onRemoved={onRemoved}
+          onStands={(now) => setHeard({ of: read, now })}
+        />
       </footer>
     </dialog>
   );

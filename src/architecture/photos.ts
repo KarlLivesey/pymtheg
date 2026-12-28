@@ -6,7 +6,6 @@ import type { CodeLinkOptions } from "./code-links-types.js";
 import { feedbackNamed } from "./feedback-read.js";
 import {
   dropPhotos,
-  mostInDesign,
   photoBytes,
   photoNamed,
   photoPlaces,
@@ -20,6 +19,7 @@ import {
   type NewPhoto,
   type PhotoNow,
 } from "./photo-files.js";
+import { mostInDesign } from "../shared/photo-limits.js";
 import { bare } from "./plan-records-read.js";
 import { sameWho, type Who } from "./question.js";
 import {

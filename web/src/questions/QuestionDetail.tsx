@@ -9,6 +9,7 @@ import type {
 } from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
 import { moment } from "../home/moment";
+import { PhotoDeedsOf } from "../photos/PhotoDeeds";
 import { Button } from "../ui/Button";
 import { AnswerField } from "./AnswerField";
 import {
@@ -185,168 +186,175 @@ export function QuestionDetail({
   const isUndoAbove = !!said || !isSettled;
   const held = detail.holdsUp.total;
   return (
-    <article ref={page} className="question-page" aria-labelledby={titleId}>
-      <header>
-        <p className="question-meta">
-          <QuestionSign
-            look={waitsForYou ? "yours" : isSettled ? "answered" : "others"}
-          />
-          {isSettled ? (
-            <>
-              {!answer.by
-                ? "Decided"
-                : `${answer.by.name} ${answer.decision ? "decided" : "says"}`}
-              {answer.agreedWith && ` with ${answer.agreedWith}`}
-              {answer.at && (
-                <>
-                  {" · "}
-                  <time dateTime={answer.at}>{moment(answer.at)}</time>
-                </>
-              )}
-            </>
-          ) : (
-            <>
-              {whoAsks(asked.by?.name, you, asked.for)}
-              {waitsForYou
-                ? isOwn
-                  ? ", and it waits for you"
-                  : " you"
-                : waitsFor &&
-                  !(isOwn && waitsFor === asked.for) &&
-                  ` · waits for ${forWhom(waitsFor)}`}
-              {asked.at && (
-                <>
-                  {" · "}
-                  <time dateTime={asked.at}>{moment(asked.at)}</time>
-                </>
-              )}
-              {stands === "set-aside" && " · set aside"}
-            </>
-          )}
-          {isSettled && detail.resolved && !claim && " · resolved"}
-          {held > 0 && (
-            <strong> · holds up {counted(held, "record", "records")}</strong>
-          )}
-        </p>
-        <h2 id={titleId} ref={heading} tabIndex={-1}>
-          {isSettled ? answer.title : title}
-        </h2>
-        {isSettled && <p className="question-meta">{title}</p>}
-        {isSettled && answer.text !== answer.title && (
-          <p className="question-text">{answer.text}</p>
-        )}
-        {detail.overruled && (
-          <p className="question-text">
-            {overruledWords(detail.overruled, answer?.title, you)}
-          </p>
-        )}
-        {!isSettled && detail.situation && (
-          <p className="question-text">
-            {detail.situation}
-            {detail.situationCut && "…"}
-          </p>
-        )}
-      </header>
-      <div className="question-said">
-        <p role="status">{said}</p>
-        {isUndoAbove && undoing}
-      </div>
-      {!isAsked && isSettled && !open && why}
-      {answer && !isSettled && (
-        <p className="question-meta">Until then “{answer.title}” stands.</p>
-      )}
-      {claim && (
-        <div>
-          <p>{detail.resolved?.by.name} says it is resolved.</p>
-          {claimWords && <p className="question-text">{claimWords}</p>}
-        </div>
-      )}
-      {!isSettled && turnsTotal + talk.total > 0 && (
-        <QuestionTurns
-          question={question}
-          detail={detail}
-          onEarlier={onEarlier}
-          you={you}
-        />
-      )}
-      {isAsked && !isSettled && detail.offer && (
-        <Choices title="The choices" choices={detail.offer.choices} />
-      )}
-      {stands !== "set-aside" &&
-        (isAsked ? (
-          <WhoAreYou
-            before={name}
-            onNamed={() => {
-              isNaming.current = true;
-              setRenaming(false);
-            }}
-          />
-        ) : isSettled && !open ? (
-          <div className="question-actions">
-            {claim && (
-              <Button look="primary" reason={saving} onClick={agree}>
-                Yes, resolved
-              </Button>
+    <PhotoDeedsOf value={isAsked ? null : { by, onChanged }}>
+      <article ref={page} className="question-page" aria-labelledby={titleId}>
+        <header>
+          <p className="question-meta">
+            <QuestionSign
+              look={waitsForYou ? "yours" : isSettled ? "answered" : "others"}
+            />
+            {isSettled ? (
+              <>
+                {!answer.by
+                  ? "Decided"
+                  : `${answer.by.name} ${answer.decision ? "decided" : "says"}`}
+                {answer.agreedWith && ` with ${answer.agreedWith}`}
+                {answer.at && (
+                  <>
+                    {" · "}
+                    <time dateTime={answer.at}>{moment(answer.at)}</time>
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                {whoAsks(asked.by?.name, you, asked.for)}
+                {waitsForYou
+                  ? isOwn
+                    ? ", and it waits for you"
+                    : " you"
+                  : waitsFor &&
+                    !(isOwn && waitsFor === asked.for) &&
+                    ` · waits for ${forWhom(waitsFor)}`}
+                {asked.at && (
+                  <>
+                    {" · "}
+                    <time dateTime={asked.at}>{moment(asked.at)}</time>
+                  </>
+                )}
+                {stands === "set-aside" && " · set aside"}
+              </>
             )}
-            <Button reason={saving} onClick={() => setWants("remark")}>
-              {claim ? "Write back" : "Add something"}
-            </Button>
-            <Button reason={saving} onClick={() => setWants("answer")}>
-              Change the answer
-            </Button>
-            {!isUndoAbove && undoing}
+            {isSettled && detail.resolved && !claim && " · resolved"}
+            {held > 0 && (
+              <strong> · holds up {counted(held, "record", "records")}</strong>
+            )}
+          </p>
+          <h2 id={titleId} ref={heading} tabIndex={-1}>
+            {isSettled ? answer.title : title}
+          </h2>
+          {isSettled && <p className="question-meta">{title}</p>}
+          {isSettled && answer.text !== answer.title && (
+            <p className="question-text">{answer.text}</p>
+          )}
+          {detail.overruled && (
+            <p className="question-text">
+              {overruledWords(detail.overruled, answer?.title, you)}
+            </p>
+          )}
+          {!isSettled && detail.situation && (
+            <p className="question-text">
+              {detail.situation}
+              {detail.situationCut && "…"}
+            </p>
+          )}
+        </header>
+        <div className="question-said">
+          <p role="status">
+            {said}
+            {said && last?.warning && (
+              <span className="said-warning"> {last.warning}</span>
+            )}
+          </p>
+          {isUndoAbove && undoing}
+        </div>
+        {!isAsked && isSettled && !open && why}
+        {answer && !isSettled && (
+          <p className="question-meta">Until then “{answer.title}” stands.</p>
+        )}
+        {claim && (
+          <div>
+            <p>{detail.resolved?.by.name} says it is resolved.</p>
+            {claimWords && <p className="question-text">{claimWords}</p>}
           </div>
-        ) : (
-          <AnswerField
-            key={`${question} ${isRemark}`}
+        )}
+        {!isSettled && turnsTotal + talk.total > 0 && (
+          <QuestionTurns
+            question={question}
             detail={detail}
-            isRemark={isRemark}
-            onKeep={isSettled || isRemark ? () => setWants(null) : undefined}
-            onWrite={() => setWants(isRemark ? "remark" : "answer")}
-            onSaved={done}
-            save={save}
-            by={by}
-            trouble={why}
+            onEarlier={onEarlier}
+            you={you}
           />
-        ))}
-      {!isBrief && (
-        <OnlyHere
-          key={question}
-          detail={detail}
-          you={you}
-          by={isAsked ? undefined : by}
-          used={draft?.notes?.of.map((note) => note.id) ?? []}
-          onChanged={onChanged}
-          onEarlier={onEarlier}
-          onMakePublic={stands === "set-aside" ? undefined : makePublic}
-        />
-      )}
-      {stands !== "set-aside" && !detail.you && !isAsked && (
-        <p className="question-meta">
-          as {you} ·{" "}
-          <button
-            type="button"
-            className="text-link"
-            aria-label="Change who you are"
-            disabled={isSaving}
-            onClick={() => {
-              setWants(null);
-              setRenaming(true);
-            }}
-          >
-            Change
-          </button>
-        </p>
-      )}
-      {!isBrief && (
-        <QuestionAround
-          detail={detail}
-          isSettled={isSettled}
-          isChanging={open === "answer"}
-          onEarlier={onEarlier}
-          onOpenRecord={onOpenRecord}
-        />
-      )}
-    </article>
+        )}
+        {isAsked && !isSettled && detail.offer && (
+          <Choices title="The choices" choices={detail.offer.choices} />
+        )}
+        {stands !== "set-aside" &&
+          (isAsked ? (
+            <WhoAreYou
+              before={name}
+              onNamed={() => {
+                isNaming.current = true;
+                setRenaming(false);
+              }}
+            />
+          ) : isSettled && !open ? (
+            <div className="question-actions">
+              {claim && (
+                <Button look="primary" reason={saving} onClick={agree}>
+                  Yes, resolved
+                </Button>
+              )}
+              <Button reason={saving} onClick={() => setWants("remark")}>
+                {claim ? "Write back" : "Add something"}
+              </Button>
+              <Button reason={saving} onClick={() => setWants("answer")}>
+                Change the answer
+              </Button>
+              {!isUndoAbove && undoing}
+            </div>
+          ) : (
+            <AnswerField
+              key={`${question} ${isRemark}`}
+              detail={detail}
+              isRemark={isRemark}
+              onKeep={isSettled || isRemark ? () => setWants(null) : undefined}
+              onWrite={() => setWants(isRemark ? "remark" : "answer")}
+              onSaved={done}
+              save={save}
+              by={by}
+              trouble={why}
+            />
+          ))}
+        {!isBrief && (
+          <OnlyHere
+            key={question}
+            detail={detail}
+            you={you}
+            by={isAsked ? undefined : by}
+            used={draft?.notes?.of.map((note) => note.id) ?? []}
+            onChanged={onChanged}
+            onEarlier={onEarlier}
+            onMakePublic={stands === "set-aside" ? undefined : makePublic}
+          />
+        )}
+        {stands !== "set-aside" && !detail.you && !isAsked && (
+          <p className="question-meta">
+            as {you} ·{" "}
+            <button
+              type="button"
+              className="text-link"
+              aria-label="Change who you are"
+              disabled={isSaving}
+              onClick={() => {
+                setWants(null);
+                setRenaming(true);
+              }}
+            >
+              Change
+            </button>
+          </p>
+        )}
+        {!isBrief && (
+          <QuestionAround
+            detail={detail}
+            isSettled={isSettled}
+            isChanging={open === "answer"}
+            onEarlier={onEarlier}
+            onOpenRecord={onOpenRecord}
+          />
+        )}
+      </article>
+    </PhotoDeedsOf>
   );
 }

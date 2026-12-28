@@ -166,7 +166,65 @@
   justify-content: space-between;
 }
 .photo-large > footer {
+  flex-wrap: wrap;
   justify-content: center;
+  color: var(--ink-2);
+}
+.photo-deeds {
+  display: flex;
+  gap: var(--space-2);
+}
+@media (max-width: 700px) {
+  /* Between the two arrows, on one line with them. */
+  .photo-large > footer > small {
+    flex: 1 1 0;
+    text-align: center;
+  }
+  .photo-deeds {
+    flex: 1 0 100%;
+    justify-content: center;
+  }
+}
+/* Above the rest: what was pressed stays where it was. */
+.photo-asks {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  order: -1;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: center;
+  padding-top: var(--space-3);
+}
+.photo-asks > p {
+  flex: 0 1 44rem;
+  margin: 0;
+  color: var(--ink);
+}
+.photo-trouble {
+  flex: 1 0 100%;
+  order: -1;
+  margin: 0;
+  color: var(--lichen);
+  text-align: center;
+}
+.photo-press {
+  display: grid;
+  user-select: none;
+}
+.photo-press > span {
+  grid-area: 1 / 1;
+}
+.photo-deeds [data-away] {
+  visibility: hidden;
+}
+.photos-told:empty {
+  position: absolute;
+}
+/* It has the focus once, to be read from there. */
+.photos-told {
+  outline: none;
+  margin: var(--space-2) 0 0;
   color: var(--ink-2);
 }
 .photo-large > header p {
