@@ -43,6 +43,8 @@ export function RecordCodeLinks({
   hash,
   changes = 0,
   never,
+  isAsked,
+  planned,
 }: {
   onOpenCode: OpenCode;
   record: string;
@@ -52,6 +54,16 @@ export function RecordCodeLinks({
   changes?: number;
   /** Code never carries this kind: shown only where some is linked. */
   never: boolean;
+  /** One wants to link some: shown though there is nothing to tell. */
+  isAsked: boolean;
+  /** Where the plan has it: shown until code is linked there. */
+  planned?:
+    | {
+        /** Something of it is being written: it stays, whatever is read. */
+        isWritten: boolean;
+        shown: ReactNode;
+      }
+    | undefined;
 }) {
   // Bumped after linking or removing, to read the record's links again.
   const [version, setVersion] = useState(0);
@@ -320,11 +332,22 @@ export function RecordCodeLinks({
   }
   const proposal = links?.proposal;
   const proposedId = proposal?.status === "proposed" ? proposal.ref : null;
-  if (never && !shownLinks?.links.length) return null;
+  const linked = shownLinks?.links ?? [];
+  const isPlannedShown =
+    !!planned &&
+    (planned.isWritten || (shownLinks !== null && !shownLinks.isWherePlanned));
+  // Of a record that only has its name nothing is told here either.
+  const isEmpty =
+    !linked.length &&
+    !error &&
+    !proposal &&
+    !(candidates?.found?.clear && candidates.key.startsWith(record + "\n"));
+  if (!linked.length && !isPlannedShown && (never || (isEmpty && !isAsked)))
+    return null;
   return (
     <section ref={section} aria-labelledby="record-code-links">
       <h3 id="record-code-links" ref={heading} tabIndex={-1}>
-        Linked code
+        Code
       </h3>
       {error && (
         <div role="alert">
@@ -340,11 +363,13 @@ export function RecordCodeLinks({
           />
         </div>
       )}
+      {/* In one place, whatever is read: one may be writing in it. */}
+      {isPlannedShown && planned.shown}
       {!links ? (
         !current?.error && <p role="status">Reading linked code…</p>
       ) : !links.links.length ? (
         <>
-          <p className="muted">No code is linked to this record yet.</p>
+          {!isPlannedShown && <p className="muted">None is linked yet.</p>}
           {proposal && proposedId ? (
             <div>
               Proposed from the planned location: the {proposal.kind}{" "}
@@ -372,14 +397,7 @@ export function RecordCodeLinks({
               </CodeLinkActions>
             </div>
           ) : (
-            proposal && (
-              <p className="muted">
-                {proposal.status === "present"
-                  ? "Planned location present: "
-                  : "No link proposed: "}
-                {proposal.reason}
-              </p>
-            )
+            proposal && <p className="muted">{proposal.reason}</p>
           )}
         </>
       ) : (
@@ -490,7 +508,7 @@ export function RecordCodeLinks({
       )}
       <MoreCode
         key={record}
-        needed={!!shownLinks && shownLinks.links.some(lost)}
+        needed={isAsked || linked.some(lost)}
         none={!shownLinks?.links.length}
         found={
           candidates?.found?.clear && candidates.key.startsWith(record + "\n")

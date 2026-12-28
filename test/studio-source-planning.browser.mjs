@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { startStudio } from "../dist/studio/server.js";
+import { newRecordInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 const root = await mkdtemp(join(tmpdir(), "pym-source-plan-ui-")),
@@ -30,11 +31,7 @@ try {
   await page.goto(app.url + "&view=editor");
   console.log("Opened initialized project");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByRole("button", { name: "New record", exact: true }).click();
-  await page.getByRole("button", { name: "All fields" }).click();
-  console.log("Opened planning form");
-  const form = page.getByRole("region", { name: "Planning record" });
-  await form.getByLabel("Short title").fill("Charge every order once");
+  const form = await newRecordInForm(page, "Charge every order once");
   await form
     .getByLabel("How will we know it is done?")
     .fill("One provider request per order");
@@ -66,6 +63,8 @@ try {
       .replace("amount: Nat", "amount: Int")
       .replace("order.amount > 0", "order.amount > 10"),
   );
+  // The form's own step in the history is gone back over first.
+  await expect(page).not.toHaveURL(/edit=1/);
   await page.reload();
   console.log("Reloaded after changing referenced type");
   await page.getByRole("link", { name: "Plan", exact: true }).click();

@@ -56,8 +56,8 @@
     border: 1px solid CanvasText;
   }
 }
-/* No keyboard, no keys. */
-@media (pointer: coarse) {
+/* No keyboard in view, no keys. */
+@media (pointer: coarse), (max-width: 700px) {
   .undo-line kbd {
     display: none;
   }

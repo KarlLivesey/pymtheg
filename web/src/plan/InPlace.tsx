@@ -7,9 +7,10 @@ import { isComposing } from "../search-keys";
 import { useSavingWaits } from "../SaveButton";
 import { IconButton } from "../ui/IconButton";
 import { beginEdit, dropEdit, keepEdit, useEdit } from "./edit-drafts";
+import { toAdd } from "./to-add";
 import "./in-place.css";
 
-const pencil = (
+export const pencil = (
   <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
     <path d="m3 13 .7-3L10.8 2.9l2.3 2.3L6 12.3z" />
   </svg>
@@ -83,9 +84,11 @@ export function InPlace({
   /** To its place, also where an invitation stands in it again. */
   function goBack() {
     const place = root.current?.closest("[data-field]");
+    const record = place?.closest(".architecture-detail");
     requestAnimationFrame(() => {
       closed.current = false;
-      place?.querySelector("button")?.focus();
+      if (place?.isConnected) place.querySelector("button")?.focus();
+      else toAdd(record);
     });
   }
   function close(isKept: boolean, back: boolean) {

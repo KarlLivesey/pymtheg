@@ -47,6 +47,7 @@ export function Menu({
   items,
   intro,
   buttonRef,
+  isLeft = false,
 }: {
   label: ReactNode;
   ariaLabel?: string | undefined;
@@ -59,6 +60,8 @@ export function Menu({
   /** What one has to know before choosing: a line above the actions. */
   intro?: string | undefined;
   items: readonly MenuAction[];
+  /** It begins where its button does, and not where that ends. */
+  isLeft?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const introId = useId();
@@ -70,12 +73,14 @@ export function Menu({
     const list = menu.current;
     if (!open || !list) return;
     // Its own width, as it is drawn smaller while it opens.
-    const right = list.offsetParent!.getBoundingClientRect().right;
-    const left = right - list.offsetWidth;
+    const at = list.offsetParent!.getBoundingClientRect(),
+      width = list.offsetWidth;
+    const right = isLeft ? at.left + width : at.right,
+      left = right - width;
     const room = document.documentElement.clientWidth - edge;
     const shift = Math.max(edge - left, Math.min(0, room - right));
     list.style.translate = `${shift}px`;
-  }, [open]);
+  }, [open, isLeft]);
   useEffect(() => {
     if (!open) return;
     menu.current
@@ -132,7 +137,7 @@ export function Menu({
             ariaLabel ?? (typeof label === "string" ? label : undefined)
           }
           aria-describedby={intro ? introId : undefined}
-          className="menu-list"
+          className={`menu-list${isLeft ? " from-left" : ""}`}
           onKeyDown={onKeyDown}
         >
           {intro && (
