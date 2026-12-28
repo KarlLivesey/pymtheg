@@ -555,9 +555,19 @@ export function RecipeForm({
           <button type="button" className="button secondary" onClick={onClose}>
             Cancel
           </button>
-          <button className="button primary" disabled={busy || !preview}>
+          <Button
+            type="submit"
+            look="primary"
+            reason={
+              busy
+                ? "Creating…"
+                : preview
+                  ? undefined
+                  : "Finish the input values first"
+            }
+          >
             {busy ? "Creating…" : "Create and check"}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

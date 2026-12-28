@@ -347,9 +347,17 @@ export function InterfaceEditor({
           >
             Preview interface changes
           </button>
-          <button
-            className="button primary"
-            disabled={busy || !preview?.edits.length}
+          <Button
+            look="primary"
+            reason={
+              busy
+                ? "Applying…"
+                : !preview
+                  ? "Preview the changes first"
+                  : preview.edits.length
+                    ? undefined
+                    : "Nothing changes"
+            }
             onClick={() => {
               if (!preview) return;
               setBusy(true);
@@ -360,7 +368,7 @@ export function InterfaceEditor({
             }}
           >
             Apply to editor and check
-          </button>
+          </Button>
         </div>
       </section>
     </div>

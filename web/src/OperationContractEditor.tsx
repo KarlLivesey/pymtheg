@@ -458,9 +458,17 @@ export function OperationContractEditor(props: {
             Preview {current?.kind === "flow" ? "component" : "operation"}{" "}
             changes
           </button>
-          <button
-            className="button primary"
-            disabled={busy || !preview || conflict}
+          <Button
+            look="primary"
+            reason={
+              busy
+                ? "Applying…"
+                : conflict
+                  ? "Settle what changed first"
+                  : preview
+                    ? undefined
+                    : "Preview the changes first"
+            }
             onClick={() => {
               if (!preview) return;
               setBusy(true);
@@ -479,7 +487,7 @@ export function OperationContractEditor(props: {
           >
             Apply {current?.kind === "flow" ? "component" : "operation"} changes
             and check
-          </button>
+          </Button>
         </div>
       </section>
     </div>

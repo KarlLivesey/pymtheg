@@ -16,6 +16,7 @@ import {
   type SourceEditPreview,
   type TypeDefinitionDescription,
 } from "../../src/editing/interface-data";
+import { Button } from "./ui/Button";
 
 function conflictText(value: unknown): string {
   if (value === undefined) return "Removed";
@@ -257,9 +258,19 @@ export function TypeEditor({
           >
             Preview data-shape changes
           </button>
-          <button
-            className="button primary"
-            disabled={busy || !preview?.edits.length || reviewing}
+          <Button
+            look="primary"
+            reason={
+              busy
+                ? "Applying…"
+                : reviewing
+                  ? "Settle what changed first"
+                  : !preview
+                    ? "Preview the changes first"
+                    : preview.edits.length
+                      ? undefined
+                      : "Nothing changes"
+            }
             onClick={() => {
               if (!preview) return;
               setBusy(true);
@@ -270,7 +281,7 @@ export function TypeEditor({
             }}
           >
             Apply to editor and check
-          </button>
+          </Button>
         </div>
       </section>
     </div>

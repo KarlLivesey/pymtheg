@@ -83,7 +83,7 @@ export function ActionGroup({
       {children ?? (!isPlain && <h2>{title}</h2>)}
       {items.map((item) => (
         <button
-          key={item.label}
+          key={item.id ?? item.label}
           type="button"
           disabled={!item.reason && item.disabled}
           title={item.title}

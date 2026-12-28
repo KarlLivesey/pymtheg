@@ -4,6 +4,7 @@ import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
 import { api } from "./api";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 import { SaveButton } from "./SaveButton";
+import { Button } from "./ui/Button";
 
 // Keep both endpoints and the revision as seen when the dialog opened.
 export interface CallChange {
@@ -33,10 +34,22 @@ export function DesignCall({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const title = remove ? "Remove call" : "Add call";
+  const title = remove ? "Remove call" : "Add call",
+    /** Not off: what was pressed keeps the focus, and the dialog the keys. */
+    saving = busy ? "Saving…" : undefined;
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
+  // It stays until the answer is there. Escape is taken at the key, wherever
+  // the focus is: the `cancel` it sends the second time cannot be prevented.
+  useEffect(() => {
+    if (!busy) return;
+    const hold = (event: KeyboardEvent) => {
+      if (event.key === "Escape") event.preventDefault();
+    };
+    document.addEventListener("keydown", hold, true);
+    return () => document.removeEventListener("keydown", hold, true);
+  }, [busy]);
   async function save() {
     if (!target || busy) return;
     setBusy(true);
@@ -106,18 +119,14 @@ export function DesignCall({
       )}
       {error && <p role="alert">{error}</p>}
       <div className="design-actions">
-        <button
-          className="button secondary"
-          disabled={busy}
-          onClick={() => dialog.current?.close()}
-        >
+        <Button reason={saving} onClick={() => dialog.current?.close()}>
           Cancel
-        </button>
+        </Button>
         {target && (
           <SaveButton
             look="primary"
             autoFocus={!remove}
-            disabled={busy}
+            reason={saving}
             onClick={() => void save()}
           >
             {busy ? "Saving…" : remove ? "Remove call" : "Save call"}

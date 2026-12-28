@@ -473,9 +473,15 @@ export function DeclarationEditor({
                     ? "Preview lifecycle changes"
                     : "Preview declaration"}
                 </button>
-                <button
-                  className="button primary"
-                  disabled={busy || !preview}
+                <Button
+                  look="primary"
+                  reason={
+                    busy
+                      ? "Applying…"
+                      : preview
+                        ? undefined
+                        : "Preview the changes first"
+                  }
                   onClick={() => {
                     if (!preview) return;
                     setBusy(true);
@@ -494,7 +500,7 @@ export function DeclarationEditor({
                   {editingResource
                     ? "Apply lifecycle changes and check"
                     : "Add to editor and check"}
-                </button>
+                </Button>
               </div>
             </>
           )}
