@@ -2,7 +2,7 @@
 // What was just done and can be taken back, for all of Studio: a short list,
 // the last one first to go. Whoever does something tells it here
 // (`tellDone`); the one line that shows it is UndoLine.
-import { NoAnswer } from "../api";
+import { NoAnswer, NotKnown } from "../api";
 
 export interface Done {
   /** What was done, in words: "Dropped R6". */
@@ -85,7 +85,10 @@ export async function takeBack(done: Told) {
       return;
     }
     tellDone({
-      text: `Not taken back: ${error instanceof Error ? error.message : String(error)}`,
+      text:
+        error instanceof NotKnown
+          ? `${done.text}. Taken back? ${error.message}`
+          : `Not taken back: ${error instanceof Error ? error.message : String(error)}`,
       here: done.here,
       focus: done.focus,
     });

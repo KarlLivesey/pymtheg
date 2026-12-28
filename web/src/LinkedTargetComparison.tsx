@@ -10,14 +10,12 @@ type TargetRecord = z.infer<typeof recordSchema>;
 /** Fetch only an opened target, using the retained revision rather than current paths. */
 export function LinkedTargetComparison({
   target,
-  beforeTarget,
   before,
   after,
   label,
   initiallyOpen = false,
 }: {
   target: string;
-  beforeTarget?: string | undefined;
   before?: string | undefined;
   after: string;
   /** What the earlier revision is, e.g. "reviewed version" or "version when this link was added". */
@@ -27,14 +25,14 @@ export function LinkedTargetComparison({
   const [open, setOpen] = useState(initiallyOpen);
   const [attempt, setAttempt] = useState(0);
   // The comparison shown belongs to the request that loaded it.
-  const request = [target, beforeTarget, before, after].join("\u0000");
+  const request = [target, before, after].join("\u0000");
   const [loaded, setLoaded] = useState<{
     request: string;
     records?: { before: TargetRecord | null; after: TargetRecord | null };
     error: string;
   } | null>(null);
   // The same comparison with a newer version keeps what it shows until then.
-  const same = [target, beforeTarget, before].join("\u0000") + "\u0000";
+  const same = [target, before].join("\u0000") + "\u0000";
   const current = loaded?.request.startsWith(same) ? loaded : null;
   const records = current?.records,
     error = current?.error ?? "";
@@ -57,10 +55,7 @@ export function LinkedTargetComparison({
         throw error;
       }
     };
-    void Promise.all([
-      load(before, beforeTarget ?? target),
-      load(after, target),
-    ])
+    void Promise.all([load(before, target), load(after, target)])
       .then(([before, after]) => {
         if (!controller.signal.aborted)
           setLoaded({ request, records: { before, after }, error: "" });
@@ -77,7 +72,7 @@ export function LinkedTargetComparison({
           }));
       });
     return () => controller.abort();
-  }, [open, target, beforeTarget, before, after, request, same, attempt]);
+  }, [open, target, before, after, request, same, attempt]);
   const show = (record: TargetRecord | null, previous: boolean) => {
     if (!record)
       return (

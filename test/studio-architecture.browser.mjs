@@ -8,7 +8,11 @@ import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import { architectureHead } from "../dist/architecture/access.js";
-import { addAndGoOn, newRecordInForm } from "./browser-new-record.ts";
+import {
+  addAndGoOn,
+  connectWith,
+  newRecordInForm,
+} from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -106,7 +110,7 @@ try {
       name: "Save planning record",
       exact: true,
     }),
-    link = form.getByLabel("Planning record or document"),
+    owner = form.getByLabel("Owner or team"),
     sideways = () =>
       page.evaluate(() =>
         Math.max(
@@ -130,12 +134,17 @@ try {
     if (width !== 320) await expect(save).toBeInViewport({ ratio: 1 });
     if (width <= 390) expect(await sideways()).toBeLessThanOrEqual(0);
     if (width !== 390 && width !== 1500) continue;
-    await link.fill("R404");
+    await page.route(
+      "**/api/architecture/plan",
+      (route) => route.fulfill({ status: 500, json: { error: "No room." } }),
+      { times: 1 },
+    );
+    await owner.fill("nobody");
     await save.click();
     const refused = form.locator(".plan-editor-head").getByRole("alert");
-    await expect(refused).toContainText("unfinished link");
+    await expect(refused).toContainText("No room.");
     await expect(refused).toBeInViewport({ ratio: 1 });
-    await link.fill("");
+    await owner.fill("storage");
     await expect(refused).toHaveCount(0);
   }
   await form.getByLabel("Status", { exact: true }).selectOption("accepted");
@@ -218,31 +227,10 @@ try {
   await onPage.getByLabel("owner", { exact: true }).fill("storage");
   await onPage.getByLabel("owner", { exact: true }).press("Enter");
   await expect(page.getByText(/^Changed the owner of /)).toBeVisible();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
+  await (await connectWith(page, "Keep accepted writes", "calls"))
+    .getByRole("button", { name: /Keep accepted writes \(requirement\)/ })
     .click();
-  await form.getByLabel("Relationship").selectOption("calls");
-  await form
-    .getByLabel("Planning record or document")
-    .fill("Keep accepted writes");
-  // Save is pressed before the server has said which record is meant: it waits
-  // for the link and saves the record with it.
-  const lookup = /architecture\/resolve/;
-  let answer;
-  const pressed = new Promise((resolve) => (answer = resolve));
-  await page.route(lookup, async (route) => {
-    await pressed;
-    await route.continue();
-  });
-  await form.getByRole("button", { name: "Add link", exact: true }).click();
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  await expect(
-    form.getByRole("button", { name: "Saving record…", exact: true }),
-  ).toBeDisabled();
-  answer();
-  await expect(form).toHaveCount(0);
+  await expect(page.getByText(/^Now R2 calls /)).toBeVisible();
   const openCartStore = async () => {
     await page.getByLabel("Search architecture").fill("Cart store");
     await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();
@@ -271,7 +259,6 @@ try {
       page
         .getByRole("button", { name: "Edit planning record", exact: true })
         .click(),
-    owner = form.getByLabel("Owner or team"),
     addRecord = page.getByRole("button", {
       name: "New record",
       exact: true,
@@ -282,14 +269,8 @@ try {
     });
   await editRecord();
   await expect(owner).toHaveValue("storage");
-  // A change that leaves the record as saved is no edit: a refresh with no
-  // source links leaves nothing to save and no draft after a reload, and
-  // nothing blocks starting another record or naming a version.
-  await expect(save).toBeDisabled();
-  await form
-    .getByRole("button", { name: "Refresh checked components", exact: true })
-    .click();
-  await expect(form.getByText("Checking saved source…")).toHaveCount(0);
+  // Opened and left as saved is no edit: no draft after a reload, and nothing
+  // blocks starting another record or naming a version.
   await expect(save).toBeDisabled();
   await page.reload();
   await expect(addRecord).toBeEnabled();
@@ -350,18 +331,18 @@ try {
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(restore).toHaveCount(0);
   await expect(addRecord).toBeEnabled();
-  // A checked component linked and its link removed again is no change:
-  // what the link was chosen from goes with it, as a save drops it.
-  await editRecord();
-  await form.getByRole("button", { name: "Link charge", exact: true }).click();
-  await expect(form).toContainText("depends-on · charge · pay.pym");
-  await expect(save).toBeEnabled();
-  await form
-    .getByRole("button", { name: "Remove link 2", exact: true })
+  // A part of a design is found by the same words, and can be taken back.
+  await (await connectWith(page, "charge"))
+    .getByRole("group", { name: "Parts of designs" })
+    .getByRole("button", { name: "charge", exact: true })
     .click();
-  await expect(save).toBeDisabled();
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(restore).toHaveCount(0);
+  await expect(page.getByText(/^Now R2 needs “charge”/)).toBeVisible();
+  const takeOff = onPage.getByRole("button", {
+    name: "Take off: needs charge",
+  });
+  await expect(takeOff).toBeVisible();
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(takeOff).toHaveCount(0);
   // A resolved conflict compares with the stored version it continues from:
   // back to the starting title is a change against another editor's title,
   // and taking the stored version is none.

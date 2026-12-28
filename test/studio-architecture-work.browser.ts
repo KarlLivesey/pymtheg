@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { addAndGoOn } from "./browser-new-record.ts";
+import { addAndGoOn, connectWith } from "./browser-new-record.ts";
+import { interceptFirst } from "./browser-intercept.ts";
+import { openMap } from "./studio-places.ts";
 import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -10,6 +12,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 import { architectureHead } from "../dist/architecture/access.js";
 import * as edits from "../dist/architecture/edits.js";
 import * as imports from "../dist/architecture/imports.js";
@@ -151,43 +154,219 @@ try {
   // What kind of record it is is chosen on its page.
   await page.getByLabel("Kind", { exact: true }).selectOption("decision");
   await expect(page.getByText(/^Changed the kind of /)).toBeVisible();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  const form = page.getByRole("region", { name: "Planning record" });
-  const relationship = form.getByLabel("Relationship", { exact: true });
-  await relationship.selectOption("satisfies");
-  await expect(relationship).toHaveAccessibleDescription(
-    /supports.*off the build list/,
+  const told = (words: RegExp) => expect(page.getByText(words)).toBeVisible();
+  const adding = await connectWith(page, "No such record", "satisfies");
+  await expect(adding).toContainText("counts as done");
+  await expect(adding.getByText("0 matches")).toBeVisible();
+  await adding.getByRole("textbox").fill("R10");
+  await adding.getByRole("button", { name: /^R10 Keep orders/ }).click();
+  await told(/^Now .* satisfies “Keep orders”/);
+  // It is taken off where it stands, and another put there. No answer comes to
+  // that, nor to what became of it: that is said, until one looks again.
+  const takeOff = page.getByRole("button", { name: "Take off: satisfies R10" }),
+    lose = (url: string, isDone: boolean) =>
+      interceptFirst(page, url, async (route) => {
+        if (isDone) await route.fetch();
+        await route.abort();
+      });
+  await lose("**/api/architecture/plan", true);
+  let isAway = true;
+  await page.route("**/api/architecture?summary=1", (route) =>
+    isAway ? route.abort() : route.fallback(),
   );
-  await form.getByLabel("Planning record or document").fill("No such record");
-  await form.getByRole("button", { name: "Add link", exact: true }).click();
+  await takeOff.press("Enter");
+  await expect(
+    page.getByText("It is not known whether that was kept"),
+  ).toBeVisible();
+  // While Studio is away the focus stays there.
+  const lookAgain = page.getByRole("button", { name: "Look again" });
+  const stillAway = page.waitForRequest("**/api/architecture?summary=1");
+  await lookAgain.press("Enter");
+  await stillAway;
+  await expect(lookAgain).toBeFocused();
+  isAway = false;
+  await lookAgain.press("Enter");
+  await told(/^Took off what .* satisfies: Keep orders/);
+  await expect(page.getByText(/not kept/i)).toHaveCount(0);
+  // The keyboard goes on from the record, which has no other connection.
+  await expect(takeOff).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Track requirement" }),
+  ).toBeFocused();
+  // What did not arrive is told as not kept.
+  await lose("**/api/architecture/plan", false);
+  const supporting = await connectWith(page, "R10", "supports"),
+    keepOrders = supporting.getByRole("button", { name: /^R10 Keep orders/ });
+  await keepOrders.click();
+  await expect(supporting.getByRole("alert")).toContainText(
+    "Not kept: Studio did not answer.",
+  );
+  await keepOrders.click();
+  await told(/^Now .* supports “Keep orders”/);
+  // Somebody else changes the record before one has looked: their change stays.
+  const id = new URLSearchParams(new URL(page.url()).hash.slice(1))
+      .get("record")!
+      .replace("plan:", ""),
+    stored = async () => {
+      const revision = (await architectureHead(app!.service.architecture))!,
+        { data, entity } = await queries.architectureRecord(
+          app!.service.architecture,
+          revision,
+          `plan:${id}`,
+        );
+      return {
+        revision,
+        item: data as ReturnType<typeof newPlanItem>,
+        target: { document: entity.document, originalId: id },
+      };
+    },
+    before = await stored();
+  await lose("**/api/architecture/plan", true);
+  isAway = true;
+  await (await connectWith(page, "R10", "calls"))
+    .getByRole("button", { name: /^R10 Keep orders/ })
+    .click();
+  await expect(lookAgain).toBeVisible();
+  const mine = await stored();
+  await studio.savePlanItem(
+    app.service,
+    mine.revision,
+    { ...mine.item, owner: "somebody" },
+    "Another owner",
+    signal,
+    mine.target,
+    "another",
+  );
+  isAway = false;
+  await lookAgain.press("Enter");
+  await told(/^Now .* calls “Keep orders”. The record was changed elsewhere/);
+  await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  await expect(page.locator(".architecture-detail")).toContainText("somebody");
+  // Nor does the server go back over it.
+  const theirs = await stored();
+  await assert.rejects(
+    studio.savePlanItem(
+      app.service,
+      theirs.revision,
+      before.item,
+      "Undo",
+      signal,
+      { ...theirs.target, backTo: before.revision },
+      "another",
+    ),
+    /changed elsewhere since/,
+  );
+  assert.deepEqual(await stored(), theirs);
+  // What is not known to be kept is not saved: the browser asks before the page
+  // goes, and what was written meanwhile waits for it.
+  await lose("**/api/architecture/plan", true);
+  isAway = true;
+  const write = async (press: string, label: string, words: string) => {
+    await page.getByRole("button", { name: press, exact: true }).click();
+    await page.getByLabel(label, { exact: true }).fill(words);
+    await page.keyboard.press("Enter");
+  };
+  await write("Change title", "title", "Track requirement twice");
+  await expect(lookAgain).toBeVisible();
+  await write("Say when it is done", "when it is done", "It is seen twice");
+  const asks = page.waitForEvent("dialog");
+  void page.evaluate(() => location.reload()).catch(() => {});
+  const dialog = await asks;
+  assert.equal(dialog.type(), "beforeunload");
+  await dialog.dismiss();
+  isAway = false;
+  await lookAgain.press("Enter");
+  await expect
+    .poll(async () => {
+      const { title, acceptance } = (await stored()).item;
+      return [title, acceptance];
+    })
+    .toEqual(["Track requirement twice", "It is seen twice"]);
+  // What was kept, though the page went before it was told so, is no draft: it
+  // stands there, and the browser does not ask for it again.
+  await expect(lookAgain).toHaveCount(0);
+  let isKept = () => {};
+  const kept = new Promise<void>((done) => (isKept = done));
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    await route.fetch();
+    isKept();
+  });
+  await write("Change title", "title", "Track requirement, kept");
+  await kept;
+  const questions: string[] = [];
+  page.on("dialog", (dialog) => {
+    questions.push(dialog.type());
+    void dialog.accept();
+  });
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Track requirement, kept", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("title", { exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Change title", exact: true }),
+  ).toBeVisible();
+  assert.deepEqual(questions, ["beforeunload"]);
+  await write("Change title", "title", "Track requirement");
+  await told(/^Changed the title of /);
+  // Twice the same is no second connection.
+  const twice = await connectWith(page, "R10", "supports");
+  await twice.getByRole("button", { name: /^R10 Keep orders/ }).click();
+  await expect(twice.getByRole("alert")).toContainText("already");
+  await twice.getByRole("button", { name: "Add nothing" }).click();
+  await page.getByRole("button", { name: "Change status" }).click();
+  await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
+  await told(/^Changed the status of /);
+  // A new one of the Map says what it settles before it is saved. Save is
+  // pressed before the server has said which record is meant: it waits for the
+  // connection, and saves the record with it.
+  await openMap(page);
+  await page.getByRole("button", { name: "Add module" }).click();
+  const form = page.getByRole("region", { name: "Planning record" }),
+    other = form.getByLabel("Planning record or document"),
+    addLink = form.getByRole("button", { name: "Add link", exact: true }),
+    impact = form.getByRole("region", { name: "Decision impact" });
+  await form.getByLabel("Short title").fill("Keep them for a year");
+  await form.getByLabel("Kind", { exact: true }).selectOption("decision");
+  await form
+    .getByLabel("Relationship", { exact: true })
+    .selectOption("satisfies");
+  await other.fill("No such record");
+  await addLink.click();
   await expect(form.getByRole("alert")).toContainText("No record called");
-  await form.getByLabel("Planning record or document").fill("R03");
-  await form.getByRole("button", { name: "Add link", exact: true }).click();
-  await expect(form).toContainText("Stable result");
-  // The document link stays out of the preview of affected plan records.
-  const impact = form.getByRole("region", { name: "Decision impact" });
-  await expect(impact).toHaveCount(0);
-  await form.getByLabel("Planning record or document").fill("R10");
+  await other.fill("R10");
   await form
     .getByRole("button", { name: "R10 Keep orders (requirement)" })
     .click();
-  await form.getByRole("button", { name: "Add link", exact: true }).click();
+  await addLink.click();
   await expect(impact.getByRole("listitem")).toContainText("Keep orders R10");
   await expect(impact).toContainText("without marking it built");
-  await form.getByRole("button", { name: "Remove link 2" }).click();
+  await form.getByRole("button", { name: "Remove link 1" }).click();
   await expect(impact).toHaveCount(0);
-  await relationship.selectOption("supports");
-  await form.getByLabel("Planning record or document").fill("R10");
-  await form.getByRole("button", { name: "Add link", exact: true }).click();
-  await expect(form.getByLabel("Planning record or document")).toHaveValue("");
-  await expect(impact).toHaveCount(0);
-  await form.getByLabel("Status", { exact: true }).selectOption("accepted");
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
+  let sayWhich = () => {};
+  const saidWhich = new Promise<void>((done) => (sayWhich = done));
+  await interceptFirst(page, "**/api/architecture/resolve?*", async (route) => {
+    await saidWhich;
+    await route.continue();
+  });
+  await form.getByLabel("Relationship", { exact: true }).selectOption("calls");
+  await other.fill("Keep orders");
+  await addLink.click();
+  await form.getByRole("button", { name: /^Save / }).click();
+  await expect(
+    form.getByRole("button", { name: "Saving record…", exact: true }),
+  ).toBeDisabled();
+  sayWhich();
   await expect(form).toHaveCount(0);
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page
+    .locator(".plan-row")
+    .filter({ hasText: "Keep them for a year" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Take off: calls R10" }),
+  ).toBeVisible();
   // Follow the direct link back to the decision behind the requirement.
   await page.getByRole("button", { name: "All", exact: true }).click();
   await page.locator(".plan-row").filter({ hasText: "Keep orders" }).click();

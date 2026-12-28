@@ -11,7 +11,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { interceptFirst } from "./browser-intercept.ts";
-import { newRecordInForm } from "./browser-new-record.ts";
+import { connectWith, newRecordInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -348,15 +348,38 @@ try {
     assert.deepEqual(await covered(), [], said);
   };
   for (const width of widths) await holds(width);
-  // The form lists the project's code, a long file name included.
+  // The form of a record has room at every width too.
   await resize(page, { width: 1440, height: 844 });
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await newRecordInForm(page, "Keep one customer record");
-  await expect(page.locator(".source-link-choice code").first()).toBeVisible();
   for (const width of widths) await holds(width, true);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  // The list with nothing open: an open record lies over it on a narrow page.
   await expect(page).not.toHaveURL(/edit=1/);
+  // Its page finds parts of designs, long names of files and flows included.
+  const adding = await connectWith(page, "reconcile");
+  await expect(
+    adding.getByRole("group", { name: "Parts of designs" }),
+  ).toContainText(longFile);
+  for (const width of widths) {
+    await resize(page, { width, height: 844 });
+    assert.deepEqual(
+      await adding.evaluate((el) => {
+        const right = el
+          .closest(".architecture-detail")!
+          .getBoundingClientRect().right;
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return {
+          overflow: document.documentElement.scrollWidth > innerWidth,
+          fits: [...range.getClientRects()].every((r) => r.right <= right + 1),
+        };
+      }),
+      { overflow: false, fits: true },
+      `Parts of designs at ${width}px`,
+    );
+  }
+  await adding.getByRole("button", { name: "Add nothing" }).click();
+  // The list with nothing open: an open record lies over it on a narrow page.
   await page.evaluate(() => {
     location.hash = "#view=plan";
   });
