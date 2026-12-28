@@ -689,10 +689,12 @@ export function ArchitectureView({
         revision={index?.id ?? ""}
         beside={isNew.beside}
         round={planningChange.count}
-        onAdded={(id) => {
+        onAdded={(id, goesOn) => {
           // Beside the list it opens; in its place it would take the line away
           // from whoever writes the next.
-          const opens = !window.matchMedia("(max-width: 1100px)").matches;
+          const opens =
+            goesOn || !window.matchMedia("(max-width: 1100px)").matches;
+          if (goesOn) setIsNew(null);
           // The notice of this change reads the plan anew, and would end a
           // read begun here, and with it what opens after it.
           if (!opens) void load().catch(failed);
@@ -700,18 +702,6 @@ export function ArchitectureView({
           else void loadAndInspect(id).catch(failed);
         }}
         onOpen={(id) => void inspect(id)}
-        onForm={(item, place) => {
-          setIsNew(null);
-          // What was typed is not saved yet, as in a draft that came back.
-          openPlanEditor(
-            index?.id ?? "",
-            item,
-            undefined,
-            !!item.title,
-            undefined,
-            place,
-          );
-        }}
         onClose={() => {
           cancelSelection();
           setIsNew(null);
@@ -879,7 +869,7 @@ export function ArchitectureView({
           {recoveryWarning}
         </Notice>
       )}
-      {(planning || editing) && (
+      {editing && (
         <p role="status" className="graph-draft">
           <span>{draft.status}</span>
           <span> · Closing the editor keeps your unfinished draft.</span>
@@ -949,6 +939,8 @@ export function ArchitectureView({
           place={planPlace}
           onPlace={setPlanPlace}
           round={planningChange.count}
+          draftStatus={draft.status}
+          isRepair={planRecovered || !!detail?.entity.conflictOf}
           busy={busy}
           onSaving={setSaving}
           onRefused={(title, reason) => {

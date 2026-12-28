@@ -31,7 +31,10 @@ import {
 } from "../architecture/code-links-list.js";
 import { relinkHint } from "../architecture/code-links-resolve.js";
 import { linkTargetDigest } from "../architecture/code-links-edit.js";
-import { recordLinkProposal } from "../architecture/code-links-planned.js";
+import {
+  isLinkedWherePlanned,
+  recordLinkProposal,
+} from "../architecture/code-links-planned.js";
 import {
   planCodeStatuses,
   PlanVersionError,
@@ -510,6 +513,17 @@ export async function architectureReadRoutes({
           signal: cancel.signal,
         });
     const proposed = proposal?.status === "proposed" ? proposal.symbol : null;
+    const refs = listed.links.flatMap((r) => r.current?.graphId ?? []);
+    const isWherePlanned =
+      refs.length > 0 &&
+      (await isLinkedWherePlanned({
+        root: service.root,
+        record: url.searchParams.get("record") ?? "",
+        refs,
+        storedGraph: true,
+        designLoaded: true,
+        signal: cancel.signal,
+      }));
     const view: RecordCodeLinks = {
       proposal: proposal && {
         status: proposal.status,
@@ -540,6 +554,7 @@ export async function architectureReadRoutes({
         line: r.current?.line ?? null,
         message: r.message.replace(relinkHint, ""),
       })),
+      isWherePlanned,
       staleFiles: listed.graph.staleFiles.length,
       complete: listed.graph.complete,
     };

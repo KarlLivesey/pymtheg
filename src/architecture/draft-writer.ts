@@ -59,7 +59,7 @@ async function drain(writer: DraftWriter) {
       const saved = await writer.write(writer.version, next.value);
       writer.version = saved.version;
     }
-    writer.notify("Draft saved for recovery", "");
+    writer.notify("Draft kept", "");
   } catch (error) {
     writer.failure = error instanceof Error ? error : Error(String(error));
     writer.notify("Draft not saved", writer.failure.message);

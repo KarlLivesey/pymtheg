@@ -125,7 +125,7 @@ try {
     ],
   });
   const panel = page.getByRole("region", { name: "Plan versions" });
-  const linked = page.getByRole("region", { name: "Linked code" });
+  const openRecord = page.locator(".architecture-detail .inspector-top");
   // Review gates: a reviewer scores a target on the gate's criteria, and a
   // change to the design under review is frozen as a new round.
   const folder = join(root, "design");
@@ -468,7 +468,7 @@ try {
   // meanwhile, which the next reload restores.
   await openList(page);
   await page.locator(".plan-row").filter({ hasText: "Total" }).first().click();
-  await expect(linked).toBeVisible();
+  await expect(openRecord).toBeVisible();
   let lookupHeld, releaseLookup;
   const lookupSent = new Promise((resolve) => (lookupHeld = resolve)),
     lookupGo = new Promise((resolve) => (releaseLookup = resolve));
@@ -506,7 +506,7 @@ try {
   for (let frame = 0; frame < 2; frame++)
     await page.evaluate(() => new Promise(requestAnimationFrame));
   await expect(reader).toContainText("R24 Round totals");
-  await expect(linked).toHaveCount(0);
+  await expect(openRecord).toHaveCount(0);
   await page.screenshot({
     path: browserEvidence("plan-versions/plan-from-document.png"),
   });

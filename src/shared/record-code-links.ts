@@ -41,6 +41,8 @@ export const recordCodeLinksSchema = z.object({
       line: z.number().nullable(),
     })
     .nullable(),
+  /** Some linked code is what the record's planned location names. */
+  isWherePlanned: z.boolean(),
   /** Files changed since the last code index; states may be out of date. */
   staleFiles: z.number(),
   complete: z.boolean(),
