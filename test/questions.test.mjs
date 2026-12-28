@@ -2754,6 +2754,16 @@ test("what waits for whom is one list, of questions and of feedback", async () =
       assert.deepEqual(yours.find((one) => one.question === mine).records, [
         "B",
       ]);
+      // Another thread in place of one as old as it is seen to be another,
+      // though there are as many and the last word is the same.
+      const markWith = async (words) => {
+        const now = new Date("2026-01-02T03:04:05Z"),
+          { question } = await sayFeedback({ ...at, by: flint, words, now }),
+          { saidMark } = await studio("?by=Sam&feedback=1");
+        await takeBackFeedback({ ...at, question, by: flint });
+        return saidMark;
+      };
+      assert.notEqual(await markWith("One"), await markWith("Another"));
       // It is said of the record, whatever ID that has by now, short or long.
       const renamed = "checkout-validation",
         plan = (...items) =>
