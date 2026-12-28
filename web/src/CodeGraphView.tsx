@@ -38,6 +38,7 @@ export function CodeGraphView({
   codeChanges,
   onIndexed,
   planningChanges = 0,
+  saidRound,
   onOpenRecord,
 }: {
   start: GraphStart;
@@ -48,6 +49,8 @@ export function CodeGraphView({
   onIndexed: (completedRevision?: number) => void;
   /** Counts planning store changes by any process, so the plan is read again. */
   planningChanges?: number;
+  /** Another number whenever something may have been said of the code. */
+  saidRound: number;
   /** Opens a planning record (`R1`) in the architecture view. */
   onOpenRecord?: ((item: string) => void) | undefined;
 }) {
@@ -339,6 +342,7 @@ export function CodeGraphView({
       <CodeGraphPanel
         linksPending={linksPending}
         codeChanges={codeChanges}
+        saidRound={saidRound}
         selected={panelNode}
         nodes={drawn?.nodes ?? []}
         edges={drawn?.edges ?? []}

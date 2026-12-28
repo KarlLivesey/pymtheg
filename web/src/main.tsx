@@ -1107,6 +1107,7 @@ function App() {
             ask={ask}
             onShown={places.onShown}
             codeChanges={codeChanges}
+            saidRound={waitingQuestions.round}
             onIndexed={observeCode}
             planningChanges={planningChange.count}
             onOpenRecord={(item) =>

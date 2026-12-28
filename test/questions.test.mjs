@@ -2724,7 +2724,11 @@ test("what waits for whom is one list, of questions and of feedback", async () =
       const [there] = (await saidOf("file=here.ts")).items;
       assert.deepEqual(
         [there.question, there.places, there.about],
-        [ofBoth, [{ wasLine: 2, text: "two", line: 2 }], undefined],
+        [
+          ofBoth,
+          [{ path: "here.ts", wasLine: 2, text: "two", line: 2 }],
+          undefined,
+        ],
       );
       assert.deepEqual(await saidOf("record=A"), {
         open: 0,

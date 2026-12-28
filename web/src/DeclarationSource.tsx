@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
+import type { ReactNode } from "react";
 import type { SymbolSource } from "../../src/studio/code-graph-detail";
 import { CopyText } from "./CopyId";
+import { SaidAtLines, SaidFlag, useSaidAt } from "./questions/SaidInCode";
 
 export function CopyLocation({
   source,
@@ -24,17 +26,23 @@ export function NumberedSource({
   lines,
   firstLine,
   highlight,
+  flags,
 }: {
   lines: string[];
   firstLine: number;
   highlight?: number;
+  /** What stands beside a line's number. */
+  flags?: ReadonlyMap<number, ReactNode> | undefined;
 }) {
   return (
     // Scrolled by its keys, whoever has no wheel.
     <pre className="code-graph-source" tabIndex={0}>
       {lines.map((line, i) => (
         <span key={i}>
-          <i>{firstLine + i}</i>
+          <i>
+            {firstLine + i}
+            {flags?.get(firstLine + i)}
+          </i>
           {firstLine + i === highlight ? <strong>{line}</strong> : line}
           {"\n"}
         </span>
@@ -44,8 +52,29 @@ export function NumberedSource({
 }
 
 /** The same numbered excerpt in the graph and when choosing code to link. */
-export function DeclarationSource({ source }: { source: SymbolSource }) {
+export function DeclarationSource({
+  source,
+  saidRound,
+}: {
+  source: SymbolSource;
+  /** With what was said of its lines: another number whenever that may be
+   * more. */
+  saidRound?: number;
+}) {
   const lines = source.text.split("\n");
+  const { here, you } = useSaidAt(
+    saidRound === undefined ? undefined : source,
+    saidRound ?? 0,
+  );
+  const flags = new Map(
+    here.map(({ line }) => [
+      line,
+      <SaidFlag
+        key={line}
+        rows={here.flatMap((one) => (one.line === line ? [one.row] : []))}
+      />,
+    ]),
+  );
   return (
     <section aria-label="Source">
       <h3>
@@ -64,7 +93,8 @@ export function DeclarationSource({ source }: { source: SymbolSource }) {
           manualLabel="Copy excerpt manually"
         />
       )}
-      <NumberedSource lines={lines} firstLine={source.line} />
+      <SaidAtLines list={source.id} here={here} you={you} />
+      <NumberedSource lines={lines} firstLine={source.line} flags={flags} />
       {source.truncated && (
         <p className="muted">Declaration continues to line {source.endLine}.</p>
       )}

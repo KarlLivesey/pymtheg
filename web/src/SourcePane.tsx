@@ -194,7 +194,7 @@ export function SourcePane({
     [range, going],
   );
   const editorActions = useRef<EditorActions | null>(null);
-  const said = useSaidIn(saidOf.file, saidOf.round),
+  const said = useSaidIn(saidOf.file ? [saidOf.file] : null, saidOf.round),
     /** Where the flags stood as the list was opened; null while it is not. */
     [flagsAt, setFlagsAt] = useState<SaidLines | null>(null),
     openSaid = () =>

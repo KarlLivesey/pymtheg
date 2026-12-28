@@ -147,9 +147,8 @@ const pageSchema = z.object({
   /** With the feedback among the questions. */
   feedback: z.literal("1").optional(),
   photo: z.string().max(60).default(""),
-  /** The record, or the file, that feedback is asked for. */
+  /** The record that feedback is asked for; else files, each a `file`. */
   record: z.string().max(120).default(""),
-  file: z.string().max(2000).default(""),
   /** With those that are resolved. */
   resolved: z.literal("1").optional(),
   offset: z.coerce.number().int().min(0).default(0),
@@ -247,13 +246,14 @@ export async function questionsRoute({
       return send({ ...list, ...(first ? { first } : {}), ...forYou });
     }
     if (page && url.pathname === "/api/questions/said") {
-      const { record, file, limit } = page;
-      if (!record === !file)
-        throw new StudioError(400, "Name a record or a file.");
+      const { record, limit } = page,
+        files = url.searchParams.getAll("file");
+      if (!record === !files.length)
+        throw new StudioError(400, "Name a record, or files.");
       const said = await saidAbout({
         ...input,
         you,
-        of: record ? { record } : { file },
+        of: record ? { record } : { files },
         limit,
         withResolved: !!page.resolved,
       });

@@ -15,8 +15,8 @@ import { bare } from "./plan-records-read.js";
 import type { Message } from "./question-talk.js";
 import { isYours, reading, type Reading, type You } from "./questions-read.js";
 
-/** Whole records or files, and what lies in them. */
-export type SaidOf = { record: string } | { file: string };
+/** A whole record, or files with their lines. */
+export type SaidOf = { record: string } | { files: readonly string[] };
 type FilePlace = Extract<AboutNow, { of: "file" }>;
 export type SaidRow = Pick<
   FeedbackRow,
@@ -30,9 +30,9 @@ export type SaidRow = Pick<
   | "became"
 > & {
   last?: Pick<Message, "by" | "at" | "does">;
-  /** In a file: where its lines are now, one for each it is about. Without a
+  /** In files: where its lines are now, one for each it is about. Without a
    * line it is of the whole file. */
-  places?: Omit<FilePlace, "of" | "path" | "lines">[];
+  places?: Omit<FilePlace, "of" | "lines">[];
 };
 export interface SaidAbout {
   /** Those that nobody has resolved, and those that are. */
@@ -49,14 +49,15 @@ export const recordsOf = ({ start }: Feedback): string[] =>
       ? [bare(place.id)]
       : [],
   );
-const inFile = ({ start }: Feedback, file: string) =>
+const inFiles = ({ start }: Feedback, files: readonly string[]) =>
   (start.about ?? []).filter(
-    (place) => place.of === "file" && place.path === file,
+    ({ of, path }) =>
+      of === "file" && typeof path === "string" && files.includes(path),
   );
 const isOf = (one: Feedback, of: SaidOf) =>
   "record" in of
     ? recordsOf(one).includes(of.record)
-    : inFile(one, of.file).length > 0;
+    : inFiles(one, of.files).length > 0;
 
 export const saidAbout = (
   input: CodeLinkOptions & {
@@ -87,8 +88,8 @@ export const saidAbout = (
   });
 
 function rowOf(now: Reading, one: Feedback, you: You, of: SaidOf): SaidRow {
-  // Its places are looked up for the file that is asked for, and no other.
-  const about = "file" in of ? inFile(one, of.file) : [];
+  // Its places are looked up for the files that are asked for, and no other.
+  const about = "files" in of ? inFiles(one, of.files) : [];
   const { question, title, by, at, last, ...row } = feedbackRow(
     now,
     { ...one, start: { ...one.start, about } },
@@ -115,7 +116,8 @@ function rowOf(now: Reading, one: Feedback, you: You, of: SaidOf): SaidRow {
     ...(about.length
       ? {
           places: (aboutNow(now, about) as FilePlace[]).map(
-            ({ wasLine, text, line, nowAt, isCut, isGone }) => ({
+            ({ path, wasLine, text, line, nowAt, isCut, isGone }) => ({
+              path,
               ...(wasLine === undefined ? {} : { wasLine }),
               ...(text === undefined ? {} : { text }),
               ...(line === undefined ? {} : { line }),

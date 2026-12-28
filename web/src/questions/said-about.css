@@ -22,11 +22,11 @@
   color: var(--lichen);
   font-weight: 600;
 }
-.said-about > button {
+:is(.said-about, .said-list) > button {
   display: block;
   margin-top: var(--space-2);
 }
-.said-about > button + .said-rows {
+.said-about > button + .said-list {
   margin-top: var(--space-2);
 }
 /* From the line at the bottom it opens upwards. */
@@ -49,4 +49,23 @@
   width: 13px;
   height: 13px;
   margin: 0;
+}
+/* Beside a line's number, in the room before the text. */
+.said-flag {
+  position: absolute;
+  padding: 0 2px;
+}
+.said-flag .question-sign {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  vertical-align: -1px;
+}
+.code-graph-panel .said-list,
+[data-link] > .said-list {
+  margin: var(--space-2) 0;
+}
+[data-link] > .said-list {
+  flex: 1 0 100%;
+  padding-left: calc(14px + var(--space-2));
 }

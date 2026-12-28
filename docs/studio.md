@@ -258,6 +258,8 @@ and the list has a flag where that waits for you.
 In a design a flag stands beside the line it is about, and the line at the bottom lists
 all that is said in the file. A line is known by its words: once they are gone, or stand
 there twice, the list says so and no line has a flag.
+In **Code** it stands at the line of the declaration and on the file's page, and on a
+record below the link to that code.
 
 **Talk** also has what an agent or a person asked: first what waits
 for you, by how much work it holds up. Press a choice, and it is decided; what
