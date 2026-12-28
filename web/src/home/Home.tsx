@@ -2,7 +2,8 @@
 // Studio's first screen: how the project stands, what waits for whoever is
 // here, what to build next, what is wrong and what happened. Each part is read
 // by itself; one that cannot be read says why, and the others stay.
-import { useState } from "react";
+import { StudioAway, WhileUnread } from "../StudioAway";
+import { useContext, useState } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { DesignKnown } from "../../../src/studio/protocol";
 import type { StudioOverview } from "../../../src/studio/overview-protocol";
@@ -71,6 +72,7 @@ export function Home({
   onSetup?: (() => void) | undefined;
   onConnect: () => void;
 }) {
+  const isAway = !!useContext(StudioAway);
   const [again, setAgain] = useState(0);
   const round = changes + again;
   const overview = useRead<StudioOverview>("overview", round);
@@ -150,6 +152,12 @@ export function Home({
     return (
       <section className="home-unread" aria-label="Home" tabIndex={-1}>
         <NotRead error={failed} rows={0} onRetry={retry} />
+      </section>
+    );
+  if (isAway && !data)
+    return (
+      <section className="home-unread" aria-label="Home" tabIndex={-1}>
+        <WhileUnread />
       </section>
     );
   if (isDays && !begins)

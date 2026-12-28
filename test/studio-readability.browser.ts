@@ -27,21 +27,13 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(
-    page.getByRole("button", {
-      name: "Open the plan",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Start with a recipe", exact: true }),
+    page.getByRole("button", { name: "Start a design", exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/architecture-first-landing.png"),
     fullPage: true,
   });
-  await page
-    .getByRole("button", { name: "Open the plan", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "No records yet" }),
   ).toBeVisible();

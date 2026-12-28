@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { WhileUnread } from "./StudioAway";
 import type { ComponentProps } from "react";
 import { SaveButton } from "./SaveButton";
 import { Empty } from "./ui/Empty";
@@ -158,7 +159,7 @@ export function ArchitectureViewUnread({
   overviewPending: boolean;
   error: string;
 }) {
-  return (
+  const words = (
     <div className="empty-state">
       {overviewPending ? (
         <p role="status">Loading saved architecture…</p>
@@ -178,4 +179,5 @@ export function ArchitectureViewUnread({
       )}
     </div>
   );
+  return overviewPending || error ? <WhileUnread>{words}</WhileUnread> : words;
 }

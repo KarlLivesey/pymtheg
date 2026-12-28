@@ -2,6 +2,7 @@
 // The frame of Studio: the rail, one row that says where one is, one row of
 // tools, and below them the view with all the room there is. The views fill
 // the rows through their slots.
+import { StudioAway } from "./StudioAway";
 import {
   useEffect,
   useMemo,
@@ -23,6 +24,7 @@ export function Shell({
   projectTitle,
   place,
   connected,
+  onAskAgain,
   blocked,
   isCovered,
   main,
@@ -43,6 +45,8 @@ export function Shell({
   /** How many questions wait for whoever is here. */
   waits: number;
   connected: boolean;
+  /** Asks Studio again; null while it answers. */
+  onAskAgain: (() => void) | null;
   /** A dialog is open above all of this. */
   blocked: boolean;
   /** `side` is a screen of its own now: nothing behind it is there. */
@@ -165,7 +169,9 @@ export function Shell({
           tabIndex={-1}
           aria-labelledby="place-name"
         >
-          <SlotsContext value={slots}>{children}</SlotsContext>
+          <StudioAway value={onAskAgain}>
+            <SlotsContext value={slots}>{children}</SlotsContext>
+          </StudioAway>
         </main>
         {/* At the lower edge: it comes and goes and moves nothing above it. */}
         <NoticeLine onElement={setNotices} />

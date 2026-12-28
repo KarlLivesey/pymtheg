@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The plan's list with its tools, beside the record that is open.
+import { WhileUnread } from "../StudioAway";
 import {
   useLayoutEffect,
   useRef,
@@ -247,6 +248,7 @@ export function PlanRecords({
             ?.focus()
         }
       >
+        {!head && <WhileUnread />}
         {notKept && (
           <Empty title="An earlier version of the plan">
             <p>

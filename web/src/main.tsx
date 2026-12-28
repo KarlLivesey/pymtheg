@@ -38,12 +38,16 @@ import {
   scenarioLimits,
 } from "./app-helpers";
 import { WorkArea } from "./WorkArea";
-import { ArchitectureWorkspace, SourcePane } from "./WorkspaceViews";
+import {
+  ArchitectureWorkspace,
+  fetchAhead,
+  SourcePane,
+} from "./WorkspaceViews";
 import { CodeGraphView } from "./CodeGraphView";
 import { MapView } from "./map/MapView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { FileExplorer } from "./FileExplorer";
-import { FirstUse } from "./FirstUse";
+import { NoDesigns } from "./NoDesigns";
 import { Home } from "./home/Home";
 import { FormDialogs } from "./FormDialogs";
 import { ProjectSetup } from "./ProjectSetup";
@@ -817,6 +821,10 @@ function App() {
       onSelect: () => reportInput.current?.click(),
     },
   ];
+  // What is shown first comes first.
+  useEffect(() => {
+    if (connected) fetchAhead();
+  }, [connected]);
   const asksTrust = project?.trust === "unanswered";
   const hasNoDesign = !file && project?.files.length === 0;
   // On a phone under the text, where there is one.
@@ -860,6 +868,7 @@ function App() {
         onGo={places.go}
         onKeys={() => setKeysOpen(true)}
         onSay={say}
+        onAskAgain={retryConnection}
         foot={[
           {
             label: "Say something",
@@ -1286,13 +1295,7 @@ function App() {
               }}
             />
             {hasNoDesign && project ? (
-              <FirstUse
-                onArchitecture={() => places.openRecords("records")}
-                onNewDesign={openNewDesign}
-                onSetup={
-                  project.workspace ? undefined : () => setSetupOpen(true)
-                }
-              />
+              <NoDesigns onNew={openNewDesign} />
             ) : (
               <WorkArea
                 side={side}

@@ -129,6 +129,21 @@ try {
   await page.goto(`${app.url}&view=home`);
   await page.getByRole("button", { name: "Finish the version" }).press("Enter");
   await expect(page.getByLabel("Next version name")).toBeFocused();
+  // Studio is ended: a place that was not read yet says so, also one whose part
+  // of the page was never shown. Nobody is told to load the page again.
+  await app.close();
+  app = undefined;
+  await expect(page.locator(".connection")).toHaveText("Offline");
+  const away = page
+    .getByRole("heading", { name: "Studio does not answer" })
+    .filter({ visible: true });
+  await page.getByRole("link", { name: "Code", exact: true }).click();
+  await expect(away).toHaveCount(1);
+  await page.getByRole("link", { name: "Designs", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "No designs yet" }),
+  ).toBeVisible();
+  await expect(page.getByText(/then reload/)).toHaveCount(0);
   console.log(
     "A held architecture response cannot move the primary action or swallow a click started during loading.",
   );

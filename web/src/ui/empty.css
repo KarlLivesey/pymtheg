@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 .empty-state {
   max-width: 40ch;
-  margin: var(--space-8) auto;
+  /* One height for all, whatever stands above it: how much lower than in the
+     plan. */
+  margin: calc(var(--space-8) + var(--empty-lower, 0px)) auto var(--space-8);
   color: var(--ink-2);
   text-align: center;
   overflow-wrap: anywhere;
@@ -18,4 +20,35 @@
 }
 .empty-state code {
   white-space: nowrap;
+}
+.code-graph-view {
+  --empty-lower: 24px;
+}
+.home-unread {
+  --empty-lower: 16px;
+}
+.plan-versions {
+  --empty-lower: -8px;
+}
+.documents-mode {
+  --empty-lower: -12px;
+}
+.no-designs {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+@media (max-width: 700px) {
+  .code-graph-view,
+  .home-unread {
+    --empty-lower: 45px;
+  }
+  .map-view,
+  .no-designs {
+    --empty-lower: 12px;
+  }
+  /* What stands below it stays low. */
+  .no-designs {
+    min-height: 60dvh;
+  }
 }

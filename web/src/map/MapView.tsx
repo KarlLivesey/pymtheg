@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Plan > Map: the whole plan, with the declarations of the design files, and
 // the chosen record beside it.
+import { WhileUnread } from "../StudioAway";
 import {
   useEffectEvent,
   useLayoutEffect,
@@ -289,7 +290,11 @@ export function MapView({
             />
           </div>
         ) : (
-          !read.error && <p role="status">Reading the plan…</p>
+          !read.error && (
+            <WhileUnread>
+              <p role="status">Reading the plan…</p>
+            </WhileUnread>
+          )
         )}
         {stop && (
           <DesignFocusView

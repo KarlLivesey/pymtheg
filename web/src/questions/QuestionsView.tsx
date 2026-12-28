@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The questions of the plan: the list, and one of them beside it; where there
 // is no room for both, one after the other. The open one is in the address.
-import { useState } from "react";
+import { StudioAway, WhileUnread } from "../StudioAway";
+import { useContext, useState } from "react";
 import type {
   FeedbackPage,
   QuestionPage,
@@ -52,6 +53,7 @@ export function QuestionsView({
     round,
     selected,
   );
+  const isAway = !!useContext(StudioAway);
   const isEmpty = list.value?.items.length === 0;
   if (isEmpty && !selected)
     return (
@@ -60,6 +62,7 @@ export function QuestionsView({
         <Button onClick={onAsk}>Say something</Button>
       </Empty>
     );
+  if (isAway && !list.value && !one.value) return <WhileUnread />;
   return (
     <div className="questions" data-open={selected ? "" : undefined}>
       <div className="questions-list">

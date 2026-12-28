@@ -1598,36 +1598,6 @@
   color: var(--ink-2);
   margin: var(--space-3) 0;
 }
-.first-use {
-  overflow: auto;
-  padding: var(--space-8);
-  background: var(--surface-2);
-}
-.first-use > h2 {
-  font-size: var(--text-display);
-  max-width: 700px;
-  line-height: 1.25;
-  margin: var(--space-4) 0;
-}
-.first-use > p {
-  font-size: var(--text-lead);
-  max-width: 660px;
-  margin: 0 0 var(--space-6);
-  color: var(--ink-2);
-}
-.first-use-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-4);
-  margin-top: var(--space-8);
-  max-width: 1050px;
-}
-.first-use-steps article {
-  border: 1px solid var(--line);
-  border-radius: var(--corner-panel);
-  padding: var(--space-6);
-  background: var(--surface);
-}
 .recipe-modal {
   width: min(850px, 95vw);
 }
@@ -1734,7 +1704,6 @@
   width: 100%;
 }
 @media (max-width: 800px) {
-  .first-use-steps,
   .recipe-choices,
   .recipe-fields {
     grid-template-columns: 1fr;
@@ -1742,9 +1711,6 @@
   .input-builder-row {
     flex-wrap: wrap;
   }
-}
-.first-use {
-  flex: 1;
 }
 .block-picker {
   width: min(680px, 100% - 24px);
@@ -2381,31 +2347,6 @@
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
   overflow-wrap: anywhere;
-}
-.first-use-doors {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-6);
-  max-width: 1000px;
-}
-.first-use-doors article {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  padding: var(--space-6);
-  border-radius: var(--corner-panel);
-}
-.first-use-doors h3 {
-  margin-top: 0;
-  font-size: var(--text-title);
-}
-.first-use-doors p {
-  min-height: 5em;
-  color: var(--ink-2);
-}
-@media (max-width: 760px) {
-  .first-use-doors {
-    grid-template-columns: 1fr;
-  }
 }
 @media (max-width: 359px) {
   .architecture-revisions label {

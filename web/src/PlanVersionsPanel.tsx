@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
+import { WhileUnread } from "./StudioAway";
 import { Empty } from "./ui/Empty";
 import type { ViewPart } from "./usePlaces";
 import { Activity, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -478,6 +479,7 @@ export function PlanVersionsPanel({
             {open ? "Next version name" : "New version name"}{" "}
             <input
               ref={nextName}
+              placeholder={open ? undefined : "for example v1"}
               autoFocus={isFinishing}
               value={nextId}
               required
@@ -489,6 +491,7 @@ export function PlanVersionsPanel({
             Title{" "}
             <input
               value={nextTitle}
+              placeholder="may stay empty"
               maxLength={240}
               onChange={(e) => setNextTitle(e.target.value)}
             />
@@ -776,7 +779,9 @@ export function PlanVersionsPanel({
         </p>
       )}
       {!loaded && !readError ? (
-        <p role="status">Reading plan versions…</p>
+        <WhileUnread>
+          <p role="status">Reading plan versions…</p>
+        </WhileUnread>
       ) : null}
       {content}
     </section>

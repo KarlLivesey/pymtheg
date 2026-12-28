@@ -31,9 +31,7 @@ try {
   await expect(
     page.getByRole("button", { name: "Set up this project" }),
   ).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Open the plan", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(
     page.getByRole("button", { name: /^(New record|Write the first record)$/ }),
   ).toBeVisible();
