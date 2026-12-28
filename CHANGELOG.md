@@ -2,27 +2,32 @@
 
 ## 0.9.28
 
-A new record is one line and Enter, the Map shows the records themselves, a file or folder of your code reads as three columns, and a record can name its tickets. Before you build something, Pymtheg tells you when it looks built already in another worktree.
+Pymtheg has a new logo. In Studio a new record is one line and Enter, the Map shows the records themselves, a file or folder of your code reads as three columns, and photos go with feedback. A record can name its tickets. Before you build something, Pymtheg tells you when it looks built already in another worktree.
 
 Upgrading from 0.9.27 does not change your planning database, and your code is not indexed again.
 
 ### Studio
 
+- Pymtheg has a new logo, at the top of the rail and in the README, and the browser tab has an icon now (#2901).
 - **New record** is one line: write what it is called and press Enter. If a version is open, the record goes into it, in the group of the record you were at. In the line you can change the kind and the group, or choose "No version yet" (#2882).
-- "All fields" takes the name and the kind to the full form, which saves outside the version (#2882).
+- "All fields" takes what you wrote to the full form, with the kind, the version and the group (#2882, #2902).
 - Under "Looks like" the line names what is in the plan already and may be the same. It compares names only: it can miss one, and it can name one that is not the same (#2882).
 - What you began to write stays when you close the line. If the answer to a save is lost, Enter asks what became of it. If Studio no longer knows, it asks you to look in the list before you add it again (#2882).
 - **Map** shows the plan by group, each record with how it stands. On a small map every record has its name; on a larger one those that most others go with have names, and the others are small slates. Above 1,500 records it draws only a selection. The list has them all (#2892).
 - Choose a record on the Map, and lines lead to what it needs and what needs it; on a phone the record takes the Map's place. Choose "Whole plan" or press Escape to go back, or "← Map" on a phone. A group's name opens its list. The former boxes, "Show in group" and the layout "Network" are gone (#2892).
 - **Code** shows a file or a folder as three columns: what uses it, what is in it, and what it uses. In a file each declaration names the records it was built for; in a folder each entry says how much of what is planned for it is built. It was one drawing, whose names were too small to read once there were many. Choose an entry, with the mouse or with ↑ and ↓, and what goes with it stands out on both sides. "Draw it" shows the graph, with up to 25 boxes (#2897, #2899).
 - For up to 20 links that Pymtheg could not follow, a file shows the line and, where known, the reason. Pymtheg does not say "nothing uses this", because a use it could not follow may be there (#2897).
+- On the **Code** page the right side reads in the order you ask: what it is, its comment, its source, who uses it, what it was built for and why. "Copy selector", "Copy location" and "Start a call path here" are under "More" (#2903).
+- "Plan something here" on the Code page is one line and Enter. Requirements, questions and other kinds that are no code are added in Plan (#2903).
+- On a phone, **Draw it** on the Code page shows what you chose and at most 7 others that go with it, at most two side by side, so that their names can be read (#2906).
 - **Code** opens on the first folder with a choice in it. When automatic updates are off or not available, a line below says that the code is as it was when it was last read, with "Read it again" (#2893).
 - A field you change in its place, such as a title or a note, keeps the focus after Enter. Before, it could lose it while Studio read the saved record again (#2896).
+- Add up to four photos to feedback and to a reply: paste, drop or choose them. They stand small under the words, and a press shows one large. Studio draws each anew before it is sent, so place, time and camera do not go along, and they stay on this machine (#2907).
 - When the network fails for a moment, the plan, records, documents and versions are read again by themselves. Saves are never sent again by themselves (#2885).
 
 ### Tickets
 
-- A record can name its tickets. With a version open, `pymtheg plan add R1 --ticket SHOP-142` adds one to R1; in Studio it is "Add a ticket" on the record's page, and over MCP `tickets`. `pymtheg plan item SHOP-142` and the filter in Studio's Plan find the record by its ticket. The names go into Git with the plan (#2896).
+- A record can name its tickets. With a version open, `pymtheg plan add R1 --ticket SHOP-142` adds one to R1; in Studio it is "Add a ticket" on the record's page, and over MCP `tickets`. `pymtheg plan item SHOP-142`, "Search everything" and the filter in Studio's Plan find the record by its ticket. The names go into Git with the plan (#2896, #2905).
 - `pymtheg tickets address 'SHOP-*' 'https://tracker.example/browse/{name}'` makes the names open in your tracker. The pattern stays on this machine unless you say `--in-project`. Pymtheg fetches nothing and needs no login (#2896).
 - 0.9.27 keeps the tickets of a record it changes, but does not show them. If your team uses both releases, a link reviewed in one can ask for a review in the other (#2896).
 
@@ -37,7 +42,8 @@ Upgrading from 0.9.27 does not change your planning database, and your code is n
 
 ### Fixes
 
-- Two things planned from the code at the same moment no longer refuse each other in an open version (#2884).
+- Two things planned from the code at the same moment no longer refuse each other, also when they are the first two of a plan (#2884, #2902).
+- A record you chose in the list no longer opens over Documents when the plan was being read again and you had gone there meanwhile (#2908).
 - In Versions, what comes next can now say "its code is gone" where it said "its code cannot be checked" (#2882).
 
 ### For agents
