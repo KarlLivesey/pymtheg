@@ -17,7 +17,7 @@ import { IconButton } from "../ui/IconButton";
 import { verbOf } from "./AddConnection";
 import { aboutPart } from "./DesignParts";
 import { isFocusFree } from "./focus-free";
-import { LinkedTargetComparison } from "../LinkedTargetComparison";
+import { TargetChange } from "./TargetChange";
 import { useSavingWaits } from "../SaveButton";
 
 /** Its ID, or what a part of a design is called there. */
@@ -25,6 +25,8 @@ const shortName = (target: string) =>
   target.startsWith("source:")
     ? target.slice(target.lastIndexOf("#") + 1)
     : shownRecordId(target);
+/** One record can be connected with another in two ways: a line for each. */
+const lineOf = ({ kind, to }: Detail["edges"][number]) => `${kind} ${to}`;
 /** The design a part is in: it has no ID to tell it by. */
 const fileOf = (target: string) =>
   target.startsWith("source:") &&
@@ -50,6 +52,7 @@ export function Connections({
   editable,
   onFits,
   onRemove,
+  nameOf,
   link,
   few,
 }: {
@@ -61,12 +64,19 @@ export function Connections({
   item: PlanItem;
   editable: boolean;
   /** Each fails where it was not kept. */
-  onFits: () => Promise<void>;
+  onFits: (shown: string) => Promise<void>;
   onRemove: (link: PlanItem["links"][number]) => Promise<void>;
+  nameOf: (target: string) => string;
   link: (target: string, note?: string) => ReactNode;
   few: (label: string, rows: ReactNode[]) => ReactNode;
 }) {
-  const [looking, setLooking] = useState("");
+  const [looking, setLooking] = useState(""),
+    /** The revision that the open comparison shows. */
+    [shown, setShown] = useState("");
+  const look = (line: string) => {
+    setLooking(line);
+    setShown("");
+  };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const place = useRef<HTMLSpanElement>(null);
@@ -128,8 +138,8 @@ export function Connections({
     setError("");
     try {
       const record = place.current?.closest(".architecture-detail");
-      await onFits();
-      setLooking("");
+      await onFits(shown);
+      look("");
       // The button goes with what it was about.
       if (place.current?.contains(document.activeElement) || isFocusFree())
         record?.querySelector("h2")?.focus({ preventScroll: true });
@@ -188,28 +198,29 @@ export function Connections({
             <button
               type="button"
               className="text-link"
-              aria-expanded={looking === edge.to}
-              onClick={() => setLooking(looking === edge.to ? "" : edge.to)}
+              aria-expanded={looking === lineOf(edge)}
+              onClick={() => look(looking === lineOf(edge) ? "" : lineOf(edge))}
             >
-              {looking === edge.to ? "Close it" : "Look at what it was"}
+              {looking === lineOf(edge) ? "Close it" : "Look at what it was"}
             </button>
           )}
           {off(edge)}
-          {looking === edge.to && (
-            <LinkedTargetComparison
+          {looking === lineOf(edge) && (
+            <TargetChange
               target={edge.to}
               before={was.revision}
-              label={was.label}
               after={revision}
-              initiallyOpen
+              onShown={setShown}
+              nameOf={nameOf}
             />
           )}
         </li>
       );
     }
     const about = changed.find(({ target }) => target === edge.to);
-    const open = looking === edge.to;
+    const open = looking === lineOf(edge);
     const base = linkComparisonBase(item, edge.to);
+    const fitsHere = about && changed.length === 1 && editable && fits;
     return (
       <li key={`${edge.kind} ${edge.to} ${edge.targetName}`}>
         {!needs && <small className="verb">{words} </small>}
@@ -231,22 +242,24 @@ export function Connections({
               type="button"
               className="text-link"
               aria-expanded={open}
-              onClick={() => setLooking(open ? "" : edge.to)}
+              onClick={() => look(open ? "" : lineOf(edge))}
             >
               {open ? "Close the change" : "Look at the change"}
             </button>
-            {changed.length === 1 && editable && fits}
+            {!open && fitsHere}
           </small>
         )}
         {open && (
-          <LinkedTargetComparison
+          <TargetChange
             target={edge.to}
             before={base.revision}
-            label={base.label}
             after={revision}
-            initiallyOpen
+            onShown={setShown}
+            nameOf={nameOf}
           />
         )}
+        {/* One reads what is different first. */}
+        {open && fitsHere && <small className="link-changed">{fitsHere}</small>}
       </li>
     );
   };

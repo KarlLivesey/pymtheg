@@ -71,8 +71,36 @@ try {
   await expect(work).toContainText("Separate journal");
   await expect(work).toContainText("Use WAL.");
   await expect(work).toContainText("Use a separate journal.");
+  // It is another once more, and the page still shows the one before: it is
+  // that one that fits.
+  let showNewer;
+  const isShown = new Promise((done) => (showNewer = done)),
+    recordOf = (id) => (url) =>
+      url.pathname.endsWith("/api/architecture/record") &&
+      url.searchParams.get("id") === id;
+  await page.route(recordOf(target.id), async (route) => {
+    await isShown;
+    await route.continue();
+  });
+  const isRead = page.waitForResponse((response) =>
+    recordOf("plan:D1")(new URL(response.url())),
+  );
+  await edits.editArchitectureDocument(
+    app.service.architecture,
+    (await queries.architectureOverview(app.service.architecture)).index.id,
+    "design.md",
+    "## Separate journal {#storage}\nUse two journals.",
+    "Reword",
+    signal,
+  );
+  await isRead;
   await work.getByRole("button", { name: /still fits$/ }).click();
-  await expect(work).not.toContainText("renamed since");
+  await expect(work).toContainText("since it was looked at");
+  showNewer();
+  await work.getByRole("button", { name: "Look at the change" }).click();
+  await expect(work).toContainText("Use two journals.");
+  await work.getByRole("button", { name: /still fits$/ }).click();
+  await expect(work).not.toContainText("since it was looked at");
   await page.getByRole("button", { name: "Attention", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Nothing needs attention" }),

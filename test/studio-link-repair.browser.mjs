@@ -87,7 +87,7 @@ try {
   // What it was is there to compare with what can take its place.
   await onPage.getByRole("button", { name: "Look at what it was" }).click();
   await expect(
-    onPage.getByRole("region", { name: "Previously reviewed target" }),
+    onPage.getByRole("group", { name: "What is different" }),
   ).toContainText("nightly full backup");
   await page.screenshot({
     path: browserEvidence("product-audit/post-eighth/link-repair.png"),

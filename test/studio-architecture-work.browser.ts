@@ -61,6 +61,7 @@ try {
       status: "reviewed",
       acceptance: "Check result",
       evidence: "Reviewed the signature",
+      reviewRoom: { floor: 2 },
       evidenceRevision: baseline.id,
       links: [{ kind: "supports", target: "function:api" }],
     },
@@ -133,6 +134,10 @@ try {
   const wrong = page.getByRole("region", { name: "What needs attention" });
   await expect(wrong).toContainText("Linked target “api” changed");
   const record = page.locator(".architecture-detail");
+  // What somebody added of their own is told in words, and nothing raw.
+  await record.getByText("More about this record", { exact: true }).click();
+  await expect(record).toContainText(/review room, floor\s*2/);
+  await expect(record).not.toContainText('"id"');
   // Records that do not say when they are done are counted, and shown when
   // asked for, not mixed with what is wrong.
   await expect(list).toContainText("2 records do not say when they are done.");
@@ -548,10 +553,23 @@ try {
     .getByRole("button", { name: /Track requirement/ });
   await expect(source).toContainText("supports this requirement");
   await expect(source).toContainText("accepted");
+  await page.getByRole("button", { name: "Change title" }).click();
+  await page.getByLabel("title", { exact: true }).fill("Keep all orders");
+  await page.keyboard.press("Enter");
+  await told(/^Changed the title of R10/);
   await source.press("Enter");
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
     "Track requirement",
   );
+  // What is different there is said by the names of its page, and no more.
+  await page
+    .getByRole("region", { name: "Connected with" })
+    .getByRole("button", { name: "Look at the change" })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("group", { name: "What is different" }),
+  ).toHaveText("Its title was “Keep orders”, and is “Keep all orders” now.");
   // Two revisions of another catalogue keep their stable IDs (symbol):
   // the opened revision compares with the other, a page at a time.
   const report = (path: string, returns: string, extra: object[] = []) => ({

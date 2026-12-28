@@ -52,6 +52,7 @@ import type { IsYours, SaidWaits } from "./slates";
 import { AddConnection, verbOf } from "./AddConnection";
 import { AddToRecord } from "./AddToRecord";
 import { AgreedWords } from "./AgreedWords";
+import { ownFields } from "./what-changed";
 import { designFields, HowItWorks } from "./HowItWorks";
 import { aboutPart, DesignParts, partName } from "./DesignParts";
 import { InPlace } from "./InPlace";
@@ -245,6 +246,10 @@ export function Inspector({
   );
   const onEdit = () => whenSaved(openForm);
   const design = functionDesignOf(data);
+  const asItem = planItemSchema.safeParse(detail.data).data,
+    others = Object.entries(asItem ? ownFields(asItem) : {}).filter(
+      ([, value]) => value,
+    );
   const own: Record<EditedField, string> = {
     title: text("title"),
     detail: text("detail"),
@@ -283,7 +288,8 @@ export function Inspector({
     onKeep: (value: string, was: string) => keep(name, value, was),
   });
   const nameOf = (target: string) =>
-    byId.get(target)?.name ?? shownRecordId(target);
+    byId.get(target)?.name ??
+    (target.startsWith("source:") ? partName(target) : shownRecordId(target));
   const native = entity.document === "architecture/plan.json";
   // One of two definitions of an ID is changed by the form alone.
   const editable = !entity.conflictOf;
@@ -829,14 +835,17 @@ export function Inspector({
             done: `Took off what ${id} ${verbOf(gone.kind)}: ${nameOf(gone.target)}`,
           })
         }
-        onFits={() =>
-          // They fit as they were read, whatever is newer by now.
-          change((item) => ({ ...item, linkReviewRevision: detail.revision }), {
+        onFits={(shown) => {
+          // They fit as one saw them, whatever is newer by now: in the open
+          // comparison, where that is still behind.
+          const seen = shown && shown !== revision ? shown : detail.revision;
+          return change((item) => ({ ...item, linkReviewRevision: seen }), {
             label: `Its connections still fit: ${own.title}`,
             done: `Said that what ${id} is connected with still fits`,
-          })
-        }
+          });
+        }}
         editable={!notNow}
+        nameOf={nameOf}
         link={link}
         few={(label, rows) => <Few label={label}>{rows}</Few>}
       />
@@ -1042,7 +1051,16 @@ export function Inspector({
               onRemoved={onRemoved}
             />
           ) : null}
-          <pre>{JSON.stringify(detail.data, null, 2)}</pre>
+          {others.length > 0 && (
+            <dl aria-label="Also written in it">
+              {others.map(([name, value]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </details>
       </div>
     </>

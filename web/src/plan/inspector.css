@@ -517,3 +517,17 @@
 .design-parts figcaption {
   color: var(--ink-2);
 }
+.target-change {
+  flex-basis: 100%;
+  margin-left: 22px;
+}
+.architecture-detail .target-change p {
+  margin: var(--space-1) 0 0;
+}
+.target-change pre {
+  max-height: 22rem;
+  margin: var(--space-1) 0 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
