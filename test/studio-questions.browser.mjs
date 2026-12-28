@@ -630,15 +630,21 @@ try {
   await page.clock.runFor(60_000);
   await expect(why).toContainText("Which writes are counted?");
   await expect(asksWhy).toHaveValue("Why every single one?");
-  await page.route("**/api/questions/ask", (route) =>
-    route.fulfill({ status: 503, json: { error: "Busy." } }),
-  );
+  const keyOf = (request) => request.postDataJSON().key;
+  let key;
+  await page.route("**/api/questions/ask", (route) => {
+    key = keyOf(route.request());
+    return route.fulfill({ status: 503, json: { error: "Busy." } });
+  });
   await asksWhy.press("Control+Enter");
   await expect(why.getByRole("alert")).toContainText("Not asked");
   await expect(asksWhy).toHaveValue("Why every single one?");
   await page.unroute("**/api/questions/ask");
   await expect(why.getByLabel("To")).toHaveValue("anyone");
+  // Sent again it is the same question.
+  const sentAgain = page.waitForRequest("**/api/questions/ask");
   await asksWhy.press("Control+Enter");
+  expect([!!key, keyOf(await sentAgain)]).toEqual([true, key]);
   await expect(why).toContainText("Why every single one?");
   await expect(why).toContainText("waits for anyone");
   await expect(why).toBeFocused();

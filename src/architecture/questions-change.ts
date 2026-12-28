@@ -63,6 +63,7 @@ import {
   onThisMachine,
   talkName,
   talkPage,
+  allSince,
   talkSince,
   timeAfter,
 } from "./question-talk-files.js";
@@ -1116,24 +1117,30 @@ export interface WrittenMessage {
   /** Those that came with it, and where they are. */
   photos?: PhotoNow[];
 }
-/** What photos without words say: what they belong to, where that is by the
- * same hand. */
+/** What photos without words say. Right after what the same hand asked or
+ * answered they are a part of that; else, a reply perhaps, they are a turn of
+ * their own. */
 function ofPhotos(
-  { answers, asked }: Pick<Question, "answers" | "asked">,
+  { answers, asked, talk }: Pick<Question, "answers" | "asked" | "talk">,
   by: Who,
-  does: Does | undefined,
-): Pick<Message, "words" | "withAnswer"> {
-  const last = answers.at(-1),
-    { by: before } = last ?? asked;
-  if (does || last?.takesBack || !before || !sameWho(before, by))
+): Pick<Message, "words" | "partOf"> {
+  const answer = answers.at(-1),
+    before = answer ?? asked;
+  if (
+    answer?.takesBack ||
+    !before.by ||
+    !sameWho(before.by, by) ||
+    talkSince(talk.places, talk.name, before.at ?? "").length
+  )
     return { words: "Photos" };
-  return last
-    ? {
-        words: "Photos with the answer",
-        ...(last.id === undefined ? {} : { withAnswer: last.id }),
-      }
-    : { words: "Photos with the question" };
+  return answer
+    ? { words: "Photos with the answer", partOf: answer.id ?? answer.at }
+    : withQuestion;
 }
+const withQuestion = {
+  words: "Photos with the question",
+  partOf: "question",
+};
 /** Writes under a question, which answers nothing: a remark, asking back, or
  * that it is resolved. It goes into the design folder, and with it into Git,
  * without a change of the plan. */
@@ -1146,6 +1153,8 @@ export async function writeToQuestion(
     /** Without words they get some, since 0.9.24 shows a message without any
      * as none. */
     photos?: readonly NewPhoto[];
+    /** The photos are the question's own, whatever was said since. */
+    isOfAsking?: boolean;
     now?: Date;
   },
 ): Promise<WrittenMessage> {
@@ -1189,16 +1198,20 @@ export async function writeToQuestion(
       ...(said
         ? { words: said }
         : photos.length
-          ? ofPhotos(question, by, does)
+          ? input.isOfAsking
+            ? withQuestion
+            : does
+              ? { words: "Photos" }
+              : ofPhotos(question, by)
           : {}),
       ...(does ? { does } : {}),
       ...notesOf(photos),
     };
-    // Said again, a message says nothing; after another answer it does, but not
-    // with the photos that were shown with these words.
-    const last = photos.length
-      ? talkSince(places, name, "").find((one) => sameTurn(one, message))
-      : talkSince(places, name, lastAnswer(answers)?.at ?? "").at(-1);
+    // Said again, a message says nothing; after another answer it does. The
+    // question's own photos are shown once.
+    const last = input.isOfAsking
+      ? allSince(places, name, "").find((one) => sameTurn(one, message))
+      : allSince(places, name, lastAnswer(answers)?.at ?? "").at(-1);
     // To another checkout's question it goes there first, and into the design
     // from there.
     const base = question.owner ? onThisMachine : inDesign;

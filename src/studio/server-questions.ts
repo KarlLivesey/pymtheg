@@ -286,7 +286,7 @@ export async function questionsRoute({
             ...input,
             by,
             photos: photosOf(photos),
-            words: "Photos with the question",
+            isOfAsking: true,
           },
           () => askQuestion({ ...changing, ask, key, by }),
         ),
