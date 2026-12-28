@@ -270,9 +270,9 @@ export function Inspector({
   const canChange = !past && editable;
   // What the kind was when one opened the choices: another can come while they
   // are open.
-  const kindSeen = useRef<{ kind: string; isOpen: boolean }>(null);
-  const seeKind = (isOpen: boolean) => {
-    if (!kindSeen.current?.isOpen) kindSeen.current = { kind, isOpen };
+  const kindSeen = useRef<string>(null);
+  const seeKind = ({ currentTarget }: { currentTarget: HTMLSelectElement }) => {
+    if (!isChoosing(currentTarget)) kindSeen.current = kind;
   };
   /** What was begun, or refused, goes on where it was. */
   const begin = (name: Added) => {
@@ -403,12 +403,11 @@ export function Inspector({
             title={savingWaits ?? notNow}
             disabled={!!(savingWaits ?? notNow)}
             value={kind}
-            onPointerDown={() => seeKind(true)}
-            onFocus={() => seeKind(false)}
-            onKeyDown={() => seeKind(false)}
+            onPointerDown={seeKind}
+            onKeyDown={seeKind}
             onBlur={() => (kindSeen.current = null)}
             onChange={({ target }) => {
-              keep("kind", target.value, kindSeen.current?.kind ?? kind);
+              keep("kind", target.value, kindSeen.current ?? kind);
               kindSeen.current = null;
             }}
           >
@@ -482,6 +481,7 @@ export function Inspector({
                         keptCodeStatuses.has(word),
                     )
                     .map((word) => ({
+                      id: word,
                       label: `${word === ownStatus ? "✓ " : ""}${shownState(word).word}`,
                       onSelect: () => {
                         if (word !== ownStatus) keep("status", word, ownStatus);
@@ -827,6 +827,15 @@ export function Inspector({
       </div>
     </>
   );
+}
+
+/** Whether its choices are open: a key pressed then opens nothing anew. */
+function isChoosing(select: HTMLSelectElement) {
+  try {
+    return select.matches(":open");
+  } catch {
+    return false; // a browser that cannot say
+  }
 }
 
 /** Where its code stands on the page. */

@@ -245,6 +245,78 @@ try {
   await add("Where its code will be");
   await expect(itsFile).toHaveValue("../else");
   await itsFile.press("Escape");
+  await expect(
+    detail.getByRole("button", { name: "Add to this record" }),
+  ).toBeFocused();
+  /** As a save in another tab. */
+  const ask = async (path, body) => {
+    const answer = await fetch(new URL(`/api/${path}`, app.url), {
+      method: body ? "POST" : "GET",
+      headers: {
+        authorization: `Bearer ${app.token}`,
+        "content-type": "application/json",
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    assert.equal(answer.status, 200, await answer.clone().text());
+    return answer.json();
+  };
+  const setStatus = async (id, status) => {
+    const { activeRevision: revision } = await ask("architecture?summary=1");
+    const { data } = await ask(
+      `architecture/record?revision=${revision}&id=plan:${id}`,
+    );
+    await ask("architecture/plan", {
+      revision,
+      target: { document: "architecture/plan.json", originalId: id },
+      item: { ...data, status },
+      label: "From another tab",
+      answer: "saved",
+    });
+  };
+  // An open menu keeps its focus and its keys while what is behind it is read
+  // again.
+  const status = detail.getByRole("button", { name: "Change status" });
+  await status.press("Enter");
+  const second = detail.getByRole("menuitem").nth(1);
+  await page.keyboard.press("ArrowDown");
+  await expect(second).toBeFocused();
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [{ item: "R7", note: "Said by somebody else." }],
+  });
+  await expect(detail).toContainText("Said by somebody else.");
+  await expect(second).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(status).toBeFocused();
+  await expect(second).toHaveCount(0);
+  // Also where the entry with the focus is what somebody else sets.
+  await status.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await expect(second).toBeFocused();
+  await setStatus("R7", "accepted");
+  await expect(second).toHaveText("✓ accepted");
+  await expect(second).toBeFocused();
+  await page.keyboard.press("Escape");
+  // Nor is another kind that came while the choices were open; opened again,
+  // it is what one sees.
+  const kindOf = detail.getByLabel("Kind", { exact: true });
+  await kindOf.dispatchEvent("pointerdown");
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [{ item: "R7", kind: "risk" }],
+  });
+  await expect(kindOf).toHaveValue("risk");
+  await kindOf.selectOption("component");
+  await expect(detail.getByRole("alert")).toContainText(
+    "changed elsewhere since",
+  );
+  await expect(kindOf).toHaveValue("risk");
+  await kindOf.dispatchEvent("pointerdown");
+  await kindOf.selectOption("requirement");
+  await expect(page.getByText(/^Changed the kind of R7/)).toBeVisible();
   // Another parent that came while one looked for one is not written over.
   await add("What it is part of");
   const itsParent = detail.getByRole("textbox", { name: "What it is part of" });
