@@ -407,11 +407,12 @@ export function ArchitectureView({
   // The planning store moved past the shown head revision (a CLI, MCP or
   // other Studio write): reload it, keeping the open record or document,
   // once no edit, save or load is running.
+  const isCurrent = !index || index.id === activeRevision;
   const hasMoved =
-    !!planningChange.revision && planningChange.revision !== activeRevision;
-  const behind =
-    (hasMoved || answeredAt > activeSince) &&
-    (!index || index.id === activeRevision);
+    isCurrent &&
+    !!planningChange.revision &&
+    planningChange.revision !== activeRevision;
+  const behind = hasMoved || (isCurrent && answeredAt > activeSince);
   const editOpen = planning || editing || naming || importing;
   // Each reload restores the record or document that is open or to be opened
   // when it is done; a newer one supersedes one still restoring, which then
@@ -499,7 +500,7 @@ export function ArchitectureView({
   useGraphEditor(
     openRecord,
     atHead &&
-      !behind &&
+      !hasMoved &&
       overviewLoaded &&
       !overviewPending &&
       !busy &&
@@ -817,7 +818,7 @@ export function ArchitectureView({
           private source and import that source again.
         </Notice>
       )}
-      {behind && hasMoved && editOpen && (
+      {hasMoved && editOpen && (
         <Notice role="status">
           Planning records changed elsewhere (CLI, MCP or another Studio). This
           view refreshes when you close the editor; saving checks your edit

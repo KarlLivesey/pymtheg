@@ -301,6 +301,39 @@ try {
     }
     await expect(owner).toContainText(one);
   }
+  // Accepted is what stood there: with other words by the time the save before
+  // it is answered, it is not.
+  const pressed = gate(),
+    say = async (detail: string) => {
+      const { revision, item, target } = await stored();
+      await studio.savePlanItem(
+        app!.service,
+        revision,
+        { ...item, detail },
+        "Other words",
+        signal,
+        target,
+        "another",
+      );
+    };
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    const response = await route.fetch();
+    await pressed.wait;
+    await say("Nobody has seen this");
+    await route.fulfill({ response });
+  });
+  await write("Change owner", "owner", "Fifth");
+  await page.getByRole("button", { name: "Change status" }).click();
+  await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
+  pressed.release();
+  await expect(
+    page.getByText("The record was changed elsewhere since."),
+  ).toBeVisible();
+  assert.equal((await stored()).item.status, "proposed");
+  await say("");
+  await expect(
+    page.getByRole("button", { name: "Say what it is" }),
+  ).toBeVisible();
   // Nor does the server go back over it.
   const theirs = await stored();
   await assert.rejects(

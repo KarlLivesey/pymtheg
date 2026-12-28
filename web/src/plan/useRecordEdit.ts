@@ -99,6 +99,9 @@ export type ChosenField =
   | "evidenceRevision";
 const isChosen = (field: EditedField): field is ChosenField =>
   ["status", "kind", "parent", "requires", "evidenceRevision"].includes(field);
+/** Those that judge the record: said of all of it, as it stood there. */
+const isJudgement = (field: RecordField) =>
+  ["status", "evidence", "evidenceRevision"].includes(field);
 const isPlace = (field: RecordField): field is PlaceField =>
   (placeFields as readonly string[]).includes(field);
 const isDesign = (field: RecordField): field is DesignField =>
@@ -152,11 +155,19 @@ function changedItem(
   if (wrong) throw Error(wrong);
   return { ...rest, tickets: names };
 }
+/** What is another in `next`, as text: "" where it is there no more. */
+function differences(last: PlanItem, next: PlanItem): [string, string][] {
+  const read = (item: PlanItem, key: string) =>
+    JSON.stringify((item as Record<string, unknown>)[key]) ?? "";
+  return Object.keys({ ...last, ...next })
+    .map((key): [string, string] => [key, read(next, key)])
+    .filter(([key, value]) => value !== read(last, key));
+}
 const never = new AbortController().signal;
 /** What stands there is not what one saw. */
 class ChangedElsewhere extends Error {}
-const changedSince = (field: EditedField) =>
-  new ChangedElsewhere(`The ${words[field]} was changed elsewhere since.`);
+const changedSince = (what: string) =>
+  new ChangedElsewhere(`The ${what} was changed elsewhere since.`);
 /** It says what became of what was asked. */
 const isAnswer = (error: unknown) =>
   error instanceof ApiError && error.status < 500;
@@ -352,6 +363,18 @@ export function useRecordEdit(
         api(path, undefined, signal),
       ),
     );
+  /** What one's own saves made of the record, and when. */
+  const made = useRef(new Map<string, { value: string; at: number }>());
+  /** Whoever says yes says it to what stood there: fails where the record is
+   * another by now than on the page it was pressed on, but for what one's own
+   * saves made of it since that was read. */
+  function checkSeen(stands: PlanItem) {
+    for (const [key, value] of differences(planEdit(detail).item, stands)) {
+      const mine = made.current.get(key);
+      if (!mine || mine.at < began.record || mine.value !== value)
+        throw changedSince("record");
+    }
+  }
   const baseOf = (read: Detail): Base => ({
     ...planEdit(read),
     shown: read.entity.id,
@@ -397,6 +420,8 @@ export function useRecordEdit(
     const after = await untilAnswered(true, () =>
       baseAt(saved.id, saved.record),
     );
+    for (const [key, value] of differences(at.item, after.item))
+      made.current.set(key, { value, at: answered.current });
     // Under another ID it has another page: whoever still is on this one goes
     // along.
     const record = after.shown,
@@ -404,7 +429,7 @@ export function useRecordEdit(
     if (record !== at.shown) {
       moveEdits(at.shown, record);
       nowAs.current = record;
-      if (here?.record === at.shown)
+      if (here?.record === at.shown && !here.rev)
         location.hash = writeAddress({ ...here, record });
     }
     return after;
@@ -413,14 +438,15 @@ export function useRecordEdit(
     const value = stored(field, next),
       was = stored(field, seen);
     const before = await base();
-    if (isIn(before.item, field) !== was) throw changedSince(field);
+    if (isIn(before.item, field) !== was) throw changedSince(words[field]);
+    if (isJudgement(field)) checkSeen(before.item);
     const after = await write(
       before,
       {
         ...changedItem(before.item, field, value),
         // It is about the plan as one sees it while one writes it.
         ...(field === "evidence"
-          ? { evidenceRevision: value && before.revision }
+          ? { evidenceRevision: value && detail.revision }
           : {}),
       },
       `Update: ${field === "title" ? value : before.item.title}`,
@@ -436,7 +462,7 @@ export function useRecordEdit(
   }
   async function saveGroup(group: string, was: string) {
     const place = await placeNow();
-    if (!place || place.group !== was) throw changedSince("group");
+    if (!place || place.group !== was) throw changedSince(words.group);
     // Each save says what it made of the entry: what somebody else made of it
     // since is another, and is not gone back over.
     const put = async (group: string, expectedEntry: string) => {
@@ -538,6 +564,7 @@ export function useRecordEdit(
   ) {
     const back = await next(async () => {
       const before = await base();
+      checkSeen(before.item);
       const after = await write(before, edit(before.item), label);
       return () =>
         write(
