@@ -1,6 +1,9 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
-
-# Pymtheg
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" height="96" alt="Pymtheg">
+  </picture>
+</h1>
 
 Pymtheg is a local tool for planning and checking software designs and for
 answering questions about existing code. You write a design in small `.pym`
