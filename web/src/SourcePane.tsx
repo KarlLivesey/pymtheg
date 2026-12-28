@@ -2,7 +2,14 @@
 // The source pane: one design edited as text or as blocks, with the text
 // editor's block menu, navigation and format actions, and the interface hint.
 import type React from "react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Form, Side } from "../../src/studio/designs-layout";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import type { EditorOffsets } from "../../src/studio/editor-offsets";
@@ -23,6 +30,9 @@ import { usePhone } from "./useCompactArchitecture";
 import { useTyping } from "./useTyping";
 import { useModal } from "./ui/useModal";
 import type { Over } from "../../src/studio/designs-layout";
+import { linesSaidOf, SaidInFile, useSaidIn } from "./questions/SaidInFile";
+import { threadOf } from "./questions/SaidRows";
+import { keyOf, type SaidLines } from "./said-marks";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 type Range = SourceRange | null;
@@ -49,6 +59,7 @@ export function SourcePane({
   below,
   file,
   path,
+  saidOf,
   deleted,
   current,
   clientId,
@@ -101,6 +112,15 @@ export function SourcePane({
   file: string;
   // Absolute path of the open file.
   path: string;
+  /** The file from the project's root, while its text is on the screen, and
+   * another number whenever something may have been said of it. */
+  saidOf: {
+    file: string | null;
+    round: string;
+    /** Another whenever the file is another on the disk, as after a save:
+     * the lines are found anew. */
+    disk: string | null | undefined;
+  };
   deleted: boolean;
   current: StudioRun | null;
   // Identifies runs started by this window.
@@ -186,6 +206,26 @@ export function SourcePane({
     [range, going],
   );
   const editorActions = useRef<EditorActions | null>(null);
+  const said = useSaidIn(saidOf.file, saidOf.round),
+    /** Where each stands, for the list; null while that is not open. */
+    [saidAt, setSaidAt] = useState<SaidLines | null>(null),
+    openSaid = () => setSaidAt(editorActions.current?.saidLines() ?? new Map());
+  const saidOn = useMemo(
+    () =>
+      said && {
+        disk: saidOf.disk,
+        lines: said.items.flatMap((row) =>
+          linesSaidOf(row).map((words) => ({
+            question: row.question,
+            words,
+            isYours: !!row.waitsForYou,
+          })),
+        ),
+      },
+    [said, saidOf.disk],
+  );
+  const saidAgain = useEffectEvent(() => saidAt && openSaid());
+  useEffect(() => void saidAgain(), [saidOn, value]);
   const picker = useModal(over === "block", () => onOver(null));
   const isPhone = usePhone();
   const isTypingNow = useTyping(frozen) && editorMode === "text";
@@ -346,6 +386,11 @@ export function SourcePane({
           onCheck={onCheckNow}
           onSave={onSave}
           onNavigate={onNavigate}
+          said={saidOn}
+          onSaid={(here) => {
+            if (here.length === 1) location.hash = threadOf(here[0]!.question);
+            else openSaid();
+          }}
           onFinding={findings?.total ? findings.move : undefined}
           found={found}
           goTo={goTo}
@@ -449,6 +494,19 @@ export function SourcePane({
           onAuto={setAuto}
           onUnfreeze={onUnfreeze}
         />
+        {said && !isTypingNow && (
+          <SaidInFile
+            said={said}
+            isOpen={!!saidAt}
+            onOpen={(isOpen) => (isOpen ? openSaid() : setSaidAt(null))}
+            linesOf={(question, words) =>
+              saidAt?.get(keyOf({ question, words })) ?? []
+            }
+            onGo={(line) => {
+              if (line) editorActions.current?.toLine(line);
+            }}
+          />
+        )}
       </InStatusBar>
       {below}
     </section>

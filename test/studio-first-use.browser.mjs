@@ -515,7 +515,106 @@ try {
   await page.goBack();
   await expect(short).toBeFocused();
   await expect(saidHere).toContainText("waits for an agent");
+  // Said about a line of a design, it has a flag there, which goes with the
+  // line. The bottom line lists all that is said in the file.
+  const design = "work-budget.pym",
+    lines = (await readFile(join(root, design), "utf8")).split("\n"),
+    alone = lines.findIndex(
+      (one, at) =>
+        at > 0 &&
+        one.trim() &&
+        // Not broken into two rows.
+        one.length < 40 &&
+        lines.filter((other) => other.trim() === one.trim()).length === 1,
+    );
+  for (const [words, line] of [
+    ["This line is hard to read", alone + 1],
+    ["This file is long", undefined],
+  ])
+    await sayFeedback({
+      root,
+      by: { name: "Claude", is: "agent" },
+      words,
+      about: [{ of: "file", path: design, ...(line ? { line } : {}) }],
+    });
+  await page.goto(
+    new URL(`/#view=designs&file=${design}&side=text`, app.url).href,
+  );
+  const flags = page.locator(".said-signs svg"),
+    inFile = page.getByRole("button", { name: /2 said here/ }),
+    ofFile = page.getByRole("group", { name: "Said in this file" });
+  await expect(flags).toHaveCount(1);
+  await inFile.press("Enter");
+  await expect(ofFile).toContainText(`line ${alone + 1}`);
+  await expect(ofFile).toContainText("of the whole file");
+  await page.keyboard.press("Escape");
+  await expect(inFile).toBeFocused();
+  const text = page.getByRole("textbox", { name: "Specification source" });
+  await text.press("ControlOrMeta+Home");
+  await page.keyboard.press("Enter");
+  await expect(flags).toHaveCount(1);
+  await inFile.press("Enter");
+  await expect(ofFile).toContainText(`line ${alone + 2}`);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await flags.click();
+  await expect(thread).toContainText("This line is hard to read");
+  await page.goBack();
+  await expect(flags).toHaveCount(1);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  // Whatever is done to the line, the flag and the list say the same of it.
+  const flagged = () =>
+    page.evaluate(() => {
+      const top = (one) => Math.round(one.getBoundingClientRect().top);
+      const numbers = new Map(
+        [...document.querySelectorAll(".cm-lineNumbers .cm-gutterElement")]
+          .filter((one) => one.style.visibility !== "hidden")
+          .map((one) => [top(one), Number(one.textContent)]),
+      );
+      return [...document.querySelectorAll(".said-signs svg")].map((flag) =>
+        numbers.get(top(flag.closest(".cm-gutterElement"))),
+      );
+    });
+  const at = alone + 2,
+    mod = "ControlOrMeta+",
+    found = [],
+    meant = [];
+  for (const [edit, keys, line, orElse] of [
+    ["duplicated", ["Shift+Alt+ArrowDown"], null, "2 lines have these words"],
+    ["one of the two deleted", [`${mod}Shift+K`], at],
+    ["cut", ["Home", "Shift+ArrowDown", `${mod}x`], null, "its line is gone"],
+    ["pasted at the top", [`${mod}Home`, `${mod}v`], 1],
+    ["edited", ["ArrowUp", "End", "x"], 1],
+    ["the edited one moved down", ["Alt+ArrowDown"], 2],
+    ["a line above the edited one", ["Home", "Enter"], 3],
+    [
+      "the edited one deleted, beside another with its words",
+      ["End", "Shift+Alt+ArrowDown", `${mod}Shift+K`],
+      null,
+      "its line is gone",
+    ],
+    ["pasted again", [`${mod}Home`, `${mod}v`], 1],
+    ["edited again", ["ArrowUp", "End", "x"], 1],
+  ]) {
+    await text.focus();
+    for (const key of keys) await page.keyboard.press(key);
+    const flagsNow = await flagged();
+    await inFile.press("Enter");
+    const list = await ofFile.innerText();
+    await page.keyboard.press("Escape");
+    const says = orElse ?? `line ${line} ·`;
+    found.push([edit, flagsNow, list.includes(says) ? says : list]);
+    meant.push([edit, line ? [line] : [], says]);
+  }
+  expect(found).toEqual(meant);
+  // Back leads to the line, however far down it is.
+  await text.press(`${mod}Home`);
+  await page.keyboard.insertText("\n".repeat(300));
+  await inFile.press("Enter");
+  await ofFile.getByRole("link", { name: "This line is hard to read" }).click();
+  await expect(thread).toContainText("This line is hard to read");
+  await page.goBack();
+  await expect(flags).toBeInViewport();
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",
   );

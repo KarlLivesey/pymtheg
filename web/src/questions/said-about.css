@@ -1,24 +1,24 @@
 /* SPDX-License-Identifier: MIT */
-.said-about ul {
+.said-rows {
   display: grid;
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.said-about li {
+.said-rows li {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   gap: 0 var(--space-2);
 }
-.said-about a {
+.said-rows a {
   overflow-wrap: anywhere;
 }
-.said-about small {
+.said-rows small {
   display: block;
   color: var(--ink-2);
 }
-.said-about small[data-yours] {
+.said-rows small[data-yours] {
   color: var(--lichen);
   font-weight: 600;
 }
@@ -26,6 +26,27 @@
   display: block;
   margin-top: var(--space-2);
 }
-.said-about > button + ul {
+.said-about > button + .said-rows {
   margin-top: var(--space-2);
+}
+/* From the line at the bottom it opens upwards. */
+.said-in-file .popover-panel {
+  top: auto;
+  bottom: calc(100% + 4px);
+  color: var(--ink);
+  white-space: normal;
+}
+.said-in-file .question-sign {
+  margin: 0;
+  vertical-align: -3px;
+}
+.said-signs .cm-gutterElement {
+  padding: 4px 1px 0;
+  cursor: pointer;
+}
+.said-signs .question-sign {
+  display: block;
+  width: 13px;
+  height: 13px;
+  margin: 0;
 }

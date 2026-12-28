@@ -4,6 +4,7 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { isFileError } from "../shared/file-errors.js";
+import { linesOfWords, wordsOf } from "../shared/line-words.js";
 
 /** A file of the project as it is now; none where it cannot be read, or where
  * a link leads out of the project. */
@@ -19,12 +20,6 @@ export function projectText(root: string, path: string): string | undefined {
   }
 }
 const linesOf = (text: string) => text.split(/\r?\n/);
-/** What of a line is kept to know it by. Of a long one it is the beginning,
- * which another line can have as well (`isCut`). */
-const kept = 500;
-const wordsOf = (line: string) => line.trim().slice(0, kept);
-export const isCut = (words: string) => words.length >= kept;
-
 export const lineCount = (text: string) => linesOf(text).length;
 export const wordsAt = (text: string, line: number) =>
   wordsOf(linesOf(text)[line - 1] ?? "");
@@ -59,14 +54,13 @@ export function lookUp(
   return (path) => files.get(path);
 }
 function findIn(text: string, wanted: ReadonlySet<string>) {
-  const found = new Map<string, FoundWords>();
-  for (const words of wanted) found.set(words, { lines: [], around: [] });
-  if (!wanted.size) return found;
-  const lines = linesOf(text);
-  for (const [index, line] of lines.entries())
-    found.get(wordsOf(line))?.lines.push(index + 1);
-  for (const one of found.values())
-    if (one.lines.length === 1) one.around = linesAround(lines, one.lines[0]!);
+  const lines = wanted.size ? linesOf(text) : [],
+    found = new Map<string, FoundWords>();
+  for (const [words, at] of linesOfWords(lines, wanted))
+    found.set(words, {
+      lines: at,
+      around: at.length === 1 ? linesAround(lines, at[0]!) : [],
+    });
   return found;
 }
 /** A line with those beside it. */
