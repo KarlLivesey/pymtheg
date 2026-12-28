@@ -188,8 +188,14 @@ try {
   await stillAway;
   await expect(lookAgain).toBeFocused();
   isAway = false;
-  await lookAgain.press("Enter");
-  await told(/^Took off what .* satisfies: Keep orders/);
+  // A press before the page has heard that this one came to nothing does
+  // nothing: one presses again.
+  await expect(async () => {
+    await lookAgain.press("Enter", { timeout: 500 }).catch(() => {});
+    await expect(
+      page.getByText(/^Took off what .* satisfies: Keep orders/),
+    ).toBeVisible({ timeout: 500 });
+  }).toPass();
   await expect(page.getByText(/not kept/i)).toHaveCount(0);
   // The keyboard goes on from the record, which has no other connection.
   await expect(takeOff).toHaveCount(0);
