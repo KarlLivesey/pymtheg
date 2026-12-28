@@ -4,7 +4,7 @@ import * as graphStore from "../graph/store.js";
 import { functionDesignOf, type FunctionDesign } from "./function-design.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import { progressContext } from "./plan-progress.js";
-import { bare, type PlanRecords } from "./plan-records-read.js";
+import { bare, earlierIds, type PlanRecords } from "./plan-records-read.js";
 import { contentHash } from "./plan-entity.js";
 import { recordHistory } from "./plan-rows.js";
 import { withPlan } from "./plan-snapshot.js";
@@ -218,9 +218,7 @@ export async function planItemDetail(
     };
     // The versions it was in under this ID or an earlier one that no other
     // record has now.
-    const earlier = (record.previousIds ?? []).filter(
-      (one) => !snapshot.records.record(one),
-    );
+    const earlier = earlierIds(snapshot.records, record);
     const history = table.itemHistory(
       store.db,
       [id, ...earlier],

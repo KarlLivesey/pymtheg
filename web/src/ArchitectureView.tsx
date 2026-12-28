@@ -1240,7 +1240,7 @@ export function ArchitectureView({
                   startPlanning={startPlanning}
                   editDocument={editDocument}
                   isYours={isYours}
-                  said={{ waits: saidWaits, round: questions.round }}
+                  said={{ waits: saidWaits, round: questions.saidRound }}
                   onSay={onAsk}
                   onRecordRemoved={(id) => {
                     closeSelection();

@@ -36,20 +36,27 @@ export function SaidAbout({
   /** By its ID in the plan. */
   record: string;
   /** Another number whenever something may have been said. */
-  round: number;
+  round: string;
 }) {
   const [back] = useState(() =>
     left?.entry === entryKey() ? left : undefined,
   );
-  const [isAll, setAll] = useState(!!back?.isAll),
-    [withResolved, setWithResolved] = useState(!!back?.withResolved),
+  const [isAllNow, setAll] = useState<boolean>(),
+    [withResolvedNow, setWithResolved] = useState<boolean>(),
     [again, setAgain] = useState(0);
   const as = asYou(useYourName());
   const { value, error } = useRead<SaidPage>(
-    `questions/said?record=${encodeURIComponent(record)}&limit=${isAll || withResolved ? most : atFirst}${withResolved ? "&resolved=1" : ""}${as}`,
+    `questions/said?record=${encodeURIComponent(record)}&limit=${isAllNow || withResolvedNow || back ? most : atFirst}${withResolvedNow || back ? "&resolved=1" : ""}${as}`,
     `${round} ${again}`,
     record + as,
   );
+  const items = value?.items ?? [],
+    waiting = items.filter(({ waitsFor }) => waitsFor !== undefined),
+    over = items.filter(({ waitsFor }) => waitsFor === undefined);
+  // What one came from is shown, wherever it is by now.
+  const isIt = ({ question }: SaidRow) => question === back?.question,
+    isAll = isAllNow ?? (!!back?.isAll || waiting.findIndex(isIt) >= atFirst),
+    withResolved = withResolvedNow ?? (!!back?.withResolved || over.some(isIt));
   const section = useRef<HTMLElement>(null),
     isRead = !!value;
   useEffect(() => {
@@ -64,9 +71,7 @@ export function SaidAbout({
       <NotRead error={error} rows={1} onRetry={() => setAgain((n) => n + 1)} />
     );
   if (!value || !(value.open + value.resolved)) return null;
-  const { items, open, resolved, readAs } = value,
-    waiting = items.filter(({ waitsFor }) => waitsFor !== undefined),
-    over = items.filter(({ waitsFor }) => waitsFor === undefined);
+  const { open, resolved, readAs } = value;
   return (
     <section
       ref={section}

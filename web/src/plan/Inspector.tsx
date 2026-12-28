@@ -20,7 +20,7 @@ import { object, planEdit, type Detail } from "../ArchitectureViewData";
 import { readUntilAnswered } from "../api";
 import type { OpenCode } from "../CodeLinkActions";
 import { CopyId } from "../CopyId";
-import { shownRecordId } from "../display";
+import { recordId, shownRecordId } from "../display";
 import { FunctionDesignSummary } from "../FunctionDesign";
 import type { RecordInVersion } from "../../../src/shared/plan-list";
 import { useRead } from "../home/useRead";
@@ -117,12 +117,14 @@ export function Inspector({
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
   /** What was said about it: whether some of it waits for whoever looks. */
-  said: { waits: SaidWaits; round: number };
+  said: { waits: SaidWaits; round: string };
   onSay: () => void;
 }) {
   const { entity, edges, impact, parts } = detail;
   const data = object(detail.data) ? detail.data : {};
   const id = typeof data.id === "string" ? data.id : shownRecordId(entity.id);
+  /** Whole, to compare it by. */
+  const planId = typeof data.id === "string" ? data.id : recordId(entity.id);
   const evidence = typeof data.evidence === "string" && data.evidence;
   const was = Array.isArray(data.previousIds) ? data.previousIds : [];
   const location = object(data.location) ? data.location : {};
@@ -597,7 +599,7 @@ export function Inspector({
           </a>
         </p>
       )}
-      {!answer && next && stands && !(isIdle && said.waits(id)) && (
+      {!answer && next && stands && !(isIdle && said.waits(planId)) && (
         <NextStep
           next={next}
           stands={stands}
@@ -630,7 +632,9 @@ export function Inspector({
           </InPlace>
         )}
       </div>
-      {!past && <SaidAbout key={`said ${id}`} record={id} round={said.round} />}
+      {!past && (
+        <SaidAbout key={`said ${id}`} record={planId} round={said.round} />
+      )}
       {!past && !question && (asked.why > 0 || !isAllTold(why, answer)) && (
         <WhyPart
           key={`why ${id}`}

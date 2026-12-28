@@ -493,14 +493,28 @@ try {
   await saidHere.getByRole("link", { name: "It is slow" }).press("Enter");
   await thread.getByRole("button", { name: "It is resolved" }).click();
   await expect(thread).toContainText("You resolved it");
+  // Resolved meanwhile, it is among those; answered, it has moved down.
   await page.goBack();
-  await expect(saidHere.getByRole("link")).toHaveCount(1);
-  await saidHere.getByRole("link").press("Enter");
-  await expect(thread).toContainText("The name is too short");
-  await page.goBack();
-  await expect(saidHere.getByRole("link")).toBeFocused();
-  await saidHere.getByRole("button", { name: "1 resolved" }).press("Enter");
+  await expect(
+    saidHere.getByRole("link", { name: "It is slow" }),
+  ).toBeFocused();
   await expect(saidHere).toContainText("You resolved it");
+  for (let n = 1; n < 6; n++)
+    await sayFeedback({
+      root,
+      by: { name: "Claude", is: "agent" },
+      words: `Remark ${n}`,
+      about,
+    });
+  await expect(saidHere).toContainText("1 more");
+  const short = saidHere.getByRole("link", { name: "The name is too short" });
+  await short.press("Enter");
+  await thread.getByLabel("Your word to it").fill("Which one?");
+  await thread.getByRole("button", { name: "Reply" }).click();
+  await expect(thread).toContainText("Which one?");
+  await page.goBack();
+  await expect(short).toBeFocused();
+  await expect(saidHere).toContainText("waits for an agent");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",
