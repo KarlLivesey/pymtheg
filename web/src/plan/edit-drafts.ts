@@ -61,17 +61,18 @@ export function dropIfKept(of: string, isKept: (words: string) => boolean) {
 export const beginEdit = (of: string, was: string, words = was) =>
   keepEdit(of, { words, was, isAsked: true });
 
-let underWay = 0;
+const underWay = new Set<Promise<unknown>>();
 /** Counts as unsaved until it is known what became of it. */
 export function holdUntilKnown(saving: Promise<unknown>) {
-  underWay++;
+  underWay.add(saving);
   guard();
   const end = () => {
-    underWay--;
+    underWay.delete(saving);
     guard();
   };
   void saving.then(end, end);
 }
+export const untilKnown = () => Promise.allSettled(underWay);
 /** The browser asks before the page goes with something that is not known to be
  * kept. */
 const warn = (event: BeforeUnloadEvent) => {
@@ -80,7 +81,7 @@ const warn = (event: BeforeUnloadEvent) => {
 };
 function guard() {
   const isUnsaved =
-    underWay > 0 ||
+    underWay.size > 0 ||
     edits
       .all()
       .some(

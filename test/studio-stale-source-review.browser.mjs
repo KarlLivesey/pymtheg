@@ -86,6 +86,16 @@ try {
     [sent[0].key, false],
     [sent[0].key, true],
   ]);
+  // Of what was chosen nothing more is said either.
+  await page.unroute("**/api/architecture/plan");
+  await interceptFirst(page, "**/api/architecture/plan", (route) =>
+    route.abort(),
+  );
+  await page.getByRole("button", { name: "Change status" }).click();
+  await page.getByRole("menuitem", { name: "superseded", exact: true }).click();
+  await expect(detail.locator(".in-place-refused")).toHaveText(
+    /^\s*It is not known whether/,
+  );
   console.log(
     "A part of a design that changed before it was chosen is not kept as it was, and is as it is now.",
   );

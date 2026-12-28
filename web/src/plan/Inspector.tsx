@@ -572,7 +572,7 @@ export function Inspector({
             </small>
             {refused && (
               <span role="alert" className="in-place-refused">
-                {notKept(refused)} {refused.reason}
+                {!refused.isUnknown && notKept(refused)} {refused.reason}
               </span>
             )}
           </dd>

@@ -54,6 +54,7 @@ import { NewLine } from "./plan/NewLine";
 import { beginNewDraft } from "./plan/new-draft";
 import { showOf, viewOf, type ViewRequest } from "./usePlaces";
 import { readAddress, type Address } from "./address";
+import { untilKnown } from "./plan/edit-drafts";
 import type { How } from "./useAddress";
 import type { Ask } from "./useAddress";
 import { PlanViews } from "./PlanViews";
@@ -438,6 +439,11 @@ export function ArchitectureView({
             again === target || (await lookupEntity(at.id, again.id));
           if (goneOn()) return;
           if (kept) return inspect(again.id, at, again.label, again !== target);
+          // Not gone if a save of one's own is giving it another ID: then the
+          // address names that one by the time the save is known.
+          await untilKnown();
+          const named = readAddress(location.hash)?.record;
+          if (goneOn() || (named && named !== again.id)) return;
         }
         if (target) cancelSelection();
         closeOpened();

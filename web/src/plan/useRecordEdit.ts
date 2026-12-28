@@ -47,11 +47,14 @@ export type RecordField =
   | DesignField
   | PlaceField;
 export type EditedField = RecordField | "group";
+/** What one said of a field, and what it is newer than. */
 interface Told {
   value: string;
   saved: boolean;
-  /** What was read when it was saved: shown until that is read anew. */
-  from?: string | undefined;
+  /** What the field had as one said it. */
+  over: string[];
+  /** The versions read by then, and those one's own saves made. */
+  versions: (string | undefined)[];
 }
 /** The record as it was saved last. */
 export interface Base {
@@ -181,6 +184,8 @@ export function useRecordEdit(
     field: ChosenField;
     value: string;
     reason: string;
+    /** Nobody could say whether it was kept. */
+    isUnknown: boolean;
   }>();
   const now = useRef({ detail, place });
   useEffect(() => {
@@ -205,10 +210,10 @@ export function useRecordEdit(
   /** The focus was on "Look again", which goes with the answer. */
   const hasLooked = useRef(false);
   /** Takes back, and leaves the focus where it was unless one had to look. */
-  async function takeBack(undo: () => Promise<unknown>, focus: () => void) {
+  async function takeBack<T>(undo: () => Promise<T>, focus: () => void) {
     hasLooked.current = false;
     try {
-      await next(undo);
+      return await next(undo);
     } catch (error) {
       throw error instanceof ApiError ? Error(reasonOf(error)) : error;
     } finally {
@@ -315,11 +320,38 @@ export function useRecordEdit(
 
   const readOf = (field: EditedField) =>
     field === "group" ? now.current.place?.entry : now.current.detail.revision;
-  /** What to show of a field: what was kept, until it has been read. */
+  const ownOf = (field: EditedField) =>
+    field === "group"
+      ? (now.current.place?.group ?? "")
+      : stored(field, isIn(planEdit(now.current.detail).item, field));
+  /** What to show of a field: what one said, until anything newer is read. Not
+   * yet saved, that is another value than the ones one said it over. */
   function valueOf(field: EditedField, own: string) {
     const last = told[field];
     const read = field === "group" ? place?.entry : detail.revision;
-    return last && (!last.saved || last.from === read) ? last.value : own;
+    return last &&
+      (last.versions.includes(read) || (!last.saved && last.over.includes(own)))
+      ? last.value
+      : own;
+  }
+  /** A save of one's own made this version. What one has said since stays. */
+  function settle(
+    field: EditedField,
+    value: string,
+    made: (string | undefined)[],
+    said?: Told,
+  ) {
+    setTold((old) => {
+      const last = old[field],
+        versions = [...(last?.versions ?? []), ...made];
+      return {
+        ...old,
+        [field]:
+          last && !last.saved && last !== said
+            ? { ...last, over: [...last.over, value], versions }
+            : { value, saved: true, over: [], versions },
+      };
+    });
   }
 
   function base(): Base {
@@ -339,6 +371,7 @@ export function useRecordEdit(
     /** Puts the record back as this revision has it. */
     backTo?: string,
   ) {
+    const seenAt = now.current.detail.revision;
     const saved = await saveOnce<{ id: string; record: string }>(
       "architecture/plan",
       {
@@ -366,12 +399,39 @@ export function useRecordEdit(
       if (here?.record === at.shown)
         location.hash = writeAddress({ ...here, record });
     }
-    return (left.current = {
+    const after: Base = {
       ...edit,
       shown: record,
       revision: stored.revision,
-      from: now.current.detail.revision,
-    });
+    };
+    // Another version was read while the answer was on its way: whether it is
+    // older than this save or newer cannot be told. The next one goes by what
+    // stands there now.
+    const from = now.current.detail.revision;
+    left.current =
+      from === seenAt || from === saved.id
+        ? { ...after, from }
+        : await standsNow(record, from);
+    return after;
+  }
+  async function standsNow(record: string, from: string) {
+    try {
+      const { activeRevision } = (await api("architecture?summary=1")) as {
+          activeRevision: string;
+        },
+        read = await readRecord(activeRevision, record, never, (path, signal) =>
+          api(path, undefined, signal),
+        );
+      return {
+        ...planEdit(read),
+        shown: record,
+        revision: read.revision,
+        from,
+      };
+    } catch {
+      // What the page has read goes for it.
+      return undefined;
+    }
   }
   async function saveField(field: RecordField, next: string, seen: string) {
     const value = stored(field, next),
@@ -389,13 +449,17 @@ export function useRecordEdit(
       },
       `Update: ${field === "title" ? value : before.item.title}`,
     );
-    return async () => {
-      await write(
-        after,
-        before.item,
-        `Undo: ${before.item.title}`,
-        before.revision,
-      );
+    return {
+      made: after.revision,
+      undo: async () =>
+        (
+          await write(
+            after,
+            before.item,
+            `Undo: ${before.item.title}`,
+            before.revision,
+          )
+        ).revision,
     };
   }
   async function saveGroup(group: string, was: string) {
@@ -415,9 +479,7 @@ export function useRecordEdit(
       return entered[name]!;
     };
     const entry = await put(group, place.entry);
-    return async () => {
-      await put(was, entry);
-    };
+    return { made: entry, undo: () => put(was, entry) };
   }
 
   /** Keeps `value` where one saw `was`. */
@@ -429,12 +491,14 @@ export function useRecordEdit(
     if (value === was && field === "tickets") return dropEdit(of, editNow(of));
     const sent: Edit = { words: value, was, isSent: true };
     if (!isChosen(field)) keepEdit(of, sent);
-    setTold((old) => ({ ...old, [field]: { value, saved: false } }));
-    const settle = (value: string) =>
-      setTold((old) => ({
-        ...old,
-        [field]: { value, saved: true, from: readOf(field) },
-      }));
+    const before = told[field];
+    const said: Told = {
+      value,
+      saved: false,
+      over: [ownOf(field), was],
+      versions: [...(before?.versions ?? []), readOf(field)],
+    };
+    setTold((old) => ({ ...old, [field]: said }));
     const toField = () =>
       top.current?.parentElement
         ?.querySelector<HTMLElement>(
@@ -442,18 +506,18 @@ export function useRecordEdit(
         )
         ?.focus();
     const ofNow = () => (field === "id" ? of : editOf(nowAs.current, field));
-    void next<() => Promise<void>>(() =>
+    void next(() =>
       field === "group" ? saveGroup(value, was) : saveField(field, value, was),
     ).then(
-      (undo) => {
-        settle(value);
+      ({ made, undo }) => {
+        settle(field, value, [made], said);
         dropEdit(ofNow(), sent);
         if (isFocusFree()) toField();
         tellDone({
           text: `Changed the ${words[field]} of ${name}`,
           undo: async () => {
-            await takeBack(undo, toField);
-            settle(was);
+            const seen = readOf(field);
+            settle(field, was, [seen, await takeBack(undo, toField)]);
           },
           here: () => !!top.current?.getClientRects().length,
           focus: toField,
@@ -462,9 +526,17 @@ export function useRecordEdit(
       (error: unknown) => {
         const reason = reasonOf(error);
         if (isFocusFree()) toField();
-        setTold((old) => ({ ...old, [field]: undefined }));
+        setTold((old) =>
+          old[field] === said ? { ...old, [field]: undefined } : old,
+        );
         const newer = editNow(ofNow());
-        if (isChosen(field)) setRefused({ field, value, reason });
+        if (isChosen(field))
+          setRefused({
+            field,
+            value,
+            reason,
+            isUnknown: error instanceof NotKnown,
+          });
         else if (newer && newer !== sent) {
           // One writes on already: against what stands there after all.
           if (!newer.isSent) keepEdit(ofNow(), { ...newer, was });
@@ -521,7 +593,9 @@ export function useRecordEdit(
     const focus = () => toAdd(top.current?.parentElement);
     tellDone({
       text: done,
-      undo: () => takeBack(back, focus),
+      undo: async () => {
+        await takeBack(back, focus);
+      },
       here: () => !!top.current?.getClientRects().length,
       focus,
     });

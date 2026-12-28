@@ -240,12 +240,19 @@ try {
     mine.target,
     "another",
   );
+  // The page has read theirs before it hears of its own.
+  await expect(page.locator('[data-field="owner"]')).toContainText("somebody");
   isAway = false;
   await lookAgain.press("Enter");
   await told(/^Now .* calls “Keep orders”/);
   await page.getByRole("button", { name: /^Undo/ }).click();
   await told(/^Not taken back: The record was changed elsewhere since/);
   await expect(page.locator(".architecture-detail")).toContainText("somebody");
+  // What one says next goes by what stands there, not by one's own save.
+  await page.getByRole("button", { name: "Change owner" }).click();
+  await page.getByLabel("owner", { exact: true }).fill("someone new");
+  await page.keyboard.press("Enter");
+  await told(/^Changed the owner of /);
   // Nor does the server go back over it.
   const theirs = await stored();
   await assert.rejects(
@@ -332,7 +339,18 @@ try {
     .locator('[data-field="id"]')
     .getByRole("button", { name: "Throw it away" })
     .click();
-  // That was all of it.
+  // That was all of it. The page has read that there is no R1 any more by the
+  // time it hears that this was its own doing.
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    const noR1 = page.waitForResponse(
+      async (response) =>
+        /entities\?.*id=plan%3AR1$/.test(response.url()) &&
+        !(await response.json()).entities.length,
+    );
+    const response = await route.fetch();
+    await noR1;
+    await route.fulfill({ response });
+  });
   await write("Change its ID", "its ID", "TRACK");
   await expect(page).toHaveURL(/record=plan:TRACK/);
   await expect(unkept).toBeVisible();

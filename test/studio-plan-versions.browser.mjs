@@ -623,18 +623,26 @@ try {
     groupHere = itsPage.locator('[data-field="group"]');
   await interceptFirst(page, "**/api/plan-versions", async (route) => {
     await route.fetch();
+    // The page has read theirs by the time of the answer.
+    const theirs = page.waitForResponse(
+      async (response) =>
+        response.url().includes("/api/architecture/record-in-version?") &&
+        (await response.json()).place?.group === "theirs",
+    );
     await changePlanVersion({
       root,
       source: "Test",
       action: "plan",
       items: [{ item: inFullId, group: "theirs" }],
     });
+    await theirs;
     await route.abort();
   });
   await groupHere.getByRole("button", { name: "Change group" }).click();
   await itsPage.getByLabel("group", { exact: true }).fill("soon");
   await page.keyboard.press("Enter");
   await expect(page.getByText(/^Changed the group of /)).toBeVisible();
+  await expect(groupHere).toContainText("theirs");
   await page.getByRole("button", { name: /^Undo/ }).click();
   await expect(page.getByText(/^Not taken back: /)).toBeVisible();
   await expect(groupHere).toContainText("theirs");
