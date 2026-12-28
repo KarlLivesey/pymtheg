@@ -169,18 +169,21 @@ try {
         if (isDone) await route.fetch();
         await route.abort();
       });
-  await lose("**/api/architecture/plan", true);
+  // While Studio is away, what became of a save cannot be asked either.
   let isAway = true;
-  await page.route("**/api/architecture?summary=1", (route) =>
-    isAway ? route.abort() : route.fallback(),
+  await page.route("**/api/architecture/plan", (route) =>
+    isAway && route.request().postDataJSON().once.asks
+      ? route.abort()
+      : route.fallback(),
   );
+  await lose("**/api/architecture/plan", true);
   await takeOff.press("Enter");
   await expect(
     page.getByText("It is not known whether that was kept"),
   ).toBeVisible();
   // While Studio is away the focus stays there.
   const lookAgain = page.getByRole("button", { name: "Look again" });
-  const stillAway = page.waitForRequest("**/api/architecture?summary=1");
+  const stillAway = page.waitForRequest("**/api/architecture/plan");
   await lookAgain.press("Enter");
   await stillAway;
   await expect(lookAgain).toBeFocused();
@@ -239,8 +242,9 @@ try {
   );
   isAway = false;
   await lookAgain.press("Enter");
-  await told(/^Now .* calls “Keep orders”. The record was changed elsewhere/);
-  await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  await told(/^Now .* calls “Keep orders”/);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await told(/^Not taken back: The record was changed elsewhere since/);
   await expect(page.locator(".architecture-detail")).toContainText("somebody");
   // Nor does the server go back over it.
   const theirs = await stored();

@@ -12,7 +12,7 @@ import {
   type SourceSelection,
 } from "../../../src/shared/source-contracts";
 import { linkedTextChange } from "../../../src/architecture/text-change";
-import { api } from "../api";
+import { api, notKept } from "../api";
 import { Button } from "../ui/Button";
 
 type Part = ReturnType<typeof sourceContractDetailSchema.parse>;
@@ -86,7 +86,7 @@ export function DesignParts({
       if (root.current?.contains(document.activeElement))
         record?.querySelector("h2")?.focus({ preventScroll: true });
     } catch (error) {
-      setRefused(reasonOf(error));
+      setRefused(notKept(error));
       // What was looked at is another by now, or was read too long ago.
       readAgain();
     } finally {
@@ -177,10 +177,16 @@ export function DesignParts({
           )}
         </>
       )}
-      {refused && <p role="alert">Not kept: {refused}</p>}
+      {refused && <p role="alert">{refused}</p>}
     </section>
   );
 }
+
+/** "a uses", "a and b use", "a, b and c use". */
+const theyUse = (names: readonly string[]) =>
+  names.length < 2
+    ? `${names.join("")} uses`
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)} use`;
 
 function ChangedPart({
   id,
@@ -204,9 +210,8 @@ function ChangedPart({
     <div className="design-part" data-changed={id}>
       <p>
         <strong>{partName(id)}</strong> in {fileOf(id)}
-        {usedBy.length > 0 &&
-          `, which ${usedBy.map(partName).join(", ")} uses,`}{" "}
-        is another now.{" "}
+        {usedBy.length > 0 && `, which ${theyUse(usedBy.map(partName))},`} is
+        another now.{" "}
         <button
           type="button"
           className="text-link"

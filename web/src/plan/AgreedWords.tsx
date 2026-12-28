@@ -6,6 +6,7 @@ import {
   planItemSchema,
   type PlanItem,
 } from "../../../src/architecture/schema";
+import { notKept } from "../api";
 import { Button } from "../ui/Button";
 import { usePanelRead } from "../usePanelRead";
 
@@ -56,7 +57,7 @@ export function AgreedWords({
     try {
       await onPutBack({ title, detail, acceptance });
     } catch (reason) {
-      setTrouble(reason instanceof Error ? reason.message : String(reason));
+      setTrouble(notKept(reason));
       setSaving(false);
     }
   }
@@ -126,7 +127,7 @@ export function AgreedWords({
           Put the old words back
         </Button>
       </div>
-      {trouble && <p role="alert">Not kept: {trouble}</p>}
+      {trouble && <p role="alert">{trouble}</p>}
     </section>
   );
 }

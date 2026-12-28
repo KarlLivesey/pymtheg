@@ -16,8 +16,9 @@ const root = await mkdtemp(join(tmpdir(), "pym-source-plan-ui-")),
 let app, browser;
 try {
   await initializeWorkspace(root, "Source planning");
+  // Two that use the same type: it changes for both.
   const original =
-    "type Order = { amount: Nat };\nflow charge(order: Order) -> Bool { return order.amount > 0; }\n";
+    "type Order = { amount: Nat };\nflow charge(order: Order) -> Bool { return order.amount > 0; }\nflow refund(order: Order) -> Bool { return order.amount > 1; }\n";
   await writeFile(join(root, "pay.pym"), original);
   app = await startStudio({ path: root });
   browser = await browserType().launch({
@@ -47,6 +48,16 @@ try {
     .click();
   await expect(adding).toHaveCount(0);
   await expect(page.getByText(/^Now R1 needs “charge”/)).toBeVisible();
+  // The other of the two, whose answer is lost.
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await (await connectWith(page, "refund"))
+    .getByRole("group", { name: "Parts of designs" })
+    .getByRole("button", { name: "refund", exact: true })
+    .click();
+  await expect(page.getByText(/^Now R1 needs “refund”/)).toBeVisible();
   console.log("Saved source-linked plan");
   const saved = await queries.architectureOverview(app.service.architecture);
   const entity = saved.index.entities.find((e) => e.kind === "requirement");
@@ -74,7 +85,7 @@ try {
     .click();
   const designs = page.getByRole("region", { name: "Its designs" });
   await expect(designs).toContainText(
-    "Order in pay.pym, which charge uses, is another now.",
+    "Order in pay.pym, which charge and refund use, is another now.",
   );
   console.log("Found source drift in Attention");
   // Taken off and put back, it is as it was: what changed since is told still,
@@ -142,7 +153,13 @@ try {
   await fits.click();
   await expect(designs.getByRole("alert")).toContainText("Not kept:");
   assert.deepEqual(await stored(), linked);
+  // What arrived is told as kept, though its answer was lost.
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
   await fits.click();
+  await expect(page.getByText(/^Said that R1 still fits/)).toBeVisible();
   await expect(designs).toHaveCount(0);
   await page.getByRole("button", { name: /^Undo/ }).click();
   await expect(designs).toContainText("Order in pay.pym");

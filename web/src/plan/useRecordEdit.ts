@@ -20,7 +20,6 @@ import { functionDesignOf } from "../../../src/architecture/function-design";
 import { designFields, type DesignField } from "./HowItWorks";
 import { toAdd } from "./to-add";
 import { isFocusFree } from "./focus-free";
-import { isJustAsSent, whatStands } from "./what-stands";
 import {
   dropEdit,
   dropIfKept,
@@ -150,9 +149,6 @@ function changedItem(
   return { ...rest, tickets: names };
 }
 const never = new AbortController().signal;
-/** Going back would take away what somebody else did since. */
-const noWayBack =
-  ". The record was changed elsewhere since, so there is no Undo here.";
 /** What stands there is not what one saw. */
 class ChangedElsewhere extends Error {}
 const changedSince = (field: EditedField) =>
@@ -238,32 +234,53 @@ export function useRecordEdit(
         },
       });
     });
-  /** Reads the record, by the first of its names that is there, until that is
-   * answered. */
-  async function readSurely(
-    revision: string | undefined,
-    [name, ...others]: readonly string[],
-  ): Promise<Detail> {
+  /** Tries until Studio answers; between, one looks again. What it refuses is
+   * an answer. */
+  async function untilAnswered<T>(
+    isKept: boolean,
+    ask: () => Promise<T>,
+  ): Promise<T> {
     for (;;)
       try {
-        const at =
-          revision ??
-          ((await api("architecture?summary=1")) as { activeRevision: string })
-            .activeRevision;
-        const read = await readRecord(at, name!, never, (path, signal) =>
-          api(path, undefined, signal),
-        );
+        const answer = await ask();
         setUnsure(undefined);
-        return read;
+        return answer;
       } catch (error) {
-        if (others.length && error instanceof ApiError && error.status === 404)
-          return readSurely(revision, others);
         if (isAnswer(error)) {
           setUnsure(undefined);
-          throw error;
+          // The Studio it was sent to has ended, and what it knew with it.
+          throw error instanceof ApiError && error.status === 401
+            ? new NotKnown()
+            : error;
         }
-        await untilAsked(revision !== undefined);
+        await untilAsked(isKept);
       }
+  }
+  /** Saves with a key of its own. Where no answer comes, what became of it is
+   * asked by that key: nothing is ever sent to be done a second time. */
+  async function saveOnce<T extends object>(
+    path: string,
+    data: object,
+  ): Promise<T> {
+    const once = { key: crypto.randomUUID(), again: false };
+    let lost: unknown;
+    try {
+      return (await api(path, { ...data, once })) as T;
+    } catch (error) {
+      if (isAnswer(error)) throw error;
+      lost = error;
+    }
+    const answer = await untilAnswered(
+      false,
+      () =>
+        api(path, {
+          ...data,
+          once: { ...once, again: true, asks: true },
+        }) as Promise<T | { neverCame: true } | { notKnown: true }>,
+    );
+    if ("neverCame" in answer) throw lost;
+    if ("notKnown" in answer) throw new NotKnown();
+    return answer;
   }
   const waiting = useRef<Promise<unknown>>(Promise.resolve());
   /** After what is under way, which never fails here. */
@@ -322,32 +339,23 @@ export function useRecordEdit(
     /** Puts the record back as this revision has it. */
     backTo?: string,
   ) {
-    let saved: { id: string; record: string } | undefined, lost: unknown;
-    try {
-      saved = (await api("architecture/plan", {
+    const saved = await saveOnce<{ id: string; record: string }>(
+      "architecture/plan",
+      {
         revision: at.revision,
         target: { ...at.target, backTo },
         item,
         label: label.slice(0, 150),
         answer: "saved",
-      })) as { id: string; record: string };
-    } catch (error) {
-      if (isAnswer(error)) throw error;
-      lost = error;
-    }
+      },
+    );
     // As it is stored: a save can change more than it was given.
-    const stored = saved
-        ? await readSurely(saved.id, [saved.record])
-        : // Where nobody said whether its ID is another by now, it is one of two.
-          await readSurely(undefined, [`plan:${item.id}`, at.shown]),
+    const stored = await untilAnswered(true, () =>
+        readRecord(saved.id, saved.record, never, (path, signal) =>
+          api(path, undefined, signal),
+        ),
+      ),
       edit = planEdit(stored);
-    if (!saved) {
-      const stands = whatStands(at.item, item, edit.item);
-      if (stands === "not kept") throw lost;
-      if (stands === "not known") throw new NotKnown();
-      if (stands === "another")
-        throw new ChangedElsewhere("The record was changed elsewhere since.");
-    }
     // Under another ID it has another page: whoever still is on this one goes
     // along.
     const record = stored.entity.id,
@@ -358,16 +366,12 @@ export function useRecordEdit(
       if (here?.record === at.shown)
         location.hash = writeAddress({ ...here, record });
     }
-    left.current = {
+    return (left.current = {
       ...edit,
       shown: record,
       revision: stored.revision,
       from: now.current.detail.revision,
-    };
-    return {
-      ...left.current,
-      isChangedSince: !saved && !isJustAsSent(item, edit.item),
-    };
+    });
   }
   async function saveField(field: RecordField, next: string, seen: string) {
     const value = stored(field, next),
@@ -385,7 +389,6 @@ export function useRecordEdit(
       },
       `Update: ${field === "title" ? value : before.item.title}`,
     );
-    if (after.isChangedSince) return undefined;
     return async () => {
       await write(
         after,
@@ -398,19 +401,22 @@ export function useRecordEdit(
   async function saveGroup(group: string, was: string) {
     const { place } = now.current;
     if (!place || place.group !== was) throw changedSince("group");
-    const put = (group: string, entry: string) =>
-      api("plan-versions", {
-        action: "plan",
-        expectedVersion: place.version,
-        items: [{ item: name, group, expectedEntry: entry }],
-      });
-    await put(group, place.entry);
-    const after = (await api(
-      "architecture/record-in-version?" +
-        new URLSearchParams({ id }).toString(),
-    )) as RecordInVersion;
+    // Each save says what it made of the entry: what somebody else made of it
+    // since is another, and is not gone back over.
+    const put = async (group: string, expectedEntry: string) => {
+      const { entered } = await saveOnce<{ entered: Record<string, string> }>(
+        "plan-versions",
+        {
+          action: "plan",
+          expectedVersion: place.version,
+          items: [{ item: name, group, expectedEntry }],
+        },
+      );
+      return entered[name]!;
+    };
+    const entry = await put(group, place.entry);
     return async () => {
-      if (after.place) await put(was, after.place.entry);
+      await put(was, entry);
     };
   }
 
@@ -436,24 +442,19 @@ export function useRecordEdit(
         )
         ?.focus();
     const ofNow = () => (field === "id" ? of : editOf(nowAs.current, field));
-    void next<(() => Promise<void>) | undefined>(() =>
+    void next<() => Promise<void>>(() =>
       field === "group" ? saveGroup(value, was) : saveField(field, value, was),
     ).then(
       (undo) => {
         settle(value);
         dropEdit(ofNow(), sent);
         if (isFocusFree()) toField();
-        const text = `Changed the ${words[field]} of ${name}`;
         tellDone({
-          ...(undo
-            ? {
-                text,
-                undo: async () => {
-                  await takeBack(undo, toField);
-                  settle(was);
-                },
-              }
-            : { text: text + noWayBack }),
+          text: `Changed the ${words[field]} of ${name}`,
+          undo: async () => {
+            await takeBack(undo, toField);
+            settle(was);
+          },
           here: () => !!top.current?.getClientRects().length,
           focus: toField,
         });
@@ -498,7 +499,6 @@ export function useRecordEdit(
     const back = await next(async () => {
       const before = base();
       const after = await write(before, edit(before.item), label);
-      if (after.isChangedSince) return undefined;
       return () =>
         write(
           after,
@@ -516,16 +516,12 @@ export function useRecordEdit(
               : `Not kept of ${name}: ${reason}`,
           here: () => false,
         });
-      throw Error(reason);
+      throw error instanceof NotKnown ? error : Error(reason);
     });
     const focus = () => toAdd(top.current?.parentElement);
     tellDone({
-      ...(back
-        ? {
-            text: done,
-            undo: () => takeBack(back, focus),
-          }
-        : { text: done + noWayBack }),
+      text: done,
+      undo: () => takeBack(back, focus),
       here: () => !!top.current?.getClientRects().length,
       focus,
     });

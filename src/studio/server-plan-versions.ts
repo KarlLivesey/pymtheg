@@ -2,6 +2,7 @@
 /** Plan versions in Studio: status and drift reads, and version changes.
  * Reads use the last code index (Studio never indexes on a click); the
  * answer names stale files so the page can say built-ness may be behind. */
+import { answerOf, doneOnce, sentOnce } from "./done-once.js";
 import { personInStudio } from "../architecture/recent-saves.js";
 import { z } from "zod";
 import { planDrift } from "../architecture/plan-drift.js";
@@ -77,6 +78,7 @@ const changeSchema = z.discriminatedUnion("action", [
       fromDocument,
       fromDocumentRevision,
       expectedVersion,
+      once: sentOnce.optional(),
     })
     .strict(),
   z
@@ -324,22 +326,36 @@ export function planVersionRoutes(
             !parsed.data.fromDocument)
         )
           throw new StudioError(400, "Choose a valid plan-version change.");
+        const { once, ...asked } = { once: undefined, ...parsed.data };
         const change = Object.fromEntries(
           Object.entries({
-            ...parsed.data,
+            ...asked,
             // Planning only a document's headings plans no other record.
             ...(parsed.data.action === "plan"
               ? { items: parsed.data.items ?? [] }
               : {}),
           }).filter(([, v]) => v !== undefined),
         ) as PlanVersionChange;
-        return send(
-          await changePlanVersion({
+        const save = (more: { includeEntered?: true; signal?: AbortSignal }) =>
+          changePlanVersion({
             ...options,
             ...change,
+            ...more,
             access: service.architecture,
             source: personInStudio,
-          }),
+          });
+        if (!once) return send(await save({}));
+        // It goes on when the page is left: its answer is asked for again.
+        return send(
+          answerOf(
+            await doneOnce(service, once, async () => {
+              const { entered } = await save({
+                includeEntered: true,
+                signal: new AbortController().signal,
+              });
+              return { entered };
+            }),
+          ),
         );
       }
     } catch (error) {

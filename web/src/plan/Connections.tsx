@@ -4,6 +4,7 @@
 // it, with the way to look at it and to say that it still fits.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { waitsForTarget } from "../../../src/architecture/waiting-kinds";
+import { notKept } from "../api";
 import {
   linkComparisonBase,
   type PlanConnectionKind,
@@ -81,6 +82,14 @@ export function Connections({
   useLayoutEffect(() => {
     if (!taken.current || taken.current.button.isConnected) return;
     const { at, record } = taken.current;
+    // The line can be gone before one knows that it was kept: until then the
+    // focus is on the question.
+    const asks = record?.querySelector<HTMLElement>(".not-known button");
+    if (asks) {
+      if (document.activeElement === document.body)
+        asks.focus({ preventScroll: true });
+      return;
+    }
     taken.current = undefined;
     if (!isFocusFree()) return;
     const left = record?.querySelectorAll<HTMLElement>(".connection-off");
@@ -108,7 +117,7 @@ export function Connections({
     } catch (e) {
       taken.current = undefined;
       if (isFocusFree()) button.focus();
-      setError(e instanceof Error ? e.message : String(e));
+      setError(notKept(e));
     } finally {
       setSaving(false);
     }
@@ -125,7 +134,7 @@ export function Connections({
       if (place.current?.contains(document.activeElement) || isFocusFree())
         record?.querySelector("h2")?.focus({ preventScroll: true });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(notKept(e));
     } finally {
       setSaving(false);
     }
@@ -263,7 +272,7 @@ export function Connections({
           others.map((edge) => row(edge, false)),
         )}
       {changed.length > 1 && editable && fits}
-      {error && <p role="alert">Not saved: {error}</p>}
+      {error && <p role="alert">{error}</p>}
     </>
   );
 }

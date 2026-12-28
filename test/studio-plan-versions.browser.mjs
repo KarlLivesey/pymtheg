@@ -616,6 +616,28 @@ try {
     /Say it in full[^]*Group\s*later[^]*All that is to say of it\./,
   );
   others.push(await idOf("Say it in full"));
+  // Its group is changed there. The answer is lost, and somebody else changes it
+  // before one has heard: it was kept, and Undo leaves theirs alone.
+  const inFullId = others.at(-1),
+    itsPage = page.locator(".architecture-detail"),
+    groupHere = itsPage.locator('[data-field="group"]');
+  await interceptFirst(page, "**/api/plan-versions", async (route) => {
+    await route.fetch();
+    await changePlanVersion({
+      root,
+      source: "Test",
+      action: "plan",
+      items: [{ item: inFullId, group: "theirs" }],
+    });
+    await route.abort();
+  });
+  await groupHere.getByRole("button", { name: "Change group" }).click();
+  await itsPage.getByLabel("group", { exact: true }).fill("soon");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Changed the group of /)).toBeVisible();
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(page.getByText(/^Not taken back: /)).toBeVisible();
+  await expect(groupHere).toContainText("theirs");
   // A new record in the form: its draft holds what an earlier release knows,
   // which refuses any other. Where it goes is there again all the same.
   const draftSent = (title) =>
