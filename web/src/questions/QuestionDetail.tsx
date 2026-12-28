@@ -24,6 +24,7 @@ import { QuestionSign } from "./QuestionSign";
 import { QuestionTurns } from "./QuestionTurns";
 import {
   forWhom,
+  lastTurn,
   overruledWords,
   seenWords,
   stillSaid,
@@ -59,7 +60,7 @@ export function QuestionDetail({
   const heading = useRef<HTMLHeadingElement>(null);
   const [wants, setWants] = useState<"answer" | "remark" | null>(null);
   const draft = useAnswerDraft(question);
-  /** Which field is open; words that are not sent keep theirs, whoever says
+  /** Which field is open; what is not sent keeps its own, whoever says
    * something meanwhile. */
   const open =
     wants ?? (draft ? (draft.as === "remark" ? "remark" : "answer") : null);
@@ -69,7 +70,7 @@ export function QuestionDetail({
   // for a person to say the same.
   const claim = answer && waitsFor && detail.resolved?.isClaim;
   const isSettled = !!answer && (!waitsFor || !!claim);
-  const claimWords = claim && talk.messages[0]?.words;
+  const claimWords = claim && lastTurn(talk)?.words;
   const isRemark = open === "remark";
   // Everything here is drawn for one person. Until it is known who that is, and
   // read for them, there is nothing to press but to say it.
@@ -150,6 +151,7 @@ export function QuestionDetail({
       stood = draft?.words.trimEnd() ?? "",
       notes = draft?.notes;
     keepAnswerDraft(question, {
+      ...draft,
       as,
       seen: draft?.seen ?? turnsTotal,
       words: stood ? `${stood}\n${words}` : words,

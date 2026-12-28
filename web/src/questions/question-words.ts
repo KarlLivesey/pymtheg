@@ -54,6 +54,9 @@ const writes = (does: string | undefined) =>
       : does === "opens"
         ? "opened it again"
         : "writes";
+/** The latest that is a turn of the talk: photos of an answer are none. */
+export const lastTurn = ({ messages }: QuestionPage["talk"]) =>
+  messages.find(({ partOf }) => partOf === undefined);
 /** The last that was said to a question, as news of it. */
 export function lastWords(
   page: ({ kind: "question" } & QuestionPage) | FeedbackPage,
@@ -64,7 +67,7 @@ export function lastWords(
     return `${(last?.by ?? by).name} ${last ? writes(last.does) : "says"}: ${title}`;
   }
   const { title, asked, turns, talk } = page;
-  const message = talk.messages[0],
+  const message = lastTurn(talk),
     turn = turns[0];
   if (message && message.at > (turn?.at ?? ""))
     return `${message.by.name} ${writes(message.does)}: ${title}`;
@@ -142,6 +145,10 @@ export function answerWords({
       }
     : { waitsFor, words: `Answered.${seen}` };
 }
+
+/** After an answer, or the asking, that counts though its photos failed. */
+export const photosLeftWords = (why: string) =>
+  `The photos did not go along: ${why.replace(/[.!]*$/, ".")}`;
 
 /** The line below a question in the list. */
 export function rowWords(row: QuestionRow, you: string | null) {

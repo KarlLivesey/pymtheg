@@ -36,3 +36,11 @@ export const {
   keep: keepWhyDraft,
   drop: dropWhyDraft,
 } = draftsIn<{ words: string; target: string }>("why");
+
+/** Photos whose words arrived without them, to be sent as a message. */
+export const leftPhotos = (sent: Written | undefined, seen: number): Draft => ({
+  as: "remark",
+  seen,
+  words: "",
+  photos: sent?.photos ?? [],
+});

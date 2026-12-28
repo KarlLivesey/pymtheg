@@ -3109,6 +3109,86 @@ test("a photo stays on this machine until a person takes it into the design", as
         [page.photos[0].where, page.photosInDesign.count],
         ["design", 1],
       );
+      // An answer and the asking have theirs right under them. What is known of
+      // the photos is judged first; after that what was done counts.
+      const { photos } = drawn(noted),
+        asking = (title, more) => sent("/ask", { ask: { title }, ...more });
+      const { refused: asked } = await asking("Which side?", {
+        photos: drawn(Buffer.from("<svg/>")).photos,
+      });
+      assert.equal(asked, "invalid-input");
+      const { saved: side } = await asking("Which side?", { photos });
+      const under = async () =>
+        (await sent(`/one?question=${side.question}`)).talk.messages.map(
+          (one) => [one.words, one.photos.length],
+        );
+      const withQuestion = ["Photos with the question", 1];
+      assert.deepEqual(await under(), [withQuestion]);
+      // Something stands where the photo goes.
+      const kept = join(twice, ".pymtheg/shared/talk"),
+        beside = (await readdir(kept, { recursive: true })).find((one) =>
+          one.endsWith(side.photos[0].file),
+        ),
+        inWay = join(kept, beside, "..", newPhoto(other, "it").file);
+      await mkdir(join(inWay, "more"), { recursive: true });
+      const { saved: half } = await sent("/answer", {
+        question: side.question,
+        seen: 0,
+        reply: { words: "Left" },
+        photos: drawn(other).photos,
+      });
+      assert.deepEqual([half.turn, half.photos], [1, undefined]);
+      assert.ok(half.photosLeft && !half.photosLeft.includes(twice));
+      await rm(inWay, { recursive: true });
+      await sent("/write", {
+        question: side.question,
+        photos: drawn(other).photos,
+      });
+      assert.deepEqual(await under(), [
+        ["Photos with the answer", 1],
+        withQuestion,
+      ]);
+      // They are no word said since: the answer can still be taken back, and
+      // they stay.
+      const mine = `/one?question=${side.question}&by=Sam`;
+      assert.equal((await sent(mine)).canTakeBack, true);
+      const { saved: back } = await sent("/take-back", {
+        question: side.question,
+        seen: 1,
+      });
+      assert.equal(back.answer, undefined);
+      assert.equal((await under()).length, 2);
+      // Nor are they a reply: asked back, it waits for the same once the answer
+      // is taken back. Without an answer before them they are one.
+      const { saved: lamp } = await asking("Which lamp?", { photos });
+      const stands = async () => {
+        const one = await sent(`/one?question=${lamp.question}&by=Sam`);
+        return [one.waitsFor, one.waitsForYou, one.askedBack];
+      };
+      await writeToQuestion({
+        ...inThird,
+        root: twice,
+        question: lamp.question,
+        by: claude,
+        words: "Which room?",
+        does: "asks-back",
+      });
+      const before = await stands();
+      assert.deepEqual(before.slice(1), [true, true]);
+      const lit = { question: lamp.question, reply: { words: "The blue" } };
+      await sent("/answer", { ...lit, seen: 0, photos });
+      assert.notDeepEqual(await stands(), before);
+      await sent("/take-back", { question: lamp.question, seen: 1 });
+      assert.deepEqual(await stands(), before);
+      await sent("/write", { question: lamp.question, photos });
+      assert.notDeepEqual(await stands(), before);
+      // What somebody writes counts.
+      const { question: which } = side;
+      const again = { question: which, seen: 2, reply: { words: "Right" } };
+      await sent("/answer", { ...again, photos });
+      assert.equal((await sent(mine)).canTakeBack, true);
+      await sent("/write", { question: which, words: "Look again", photos });
+      assert.equal((await sent(mine)).canTakeBack, undefined);
       // On a design of a later release nobody changes a file of it, whichever
       // way they write; what waits is still read.
       await writeToFeedback({ ...inThird, question, by: claude, words: "Yes" });

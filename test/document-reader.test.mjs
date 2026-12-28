@@ -152,7 +152,14 @@ test("a tab with little room keeps the words of a draft before its photos", asyn
       drafts = await opened(1);
     drafts.keep("a", { words: "Short", photos });
     assert.equal(drafts.kept("a"), "all");
-    assert.deepEqual((await opened(2)).now("a"), { words: "Short", photos });
+    const again = await opened(2);
+    assert.deepEqual(again.now("a"), { words: "Short", photos });
+    // What a release before kept under another name is found, once.
+    tab["pymtheg-say shop"] = JSON.stringify({ words: "Before" });
+    again.takeOver("say", "b", (draft) => draft);
+    assert.equal(again.now("b").words, "Before");
+    assert.equal(tab["pymtheg-say shop"], undefined);
+    again.drop("b", again.now("b"));
     // The longer words fit only without the photo.
     const words = "w".repeat(250);
     drafts.keep("a", { words, photos });

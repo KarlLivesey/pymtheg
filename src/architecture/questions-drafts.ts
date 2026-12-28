@@ -4,6 +4,8 @@
  * any other: nothing of it says that there was a draft. */
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { PlanVersionError } from "./plan-versions.js";
+import type { NewPhoto } from "./photo-files.js";
+import { withPhotosUnder, type PhotosUnder } from "./photos-under.js";
 import { bare } from "./plan-records-read.js";
 import type { RecordWriteInput } from "./plan-versions-store.js";
 import { sameWho, wordsSchema, type Who } from "./question.js";
@@ -101,7 +103,7 @@ export const discardDrafts = (
   });
 
 export type Shared = DraftsGone & {
-  answer?: AnsweredQuestion;
+  answer?: AnsweredQuestion & PhotosUnder;
   remark?: WrittenMessage;
 };
 /** Shares `words` as the answer, with a choice perhaps, as a remark or to ask
@@ -121,10 +123,11 @@ export async function shareDraft(
        * since is not written over. */
       seen?: number;
       evenIfBuilt?: boolean;
+      photos?: readonly NewPhoto[];
       now?: Date;
     },
 ): Promise<Shared> {
-  const { by, as, choice, drafts: ids = [], ...rest } = input;
+  const { by, as, choice, drafts: ids = [], photos = [], ...rest } = input;
   if (by.is !== "person" || by.passedOnBy !== undefined)
     throw new PlanVersionError(
       "invalid-input",
@@ -155,18 +158,21 @@ export async function shareDraft(
     said =
       as === "answer"
         ? {
-            answer: await answerQuestion({
-              ...rest,
-              by,
-              seen,
-              reply: { words, ...(choice === undefined ? {} : { choice }) },
-            }),
+            answer: await withPhotosUnder({ ...rest, by, photos }, () =>
+              answerQuestion({
+                ...rest,
+                by,
+                seen,
+                reply: { words, ...(choice === undefined ? {} : { choice }) },
+              }),
+            ),
           }
         : {
             remark: await writeToQuestion({
               ...rest,
               by,
               words,
+              photos,
               ...(as === "asks-back" ? { does: as } : {}),
             }),
           };

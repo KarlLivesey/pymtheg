@@ -283,8 +283,9 @@
   align-items: center;
   justify-content: space-between;
 }
+/* The sentence wraps before a button does. */
 .answer-actions > span {
-  flex: 1 1 auto;
+  flex: 1 1 12rem;
   color: var(--ink-2);
 }
 .answer-news {

@@ -37,6 +37,7 @@ export function useQuestionSave(
     detail.readAs,
     draft?.words,
     draft?.notes?.of,
+    draft?.photos?.map(({ bytes }) => bytes),
   ]);
   async function send<T>(
     route: Route,
