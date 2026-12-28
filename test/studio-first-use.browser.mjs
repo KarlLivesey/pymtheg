@@ -501,6 +501,50 @@ try {
   await expect(saidHere.getByRole("link")).toBeFocused();
   await saidHere.getByRole("button", { name: "1 resolved" }).press("Enter");
   await expect(saidHere).toContainText("You resolved it");
+  // Said about a line of a design, it has a flag there, which goes with the
+  // line. The bottom line lists all that is said in the file.
+  const design = "work-budget.pym",
+    lines = (await readFile(join(root, design), "utf8")).split("\n"),
+    alone = lines.findIndex(
+      (one, at) =>
+        at > 0 &&
+        one.trim() &&
+        lines.filter((other) => other.trim() === one.trim()).length === 1,
+    );
+  for (const [words, line] of [
+    ["This line is hard to read", alone + 1],
+    ["This file is long", undefined],
+  ])
+    await sayFeedback({
+      root,
+      by: { name: "Claude", is: "agent" },
+      words,
+      about: [{ of: "file", path: design, ...(line ? { line } : {}) }],
+    });
+  await page.goto(
+    new URL(`/#view=designs&file=${design}&side=text`, app.url).href,
+  );
+  const flags = page.locator(".said-signs svg"),
+    inFile = page.getByRole("button", { name: /2 said here/ }),
+    ofFile = page.getByRole("group", { name: "Said in this file" });
+  await expect(flags).toHaveCount(1);
+  await inFile.press("Enter");
+  await expect(ofFile).toContainText(`line ${alone + 1}`);
+  await expect(ofFile).toContainText("of the whole file");
+  await page.keyboard.press("Escape");
+  await expect(inFile).toBeFocused();
+  const text = page.getByRole("textbox", { name: "Specification source" });
+  await text.press("ControlOrMeta+Home");
+  await page.keyboard.press("Enter");
+  await expect(flags).toHaveCount(1);
+  await inFile.press("Enter");
+  await expect(ofFile).toContainText(`line ${alone + 2}`);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await flags.click();
+  await expect(thread).toContainText("This line is hard to read");
+  await page.goBack();
+  await expect(flags).toHaveCount(1);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",

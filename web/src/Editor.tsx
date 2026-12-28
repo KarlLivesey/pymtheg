@@ -66,6 +66,13 @@ import {
   type Fault,
   type OpenMessage,
 } from "./fault-marks";
+import {
+  saidLines,
+  saidMarks,
+  showSaid,
+  type SaidLine,
+  type SaidLines,
+} from "./said-marks";
 import { useFaults, type Found } from "./useFaults";
 import * as completionPositions from "../../src/studio/completion-position";
 const selected = StateEffect.define<{ from: number; to: number } | null>();
@@ -126,6 +133,9 @@ export type EditorActions = {
   finding: (backwards: boolean) => void;
   undo: () => void;
   redo: () => void;
+  saidLines: () => SaidLines;
+  /** Puts the caret there: one comes back to it. */
+  toLine: (line: number) => void;
 };
 
 /** Where the page scrolls (a phone), the editor scrolls itself and then the
@@ -169,6 +179,9 @@ export function Editor(props: {
   onCheck: () => void;
   onSave: () => void;
   onNavigate: (offset: number, references: boolean) => void;
+  /** The lines that something was said about, and who goes to that. */
+  said: readonly SaidLine[];
+  onSaid: (said: readonly SaidLine[]) => void;
   /** With the start of the caret's line. */
   onFinding:
     | ((offset: number, backwards: boolean, line: number) => void)
@@ -230,6 +243,7 @@ export function Editor(props: {
           if (latest.current.found) latest.current.onGoTo(fault.finding);
           else goToMark(editor, fault);
         }, messages),
+        saidMarks((said) => latest.current.onSaid(said)),
         EditorView.lineWrapping,
         EditorView.scrollHandler.of(clearOfPageEdge),
         EditorView.contentAttributes.of({
@@ -527,6 +541,12 @@ export function Editor(props: {
       goToLine: () => {
         gotoLine(editor);
       },
+      saidLines: () => saidLines(editor.state),
+      toLine: (line) =>
+        editor.dispatch({
+          selection: { anchor: editor.state.doc.line(line).from },
+          scrollIntoView: true,
+        }),
       undo: () => {
         undo(editor);
       },
@@ -576,8 +596,12 @@ export function Editor(props: {
       } finally {
         applying.current = false;
       }
+      showSaid(editor, latest.current.said);
     }
   }, [props.value, messages]);
+  useEffect(() => {
+    if (view.current) showSaid(view.current, props.said);
+  }, [props.said]);
   useEffect(() => {
     view.current?.dispatch({
       effects: editable.current.reconfigure([

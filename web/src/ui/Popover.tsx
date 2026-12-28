@@ -16,15 +16,22 @@ import "./popover.css";
 export function Popover({
   label,
   name,
+  isOpen,
+  onOpen,
   children,
 }: {
   /** What the button says. */
   label: ReactNode;
   /** What the panel is, for assistive technology. */
   name: string;
+  /** Where something else opens it too. */
+  isOpen?: boolean;
+  onOpen?: (isOpen: boolean) => void;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [isOwn, setOwn] = useState(false),
+    open = isOpen ?? isOwn,
+    setOpen = onOpen ?? setOwn;
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -52,7 +59,7 @@ export function Popover({
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
-  }, [open]);
+  }, [open, setOpen]);
   return (
     <div
       className="popover"

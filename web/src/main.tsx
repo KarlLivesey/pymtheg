@@ -1304,6 +1304,13 @@ function App() {
                     below={phone && statusBar}
                     file={file}
                     path={sourcePath}
+                    saidOf={{
+                      file:
+                        shown === "designs" && project
+                          ? relativePath(project.root, file)
+                          : null,
+                      round: waitingQuestions.round,
+                    }}
                     deleted={source.diskFile?.exists === false}
                     current={current}
                     clientId={clientId}

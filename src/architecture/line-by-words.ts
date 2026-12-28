@@ -4,6 +4,7 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { isFileError } from "../shared/file-errors.js";
+import { wordsOf } from "../shared/line-words.js";
 
 /** A file of the project as it is now; none where it cannot be read, or where
  * a link leads out of the project. */
@@ -19,12 +20,6 @@ export function projectText(root: string, path: string): string | undefined {
   }
 }
 const linesOf = (text: string) => text.split(/\r?\n/);
-/** What of a line is kept to know it by. Of a long one it is the beginning,
- * which another line can have as well (`isCut`). */
-const kept = 500;
-const wordsOf = (line: string) => line.trim().slice(0, kept);
-export const isCut = (words: string) => words.length >= kept;
-
 export const lineCount = (text: string) => linesOf(text).length;
 export const wordsAt = (text: string, line: number) =>
   wordsOf(linesOf(text)[line - 1] ?? "");

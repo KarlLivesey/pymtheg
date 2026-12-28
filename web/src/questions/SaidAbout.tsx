@@ -3,15 +3,11 @@
 // press from its thread, and how much is resolved. Nothing where nothing was
 // said.
 import { useEffect, useRef, useState } from "react";
-import type { SaidRow } from "../../../src/architecture/said-about";
 import type { SaidPage } from "../../../src/studio/questions-protocol";
-import { writeAddress } from "../address";
-import { moment } from "../home/moment";
 import { NotRead } from "../home/NotRead";
 import { useRead } from "../home/useRead";
 import { entryKey } from "../useAddress";
-import { QuestionSign } from "./QuestionSign";
-import { feedbackWords } from "./question-words";
+import { SaidRows } from "./SaidRows";
 import { asYou, useYourName } from "./your-name";
 import "./said-about.css";
 
@@ -79,7 +75,10 @@ export function SaidAbout({
       }}
     >
       <h3>Said about it</h3>
-      <Rows rows={isAll ? waiting : waiting.slice(0, atFirst)} you={readAs} />
+      <SaidRows
+        rows={isAll ? waiting : waiting.slice(0, atFirst)}
+        you={readAs}
+      />
       {open > atFirst && (
         <button
           type="button"
@@ -100,51 +99,7 @@ export function SaidAbout({
           {resolved} resolved
         </button>
       )}
-      {withResolved && <Rows rows={over} you={readAs} />}
+      {withResolved && <SaidRows rows={over} you={readAs} />}
     </section>
   );
 }
-
-const Rows = ({
-  rows,
-  you,
-}: {
-  rows: readonly SaidRow[];
-  you: string | null;
-}) =>
-  rows.length > 0 && (
-    <ul>
-      {rows.map((row) => (
-        <li key={row.question}>
-          <QuestionSign
-            isFeedback
-            look={
-              row.waitsForYou
-                ? "yours"
-                : row.waitsFor === undefined
-                  ? "answered"
-                  : "others"
-            }
-          />
-          <div>
-            <a
-              className="text-link"
-              data-said={row.question}
-              href={writeAddress({
-                view: "plan",
-                show: "questions",
-                question: row.question,
-              })}
-            >
-              {row.title}
-            </a>
-            <small data-yours={row.waitsForYou}>
-              {feedbackWords(row, you)}
-              {row.waitsForYou && " · waits for you"} ·{" "}
-              {moment((row.last ?? row).at)}
-            </small>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );

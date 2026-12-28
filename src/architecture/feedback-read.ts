@@ -7,7 +7,8 @@
 import { z } from "zod";
 import { otherCheckouts } from "../shared/git-folders.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
-import { filesByWords, isCut, linesAround } from "./line-by-words.js";
+import { isCut } from "../shared/line-words.js";
+import { filesByWords, linesAround } from "./line-by-words.js";
 import {
   photosInDesign,
   photosNow,

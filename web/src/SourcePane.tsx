@@ -23,6 +23,10 @@ import { usePhone } from "./useCompactArchitecture";
 import { useTyping } from "./useTyping";
 import { useModal } from "./ui/useModal";
 import type { Over } from "../../src/studio/designs-layout";
+import { linesOfWords } from "../../src/shared/line-words";
+import { linesSaidOf, SaidInFile, useSaidIn } from "./questions/SaidInFile";
+import { threadOf } from "./questions/SaidRows";
+import { keyOf, type SaidLines } from "./said-marks";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 type Range = SourceRange | null;
@@ -49,6 +53,7 @@ export function SourcePane({
   below,
   file,
   path,
+  saidOf,
   deleted,
   current,
   clientId,
@@ -101,6 +106,9 @@ export function SourcePane({
   file: string;
   // Absolute path of the open file.
   path: string;
+  /** The file from the project's root, while its text is on the screen, and
+   * another number whenever something may have been said of it. */
+  saidOf: { file: string | null; round: number };
   deleted: boolean;
   current: StudioRun | null;
   // Identifies runs started by this window.
@@ -186,6 +194,31 @@ export function SourcePane({
     [range, going],
   );
   const editorActions = useRef<EditorActions | null>(null);
+  const said = useSaidIn(saidOf.file, saidOf.round),
+    /** Where the flags stood as the list was opened; null while it is not. */
+    [flagsAt, setFlagsAt] = useState<SaidLines | null>(null),
+    openSaid = () =>
+      setFlagsAt(editorActions.current?.saidLines() ?? new Map());
+  const saidLinesNow = useMemo(
+    () =>
+      (said?.items ?? []).flatMap((row) =>
+        linesSaidOf(row).map((words) => ({
+          question: row.question,
+          words,
+          isYours: !!row.waitsForYou,
+        })),
+      ),
+    [said],
+  );
+  // For the list, once it is opened.
+  const linesHaving = useMemo(
+    () =>
+      linesOfWords(
+        flagsAt ? value.split(/\r?\n/) : [],
+        saidLinesNow.map(({ words }) => words),
+      ),
+    [flagsAt, value, saidLinesNow],
+  );
   const picker = useModal(over === "block", () => onOver(null));
   const isPhone = usePhone();
   const isTypingNow = useTyping(frozen) && editorMode === "text";
@@ -346,6 +379,11 @@ export function SourcePane({
           onCheck={onCheckNow}
           onSave={onSave}
           onNavigate={onNavigate}
+          said={saidLinesNow}
+          onSaid={(here) => {
+            if (here.length === 1) location.hash = threadOf(here[0]!.question);
+            else openSaid();
+          }}
           onFinding={findings?.total ? findings.move : undefined}
           found={found}
           goTo={goTo}
@@ -449,6 +487,20 @@ export function SourcePane({
           onAuto={setAuto}
           onUnfreeze={onUnfreeze}
         />
+        {said && !isTypingNow && (
+          <SaidInFile
+            said={said}
+            isOpen={!!flagsAt}
+            onOpen={(isOpen) => (isOpen ? openSaid() : setFlagsAt(null))}
+            linesOf={(question, words) => {
+              const line = flagsAt?.get(keyOf({ question, words }));
+              return line ? [line] : (linesHaving.get(words) ?? []);
+            }}
+            onGo={(line) => {
+              if (line) editorActions.current?.toLine(line);
+            }}
+          />
+        )}
       </InStatusBar>
       {below}
     </section>
