@@ -3792,26 +3792,6 @@
 .code-graph-ranking {
   padding-left: var(--space-6);
 }
-.code-graph-fan {
-  border-collapse: collapse;
-  margin-top: var(--space-3);
-  font-size: var(--text-body);
-  width: 100%;
-}
-.code-graph-fan caption {
-  text-align: left;
-  font-weight: 600;
-}
-.code-graph-fan th,
-.code-graph-fan td {
-  border-bottom: 1px solid var(--line);
-  padding: var(--space-1) var(--space-2);
-  text-align: right;
-}
-.code-graph-fan th[scope="row"],
-.code-graph-fan th:first-child {
-  text-align: left;
-}
 .code-graph-warning {
   overflow-wrap: anywhere;
 }
@@ -3864,10 +3844,8 @@
 .code-graph-plan-items {
   padding-left: var(--space-4);
 }
-.code-graph-notes {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
+.planned-title {
+  color: var(--ink);
 }
 .code-graph-planned {
   border-left: 3px solid var(--violet);

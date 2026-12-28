@@ -3,19 +3,14 @@
 // are taken out: the one in the line, and those begun before it.
 import type { PlanItem } from "../../../src/architecture/schema";
 import { draftsIn } from "../drafts";
+import { asAnother, leftOf, type SentDraft } from "./sent-draft";
 
-export interface NewDraft {
-  /** What it is called. */
-  words: string;
+export interface NewDraft extends SentDraft {
   kind: PlanItem["kind"];
   /** The group it goes to; without one, that of the record beside it. */
   group?: string | undefined;
   /** It goes into the open version. */
   isPlanned: boolean;
-  /** Its own, for the server to add it once however often it is sent. */
-  key: string;
-  /** It was sent, and no answer said yet what became of it. */
-  wasSent?: boolean | undefined;
   /** Begun before this one and not added. */
   others?: readonly NewDraft[];
 }
@@ -69,12 +64,10 @@ export function endNewDraft(key: string) {
  * they do. */
 export function settleNewDraft(key: string, title: string): boolean {
   const draft = drafts.now(of);
-  if (draft?.key !== key || draft.words.trim() === title) {
-    endNewDraft(key);
-    return false;
-  }
-  keepNewDraft({ ...draft, wasSent: undefined, key: crypto.randomUUID() });
-  return true;
+  const left = draft?.key === key && leftOf(draft, title);
+  if (left) keepNewDraft(left);
+  else endNewDraft(key);
+  return !!left;
 }
 /** What was sent was refused: nothing is open about it. */
 export function refusedNewDraft(key: string) {
@@ -84,8 +77,7 @@ export function refusedNewDraft(key: string) {
 /** It is sent as another record from now on. */
 export function renewNewDraft(key: string) {
   const draft = drafts.now(of);
-  if (draft?.key !== key) return;
-  keepNewDraft({ ...draft, wasSent: undefined, key: crypto.randomUUID() });
+  if (draft?.key === key) keepNewDraft(asAnother(draft));
 }
 
 /** What one adds in a line, as one would say it; of the others the form

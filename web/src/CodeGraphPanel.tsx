@@ -2,8 +2,8 @@
 // The side panel of the code graph: what the selected node is, its note,
 // how connected it is (links in and out by kind) and, for a declaration,
 // its source. With nothing selected it ranks this level's nodes and ties.
-import { useEffect, useMemo, useRef } from "react";
-import type { FanCount, NodeDetail } from "../../src/studio/code-graph-detail";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import type { NodeDetail } from "../../src/studio/code-graph-detail";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { usePanelRead } from "./usePanelRead";
 import { stateWord, type PlanStatus } from "./code-graph-plan";
@@ -11,17 +11,13 @@ import { PlanDrift, PlanProgress } from "./CodeGraphPlan";
 import { PlannedNotes, type NoteVersion } from "./PlannedNotes";
 import { PossibleCallers } from "./PossibleCallers";
 import { LinkedRecords, type LinkedPage } from "./LinkedRecords";
-import { CodeGraphLinkHint } from "./CodeGraphLinkHint";
 import { GraphReadError } from "./GraphReadError";
-import { CopyId } from "./CopyId";
-import {
-  CopyLocation,
-  DeclarationSource,
-  NumberedSource,
-} from "./DeclarationSource";
+import { DeclarationSource } from "./DeclarationSource";
 import { WhyOfSymbol } from "./questions/WhyOfCode";
-import { CallPathActions } from "./CodeGraphPath";
-import { PlanHereForm } from "./CodeGraphPlanForms";
+import { IndexProblem } from "./code/IndexProblem";
+import { MoreActions } from "./code/MoreActions";
+import { Button } from "./ui/Button";
+import { PlanHere } from "./code/PlanHere";
 import { short, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
 import { addTie, keepStrongest, type WeightedTie } from "./code-graph-ties";
 
@@ -29,7 +25,7 @@ export type PanelNode =
   | { type: "symbol"; id: string }
   | { type: "file"; path: string }
   /** A folder's group has its path. */
-  | { type: "group"; node: DrawnNode; fan: FanCount[]; path?: string }
+  | { type: "group"; node: DrawnNode; path?: string }
   | { type: "plan"; item: string };
 
 export interface FocusTarget {
@@ -88,6 +84,8 @@ export function CodeGraphPanel({
   /** Planning here: the group a new item joins, the version's items, and a refresh. */
   planning: {
     group: string;
+    /** The place is a file. */
+    isFile: boolean;
     parent?: { item: string; title: string } | undefined;
     revision: string;
     version?: NoteVersion | undefined;
@@ -98,19 +96,14 @@ export function CodeGraphPanel({
   };
 }) {
   const problemSection = useRef<HTMLElement>(null);
-  function problemButton(path: string | undefined, label: string) {
-    if (!path) return null;
-    return (
-      <button
-        type="button"
-        className="text-link"
-        title={path}
-        onClick={() => onOpenProblem(path)}
-      >
-        {label}
-      </button>
-    );
-  }
+  // Who planned something goes on at its record, which takes the line's place.
+  const plannedName = useRef<HTMLHeadingElement>(null),
+    hasPlanned = useRef(false);
+  useLayoutEffect(() => {
+    if (!hasPlanned.current || !plannedName.current) return;
+    hasPlanned.current = false;
+    plannedName.current.focus();
+  });
   const details = usePanelRead<NodeDetail>(
     selected?.type === "symbol"
       ? "code-graph/detail?id=" + encodeURIComponent(selected.id) + "&source=1"
@@ -195,11 +188,15 @@ export function CodeGraphPanel({
       <section className="code-graph-panel" aria-label="Level summary">
         {plan?.version && <PlanProgress plan={plan} onSelect={onSelect} />}
         {plan?.version && <PlanDrift plan={plan} onSelect={onSelect} />}
-        <PlanHereForm
+        <PlanHere
+          key={planning.parent?.item ?? planning.group}
           group={planning.group}
+          isFile={planning.isFile}
           parent={planning.parent}
-          items={planning.items}
-          onPlanned={(item) => planning.onChanged("plan:" + item)}
+          onPlanned={(item, isLast) => {
+            hasPlanned.current = isLast;
+            planning.onChanged(isLast ? "plan:" + item : undefined);
+          }}
         />
         {isDrawn && (
           <>
@@ -264,13 +261,16 @@ export function CodeGraphPanel({
         className="code-graph-panel"
         aria-label={`Planned ${selected.item}`}
       >
-        <h2>{item?.title || selected.item}</h2>
+        <h2 ref={plannedName} tabIndex={-1}>
+          {item?.title || selected.item}
+        </h2>
         <p className="muted">
           {item ? stateWord(item.state) : "planned"}
           {item?.links.length ? "" : "; no code links to it yet."}
         </p>
         <PlannedNotes
           items={[selected.item]}
+          isTitleSaid
           version={planning.version}
           onOpen={planning.onOpenRecord}
           revision={planning.revision}
@@ -285,15 +285,6 @@ export function CodeGraphPanel({
         <p role="status">This declaration is no longer in the code index.</p>
       </section>
     );
-  // Folder counts arrive after the nodes. Files and declarations get
-  // their counts separately, with their detail. Only a known empty list
-  // means the selection is isolated.
-  const fan =
-    selected.type === "group"
-      ? linksPending
-        ? undefined
-        : selected.fan
-      : detail?.fan;
   const title =
     selected.type === "group"
       ? selected.node.label
@@ -302,161 +293,84 @@ export function CodeGraphPanel({
         : (detail?.name ??
           nodes.find((node) => node.id === selected.id)?.label ??
           "Declaration");
+  const target = selected.type === "symbol" &&
+    detail?.exists && {
+      id: selected.id,
+      name: detail.name,
+      file: detail.file,
+    };
   return (
-    <section className="code-graph-panel" aria-label={`About ${title}`}>
-      <h2>{title}</h2>
-      {detail && (
-        <p className="muted">
-          {detail.kind} · {detail.file}
-          {detail.line ? `:${detail.line}` : ""}
-          {detail.module ? ` · ${detail.module}` : ""}
-          {detail.node.type === "symbol" &&
-          detail.status &&
-          detail.status !== "clean"
-            ? ` · parsed ${detail.status}`
-            : ""}
-        </p>
+    <section
+      className="code-graph-panel code-about"
+      aria-label={`About ${title}`}
+    >
+      {detail && <p className="muted">{whatItIs(detail)}</p>}
+      <div className="code-about-name">
+        <h2>{title}</h2>
+        {target && (
+          <MoreActions
+            key={target.id}
+            target={target}
+            line={detail.line}
+            start={pathStart}
+            onStart={onPathStart}
+          />
+        )}
+      </div>
+      {detail?.note && <p className="code-graph-note">{detail.note}</p>}
+      {selected.type === "group" && (
+        <p className="muted">{selected.node.detail}</p>
       )}
       {detail?.leftOut && (
         <p className="muted">This file has {detail.leftOut}.</p>
       )}
       {detail?.node.type === "file" &&
         (detail.status === "failed" || detail.status === "partial") && (
-          <section
-            className="code-graph-warning"
-            aria-label="Indexing problem"
-            tabIndex={-1}
-            ref={problemSection}
-            aria-description={[detail.file, detail.diagnostic]
-              .filter(Boolean)
-              .join(". ")}
-          >
-            <h3>
-              {detail.status === "failed"
-                ? "File indexing failed"
-                : "File partially indexed"}
-            </h3>
-            {detail.diagnostic && <p>{detail.diagnostic}</p>}
-            {detail.problemSource && (
-              <>
-                <h4>Indexed source · line {detail.problemSource.line}</h4>
-                <NumberedSource
-                  lines={detail.problemSource.lines}
-                  firstLine={detail.problemSource.firstLine}
-                  highlight={detail.problemSource.line}
-                />
-                <CopyLocation
-                  source={{
-                    file: detail.file,
-                    line: detail.problemSource.line,
-                  }}
-                />
-              </>
-            )}
-            <p>
-              Declarations and links may be missing. Fix the problem and
-              re-index the project.
-            </p>
-            {(detail.previousProblem || detail.nextProblem) && (
-              <div className="code-graph-actions">
-                {problemButton(detail.previousProblem, "Previous problem")}
-                {problemButton(detail.nextProblem, "Next problem")}
-              </div>
-            )}
-          </section>
+          <IndexProblem
+            detail={detail}
+            section={problemSection}
+            onOpenProblem={onOpenProblem}
+          />
         )}
-      {selected.type === "group" && (
-        <p className="muted">{selected.node.detail}</p>
+      {!detail && !error && selected.type !== "group" && (
+        <p className="muted">Loading…</p>
       )}
+      <GraphReadError
+        error={error}
+        label="Retry details"
+        retry={details.retry}
+      />
+      {source && <DeclarationSource source={source} />}
       {onOpen && (
-        <button className="button secondary" onClick={onOpen}>
-          Open inside
-        </button>
+        <Button look="primary" onClick={onOpen}>
+          Open it
+        </Button>
       )}
-      {selected.type === "symbol" && detail?.exists && (
+      {target && (
         <div className="code-graph-actions">
-          {(["out", "in"] as const)
-            .filter((direction) => direction !== listed)
-            .map((direction) => (
-              <button
-                key={direction}
-                className="button secondary"
-                onClick={() =>
-                  onFocus(
-                    { id: selected.id, name: detail.name, file: detail.file },
-                    direction,
-                  )
-                }
-              >
-                {direction === "out" ? "What this uses" : "Who uses this"}
-              </button>
-            ))}
-          <CopyId key={selected.id} id={selected.id} label="Copy selector" />
-          {source && <CopyLocation source={source} />}
+          {pathStart && pathStart.id !== target.id && (
+            <Button onClick={() => onPath(target.id)}>
+              Call path from {pathStart.name} to here
+            </Button>
+          )}
+          {listed !== "in" && (
+            <Button onClick={() => onFocus(target, "in")}>Who uses this</Button>
+          )}
+          {listed !== "out" && (
+            <Button onClick={() => onFocus(target, "out")}>
+              What this uses
+            </Button>
+          )}
           {onShowInFile && (
             <button
               type="button"
               className="text-link"
-              onClick={() => onShowInFile(detail.file, selected.id)}
+              onClick={() => onShowInFile(target.file, target.id)}
             >
               Show in file
             </button>
           )}
-          <CallPathActions
-            start={pathStart}
-            selected={{ id: selected.id, name: detail.name, file: detail.file }}
-            onStart={onPathStart}
-            onPath={onPath}
-          />
         </div>
-      )}
-      {selected.type === "symbol" && details.last?.exists && (
-        <WhyOfSymbol
-          key={`why ${selected.id}`}
-          detail={details.last}
-          id={selected.id}
-          round={`${codeChanges} ${planning.revision}`}
-        />
-      )}
-      <GraphReadError
-        error={linked.error}
-        label="Retry linked records"
-        retry={linked.retry}
-      />
-      <div className={showPlanned ? "code-graph-notes" : undefined}>
-        {showPlanned && (
-          <PlannedNotes
-            items={plannedHere}
-            onOpen={planning.onOpenRecord}
-            moreLinks={moreLinks}
-            pending={linkedPending}
-            version={planning.version}
-            revision={planning.revision}
-            edit={{
-              items: planning.items,
-              onSaved: () => planning.onChanged(),
-            }}
-          />
-        )}
-        {selected.type !== "group" && !error && (
-          <section aria-label="Note">
-            <h3>In the code</h3>
-            <p className={detail?.note ? "code-graph-note" : "muted"}>
-              {detail
-                ? (detail.note ?? "No documentation comment recorded.")
-                : "Loading…"}
-            </p>
-          </section>
-        )}
-      </div>
-      {browse && planning.onOpenRecord && (
-        <LinkedRecords
-          key={linkedPath}
-          path={linkedPath}
-          first={first}
-          refreshing={!linked.data}
-          onOpen={planning.onOpenRecord}
-        />
       )}
       {/* Not beside details that could not be read again: it may be of before. */}
       {selected.type === "symbol" &&
@@ -473,7 +387,43 @@ export function CodeGraphPanel({
             }}
           />
         )}
-      {fan && <FanTable fan={fan} />}
+      <GraphReadError
+        error={linked.error}
+        label="Retry linked records"
+        retry={linked.retry}
+      />
+      {showPlanned && (
+        <PlannedNotes
+          heading="Built for"
+          items={plannedHere}
+          onOpen={planning.onOpenRecord}
+          moreLinks={moreLinks}
+          pending={linkedPending}
+          version={planning.version}
+          revision={planning.revision}
+          edit={{
+            items: planning.items,
+            onSaved: () => planning.onChanged(),
+          }}
+        />
+      )}
+      {browse && planning.onOpenRecord && (
+        <LinkedRecords
+          key={linkedPath}
+          path={linkedPath}
+          first={first}
+          refreshing={!linked.data}
+          onOpen={planning.onOpenRecord}
+        />
+      )}
+      {selected.type === "symbol" && details.last?.exists && (
+        <WhyOfSymbol
+          key={`why ${selected.id}`}
+          detail={details.last}
+          id={selected.id}
+          round={`${codeChanges} ${planning.revision}`}
+        />
+      )}
       {detail?.handedOver && (
         <section aria-label="Possible targets">
           <h3>Possible targets</h3>
@@ -486,57 +436,17 @@ export function CodeGraphPanel({
           </ul>
         </section>
       )}
-      {detail && (
-        <CodeGraphLinkHint detail={detail} onShowInFile={onShowInFile} />
-      )}
-      <GraphReadError
-        error={error}
-        label="Retry details"
-        retry={details.retry}
-      />
-      {source && <DeclarationSource source={source} />}
     </section>
   );
 }
 
-function FanTable({ fan }: { fan: FanCount[] }) {
-  if (!fan.length)
-    return <p className="muted">No certain links in or out (nesting aside).</p>;
-  const kinds = [...new Set(fan.map((f) => f.kind))].sort();
-  const count = (direction: string, kind: string, cls?: string) =>
-    fan
-      .filter(
-        (f) =>
-          f.direction === direction &&
-          f.kind === kind &&
-          (cls
-            ? f.class === cls
-            : f.class === "resolved" || f.class === "all-of"),
-      )
-      .reduce((t, f) => t + f.count, 0);
-  return (
-    <table className="code-graph-fan">
-      <caption>Links by kind</caption>
-      <thead>
-        <tr>
-          <th scope="col">Kind</th>
-          <th scope="col">In</th>
-          <th scope="col">Out</th>
-          <th scope="col">Out, unresolved</th>
-          <th scope="col">Out, library</th>
-        </tr>
-      </thead>
-      <tbody>
-        {kinds.map((kind) => (
-          <tr key={kind}>
-            <th scope="row">{kind}</th>
-            <td>{short(count("in", kind))}</td>
-            <td>{short(count("out", kind))}</td>
-            <td>{short(count("out", kind, "unresolved"))}</td>
-            <td>{short(count("out", kind, "library"))}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+/** `Function in src/orders/refund.ts, line 12`. */
+function whatItIs({ node, kind, file, line, status }: NodeDetail): string {
+  const name = kind.slice(0, 1).toUpperCase() + kind.slice(1);
+  if (node.type === "file") {
+    const dir = file.slice(0, Math.max(0, file.lastIndexOf("/")));
+    return dir ? `${name} in ${dir}` : name;
+  }
+  const at = `${name} in ${file}${line ? `, line ${line}` : ""}`;
+  return status && status !== "clean" ? `${at}, read in part` : at;
 }

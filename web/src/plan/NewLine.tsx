@@ -27,6 +27,7 @@ import {
   useNewDraft,
   type NewDraft,
 } from "./new-draft";
+import { wasAddedAlready } from "./sent-draft";
 import { useLooksLike } from "./useLooksLike";
 import { intoOf, useWhereNew } from "./useWhereNew";
 import { WhereNewGoes } from "./WhereNewGoes";
@@ -148,10 +149,7 @@ export function NewLine({
         entry: expectedEntry,
       } = answer;
       const isOther = settleNewDraft(now.key, added);
-      if (isOther)
-        setTrouble(
-          `“${added}” was added already, as ${shownRecordId(record)}. Enter adds this one, too.`,
-        );
+      if (isOther) setTrouble(wasAddedAlready(added, shownRecordId(record)));
       if (!isFirstToTell(now.key)) return;
       const at = field.current;
       tellDone({
