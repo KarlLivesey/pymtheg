@@ -188,8 +188,16 @@ try {
   await stillAway;
   await expect(lookAgain).toBeFocused();
   isAway = false;
-  await lookAgain.press("Enter");
-  await told(/^Took off what .* satisfies: Keep orders/);
+  // A press before the page has heard that this one came to nothing does
+  // nothing: one presses again.
+  await expect
+    .poll(async () => {
+      await lookAgain.evaluateAll<void, HTMLElement>((all) => all[0]?.click());
+      return page
+        .getByText(/^Took off what .* satisfies: Keep orders/)
+        .isVisible();
+    })
+    .toBe(true);
   await expect(page.getByText(/not kept/i)).toHaveCount(0);
   // The keyboard goes on from the record, which has no other connection.
   await expect(takeOff).toHaveCount(0);
@@ -334,6 +342,23 @@ try {
   await expect(
     page.getByRole("button", { name: "Say what it is" }),
   ).toBeVisible();
+  // Nor with words of one's own that were not kept.
+  const accepted = gate();
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    await accepted.wait;
+    await route.fulfill({ status: 400, json: { error: "Not now." } });
+  });
+  await write("Change title", "title", "Words that are refused");
+  await page.getByRole("button", { name: "Change status" }).click();
+  await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
+  accepted.release();
+  await expect(
+    page.getByText(
+      "The change before it was not kept, so this was not either.",
+    ),
+  ).toBeVisible();
+  assert.equal((await stored()).item.status, "proposed");
+  await page.getByRole("button", { name: "Throw it away" }).click();
   // Nor does the server go back over it.
   const theirs = await stored();
   await assert.rejects(
