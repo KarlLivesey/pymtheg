@@ -3,6 +3,7 @@
 // records it was built for, on the left who uses it, on the right what it
 // uses. What goes with the chosen one stands out, and the rest steps back.
 import { FILE_ITSELF, type FileTies } from "../../../src/shared/code-ties";
+import { commandFor, whyNotKnown } from "../../../src/shared/not-known-words";
 import type { FileView, SymbolNode } from "../../../src/studio/code-graph";
 import { writeAddress } from "../address";
 import { codeAddress } from "../code-graph-history";
@@ -126,9 +127,11 @@ export function FileColumns({
               <NotKnown
                 {...ties.notKnown}
                 language={file.module}
+                missing={ties.hints.goImport}
                 chosen={chosen}
               />
               <Libraries {...ties.libraries} />
+              <MissingCrate of={ties.hints.rustDependency} />
             </>
           ),
         }
@@ -189,20 +192,58 @@ function Records({ plan }: { plan: NodePlan | undefined }) {
   );
 }
 
+/** The command that brings what was not there when the code was read. */
+function Bring({ command }: { command: string }) {
+  return (
+    <>
+      If you trust this project, run <code>{command}</code>, then read the code
+      again.
+    </>
+  );
+}
+/** A crate whose source was not there: links into it are of a library, and
+ * no other line says what is missing. */
+function MissingCrate({ of }: { of: FileTies["hints"]["rustDependency"] }) {
+  const command = commandFor("rust");
+  if (!of || !command) return null;
+  return (
+    <Beside title={`${of.crate} was not there`}>
+      <p>
+        Its source could not be read.
+        <span className="tie-open">
+          {of.name}, line {of.line.toLocaleString("en")}
+        </span>
+      </p>
+      <p>
+        <Bring command={command} />
+      </p>
+    </Beside>
+  );
+}
+
 /** Links that lead nowhere known: on which line, and why. */
 function NotKnown({
   language,
+  missing,
   chosen,
   ...open
 }: FileTies["notKnown"] & {
   language: string | null;
+  /** The first that something can be done about. */
+  missing: FileTies["hints"]["goImport"];
   chosen: string | null;
 }) {
   if (!open.links) return null;
   const more = open.links - open.first.length;
+  const command =
+    missing?.reason === "dependency-not-downloaded" && commandFor(language);
+  const whyMissing =
+    command && whyNotKnown([missing.reason], language ?? "").why;
+  const reasons = byReason(open.first, language);
+  const isTold = reasons.some(({ why }) => why === whyMissing);
   return (
     <Beside title={notKnownInWords(open)}>
-      {byReason(open.first, language).map(({ why, help, at }) => (
+      {reasons.map(({ why, help, at }) => (
         <p key={why}>
           {why} {help}
           {at.map(({ id, name, lines }) => (
@@ -214,8 +255,19 @@ function NotKnown({
               {name}, {lines.length > 1 ? "lines" : "line"} {lines.join(", ")}
             </span>
           ))}
+          {command && why === whyMissing && <Bring command={command} />}
         </p>
       ))}
+      {/* It is not among the first of them. */}
+      {command && !isTold && (
+        <p>
+          {whyMissing}
+          <span className="tie-open">
+            {missing.name}, line {missing.line.toLocaleString("en")}
+          </span>
+          <Bring command={command} />
+        </p>
+      )}
       {more > 0 && <small>and {more.toLocaleString("en")} more</small>}
     </Beside>
   );

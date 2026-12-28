@@ -96,8 +96,6 @@ try {
     click: () => page.goForward(),
     press: () => page.goForward(),
   };
-  // The example follows the selection, with missing globals first.
-  const hint = graph.getByRole("region", { name: "Missing global types" });
   // Choosing one never moves a row: a second click hits the same one.
   const tops = () =>
     graph
@@ -107,7 +105,7 @@ try {
       );
   const staysWhenChosen = async (id, neighbour) => {
     await expect(node(neighbour)).toBeVisible();
-    await expect(graph).toContainText("Choose one to see what goes with it.");
+    await expect(graph).toContainText("Choose one to see more");
     const before = await tops();
     await node(id).click();
     await expect(node(neighbour)).toContainText("uses it");
@@ -124,15 +122,13 @@ try {
       .getAttribute("data-row");
   await staysWhenChosen(await idOf("base"), await idOf("last"));
   await page.goBack();
+  // What one chooses is shown beside the list, first what it says of itself.
   await node("sample.ts").press("Space");
-  await expect(hint).toContainText("Math.max on line 2");
-  const showAffected = hint.getByRole("button", {
-    name: "Show affected declaration",
-  });
-  await showAffected.press("Enter");
-  await expect(graph.locator(".code-graph-source")).toContainText("Math.max");
-  await expect(showAffected).toHaveCount(0);
-  await expect(hint).toContainText("pymtheg graph index");
+  const panel = page.locator(".code-graph-panel");
+  await expect(panel.getByRole("heading", { level: 2 })).toHaveText(
+    "sample.ts",
+  );
+  await open("sample.ts");
   // The file reads as a list: who uses it, what is in it, what it uses, and
   // where that is not known.
   const inFile = graph.locator(".file-inside [data-row]");
@@ -178,23 +174,21 @@ try {
     location.hash = "#view=code&graph=file&file=steps.ts";
   });
   await inFile.filter({ hasText: /^step0 / }).press("Space");
-  await expect(graph).toContainText("More on other pages uses it.");
+  await expect(graph).toContainText("Other pages use it, too");
   await page.goBack();
   await expect(page).toHaveURL(here);
   await expect(graph.locator(".code-graph-source")).toContainText(
     "unknownCall",
   );
-  await expect(hint).toHaveCount(0);
-  await expect(
-    graph.getByRole("region", { name: "Unresolved module import" }),
-  ).toContainText("./missing on line 3");
+  await expect(usesOfFile).toContainText(
+    "What is imported here leads to no code that was read.",
+  );
   await back.click();
-  await expect(showAffected).toBeVisible();
+  await expect(node("sample.ts")).toHaveAttribute("aria-current", "true");
   const search = page.getByRole("combobox", { name: "Search the code graph" });
   const results = page.getByRole("listbox", { name: "Search results" });
   // A method called through its interface alone: that nobody calls it for
   // certain is not all that is known.
-  const panel = page.locator(".code-graph-panel");
   await search.fill("Drawer.find");
   await page.getByRole("option", { name: /Drawer\.find/ }).click();
   const may = panel.getByRole("region", { name: "Calls that may lead here" });
@@ -326,7 +320,7 @@ try {
   await back.click();
   await expect(may).toBeVisible();
   await back.click();
-  await expect(showAffected).toBeVisible();
+  await expect(node("sample.ts")).toHaveAttribute("aria-current", "true");
   // Search with the keyboard, keeping focus in the field while choosing.
   await search.fill("ComputeTotal");
   await expect(results).toContainText("ComputeTotal");
@@ -387,8 +381,12 @@ try {
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined });
   });
-  await graph.getByRole("button", { name: "Copy selector" }).click();
-  const manual = graph.getByLabel("Copy manually");
+  const more = async (name) => {
+    await panel.getByRole("button", { name: "More to do with it" }).click();
+    await panel.getByRole("menuitem", { name }).press("Enter");
+  };
+  await more("Copy selector");
+  const manual = graph.getByLabel("Copy selector manually");
   await expect(manual).toBeFocused();
   const selector = await manual.inputValue();
   assert.deepEqual(
@@ -399,7 +397,7 @@ try {
     [0, selector.length],
   );
   assert.match(selector, /^symbol:[a-f0-9]{64}$/);
-  await graph.getByRole("button", { name: /^Copy location/ }).press("Enter");
+  await more("Copy location");
   const location = graph.getByLabel("Copy location manually");
   await expect(location).toBeFocused();
   await expect(location).toHaveValue("service/pricing/total.go:4");
@@ -453,7 +451,7 @@ try {
   // Levels: the project, a folder, a file; the path above goes back out.
   await open("service");
   // What goes with the chosen one inside the folder says so in its own line.
-  await expect(graph).toContainText("Choose one to see what goes with it.");
+  await expect(graph).toContainText("Choose one to see more");
   await node("main.go").press("Space");
   await expect(node("pricing")).toContainText("it uses this");
   await open("pricing");
@@ -464,15 +462,15 @@ try {
   const total = inFile.filter({ hasText: "ComputeTotal" });
   // Enter remembers the file for Back. Open it again from the panel.
   await expect(total).toBeVisible();
+  await expect(total).toHaveAttribute("title", /^ComputeTotal\n+Comp\w+ sums/);
   await back.click();
   await expect(node("total.go")).toHaveAttribute("aria-current", "true");
-  await graph.getByRole("button", { name: "Open inside" }).click();
+  await graph.getByRole("button", { name: "Open it" }).click();
   await total.focus();
   await page.keyboard.press(" ");
   await expect(panel.locator(".code-graph-source")).toContainText(
     "func ComputeTotal",
   );
-  await expect(panel.locator(".code-graph-fan")).toContainText("calls");
   const users = graph.getByRole("region", { name: "Who uses ComputeTotal" });
   const caller = users.getByRole("button", { name: /^main/ });
   const level = page.locator(".code-graph-crumbs strong");
@@ -500,7 +498,7 @@ try {
   });
   // The caller lives in a different file from the focused declaration.
   const start = graph.getByRole("group", { name: "Call path start" });
-  await panel.getByRole("button", { name: "Start a call path here" }).click();
+  await more("Start a call path here");
   await expect(start).toContainText("ComputeTotal");
   // By keys alone: the call in its place, the caller's own users, and Back to
   // the very line; Escape closes the code first, then leaves.
@@ -578,7 +576,7 @@ try {
   await expect(maxCalls).toHaveValue("6");
   await expect(graph.getByText(/No call path within 6 calls/)).toBeVisible();
   await back.click();
-  await panel.getByRole("button", { name: "Start here instead" }).click();
+  await more("Start here instead");
   await expect(start).toContainText("service/main.go");
   const showInFile = panel.getByRole("button", { name: "Show in file" });
   await showInFile.click();

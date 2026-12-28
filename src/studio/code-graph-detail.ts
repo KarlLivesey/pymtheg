@@ -15,7 +15,7 @@ import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { checkedPath } from "../graph/store-folders.js";
 import type { FileFilter, SearchPath } from "../graph/store-search.js";
-import type { FanCount, NodeRef } from "../graph/store-view.js";
+import type { NodeRef } from "../graph/store-view.js";
 import {
   fileSource,
   type GraphSource,
@@ -25,10 +25,8 @@ import {
   type SourceCache,
 } from "./code-graph.js";
 import { knownCallers } from "../graph/known-callers.js";
-import { linkHints, type LinkHints } from "./code-graph-hints.js";
 
-export type { FanCount };
-export interface NodeDetail extends LinkHints {
+export interface NodeDetail {
   node: NodeRef;
   exists: boolean;
   name: string;
@@ -48,12 +46,9 @@ export interface NodeDetail extends LinkHints {
   line: number | null;
   /** The declaration's own documentation, when its language module records one. */
   note: string | null;
-  fan: FanCount[];
   /** Calls in a declaration whose targets the callers the project shows hand
    * over, with what is known: the first of them. */
   handedOver?: { line: number; name: string; known: string }[];
-  /** No links in or out (structure aside). */
-  isolated: boolean;
   /** Included only when the caller asks for a declaration with its source. */
   source?: SymbolSource;
 }
@@ -152,12 +147,9 @@ export function nodeDetail(
         status: null,
         line: null,
         note: null,
-        fan: [],
-        isolated: true,
       };
     const file = fileSource(store, symbol.file, cache);
     const line = declarationLine(file, symbol.range.start);
-    const fan = graphStore.linkFan(store, node);
     return {
       node,
       exists: true,
@@ -169,20 +161,14 @@ export function nodeDetail(
       line,
       ...(includeSource ? { source: excerpt(symbol, file) } : {}),
       note: noteOf(symbol.data),
-      fan,
-      ...linkHints(store, node, symbol.module, fan, (offset) =>
-        declarationLine(file, offset),
-      ),
       ...handedOver(store, symbol.id, (offset) =>
         declarationLine(file, offset),
       ),
-      isolated: fan.length === 0,
     };
   }
   const path = checkedPath(node.path);
   const file = graphStore.fileState(store, path);
   const module = file?.module ?? null;
-  const fan = graphStore.linkFan(store, node);
   return {
     node,
     exists: !!file,
@@ -202,11 +188,6 @@ export function nodeDetail(
       problemNeighbours(store, path)),
     line: null,
     note: graphStore.fileNote(store, path),
-    fan,
-    ...linkHints(store, node, module, fan, (offset) =>
-      declarationLine(fileSource(store, path, cache), offset),
-    ),
-    isolated: fan.length === 0,
   };
 }
 

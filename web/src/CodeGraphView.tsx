@@ -349,6 +349,7 @@ export function CodeGraphView({
         plan={overlay ? plan : null}
         planItems={(selected && overlay?.byNode.get(selected)?.list) || []}
         planning={{
+          isFile: level.type === "file",
           group:
             level.type === "folder"
               ? (dir ?? level.dir)

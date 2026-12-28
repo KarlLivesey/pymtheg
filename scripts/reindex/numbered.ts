@@ -356,7 +356,6 @@ function questionsFor(
       paths.slice(0, 5),
     ]),
     openLinksOfFile: each(paths),
-    linkFan: each(nodes),
     linkedDeclarations: ids.flatMap((id): [string, "in" | "out", number][] => [
       [id, "in", 200],
       [id, "out", 5],

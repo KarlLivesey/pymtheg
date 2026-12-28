@@ -403,7 +403,7 @@ line and column are both 1. Studio shows the first 40 matching declarations
 and tells you when more match. If a name has no match, **Show suggestions**
 offers up to five nearby declarations. Click one or choose it with ↑ or ↓
 and press Enter.
-Use **Copy selector** in a declaration's panel to reuse its exact symbol ID
+Use **Copy selector** under **More** beside a declaration's name to reuse its exact symbol ID
 in this search, a graph command or an MCP request. **Copy location** copies
 the project-relative path and first line of the indexed declaration as
 `path:line`. Several declarations can share a line.
@@ -431,9 +431,10 @@ two nodes by kind; dashed arrows are
 links to all of several targets. Unresolved and library-only links are counted
 on each node. Select a node to see its links in and out, its documentation
 comment where its language records one, and a declaration's stored source.
-Choose **Plan something here**. Under **What it is**, choose any record kind
-available in Plan, such as a component, field or question. Use **Done
-when** to describe how you will know the work is complete.
+Choose **Plan something here**, say what is missing and press Enter. The
+record opens beside the code: write there what it is for, **Done when** and
+what it goes with. What is no code, such as a requirement or a question, is
+added in Plan.
 Use **Older versions** and **Newer versions** to browse long histories.
 **Show** holds what a graph draws. Choose a version under **As of** there.
 Notes in finished versions are read-only. Choose **Switch to open version**
@@ -446,7 +447,8 @@ For a question, **Answered by** shows which records settled it in the
 selected version. Choose an answer to open its record in Plan.
 Where the previews leave out linked records, **Browse linked records** lists
 active links across versions. Choose a record to open it in Plan.
-To trace calls, choose **Start a call path here** on a declaration, then
+To trace calls, choose **Start a call path here** under **More** beside a
+declaration’s name, then
 select a destination. The start stays above the graph while you browse.
 Choose **Clear start** there or **Start here instead** on another declaration.
 **Maximum calls** starts at six. Choose one to check for a direct call or

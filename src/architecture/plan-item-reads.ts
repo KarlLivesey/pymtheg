@@ -66,6 +66,9 @@ export interface PlanItemDetail {
     path: string;
     doc?: string;
   }[];
+  /** How it stands in the version asked for, as that version lists it; absent
+   * where it is not in it, or none was named. */
+  inVersion?: { state: EntryProgressState };
   /** One page of the versions that included the item, oldest first, with its
    * state there, and how many there are. */
   versions: {
@@ -94,8 +97,8 @@ export interface PlanItemDetailInput extends CodeLinkOptions {
   item: string;
   /** Read the record as this version shaped it (default: the current plan). */
   version?: string;
-  /** Version history page (default 0 and 100). */
-  offset?: number;
+  /** Version history page (default 0 and 100), or its last one. */
+  offset?: number | "newest";
   limit?: number;
 }
 const partOf = (item: PlanItem) => (item.parent ? [item.parent] : []);
@@ -221,9 +224,12 @@ export async function planItemDetail(
     const history = table.itemHistory(
       store.db,
       [id, ...earlier],
-      pageArgument(input.offset, 0, Number.MAX_SAFE_INTEGER),
+      input.offset === "newest"
+        ? "newest"
+        : pageArgument(input.offset, 0, Number.MAX_SAFE_INTEGER),
       Math.max(1, pageArgument(input.limit, 100, 1000)),
     );
+    const entry = versionId ? entryOf(id) : undefined;
     const functionDesign = functionDesignOf(record),
       tickets = ticketsOf(record);
     return {
@@ -244,6 +250,17 @@ export async function planItemDetail(
           entryOf(id)?.endedAs ??
           record.status)
         : [...shownStates(store.db, snapshot, code, [record])][0]![1].state,
+      ...(entry
+        ? {
+            inVersion: {
+              state: progressContext(
+                snapshot.records,
+                code.linksOf,
+                entryOf,
+              ).state(entry.item),
+            },
+          }
+        : {}),
       note: record.detail,
       acceptance: record.acceptance,
       ...(tickets.length ? { tickets } : {}),

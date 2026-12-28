@@ -6,7 +6,6 @@ import type {
   FileView,
   OpenCount,
 } from "../../src/studio/code-graph";
-import type { FanCount } from "../../src/studio/code-graph-detail";
 import type { FolderNodes } from "../../src/studio/code-graph-folders";
 import type { FocusView } from "../../src/studio/code-graph-focus";
 import { groupOf, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
@@ -231,24 +230,7 @@ export function panelFor(
   }
   const node = drawn.nodes.find((n) => n.id === id);
   if (!node) return null;
-  const fan: FanCount[] = [];
-  for (const e of data.edges)
-    if (e.from !== e.to && (e.from === id || e.to === id))
-      fan.push({
-        direction: e.from === id ? "out" : "in",
-        kind: e.kind,
-        class: e.class,
-        count: e.count,
-      });
-  for (const o of data.open)
-    if (o.node === id)
-      fan.push({
-        direction: "out",
-        kind: o.kind,
-        class: o.resolution,
-        count: o.count,
-      });
   return folder === undefined
-    ? { type: "group", node, fan }
-    : { type: "group", node, fan, path: folder };
+    ? { type: "group", node }
+    : { type: "group", node, path: folder };
 }

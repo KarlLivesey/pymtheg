@@ -333,7 +333,8 @@ export function* versionEntries(
 export function itemHistory(
   db: Database,
   items: readonly string[],
-  offset: number,
+  /** Or the last page of them. */
+  offset: number | "newest",
   limit: number,
 ) {
   if (!hasPlanVersionTables(db)) return { total: 0, rows: [] };
@@ -349,7 +350,7 @@ export function itemHistory(
     .prepare(
       "SELECT e.*, v.id AS vid, v.status AS vstatus FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item IN (SELECT value FROM json_each(?)) ORDER BY v.ordinal LIMIT ? OFFSET ?",
     )
-    .all(ids, limit, offset)
+    .all(ids, limit, offset === "newest" ? Math.max(0, total - limit) : offset)
     .map((r) => ({
       version: String(r.vid),
       status: String(r.vstatus),

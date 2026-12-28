@@ -29,6 +29,7 @@ import {
   planTextLimit,
   type PlanItem,
 } from "../architecture/schema.js";
+import { addedOnce, notKnown } from "./added-once.js";
 import { StudioError, type StudioService } from "./service.js";
 import * as studio from "./service.js";
 
@@ -51,7 +52,14 @@ export interface PlanHere {
   /** The planned item it is part of, when planned inside one. */
   parent?: string | undefined;
   connect?: Connection | undefined;
+  /** Given by whoever writes it: however often it is sent, it is added once. */
+  once?: z.infer<typeof sentOnce> | undefined;
 }
+export const sentOnce = z.object({
+  key: z.string().min(1).max(100),
+  /** It was sent before, as far as the sender knows. */
+  again: z.boolean(),
+});
 export interface PlanEdit {
   item: string;
   note?: string | undefined;
@@ -108,7 +116,13 @@ export function planHereInput(raw: unknown): PlanHere {
         "",
       ) || undefined,
     connect: connection(v.connect),
+    once: v.once === undefined ? undefined : keyOf(v.once),
   };
+}
+function keyOf(value: unknown) {
+  const once = sentOnce.safeParse(value);
+  if (!once.success) throw new StudioError(400, "The key is invalid");
+  return once.data;
 }
 
 export function planEditInput(raw: unknown): PlanEdit {
@@ -130,12 +144,32 @@ export async function planHere(
   service: StudioService,
   input: PlanHere,
   signal: AbortSignal,
-): Promise<{ item: string; version: string }> {
+): Promise<
+  { item: string; title?: string; version?: string } | { notKnown: true }
+> {
+  if (!input.once) {
+    const { record, version } = await addHere(service, input, signal);
+    return { item: record, version };
+  }
+  // It goes on when the page is left: its answer is asked for again.
+  const added = await addedOnce(service, input.once, () =>
+    addHere(service, input, new AbortController().signal),
+  );
+  // With the title it was sent with first: other words may be sent by now.
+  return added === notKnown
+    ? { notKnown: true }
+    : { item: added.record, title: added.title };
+}
+async function addHere(
+  service: StudioService,
+  input: PlanHere,
+  signal: AbortSignal,
+) {
   const store = await openArchitecture(service.architecture);
   const open = store && openVersion(store.db)?.id,
     // Versions are paged; their total numbers the next one.
     next = `v${(store ? versionCount(store.db) : 0) + 1}`;
-  const { record, place } = await studio.savePlanItem(
+  const { id, record, place, contentHash } = await studio.savePlanItem(
     service,
     (store && storeActiveRevisionId(store)) ?? "",
     {
@@ -159,7 +193,14 @@ export async function planHere(
       ...(open ? { version: open } : { start: next }),
     },
   );
-  return { item: record, version: place!.version };
+  return {
+    id,
+    record,
+    title: input.title,
+    contentHash,
+    entry: place!.entry,
+    version: place!.version,
+  };
 }
 
 /** A planned item's note, its acceptance, or one more planned connection. */
