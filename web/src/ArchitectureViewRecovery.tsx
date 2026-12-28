@@ -66,9 +66,11 @@ export function ArchitectureViewRecovery({
         </p>
         <button
           className="button secondary"
-          onClick={() =>
-            void draft.takeOver().catch((e) => setError(String(e)))
-          }
+          onClick={() => {
+            // What this tab kept was chosen for another record.
+            keepDraftPlace();
+            void draft.takeOver().catch((e) => setError(String(e)));
+          }}
         >
           Take over that draft
         </button>{" "}
