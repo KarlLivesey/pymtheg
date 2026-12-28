@@ -194,6 +194,9 @@
 .question-said {
   color: var(--built);
 }
+.said-warning {
+  color: var(--lichen);
+}
 .question-turns > ol > li {
   padding: var(--space-2) 0 var(--space-2) var(--space-3);
   border-left: 3px solid var(--line);

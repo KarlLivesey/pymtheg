@@ -4,7 +4,7 @@
  * are two steps, and the first one counts. What can be known of the photos is
  * judged before it, so that after it only the disk can fail them. */
 import { statfsSync } from "node:fs";
-import { publicError } from "../shared/file-errors.js";
+import { isFileError, publicError } from "../shared/file-errors.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import {
   notesOf,
@@ -59,8 +59,9 @@ export async function withPhotosUnder<T extends { question: string }>(
     // Whatever it is: to say that it failed would have it done twice.
     return {
       ...done,
-      photosLeft:
-        error instanceof Error
+      photosLeft: isFileError(error)
+        ? `this machine could not write them (${error.code})`
+        : error instanceof Error
           ? (publicError(error, root) as Error).message
           : String(error),
     };

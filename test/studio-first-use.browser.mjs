@@ -411,6 +411,22 @@ try {
     thread.getByRole("button", { name: /^Photo\. You/ }),
   ).toBeVisible();
   await expect(small).toHaveCount(2);
+  // A person takes one into the design, or removes it: what comes of that is
+  // said before.
+  await small.first().click();
+  await large.getByRole("button", { name: "Take it into the design" }).click();
+  await expect(large).toContainText("Git keeps it for good");
+  await large.getByRole("button", { name: "Take it into the design" }).click();
+  await expect(large).toContainText("goes with the design");
+  await large.getByRole("button", { name: "Remove" }).click();
+  await large.getByRole("button", { name: "Keep it" }).click();
+  await large.getByRole("button", { name: "Remove" }).click();
+  await expect(large).toContainText("Git still has it in its history");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await large.getByRole("button", { name: "Remove it" }).click();
+  await expect(large).toHaveCount(0);
+  await expect(thread).toContainText("The photo is removed.");
+  await expect(small).toHaveCount(1);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",

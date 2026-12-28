@@ -7,6 +7,7 @@ import { moment } from "../home/moment";
 import { IconButton } from "../ui/IconButton";
 import { useBackCloses } from "../ui/useBackCloses";
 import { useModal } from "../ui/useModal";
+import { PhotoDeeds, type Asks } from "./PhotoDeeds";
 import { photoUrl, usePhoto } from "./photo-read";
 import { weightOf } from "./draw-anew";
 import "./photos.css";
@@ -26,16 +27,22 @@ export function PhotosShown({
   photos: readonly PhotoNow[] | undefined;
   of: SaidWith;
 }) {
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(null),
+    /** What there is to know of one that was removed. */
+    [told, setTold] = useState("");
   const list = useRef<HTMLUListElement>(null),
     /** The one that was large last: it has the focus again, once the page
      * behind can have it. */
     last = useRef<number | null>(null);
+  const removed = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (open === null && last.current !== null)
-      list.current?.querySelectorAll("button")[last.current]?.focus();
+    if (open === null && last.current !== null) {
+      // One that was removed is soon no button any more.
+      if (told) removed.current?.focus();
+      else list.current?.querySelectorAll("button")[last.current]?.focus();
+    }
     last.current = open;
-  }, [open]);
+  }, [open, told]);
   if (!photos?.length) return null;
   const here = photos.filter(({ where }) => where !== "not-here");
   const who = of.by === "you" ? "You" : of.by,
@@ -52,19 +59,25 @@ export function PhotosShown({
             {photo.where === "not-here" ? (
               <p className="photo-away">
                 <strong>Not here</strong>
-                {of.by} added it on another machine, or it was removed.
+                {who} added it on another machine, or it was removed.
               </p>
             ) : (
               <Small
                 question={of.question}
                 photo={photo}
                 label={`Photo${photos.length > 1 ? ` ${i + 1} of ${photos.length}` : ""}. ${inWords}. Show it large`}
-                onOpen={() => setOpen(here.indexOf(photo))}
+                onOpen={() => {
+                  setTold("");
+                  setOpen(here.indexOf(photo));
+                }}
               />
             )}
           </li>
         ))}
       </ul>
+      <p ref={removed} role="status" tabIndex={-1} className="photos-told">
+        {told}
+      </p>
       {open !== null && here[open] && (
         <Large
           question={of.question}
@@ -73,6 +86,10 @@ export function PhotosShown({
           inWords={inWords}
           onGo={setOpen}
           onClose={() => setOpen(null)}
+          onRemoved={(words) => {
+            setTold(words);
+            setOpen(null);
+          }}
         />
       )}
     </>
@@ -116,6 +133,7 @@ function Large({
   inWords,
   onGo,
   onClose,
+  onRemoved,
 }: {
   question: string;
   photos: readonly PhotoNow[];
@@ -123,12 +141,17 @@ function Large({
   inWords: string;
   onGo: (at: number) => void;
   onClose: () => void;
+  onRemoved: (told: string) => void;
 }) {
   const photo = photos[at]!,
     { url, error } = usePhoto(question, photo.file);
-  const modal = useModal(true, onClose);
+  const modal = useModal(true, onClose),
+    [asks, setAsks] = useState<Asks>(null);
   useBackCloses(onClose);
-  const go = (by: number) => onGo((at + by + photos.length) % photos.length);
+  const go = (by: number) => {
+    setAsks(null);
+    onGo((at + by + photos.length) % photos.length);
+  };
   // The next is read already when one goes on to it.
   const next = photos[(at + 1) % photos.length]!.file;
   useEffect(
@@ -138,6 +161,11 @@ function Large({
   return (
     <dialog
       {...modal}
+      onCancel={(event) => {
+        if (!asks) return onClose();
+        event.preventDefault();
+        setAsks(null);
+      }}
       className="photo-large"
       aria-label={`Photo. ${inWords}`}
       onKeyDown={(event) => {
@@ -183,13 +211,23 @@ function Large({
           {photo.width} × {photo.height}, {weightOf(photo.bytes)} ·{" "}
           {photo.where === "design"
             ? "goes with the design"
-            : "only on this machine"}
+            : photo.designOf === undefined
+              ? "only on this machine"
+              : `in the design of worktree ${photo.designOf}`}
         </small>
         {photos.length > 1 && (
           <IconButton label="The next one" onClick={() => go(1)}>
             <span aria-hidden="true">→</span>
           </IconButton>
         )}
+        <PhotoDeeds
+          key={photo.file}
+          question={question}
+          photo={photo}
+          asks={asks}
+          onAsk={setAsks}
+          onRemoved={onRemoved}
+        />
       </footer>
     </dialog>
   );

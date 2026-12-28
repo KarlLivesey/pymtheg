@@ -76,6 +76,8 @@ export function lastWords(
 /** What was just done to a question, in a sentence, and what it left behind. */
 export interface Said {
   words: string;
+  /** What did not come of it. */
+  warning?: string;
   /** How many answers and messages there were then. */
   turns: number;
   messages: number;

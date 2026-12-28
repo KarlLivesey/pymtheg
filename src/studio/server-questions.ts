@@ -34,7 +34,6 @@ import {
   takeFeedback,
 } from "../architecture/feedback-change.js";
 import {
-  mostPhotos,
   newPhoto,
   photosInDesign,
   type NewPhoto,
@@ -49,6 +48,7 @@ import { withPhotosUnder } from "../architecture/photos-under.js";
 import { readQuestion } from "../architecture/questions-read.js";
 import { whyOf } from "../architecture/questions-why.js";
 import { personInStudio } from "../architecture/recent-saves.js";
+import { mostPhotos } from "../shared/photo-limits.js";
 import { nameInGit } from "../project/git-name.js";
 import type {
   AnswerResult,
