@@ -2,9 +2,8 @@
 // Progress and drift between the plan and the code.
 import { useEffect, useRef, useState } from "react";
 import type { PlanDrift as DriftResult } from "../../src/architecture/plan-drift";
-import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
-import { stateWord, type PlanStatus } from "./code-graph-plan";
+import type { PlanStatus } from "./code-graph-plan";
 import { driftEvidence } from "./display";
 import { GraphReadError } from "./GraphReadError";
 import { useOneAction } from "./OneAction";
@@ -70,9 +69,6 @@ export function PlanProgress({
     </section>
   );
 }
-
-export const itemStates = (items: PlanVersionItem[]) =>
-  items.map((i) => `${i.title || i.item} (${stateWord(i.state)})`).join("; ");
 
 interface Drift {
   compared: number;

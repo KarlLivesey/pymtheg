@@ -361,7 +361,7 @@ which line and why. Choose something in the middle, or go there with ↑ and ↓
 what goes with it stands out on both sides, and what is known of it is beside
 it. Enter or a double click goes into a folder or file; on a phone a tap does.
 **Draw it** shows the same as a graph; with much in it, what you chose with up
-to 24 others, and **As a list** goes back.
+to 24 others, on a phone up to 7. **As a list** goes back.
 When auto-sync is off or unavailable, a line below the graph says that the code
 is as it was when it was last read; choose **Read it again** there. You can
 keep browsing an existing graph, cancel indexing or leave and return to see

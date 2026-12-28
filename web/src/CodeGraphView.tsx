@@ -28,6 +28,8 @@ import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
 import type { Address } from "./address";
 import type { Ask } from "./useAddress";
+import { usePhone } from "./useCompactArchitecture";
+import { usePanelRead } from "./usePanelRead";
 
 export function CodeGraphView({
   start,
@@ -199,9 +201,23 @@ export function CodeGraphView({
     setDrawn(isDrawn);
     graph.current?.focus({ preventScroll: true });
   };
+  const onPhone = usePhone();
+  // A field has no box of its own: the declaration that holds it has.
+  const isHeld =
+    isDrawn &&
+    level.type === "file" &&
+    !!drawn &&
+    !!selected &&
+    !selected.startsWith("@") &&
+    !drawn.nodes.some(({ id }) => id === selected);
+  const holder = usePanelRead<{ id: string | null }>(
+    isHeld ? "code-graph/drawn-in?id=" + encodeURIComponent(selected) : "",
+    codeChanges,
+  );
+  const boxOfChosen = isHeld ? (holder.last?.id ?? null) : selected;
   const drawing =
     drawn && (level.type === "file" || level.type === "folder")
-      ? drawnPart(drawn, selected)
+      ? drawnPart(drawn, boxOfChosen, onPhone)
       : drawn;
   // The graph holds focus only until this visit's file detail arrives.
   const [problem, setProblem] = useState<{
@@ -635,6 +651,10 @@ export function CodeGraphView({
               onDraw={() => drawIt(true)}
               codeChanges={codeChanges}
             />
+          ) : drawn && !drawing && isHeld && !holder.last && !holder.error ? (
+            <p className="code-graph-loading muted" role="status">
+              Reading what holds it…
+            </p>
           ) : drawn && !drawing ? (
             <p className="code-graph-loading muted">
               There is too much in here for one drawing. Choose something in the
@@ -645,6 +665,7 @@ export function CodeGraphView({
               nodes={drawing.nodes}
               edges={drawing.edges}
               selected={selected}
+              shown={isHeld ? boxOfChosen : null}
               reveal={
                 level.type === "folder" || level.type === "file"
                   ? (level.anchor ?? null)

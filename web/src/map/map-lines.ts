@@ -18,7 +18,7 @@ export interface Line {
 /** What it needs goes by the left, what needs it by the right. */
 export type Side = "left" | "right";
 
-type Point = readonly [x: number, y: number];
+export type Point = readonly [x: number, y: number];
 const middle = ({ top, bottom }: Box) => (top + bottom) / 2;
 
 /** The rows the records lie in, from above, each as wide as it is. */
@@ -84,7 +84,7 @@ export function lineTo(
 }
 
 /** A way with its corners rounded. */
-function rounded(points: readonly Point[]): string {
+export function rounded(points: readonly Point[]): string {
   let path = `M${points[0]!.join()}`;
   for (let i = 1; i < points.length - 1; i++) {
     const [ax, ay] = points[i - 1]!,

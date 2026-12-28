@@ -16,15 +16,25 @@ export interface Placed {
 }
 export const NODE_WIDTH = 190,
   NODE_HEIGHT = 62;
-const GAP_X = 34,
-  GAP_Y = 70,
-  ROW_LIMIT = 8,
-  SWEEPS = 6;
+const WIDE = { gapX: 34, gapY: 70, inRow: 8 };
+/** Two beside each other can still be read there. */
+const ON_PHONE = { gapX: 24, gapY: 40, inRow: 2 };
+const SWEEPS = 6;
+/** Between two rows, and between two columns, on a phone. */
+export const PHONE_GAPS = { x: ON_PHONE.gapX, y: ON_PHONE.gapY };
+
+export interface Layout {
+  positions: Map<string, Placed>;
+  width: number;
+  height: number;
+}
 
 export function layout(
   ids: readonly string[],
   edges: readonly LayoutEdge[],
-): { positions: Map<string, Placed>; width: number; height: number } {
+  onPhone = false,
+): Layout {
+  const { gapX, gapY, inRow } = onPhone ? ON_PHONE : WIDE;
   const known = new Set(ids);
   const out = new Map<string, string[]>(ids.map((id) => [id, []]));
   const usable = edges.filter(
@@ -65,18 +75,23 @@ export function layout(
   for (const id of order)
     for (const parent of parents.get(id)!)
       rank.set(id, Math.max(rank.get(id)!, rank.get(parent)! + 1));
-  // Rows, wrapped at ROW_LIMIT nodes, in a stable first order.
+  // Rows, wrapped at `inRow` nodes, in a stable first order.
   let rows: string[][] = [];
   for (const id of order) {
     const r = rank.get(id)!;
     (rows[r] ??= []).push(id);
   }
+  // The last box of a wrapped row on a phone leaves the gutter free.
+  const besideGutter = new Set<string[]>();
   rows = rows
     .filter((row) => row?.length)
     .flatMap((row) => {
       const parts: string[][] = [];
-      for (let i = 0; i < row.length; i += ROW_LIMIT)
-        parts.push(row.slice(i, i + ROW_LIMIT));
+      for (let i = 0; i < row.length; i += inRow)
+        parts.push(row.slice(i, i + inRow));
+      const last = parts.at(-1)!;
+      if (onPhone && parts.length > 1 && last.length === 1)
+        besideGutter.add(last);
       return parts;
     });
   // Barycentre sweeps down and up over all links (both directions).
@@ -109,24 +124,29 @@ export function layout(
       row.forEach((id, i) => position.set(id, i - (row.length - 1) / 2));
     }
   }
-  const widest = Math.max(1, ...rows.map((row) => row.length));
-  const width = widest * (NODE_WIDTH + GAP_X) + GAP_X;
+  // On a phone there is room beside a box that stands alone: for lines.
+  const widest = Math.max(
+    onPhone ? inRow : 1,
+    ...rows.map((row) => row.length),
+  );
+  const width = widest * (NODE_WIDTH + gapX) + gapX;
   const positions = new Map<string, Placed>();
   rows.forEach((row, r) =>
     row.forEach((id, i) =>
       positions.set(id, {
         x:
           width / 2 +
-          (i - (row.length - 1) / 2) * (NODE_WIDTH + GAP_X) -
+          (i - (besideGutter.has(row) ? 1 : row.length - 1) / 2) *
+            (NODE_WIDTH + gapX) -
           NODE_WIDTH / 2,
-        y: GAP_Y / 2 + r * (NODE_HEIGHT + GAP_Y),
+        y: gapY / 2 + r * (NODE_HEIGHT + gapY),
       }),
     ),
   );
   return {
     positions,
     width,
-    height: rows.length * (NODE_HEIGHT + GAP_Y) + GAP_Y / 2,
+    height: rows.length * (NODE_HEIGHT + gapY) + gapY / 2,
   };
 }
 

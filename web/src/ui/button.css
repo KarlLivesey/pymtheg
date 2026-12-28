@@ -120,14 +120,11 @@
   }
 }
 /* The name of something that it opens reads as the name. */
-:is(.opens, :is(.code-graph-notes, .plan-versions td) .text-link) {
+:is(.opens, .plan-versions td .text-link) {
   color: var(--ink);
   text-decoration-color: transparent;
 }
-:is(
-  .opens,
-  :is(.code-graph-notes, .plan-versions td) .text-link
-):focus-visible {
+:is(.opens, .plan-versions td .text-link):focus-visible {
   text-decoration-color: currentColor;
 }
 .text-link:hover:not(:disabled, [aria-disabled="true"]) {
