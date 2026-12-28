@@ -46,6 +46,7 @@ export function NextToBuild({
   onAll,
   onVersion,
   onDocuments,
+  onNew,
   onRetry,
 }: {
   list: Read<PlanList>;
@@ -66,6 +67,8 @@ export function NextToBuild({
   onAll: () => void;
   onVersion: () => void;
   onDocuments: () => void;
+  /** Begins a record, in its line. */
+  onNew: () => void;
   onRetry: () => void;
 }) {
   const version = list.value?.version;
@@ -132,6 +135,7 @@ export function NextToBuild({
           noRecords={noRecords}
           onVersion={onVersion}
           onDocuments={onDocuments}
+          onNew={onNew}
         />
       )}
       {unsaid > 0 && (
@@ -220,10 +224,11 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** Home of a version that was opened before there was any record. */
 export const EmptyVersion = ({
   version: { id, title },
-  onPlan,
+  onRecord,
 }: {
   version: { id: string; title: string };
-  onPlan: () => void;
+  /** Begins the first record. */
+  onRecord: () => void;
 }) => (
   <section className="home-next" aria-labelledby="home-next-title">
     <header>
@@ -233,7 +238,7 @@ export const EmptyVersion = ({
     <div className="home-none">
       <h3>{nothingPlanned[0]}</h3>
       <p>{nothingPlanned[1]}</p>
-      <Button look="primary" onClick={onPlan}>
+      <Button look="primary" onClick={onRecord}>
         {nothingPlanned[2]}
       </Button>
     </div>
@@ -242,7 +247,7 @@ export const EmptyVersion = ({
 const nothingPlanned: [string, string, string] = [
   "Nothing is planned in this version yet",
   "Plan the records that come first.",
-  "Plan records",
+  "Write a record",
 ];
 
 /** No record is left to build: what there is to do instead. */
@@ -251,18 +256,26 @@ function NoneLeft({
   noRecords,
   onVersion,
   onDocuments,
+  onNew,
 }: {
   version: PlanListVersion | undefined;
   noRecords: boolean;
   onVersion: () => void;
   onDocuments: () => void;
+  onNew: () => void;
 }) {
-  const [title, say, act] = nextStep(version, noRecords);
+  const step = nextStep(version, noRecords);
+  const [title, say, act] = step;
   return (
     <div className="home-none">
       <h3>{title}</h3>
       <p>{say}</p>
-      <Button look="primary" onClick={noRecords ? onDocuments : onVersion}>
+      <Button
+        look="primary"
+        onClick={
+          noRecords ? onDocuments : step === nothingPlanned ? onNew : onVersion
+        }
+      >
         {act}
       </Button>
     </div>

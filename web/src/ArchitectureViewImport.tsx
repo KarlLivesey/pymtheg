@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { Button } from "./ui/Button";
 import { capacitySummary } from "../../src/architecture/import-policy";
 import { useState } from "react";
 import { identity as publicIdentity } from "../../src/shared/identity-values";
@@ -98,6 +99,7 @@ export function ArchitectureViewImport({
   onLabel: setLabel,
   busy,
   setError,
+  onCancel,
 }: {
   imports: ArchitectureImport;
   sources: import("zod").infer<typeof importSourceSchema>[];
@@ -105,6 +107,8 @@ export function ArchitectureViewImport({
   onLabel: (label: string) => void;
   busy: boolean;
   setError: (message: string) => void;
+  /** Closes it; what was chosen is not kept. */
+  onCancel: () => void;
 }) {
   const {
     refreshSource,
@@ -422,6 +426,9 @@ export function ArchitectureViewImport({
           </SaveButton>
         </section>
       )}
+      <Button disabled={busy} onClick={onCancel}>
+        Cancel
+      </Button>
     </section>
   );
 }

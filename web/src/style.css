@@ -2059,6 +2059,12 @@
     grid-template-columns: 1fr;
   }
 }
+.architecture-browser.documents-mode[data-none] {
+  grid-template-columns: 1fr;
+}
+.documents-mode[data-none] > .architecture-detail {
+  display: none;
+}
 .try-inputs {
   margin: var(--space-2) var(--space-6) var(--space-4);
   padding: var(--space-4);

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -57,10 +58,7 @@ try {
   await expect(
     page.getByText("Loading saved architecture…", { exact: true }),
   ).toBeVisible();
-  const button = page.getByRole("button", {
-    name: "Import documents",
-    exact: true,
-  });
+  const button = page.getByRole("button", { name: "More", exact: true });
   await button.hover();
   await page.mouse.down();
   // A pressed button gives way a little; from here on it stays.
@@ -77,6 +75,7 @@ try {
     "Primary action must not move when the architecture response arrives",
   );
   await page.mouse.up();
+  await page.getByRole("menuitem", { name: "Import documents" }).click();
   await expect(
     page.getByRole("heading", { name: "Bring the existing design with you" }),
   ).toBeVisible();
@@ -84,6 +83,52 @@ try {
     path: browserEvidence("product-audit/architecture-loading-click.png"),
     fullPage: true,
   });
+  // While a form is open no empty place offers anything: its button would
+  // close that, or do nothing. Closed, the focus is back.
+  const offers = page.locator(".empty-state button").filter({ visible: true });
+  const view = (name) => page.getByRole("button", { name, exact: true });
+  await expect(offers).toHaveCount(0);
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await expect(offers).toHaveCount(0);
+  // Nor does anything begin once the form is closed that was asked for before:
+  // it is said why not.
+  const why = page.getByText("Finish or cancel the import first.");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("New record");
+  await page
+    .getByRole("option", { name: /^New record/ })
+    .first()
+    .click();
+  await expect(why.filter({ visible: true }).first()).toBeVisible();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await view("Cancel").press("Enter");
+  await expect(page.getByLabel("What it is called")).toHaveCount(0);
+  await expect(offers).toHaveText(["Import documents"]);
+  await expect(offers).toBeFocused();
+  // Home of a version without records leads to the first one.
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await view("Versions").click();
+  await offers.press("Enter");
+  await page.keyboard.type("v1");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Version 1", exact: true }),
+  ).toBeFocused();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.locator(".home-none button").press("Enter");
+  await expect(page.getByLabel("What it is called")).toBeFocused();
+  // The first thing after a start: Home leads to the form that finishes a
+  // version, which was not read before.
+  await changePlanVersion({
+    root,
+    action: "plan",
+    items: [{ item: "R1", title: "Left out" }],
+  });
+  await changePlanVersion({ root, action: "drop", item: "R1", reason: "No" });
+  await page.goto("about:blank");
+  await page.goto(`${app.url}&view=home`);
+  await page.getByRole("button", { name: "Finish the version" }).press("Enter");
+  await expect(page.getByLabel("Next version name")).toBeFocused();
   console.log(
     "A held architecture response cannot move the primary action or swallow a click started during loading.",
   );

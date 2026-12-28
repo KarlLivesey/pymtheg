@@ -32,7 +32,8 @@ import {
 } from "./ArchitectureViewForms";
 import { ArchitectureViewImport } from "./ArchitectureViewImport";
 import {
-  ArchitectureViewEmpty,
+  ArchitectureViewUnread,
+  NoDocuments,
   ArchitectureViewOverview,
 } from "./ArchitectureViewOverview";
 import {
@@ -51,6 +52,7 @@ import { Button } from "./ui/Button";
 import { Notice } from "./ui/Notice";
 import { useArchitectureAddress } from "./useArchitectureAddress";
 import { NewLine } from "./plan/NewLine";
+import { NoRecords } from "./plan/NoRecords";
 import { beginNewDraft } from "./plan/new-draft";
 import { showOf, viewOf, type ViewRequest } from "./usePlaces";
 import { readAddress, type Address } from "./address";
@@ -120,6 +122,9 @@ export function ArchitectureView({
   onShown: (address: Address, more?: unknown, how?: How) => void;
   onOpenMap: () => void;
 }) {
+  /** What was opened by the button of an empty place was closed again here:
+   * the focus goes back to it. */
+  const [isBack, setIsBack] = useState(false);
   /** A new record is written, in a line above the list. */
   const [isNew, setIsNew] = useState<{ beside: string | undefined } | null>(
     null,
@@ -210,6 +215,7 @@ export function ArchitectureView({
   const { importing, setImporting } = imports;
   const [visibleCount, setVisibleCount] = useState(100);
   if (useChanged([query, pathsOnly, view])) setVisibleCount(100);
+  if (useChanged([view])) setIsBack(false);
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
   const [formRequest, setFormRequest] = useState<RecordRequest>();
   // A form the map asked for goes back there; one asked for from anywhere
@@ -288,16 +294,6 @@ export function ArchitectureView({
   ) {
     setDocumentConflict(false);
     openDocumentEditor(path, text, label, index?.id ?? "", createOnly);
-  }
-  /** Begins a new record, in the line above the list. */
-  function begin() {
-    // A document that is open stays with the documents.
-    const isElsewhere = view === "documents";
-    if (isElsewhere) closeSelection();
-    setIsNew({ beside: isElsewhere ? undefined : detail?.entity.id });
-    // Where a record lies over the list it would lie over the line.
-    leaveSelection("records");
-    setView("records");
   }
   function openPlanEditor(
     base: string,
@@ -395,9 +391,11 @@ export function ArchitectureView({
       ? "Restore or discard the recovered draft below before adding another planning record."
       : planning || editing || naming
         ? "Finish or close the current edit before adding another planning record."
-        : index && index.id !== activeRevision
-          ? "Go back to the current version of the plan to add a record."
-          : "";
+        : importing
+          ? "Finish or cancel the import first."
+          : index && index.id !== activeRevision
+            ? "Go back to the current version of the plan to add a record."
+            : "";
   // The planning store moved past the shown head revision (a CLI, MCP or
   // other Studio write): reload it, keeping the open record or document,
   // once no edit, save or load is running.
@@ -405,7 +403,25 @@ export function ArchitectureView({
     !!planningChange.revision &&
     planningChange.revision !== activeRevision &&
     (!index || index.id === activeRevision);
-  const editOpen = planning || editing || naming || importing;
+  /** A form for one thing is open. The one for an import stands above the
+   * others and is in nobody's way. */
+  const isEditing = planning || editing || naming;
+  const editOpen = isEditing || importing;
+  /** A record was to be begun where none can be: it is not, now or later. Why
+   * not is said as long as that is so. */
+  const [isHeld, setHeld] = useState(false);
+  if (isHeld && !planningActionHelp) setHeld(false);
+  /** Begins a new record, in the line above the list: now, or not at all. */
+  function begin() {
+    if (planningActionHelp) return setHeld(true);
+    // A document that is open stays with the documents.
+    const isElsewhere = view === "documents";
+    if (isElsewhere) closeSelection();
+    setIsNew({ beside: isElsewhere ? undefined : detail?.entity.id });
+    // Where a record lies over the list it would lie over the line.
+    leaveSelection("records");
+    setView("records");
+  }
   // Each reload restores the record or document that is open or to be opened
   // when it is done; a newer one supersedes one still restoring, which then
   // does nothing.
@@ -447,6 +463,11 @@ export function ArchitectureView({
         if (generation === reloads.current) setRenewing(false);
       });
   }
+  /** Back from an earlier version. The button for it goes with it. */
+  function goToCurrent() {
+    moreButton.current?.focus();
+    showNewest(true);
+  }
   const reloadFromStore = useEffectEvent(() => showNewest());
   useEffect(() => {
     if (behind && !editOpen && !busy && !overviewPending) reloadFromStore();
@@ -466,7 +487,7 @@ export function ArchitectureView({
     if (openRecord || openView) toHead();
   }, [openRecord, openView]);
   // A record another screen asked for: shown once the current records are
-  // loaded and no edit is open.
+  // loaded and no edit is open: going there closes that and keeps its draft.
   const [recordAsk, setRecordAsk] = useState(0);
   // A graph save returns to the graph before this view finishes refreshing.
   // The next edit waits for that revision. Only an existing edit takes priority.
@@ -474,7 +495,9 @@ export function ArchitectureView({
   const shownNotice =
     openRecord?.action && busy && !blockedByEdit
       ? `Opening the ${openRecord.action === "edit" ? openRecord.kind : openRecord.action === "add-module" ? "module" : openRecord.action === "add" ? "record" : "function"} editor after the design refreshes…`
-      : notice;
+      : isHeld
+        ? planningActionHelp
+        : notice;
   useGraphEditor(
     openRecord,
     atHead &&
@@ -498,7 +521,10 @@ export function ArchitectureView({
       openPlanEditor(revision, item, target, false, request);
     },
     setError,
-    (request) => setGraphAsk(request.count),
+    (request) => {
+      setGraphAsk(request.count);
+      if (planningActionHelp) setHeld(true);
+    },
   );
   const showAsked = useEffectEvent(() => {
     if (
@@ -514,18 +540,18 @@ export function ArchitectureView({
     void inspect(openRecord.id, index);
   });
   useEffect(() => {
-    if (editOpen || !atHead) return;
+    if (isEditing || !atHead) return;
     let live = true;
     void Promise.resolve().then(() => live && showAsked());
     return () => {
       live = false;
     };
-  }, [openRecord, index, editOpen, atHead]);
+  }, [openRecord, index, isEditing, atHead]);
   // A view another screen asked for. With filters it starts afresh, once no
-  // edit is open; without, it is shown as it was left, as by its own tab.
+  // edit is open: going there closes that and keeps its draft; without, it is shown as it was left, as by its own tab.
   const [viewAsk, setViewAsk] = useState(0);
   const viewDue = !!openView && openView.count !== viewAsk;
-  if (viewDue && (!openView.filter || !editOpen)) {
+  if (viewDue && (!openView.filter || !isEditing)) {
     setViewAsk(openView.count);
     const { view: asked, filter } = openView;
     // Next, Attention and Built are filters of the one list.
@@ -681,6 +707,7 @@ export function ArchitectureView({
   const graphFocus =
     graphRequest?.action === "edit" ? graphRequest.focus : undefined;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
+  const isEmpty = !index && !overviewPending;
   const newLine = isNew &&
     view === "records" &&
     !editOpen &&
@@ -705,9 +732,18 @@ export function ArchitectureView({
         onClose={() => {
           cancelSelection();
           setIsNew(null);
+          setIsBack(true);
         }}
       />
     );
+  /** Where a form is open the empty place is not there: its button would do
+   * something to that, or nothing. */
+  const offers = !editOpen &&
+    !newLine && {
+      autoFocus: isBack,
+      // Nothing is added to an earlier version of the plan.
+      past: atHead ? undefined : () => goToCurrent(),
+    };
   return (
     <section
       ref={workspace}
@@ -719,7 +755,8 @@ export function ArchitectureView({
         <ArchitectureViewHeader
           index={index}
           onAsk={onAsk}
-          empty={!index && !overviewPending}
+          empty={!index && !draft.restored}
+          noDocuments={!index || !designDocumentCount}
           activeRevision={activeRevision}
           draft={draft}
           planning={planning}
@@ -730,6 +767,7 @@ export function ArchitectureView({
           isNew={!!newLine}
           onNew={begin}
           editDocument={editDocument}
+          importing={importing}
           setImporting={setImporting}
           setNaming={setNaming}
           setVersionName={setVersionName}
@@ -754,7 +792,7 @@ export function ArchitectureView({
               onClick={() => {
                 // A comparison is of the version it was asked for.
                 if (view === "changes") void load().catch(failed);
-                else showNewest(true);
+                else goToCurrent();
               }}
             >
               Back to the current version
@@ -1015,6 +1053,14 @@ export function ArchitectureView({
           onLabel={setLabel}
           busy={busy}
           setError={setError}
+          onCancel={() => {
+            setImporting(false);
+            // Where there are documents, or come now, the bar has what opened
+            // it.
+            const isInBar = !!designDocumentCount || behind;
+            setIsBack(!isInBar);
+            if (isInBar) moreButton.current?.focus();
+          }}
         />
       )}
       {editing && (
@@ -1076,12 +1122,49 @@ export function ArchitectureView({
           onOpenRecord={onOpenPlanRecord}
         />
       )}
+      {/* Keep drafts and page positions while inspecting a record. The
+              panel's read effects stop while hidden and restart on return. */}
+      <Activity
+        mode={view === "versions" && (index || isEmpty) ? "visible" : "hidden"}
+      >
+        <PlanVersionsPanel
+          onOpenRecord={onOpenPlanRecord}
+          onOpenCode={onOpenCode}
+          changes={planningChange.count}
+          changedAt={planningChange.at}
+          isYours={isYours}
+          onOpenGroup={(group) => {
+            setFilters({ ...everyRecord, group });
+            setView("records");
+          }}
+          isCovered={!offers}
+          goTo={openView?.at && { at: openView.at, count: openView.count }}
+          onChanged={() => {
+            void load().catch(failed);
+          }}
+        />
+      </Activity>
       {!index ? (
-        view !== "questions" && (
-          <ArchitectureViewEmpty
+        view === "questions" || !offers ? null : overviewPending ||
+          error ||
+          draft.restored ? (
+          <ArchitectureViewUnread
             overviewPending={overviewPending}
             error={error}
-            restored={!!draft.restored}
+          />
+        ) : view === "versions" ? null : view === "documents" ? (
+          <NoDocuments
+            {...offers}
+            disabled={busy}
+            onClick={() => setImporting(true)}
+          />
+        ) : (
+          <NoRecords
+            {...offers}
+            look="primary"
+            disabled={!!planningActionHelp}
+            title={planningActionHelp || undefined}
+            onClick={begin}
           />
         )
       ) : (
@@ -1126,25 +1209,6 @@ export function ArchitectureView({
               closeOpened={closeSelection}
             />
           )}
-          {/* Keep drafts and page positions while inspecting a record. The
-              panel's read effects stop while hidden and restart on return. */}
-          <Activity mode={view === "versions" ? "visible" : "hidden"}>
-            <PlanVersionsPanel
-              onOpenRecord={onOpenPlanRecord}
-              onOpenCode={onOpenCode}
-              changes={planningChange.count}
-              changedAt={planningChange.at}
-              isYours={isYours}
-              onOpenGroup={(group) => {
-                setFilters({ ...everyRecord, group });
-                setView("records");
-              }}
-              goTo={openView?.at && { at: openView.at, count: openView.count }}
-              onChanged={() => {
-                void load().catch(failed);
-              }}
-            />
-          </Activity>
           {view === "versions" || view === "questions" ? null : view ===
             "changes" ? (
             <ArchitectureViewChanges
@@ -1188,10 +1252,16 @@ export function ArchitectureView({
                   isYours,
                   saidWaits,
                   above: newLine,
+                  offers: offers && { ...offers, onClick: begin },
                 }
               }
               documents={{
                 onBack: closeSelection,
+                offers: offers && {
+                  ...offers,
+                  disabled: busy || !!draft.restored,
+                  onClick: () => setImporting(true),
+                },
                 index,
                 query,
                 setQuery,

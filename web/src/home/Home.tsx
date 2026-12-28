@@ -137,10 +137,7 @@ export function Home({
   // another worktree.
   const begins =
     !data || data.available || failed ? null : data.emptyVersion ? (
-      <EmptyVersion
-        version={data.emptyVersion}
-        onPlan={() => onPlan("versions", undefined, "form")}
-      />
+      <EmptyVersion version={data.emptyVersion} onRecord={onFirstRecord} />
     ) : (
       <FirstSteps
         onSetup={onSetup}
@@ -222,6 +219,7 @@ export function Home({
                 noRecords={data?.records === false}
                 onVersion={() => onPlan("versions", undefined, "form")}
                 onDocuments={() => onPlan("documents")}
+                onNew={onFirstRecord}
                 onRetry={retry}
               />
             )}

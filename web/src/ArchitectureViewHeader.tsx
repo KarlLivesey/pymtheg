@@ -13,6 +13,7 @@ import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
 export function ArchitectureViewHeader({
   index,
   empty,
+  noDocuments,
   activeRevision,
   draft,
   planning,
@@ -21,6 +22,7 @@ export function ArchitectureViewHeader({
   busy,
   planningActionHelp,
   editDocument,
+  importing,
   setImporting,
   setNaming,
   setVersionName,
@@ -36,8 +38,12 @@ export function ArchitectureViewHeader({
   onNew: () => void;
   /** It is being written: that is what one does now. */
   isNew: boolean;
-  /** Nothing is stored yet: both ways to begin are offered. */
+  /** Nothing is stored yet, or it is not known: the page offers the one thing
+   * to do, and this menu the rest. What stood in the bar would go from under
+   * the pointer. */
   empty: boolean;
+  /** The same for the documents alone. */
+  noDocuments: boolean;
   activeRevision: string;
   draft: ReturnType<typeof useArchitectureDraft>;
   planning: boolean;
@@ -51,6 +57,8 @@ export function ArchitectureViewHeader({
     label: string,
     createOnly: boolean,
   ) => void;
+  /** The form for it is open. */
+  importing: boolean;
   setImporting: React.Dispatch<React.SetStateAction<boolean>>;
   setNaming: (naming: boolean) => void;
   setVersionName: (name: string) => void;
@@ -67,8 +75,8 @@ export function ArchitectureViewHeader({
   const documentActions: MenuAction[] = [
     {
       label: "Import documents",
-      disabled: locked || busy,
-      onSelect: () => setImporting((v) => !v),
+      disabled: locked || busy || importing,
+      onSelect: () => setImporting(true),
     },
     {
       label: "Add document",
@@ -92,7 +100,8 @@ export function ArchitectureViewHeader({
     <>
       <Slot name="actions">
         {!phone &&
-          (view === "documents" || (empty && view !== "questions")) &&
+          view === "documents" &&
+          !noDocuments &&
           documentActions.map(({ label, disabled, onSelect }) => (
             <SaveButton key={label} bar disabled={disabled} onClick={onSelect}>
               {label}
@@ -104,7 +113,7 @@ export function ArchitectureViewHeader({
             Say something
           </SaveButton>
         )}
-        {view !== "documents" && view !== "questions" && (
+        {view !== "documents" && view !== "questions" && !empty && (
           <SaveButton
             bar
             look={view === "versions" || isNew ? "secondary" : "primary"}
@@ -125,7 +134,18 @@ export function ArchitectureViewHeader({
           className="button secondary in-bar"
           buttonRef={moreButton}
           items={[
-            ...(phone && view === "documents"
+            ...(empty && view !== "documents" && view !== "questions"
+              ? [
+                  {
+                    label: "New record",
+                    disabled: !!planningActionHelp,
+                    reason: waits && menuReason,
+                    onSelect: onNew,
+                  },
+                ]
+              : []),
+            ...((view === "documents" ? phone || noDocuments : empty) &&
+            view !== "questions"
               ? documentActions.map((action) => ({
                   ...action,
                   reason: waits && menuReason,

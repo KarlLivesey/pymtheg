@@ -150,14 +150,14 @@ try {
     ["package.json"],
   );
   // A reopened picker starts empty and must not offer the previous preview.
-  const toggle = page.getByRole("button", {
+  const open = page.getByRole("button", {
     name: "Import documents",
     exact: true,
   });
   const review = page.getByRole("region", { name: "Import preview" });
   await expect(review).toBeVisible();
-  await toggle.click();
-  await toggle.click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await open.click();
   await expect(
     page.getByRole("button", { name: "Preview import", exact: true }),
   ).toBeDisabled();

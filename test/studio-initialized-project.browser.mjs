@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { previewProjectDocumentation } from "../dist/project/documents.js";
+import { architectureOverview } from "../dist/studio/service-architecture-queries.js";
 import { startStudio } from "../dist/studio/server.js";
 const root = await mkdtemp(join(tmpdir(), "pym-init-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
@@ -34,7 +35,7 @@ try {
     .getByRole("button", { name: "Open the plan", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "New record", exact: true }),
+    page.getByRole("button", { name: /^(New record|Write the first record)$/ }),
   ).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/init-empty-workspace.png"),
@@ -66,6 +67,19 @@ try {
     path: browserEvidence("product-audit/init-imported-documents.png"),
     fullPage: true,
   });
+  // Nothing is added to an earlier version of the plan: where that has no
+  // record the way leads to the current one.
+  const { index } = await architectureOverview(app.service.architecture);
+  const offer = page.locator(".empty-state button").filter({ visible: true });
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await offer.press("Enter");
+  await page.keyboard.type("Store writes");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".plan-row")).toContainText("Store writes");
+  await page.goto(`${app.url}&view=plan&rev=${index.id}`);
+  await expect(offer).toHaveText("Show the current version");
+  await offer.press("Enter");
+  await expect(page.locator(".plan-row")).toContainText("Store writes");
   console.log(
     "Initialized project identity appears from a subfolder; an empty workspace offers planning, and explicitly imported documentation remains readable after restart.",
   );

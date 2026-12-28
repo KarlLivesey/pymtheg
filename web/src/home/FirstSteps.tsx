@@ -83,7 +83,14 @@ function Step({
       aria-current={now ? "step" : undefined}
     >
       <span className="step-number" aria-hidden="true">
-        {done ? "✓" : number}
+        {done ? (
+          // Drawn: not every machine has a letter for it.
+          <svg viewBox="0 0 14 14" width="14" height="14">
+            <path d="M2.5 7.5l3 3 6-7" />
+          </svg>
+        ) : (
+          number
+        )}
       </span>
       <div>
         <h3>
