@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ProjectView, StudioEvent } from "../../src/studio/protocol";
 import { api, ApiError, events, project } from "./api";
 import { onNewSession } from "./session";
+import type { Away } from "./StudioAway";
 
 const newAddress =
   "Studio is open under a new address. This tab still holds what was not saved in it. Open the new address in another tab, or start here again without it.";
@@ -18,7 +19,12 @@ export function useWorkspaceConnection(
   const delay = useRef(1000);
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState("Opening workspace…");
+  /** What the browser or Studio said to the last try. */
+  const [detail, setDetail] = useState("");
+  /** Why it could not open the project, where it answered at all. */
+  const [refusal, setRefusal] = useState("");
   const [canRetry, setCanRetry] = useState(false);
+  const [isStartedAgain, setStartedAgain] = useState(false);
   const [enter, setEnter] = useState<(() => void) | null>(null);
   useEffect(() => onNewSession((enter) => setEnter(() => enter)), []);
   const restore = useEffectEvent(open);
@@ -26,7 +32,7 @@ export function useWorkspaceConnection(
   const deliver = useEffectEvent(receive);
 
   function retry() {
-    setMessage("Reconnecting to the workspace…");
+    setMessage("Asking Studio again…");
     setAttempt((n) => n + 1);
   }
 
@@ -58,16 +64,26 @@ export function useWorkspaceConnection(
       controller.abort();
       if (error instanceof ApiError && error.status === 401) {
         setCanRetry(false);
+        setStartedAgain(true);
         setMessage(
-          "This Studio session has ended. Keep this tab open for your edits and open the new Studio address in another tab.",
+          "Studio was started again. Copy what you have not sent from this tab, then open the address that Studio printed.",
         );
         return;
       }
-      const seconds = delay.current / 1000;
-      const reason = opened.current
-        ? "Workspace connection lost. Your edits are still here."
-        : "Could not open the workspace.";
-      setMessage(`${reason} Retrying in ${seconds} s. ${String(error)}`);
+      // Whatever has a status is an answer. Why there is none is not known
+      // here, nor whether it will come.
+      const why = error instanceof ApiError ? error.message : "";
+      setRefusal(why);
+      const kept =
+        "What was not sent is only in this tab: keep it open. It tries again by itself.";
+      setMessage(
+        why
+          ? `Studio answers, but could not open the project: ${why}${opened.current ? ` ${kept}` : ""}`
+          : opened.current
+            ? `Studio does not answer. ${kept}`
+            : "Studio does not answer yet. This page tries again by itself.",
+      );
+      setDetail(why ? "" : String(error));
       setCanRetry(true);
       timer = window.setTimeout(retry, delay.current);
       delay.current = Math.min(delay.current * 2, 30000);
@@ -77,10 +93,21 @@ export function useWorkspaceConnection(
       window.clearTimeout(timer);
     };
   }, [attempt]);
+  /** Null while it answers, or was not reached for the first time yet. */
+  const away: Away | null =
+    isStartedAgain || enter
+      ? { is: "started again", enter }
+      : canRetry
+        ? refusal
+          ? { is: "refusing", why: refusal, askAgain: retry }
+          : { is: "silent", askAgain: retry }
+        : null;
   return {
+    away,
     connected: !message && !enter,
     // Whatever becomes of this tab's own connection meanwhile.
     message: enter ? newAddress : message,
+    detail: canRetry && !enter ? detail : "",
     retry: canRetry && !enter ? retry : null,
     enter,
   };

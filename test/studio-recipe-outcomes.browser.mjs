@@ -18,7 +18,7 @@ try {
     viewport: { width: 1500, height: 1050 },
   });
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Start with a recipe" }).click();
+  await page.getByRole("button", { name: "Start a design" }).click();
   await page.getByRole("button", { name: /See why a retry/ }).click();
   // Pressed the moment it is offered, it runs: what a check found is told a
   // little before what can be run.

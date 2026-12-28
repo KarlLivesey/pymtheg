@@ -7,6 +7,7 @@ import type {
   ArchitectureIndex,
   OverviewSummary,
 } from "../../src/architecture/schema";
+import { WhileUnread } from "./StudioAway";
 
 /** The list these lead to is another view: the focus goes on in its filter. */
 function focusList() {
@@ -158,7 +159,7 @@ export function ArchitectureViewUnread({
   overviewPending: boolean;
   error: string;
 }) {
-  return (
+  const words = (
     <div className="empty-state">
       {overviewPending ? (
         <p role="status">Loading saved architecture…</p>
@@ -178,4 +179,5 @@ export function ArchitectureViewUnread({
       )}
     </div>
   );
+  return overviewPending || error ? <WhileUnread>{words}</WhileUnread> : words;
 }

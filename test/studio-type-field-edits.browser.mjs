@@ -146,7 +146,7 @@ try {
   );
   await page.goto(app.url + "&view=editor");
   await page
-    .getByRole("button", { name: "Start with a recipe", exact: true })
+    .getByRole("button", { name: "Start a design", exact: true })
     .click();
   await page
     .getByRole("button", { name: /Describe inputs and outputs/ })

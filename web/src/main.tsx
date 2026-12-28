@@ -38,12 +38,17 @@ import {
   scenarioLimits,
 } from "./app-helpers";
 import { WorkArea } from "./WorkArea";
-import { ArchitectureWorkspace, SourcePane } from "./WorkspaceViews";
+import {
+  ArchitectureWorkspace,
+  fetchAhead,
+  SourcePane,
+} from "./WorkspaceViews";
 import { CodeGraphView } from "./CodeGraphView";
 import { MapView } from "./map/MapView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { FileExplorer } from "./FileExplorer";
-import { FirstUse } from "./FirstUse";
+import { NoDesigns } from "./NoDesigns";
+import { WhileUnread } from "./StudioAway";
 import { Home } from "./home/Home";
 import { FormDialogs } from "./FormDialogs";
 import { ProjectSetup } from "./ProjectSetup";
@@ -537,6 +542,8 @@ function App() {
   const {
     connected,
     message: connectionMessage,
+    detail: connectionDetail,
+    away,
     retry: retryConnection,
     enter: startAnew,
     recordChanges,
@@ -817,6 +824,10 @@ function App() {
       onSelect: () => reportInput.current?.click(),
     },
   ];
+  // What is shown first comes first.
+  useEffect(() => {
+    if (connected) fetchAhead();
+  }, [connected]);
   const asksTrust = project?.trust === "unanswered";
   const hasNoDesign = !file && project?.files.length === 0;
   // On a phone under the text, where there is one.
@@ -860,6 +871,7 @@ function App() {
         onGo={places.go}
         onKeys={() => setKeysOpen(true)}
         onSay={say}
+        away={away}
         foot={[
           {
             label: "Say something",
@@ -1035,7 +1047,7 @@ function App() {
               <>
                 {retryConnection && (
                   <Button bar onClick={retryConnection}>
-                    Retry now
+                    Try again
                   </Button>
                 )}
                 {startAnew && (
@@ -1046,7 +1058,9 @@ function App() {
               </>
             }
           >
-            {connectionMessage}
+            <span title={connectionDetail || undefined}>
+              {connectionMessage}
+            </span>
           </Notice>
         )}
         {!!project?.inventoryWarnings?.length && (
@@ -1285,14 +1299,13 @@ function App() {
                 setNotice("");
               }}
             />
-            {hasNoDesign && project ? (
-              <FirstUse
-                onArchitecture={() => places.openRecords("records")}
-                onNewDesign={openNewDesign}
-                onSetup={
-                  project.workspace ? undefined : () => setSetupOpen(true)
-                }
-              />
+            {!project ? (
+              // What is written before it is read would have no file to go to.
+              <section className="no-designs" aria-label="Design">
+                <WhileUnread />
+              </section>
+            ) : hasNoDesign ? (
+              <NoDesigns onNew={openNewDesign} />
             ) : (
               <WorkArea
                 side={side}

@@ -3,7 +3,14 @@
 // Folders and files first; open a folder to go down, open a file to see its
 // declarations. Links between nodes are counted per pair, never drawn one
 // by one, so a large project stays responsive.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useGraphPlace, type GraphStart } from "./code-graph-history";
 import { GraphBreadcrumbs } from "./GraphBreadcrumbs";
 import { GraphLevelLoading, GraphPages } from "./GraphPages";
@@ -31,6 +38,7 @@ import type { Address } from "./address";
 import type { Ask } from "./useAddress";
 import { usePhone } from "./useCompactArchitecture";
 import { usePanelRead } from "./usePanelRead";
+import { StudioAway, WhileUnread } from "./StudioAway";
 
 export function CodeGraphView({
   start,
@@ -243,6 +251,7 @@ export function CodeGraphView({
     graph.current?.focus({ preventScroll: true });
     setProblem({ path, codeChanges });
   }
+  const isAway = !!useContext(StudioAway);
   const statusFailure = (
     <GraphReadError
       error={statusError}
@@ -254,6 +263,17 @@ export function CodeGraphView({
       }}
     />
   );
+  if (!status && isAway)
+    return (
+      <section
+        ref={graph}
+        tabIndex={-1}
+        className="code-graph-view"
+        aria-label="Code graph"
+      >
+        <WhileUnread />
+      </section>
+    );
   if (status && !status.indexExists)
     return (
       <section
