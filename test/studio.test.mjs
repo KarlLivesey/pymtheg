@@ -601,7 +601,8 @@ test("the code graph shows a folder's children with their links counted, a file'
       "away/c.go":
         'package away\n\nimport (\n\t"example.org/client-go"\n\t"example.net/client"\n)\n\nfunc use() { client.New() }\n',
       "deep/only/one.ts": "export const one = 1;\n",
-      "deep/only/two.ts": "export const two = 2;\n",
+      "deep/only/two.ts":
+        "export const two = 2;\nexport function start() {\n  return 1;\n}\nexport function total() {\n  return 1;\n}\n",
       "ui/test/box.test.ts": 'import { box } from "../parts/box";\nbox(3);\n',
     })) {
       await mkdir(dirname(join(dir, path)), { recursive: true });
@@ -693,6 +694,11 @@ test("the code graph shows a folder's children with their links counted, a file'
     );
     assert.equal((await get("folder-links?enter=1&dir=deep")).dir, "deep/only");
     assert.equal((await get("folder?enter=1&dir=service")).dir, "service");
+    // A line of it that the file has twice is not known by its words.
+    const two = await get("file?path=deep/only/two.ts"),
+      { id: inTwo } = two.symbols.find(({ name }) => name === "total"),
+      ofTwo = await get("source?id=" + encodeURIComponent(inTwo));
+    assert.deepEqual([ofTwo.line, ofTwo.repeated], [5, [6, 7]]);
     // The columns beside a file: names at both ends, tests apart, and what is
     // not known with its line and why.
     const beside = await get("file-ties?path=service/main.go");

@@ -50,10 +50,16 @@
   height: 13px;
   margin: 0;
 }
-/* Beside a line's number, in the room before the text. */
+/* Beside a line's number, in the room before the text; it scrolls with it. */
+.code-graph-source i {
+  position: relative;
+}
 .said-flag {
   position: absolute;
   padding: 0 2px;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 .said-flag .question-sign {
   width: 12px;

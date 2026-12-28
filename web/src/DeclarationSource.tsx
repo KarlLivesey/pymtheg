@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { SymbolSource } from "../../src/studio/code-graph-detail";
 import { CopyText } from "./CopyId";
 import { SaidAtLines, SaidFlag, useSaidAt } from "./questions/SaidInCode";
+import type { SaidListActions } from "./questions/SaidRows";
 
 export function CopyLocation({
   source,
@@ -66,12 +67,14 @@ export function DeclarationSource({
     saidRound === undefined ? undefined : source,
     saidRound ?? "",
   );
+  const titles = useRef<SaidListActions>(null);
   const flags = new Map(
     here.map(({ line }) => [
       line,
       <SaidFlag
         key={line}
         rows={here.flatMap((one) => (one.line === line ? [one.row] : []))}
+        onSeveral={(first) => titles.current?.goTo(first)}
       />,
     ]),
   );
@@ -93,7 +96,7 @@ export function DeclarationSource({
           manualLabel="Copy excerpt manually"
         />
       )}
-      <SaidAtLines list={source.id} here={here} you={you} />
+      <SaidAtLines list={source.id} here={here} you={you} actions={titles} />
       <NumberedSource lines={lines} firstLine={source.line} flags={flags} />
       {source.truncated && (
         <p className="muted">Declaration continues to line {source.endLine}.</p>

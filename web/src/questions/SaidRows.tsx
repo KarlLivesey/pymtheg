@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Things that were said, each one press from its thread: who spoke last, whose
 // turn it is and when.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { flushSync } from "react-dom";
 import type { SaidRow } from "../../../src/architecture/said-about";
 import { writeAddress } from "../address";
 import { moment } from "../home/moment";
@@ -70,12 +78,17 @@ let left: Left | undefined;
 export const useBackFrom = () =>
   useState(() => (left?.entry === entryKey() ? left : undefined))[0];
 
+export interface SaidListActions {
+  /** Puts the focus on a thread's title. */
+  goTo: (question: string) => void;
+}
 /** Some of them, with the others one press away. */
 export function SaidList({
   list,
   goesOn,
   rows,
   atFirst = 5,
+  actions,
   ...shown
 }: Parameters<typeof SaidRows>[0] & {
   /** Its name, to come back to. */
@@ -83,6 +96,7 @@ export function SaidList({
   /** The list whose threads can have come here meanwhile. */
   goesOn?: string;
   atFirst?: number;
+  actions?: Ref<SaidListActions> | undefined;
 }) {
   const from = useBackFrom(),
     back = from && [list, goesOn].includes(from.list) ? from : undefined;
@@ -91,13 +105,22 @@ export function SaidList({
     isAll = isAllNow ?? ((back?.list === list && back.isAll) || at >= atFirst);
   const box = useRef<HTMLDivElement>(null),
     more = rows.length - atFirst;
+  const focusOn = (question: string) =>
+    box.current
+      ?.querySelector<HTMLElement>(`[data-said="${CSS.escape(question)}"]`)
+      ?.focus();
   useEffect(() => {
     if (at < 0 || !back || back !== left) return;
     left = undefined;
-    box.current
-      ?.querySelector<HTMLElement>(`[data-said="${CSS.escape(back.question)}"]`)
-      ?.focus();
+    focusOn(back.question);
   }, [back, at]);
+  useImperativeHandle(actions, () => ({
+    goTo(question) {
+      if (rows.findIndex((row) => row.question === question) >= atFirst)
+        flushSync(() => setAll(true));
+      focusOn(question);
+    },
+  }));
   if (!rows.length) return null;
   return (
     <div

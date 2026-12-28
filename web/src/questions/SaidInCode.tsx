@@ -2,14 +2,16 @@
 // What was said about code, where the code is seen: at a line of a
 // declaration, about a whole file, and at a record's link to a declaration.
 // The code shown can be older than the file. So a line is known here by its
-// words as well: one line of the whole file has them, and one of these.
+// words as well: one line of the file has them, both as it is on the disk and
+// as it was indexed.
+import type { Ref } from "react";
 import type { SaidRow } from "../../../src/architecture/said-about";
 import { linesOfWords } from "../../../src/shared/line-words";
 import type { SymbolSource } from "../../../src/studio/code-graph-detail";
 import type { SaidPage } from "../../../src/studio/questions-protocol";
 import { usePanelRead } from "../usePanelRead";
 import { QuestionSign } from "./QuestionSign";
-import { SaidList, threadOf } from "./SaidRows";
+import { SaidList, threadOf, type SaidListActions } from "./SaidRows";
 import { useSaidIn, whereIn } from "./SaidInFile";
 
 interface SaidAt {
@@ -17,7 +19,7 @@ interface SaidAt {
   /** Its line in the code that is shown. */
   line: number;
 }
-type Code = Pick<SymbolSource, "file" | "line" | "text">;
+type Code = Pick<SymbolSource, "file" | "line" | "text" | "repeated">;
 
 function saidWithin(said: SaidPage | null, code: Code): SaidAt[] {
   const known = (said?.items ?? []).flatMap((row) =>
@@ -34,13 +36,16 @@ function saidWithin(said: SaidPage | null, code: Code): SaidAt[] {
   );
   return known.flatMap(({ row, text }) => {
     const at = lines.get(text)!;
-    return at.length === 1 ? [{ row, line: code.line + at[0]! - 1 }] : [];
+    const line = code.line + at[0]! - 1;
+    return at.length === 1 && !code.repeated?.includes(line)
+      ? [{ row, line }]
+      : [];
   });
 }
 
 /** The threads about these lines, and a sign for each line that has some. */
 export function useSaidAt(code: Code | undefined, round: string) {
-  const said = useSaidIn(code ? [code.file] : null, round),
+  const said = useSaidIn(code ? { file: code.file } : null, round),
     here = code ? saidWithin(said, code) : [];
   return { here, you: said?.readAs ?? null };
 }
@@ -49,13 +54,16 @@ export const SaidAtLines = ({
   list,
   here,
   you,
+  actions,
 }: {
   list: string;
   here: readonly SaidAt[];
   you: string | null;
+  actions?: Ref<SaidListActions>;
 }) => (
   <SaidList
     list={list}
+    actions={actions}
     rows={[...new Set(here.map(({ row }) => row))]}
     you={you}
     where={(row) =>
@@ -67,27 +75,42 @@ export const SaidAtLines = ({
   />
 );
 
-/** Beside a line's number. The titles above are the way for the keyboard. */
-export function SaidFlag({ rows }: { rows: readonly SaidRow[] }) {
-  return (
-    <a
-      className="said-flag"
-      href={threadOf(rows[0]!.question)}
-      title={rows.map(({ title }) => title).join("\n")}
-      tabIndex={-1}
-      aria-hidden="true"
-    >
-      <QuestionSign
-        isFeedback
-        look={rows.some((row) => row.waitsForYou) ? "yours" : "others"}
-      />
-    </a>
+/** Beside a line's number, the way to its thread; of several, to the titles
+ * above, which are the way for the keyboard too. */
+export function SaidFlag({
+  rows,
+  onSeveral,
+}: {
+  rows: readonly SaidRow[];
+  onSeveral: (first: string) => void;
+}) {
+  const [first] = rows as [SaidRow],
+    shown = {
+      className: "said-flag",
+      title: rows.map(({ title }) => title).join("\n"),
+      tabIndex: -1,
+      "aria-hidden": true,
+      children: (
+        <QuestionSign
+          isFeedback
+          look={rows.some((row) => row.waitsForYou) ? "yours" : "others"}
+        />
+      ),
+    };
+  return rows.length === 1 ? (
+    <a {...shown} href={threadOf(first.question)} />
+  ) : (
+    <button
+      {...shown}
+      type="button"
+      onClick={() => onSeveral(first.question)}
+    />
   );
 }
 
 /** All that was said in a file, on its own page in Code. */
 export function SaidOfFile({ file, round }: { file: string; round: string }) {
-  const said = useSaidIn([file], round);
+  const said = useSaidIn({ file }, round);
   if (!said?.items.length) return null;
   return (
     <section className="said-about" aria-label="Said about it">

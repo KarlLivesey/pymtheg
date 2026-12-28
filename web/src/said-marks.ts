@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: MIT
 // What was said about a line of the design, as a flag beside its number. The
-// line is found by its words, if one line alone has them; from then on the
-// flag goes with it while one types, as the signs of faults do.
+// line is found by its words, if one line alone has them. While one types in a
+// line the flags go along; whatever else is done, they are looked for again.
 import {
   RangeSet,
   StateEffect,
   StateField,
   type EditorState,
   type Extension,
+  type Line,
   type Range,
   type Transaction,
 } from "@codemirror/state";
 import { EditorView, GutterMarker, gutter } from "@codemirror/view";
-import { isCut, linesOfWords } from "../../src/shared/line-words";
+import { isCut, linesOfWords, wordsOf } from "../../src/shared/line-words";
 import { feedbackFlag } from "./questions/QuestionSign";
 
 /** A line that something was said about. */
@@ -22,7 +23,12 @@ export interface SaidLine {
   /** It waits for whoever looks. */
   isYours: boolean;
 }
-const setSaid = StateEffect.define<readonly SaidLine[]>();
+/** All of them, and which text of the file is on the disk. */
+export interface SaidOn {
+  lines: readonly SaidLine[];
+  disk: string | null | undefined;
+}
+const setSaid = StateEffect.define<SaidOn>();
 
 class Said extends GutterMarker {
   /** What is written before its line does not take the flag along. */
@@ -50,77 +56,106 @@ class Flag extends GutterMarker {
 }
 const flags = [new Flag(false), new Flag(true)] as const;
 
-function found({ doc }: EditorState, said: readonly SaidLine[]) {
-  if (!said.length) return [];
-  const lines = linesOfWords(
-    doc.iterLines(),
-    said.map(({ words }) => words),
-  );
-  return said.flatMap((one): Range<Said>[] => {
-    const at = lines.get(one.words)!;
-    return at.length === 1 && !isCut(one.words)
-      ? [new Said(one).range(doc.line(at[0]!).from)]
-      : [];
-  });
-}
 interface SaidHere {
-  said: readonly SaidLine[];
+  said: SaidOn;
   flags: RangeSet<Said>;
 }
-/** The flag goes with its line while one edits that. A line that is deleted, or
- * joined with the one beside it, is not that line any more. */
-function carried(flags: RangeSet<Said>, { startState, changes }: Transaction) {
-  const { doc } = startState,
-    gone = new Set<number>();
-  changes.iterChanges((from, to) => {
-    if (from === to) return;
-    flags.between(doc.lineAt(from).from, doc.lineAt(to).to, (at) => {
-      const line = doc.lineAt(at);
-      if (
-        (from <= line.from && to >= line.to) ||
-        (from < line.from && to >= line.from) ||
-        (from <= line.to && to > line.to)
-      )
-        gone.add(at);
+/** A key in a line: the flags go along with it, and nothing is looked for. */
+function isKey({ startState: { doc }, changes }: Transaction) {
+  let typed = 0,
+    isInLines = true;
+  changes.iterChanges((from, to, _, __, text) => {
+    typed += text.length;
+    isInLines &&= text.lines === 1 && to <= doc.lineAt(from).to;
+  });
+  return isInLines && typed <= 1;
+}
+/** The line this one is after an edit; null if all its words went, and a line
+ * break beside them. */
+function lineAfter(line: Line, { changes, newDoc }: Transaction) {
+  const start = line.from + line.text.search(/\S|$/),
+    end = Math.max(start, line.from + line.text.trimEnd().length);
+  let isThere = true,
+    hasStart = true;
+  changes.iterChangedRanges((from, to) => {
+    if (from <= start && to >= end && (from < line.from || to > line.to))
+      isThere = false;
+    if (from <= start && to > start) hasStart = false;
+  });
+  if (!isThere) return null;
+  return newDoc.lineAt(
+    hasStart ? changes.mapPos(start, 1) : changes.mapPos(end, -1),
+  ).number;
+}
+/** The one rule for what is no key in a line, whatever it is: each is looked
+ * for by its words, and one line alone has to have them. Where none has, its
+ * line was edited and not saved yet, and keeps the flag while it is there. */
+function look(
+  state: EditorState,
+  said: SaidOn,
+  flags: RangeSet<Said>,
+  tr?: Transaction,
+) {
+  const had = new Map<string, { words: string; line: number | null }>();
+  const before = (tr?.startState ?? state).doc;
+  flags.between(0, before.length, (at, _, { of }) => {
+    const line = before.lineAt(at);
+    had.set(keyOf(of), {
+      words: wordsOf(line.text),
+      line: tr?.docChanged ? lineAfter(line, tr) : line.number,
     });
   });
-  return {
-    flags: flags.update({ filter: (at) => !gone.has(at) }).map(changes),
-    isLost: gone.size > 0,
+  const having = linesOfWords(state.doc.iterLines(), [
+    ...said.lines.map(({ words }) => words),
+    ...[...had.values()].map(({ words }) => words),
+  ]);
+  const alone = (words: string) => {
+    const lines = isCut(words) ? [] : having.get(words)!;
+    return lines.length === 1 ? lines[0]! : null;
   };
+  return RangeSet.of(
+    said.lines.flatMap((one): Range<Said>[] => {
+      const edited = having.get(one.words)!.length ? null : had.get(keyOf(one));
+      const line =
+        alone(one.words) ?? (edited && (edited.line ?? alone(edited.words)));
+      return line ? [new Said(one).range(state.doc.line(line).from)] : [];
+    }),
+    true,
+  );
 }
-/** Those that have no flag are looked for again. */
-function restored(state: EditorState, { said, flags }: SaidHere) {
-  const has = new Set<SaidLine>();
-  flags.between(0, state.doc.length, (_, __, { of }) => void has.add(of));
-  const without = said.filter((one) => !has.has(one));
-  return without.length
-    ? flags.update({ add: found(state, without), sort: true })
-    : flags;
-}
-const field = StateField.define<SaidHere>({
-  create: () => ({ said: [], flags: RangeSet.of<Said>([]) }),
-  update(value, tr) {
-    let next = value;
-    if (tr.docChanged && value.said.length) {
-      const { flags, isLost } = carried(value.flags, tr);
-      next = { ...value, flags };
-      // It can have been moved, or put back.
-      if (isLost || tr.isUserEvent("undo") || tr.isUserEvent("redo"))
-        next.flags = restored(tr.state, next);
-    }
+const none = RangeSet.of<Said>([]);
+/** Kept with the text while one is elsewhere: an edited line is known here
+ * alone. */
+export const saidField = StateField.define<SaidHere>({
+  create: () => ({ said: { lines: [], disk: null }, flags: none }),
+  update({ said, flags }, tr) {
+    if (tr.docChanged && said.lines.length)
+      flags = isKey(tr)
+        ? flags.map(tr.changes)
+        : look(tr.state, said, flags, tr);
     for (const effect of tr.effects)
       if (effect.is(setSaid)) {
-        const said = effect.value;
-        next = { said, flags: RangeSet.of(found(tr.state, said), true) };
+        // Saved, an edited line is one with other words.
+        const isSaved = effect.value.disk !== said.disk;
+        said = effect.value;
+        flags = look(tr.state, said, isSaved ? none : flags);
       }
-    return next;
+    return { said, flags };
   },
+  toJSON({ said, flags }) {
+    const at: [number, SaidLine][] = [];
+    flags.between(0, Infinity, (from, _, { of }) => void at.push([from, of]));
+    return { said, at };
+  },
+  fromJSON: ({ said, at }: { said: SaidOn; at: [number, SaidLine][] }) => ({
+    said,
+    flags: RangeSet.of(at.map(([from, of]) => new Said(of).range(from))),
+  }),
 });
 function onLine(state: EditorState, from: number) {
   const here: SaidLine[] = [];
   state
-    .field(field)
+    .field(saidField)
     .flags.between(from, state.doc.lineAt(from).to, (_, __, { of }) => {
       here.push(of);
     });
@@ -132,7 +167,7 @@ export function saidMarks(
   onGo: (said: readonly SaidLine[]) => void,
 ): Extension {
   return [
-    field,
+    saidField,
     gutter({
       class: "said-signs",
       lineMarker(view, line) {
@@ -142,14 +177,17 @@ export function saidMarks(
           : null;
       },
       lineMarkerChange: (update) =>
-        update.startState.field(field).flags !==
-        update.state.field(field).flags,
+        update.startState.field(saidField).flags !==
+        update.state.field(saidField).flags,
       domEventHandlers: {
         mousedown(view, line, event) {
           const here = onLine(view.state, line.from);
           if (!here.length) return false;
           event.preventDefault();
-          view.dispatch({ selection: { anchor: line.from } });
+          view.dispatch({
+            selection: { anchor: line.from },
+            userEvent: "select.pointer",
+          });
           onGo(here);
           return true;
         },
@@ -157,16 +195,29 @@ export function saidMarks(
     }),
   ];
 }
-export const showSaid = (view: EditorView, said: readonly SaidLine[]) =>
+export const showSaid = (view: EditorView, said: SaidOn) =>
   view.dispatch({ effects: setSaid.of(said) });
 export const keyOf = ({ question, words }: Omit<SaidLine, "isYours">) =>
   `${question} ${words}`;
-/** The line of each that has a flag now, by its key. */
-export type SaidLines = ReadonlyMap<string, number>;
-export function saidLines(state: EditorState): SaidLines {
-  const lines = new Map<string, number>();
-  state.field(field).flags.between(0, state.doc.length, (at, _, { of }) => {
-    lines.set(keyOf(of), state.doc.lineAt(at).number);
+/** The lines of each now, by its key: the one with its flag, or all that have
+ * its words. The flags are looked for first, so that both say the same. */
+export type SaidLines = ReadonlyMap<string, readonly number[]>;
+export function saidLines(view: EditorView): SaidLines {
+  showSaid(view, view.state.field(saidField).said);
+  const { doc } = view.state,
+    { said, flags } = view.state.field(saidField),
+    having = linesOfWords(
+      doc.iterLines(),
+      said.lines.map(({ words }) => words),
+    );
+  const lines = new Map<string, readonly number[]>(
+    said.lines.map((one) => [
+      keyOf(one),
+      isCut(one.words) ? [] : having.get(one.words)!,
+    ]),
+  );
+  flags.between(0, doc.length, (at, _, { of }) => {
+    lines.set(keyOf(of), [doc.lineAt(at).number]);
   });
   return lines;
 }

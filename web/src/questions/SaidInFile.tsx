@@ -12,15 +12,18 @@ import { SaidRows } from "./SaidRows";
 import { asYou, useYourName } from "./your-name";
 
 const most = 500;
-/** What was said in files, by their paths in the project; null while none are
- * to be read. */
-export function useSaidIn(files: readonly string[] | null, round: string) {
+/** What was said in a file, by its path in the project, or in those that a
+ * record is linked to; null while nothing is to be read. */
+export function useSaidIn(
+  of: { file: string } | { links: string } | null,
+  round: string,
+) {
   const as = asYou(useYourName()),
-    of = files?.map((one) => `file=${encodeURIComponent(one)}`).join("&");
+    asked = of && `${new URLSearchParams(of)}`;
   return useRead<SaidPage>(
-    of ? `questions/said?${of}&limit=${most}${as}` : null,
+    asked && `questions/said?${asked}&limit=${most}${as}`,
     round,
-    of ? of + as : null,
+    asked && asked + as,
   ).value;
 }
 /** Where in a file one is, as the server found it. */
@@ -47,7 +50,7 @@ export function SaidInFile({
   said: SaidPage;
   isOpen: boolean;
   onOpen: (isOpen: boolean) => void;
-  /** The lines that have its words now, or where its flag is. */
+  /** The line with its flag, or all that have its words now. */
   linesOf: (question: string, words: string) => readonly number[];
   /** Somebody goes on to a thread. */
   onGo: (line: number | undefined) => void;

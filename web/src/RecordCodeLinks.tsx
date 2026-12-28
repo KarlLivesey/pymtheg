@@ -33,9 +33,6 @@ import { SaveButton, useSavingWaits } from "./SaveButton";
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : String(e);
 
-/** So many files are asked for what was said in them. */
-const mostFiles = 100;
-
 /** Its code is not found, or not to be told from others of its name: another
  * declaration can take its place. */
 const lost = ({ state }: { state: string }) =>
@@ -284,11 +281,11 @@ export function RecordCodeLinks({
     shownLinks = (current ?? previous)?.links ?? null,
     links = reading && !shownLinks?.links.length ? null : shownLinks,
     error = [editError, current?.error].filter(Boolean).join(" ");
-  const files = [...new Set(links?.links.map(({ path }) => path))].slice(
-      0,
-      mostFiles,
-    ),
-    said = useSaidIn(files.length ? files : null, saidRound);
+  const files = [...new Set(links?.links.map(({ path }) => path))].join("\n"),
+    said = useSaidIn(
+      files ? { links: recordId(record) } : null,
+      `${saidRound} ${files}`,
+    );
   function removalControls(link: Links["links"][number]) {
     if (removing === link.id) return <span role="status">Removing link…</span>;
     const open =

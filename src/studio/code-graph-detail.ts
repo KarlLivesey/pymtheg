@@ -4,6 +4,7 @@
 import { shownName } from "../shared/symbol-names.js";
 import { sourceDigestOf } from "../architecture/code-links-fingerprint.js";
 import { isProblemScope, type ProblemScope } from "../shared/graph-problems.js";
+import { linesOfWords, wordsOf } from "../shared/line-words.js";
 import { lineOf } from "../shared/lines.js";
 import { matchRank, plainText, searchWords } from "../shared/search-match.js";
 import { placedSymbols } from "../graph/symbol-places.js";
@@ -63,6 +64,9 @@ export interface SymbolSource {
   /** The declaration's source lines from the stored snapshot (capped). */
   text: string;
   truncated: boolean;
+  /** Those of its lines whose words another line of the file has too, in the
+   * file as it was indexed. */
+  repeated?: number[];
 }
 export type GraphSearchScope =
   | "all"
@@ -224,13 +228,20 @@ function excerpt(symbol: GraphSymbol, file: GraphSource): SymbolSource {
   );
   const start = file.starts[line - 1]!;
   const end = file.starts[Math.min(endLine, line + SOURCE_LINES - 1)];
+  const text = file.text.slice(start, end).replace(/\r?\n$/, ""),
+    words = text.split("\n").map(wordsOf),
+    having = linesOfWords(file.text.split("\n"), words),
+    repeated = words.flatMap((one, i) =>
+      one && having.get(one)!.length > 1 ? [line + i] : [],
+    );
   return {
     id: symbol.id,
     file: symbol.file,
     line,
     endLine,
-    text: file.text.slice(start, end).replace(/\r?\n$/, ""),
+    text,
     truncated: endLine - line >= SOURCE_LINES,
+    ...(repeated.length ? { repeated } : {}),
   };
 }
 

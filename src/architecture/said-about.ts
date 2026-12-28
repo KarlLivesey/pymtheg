@@ -14,8 +14,9 @@ import {
 import type { Message } from "./question-talk.js";
 import { isYours, reading, type Reading, type You } from "./questions-read.js";
 
-/** A whole record, or files with their lines. */
-export type SaidOf = { record: string } | { files: readonly string[] };
+/** A whole record, a file with its lines, or all files that a record is linked
+ * to. */
+export type SaidOf = { record: string } | { file: string } | { links: string };
 type FilePlace = Extract<AboutNow, { of: "file" }>;
 export type SaidRow = Pick<
   FeedbackRow,
@@ -54,10 +55,12 @@ const inFiles = ({ start }: Feedback, files: readonly string[]) =>
     ({ of, path }) =>
       of === "file" && typeof path === "string" && files.includes(path),
   );
-const isOf = (now: Reading, one: Feedback, of: SaidOf) =>
-  "record" in of
-    ? recordsOf(now, one).includes(of.record)
-    : inFiles(one, of.files).length > 0;
+const filesOf = (now: Reading, of: SaidOf) =>
+  "file" in of
+    ? [of.file]
+    : "links" in of
+      ? (now.code?.linksOf(of.links) ?? []).map(({ path }) => path)
+      : [];
 
 export const saidAbout = (
   input: CodeLinkOptions & {
@@ -69,7 +72,12 @@ export const saidAbout = (
 ): Promise<SaidAbout> =>
   reading(input, (now) => {
     const { you, of, limit } = input,
-      all = allFeedback(now.root).filter((one) => isOf(now, one, of)),
+      files = filesOf(now, of),
+      all = allFeedback(now.root).filter((one) =>
+        "record" in of
+          ? recordsOf(now, one).includes(of.record)
+          : inFiles(one, files).length > 0,
+      ),
       open = all.filter(({ waitsFor }) => waitsFor !== null),
       over = all.filter(({ waitsFor }) => waitsFor === null);
     const isMine = ({ waitsFor, speaker }: Feedback) =>
@@ -83,10 +91,7 @@ export const saidAbout = (
         .slice(0, limit)
         .map((one) => ({
           ...one,
-          start: {
-            ...one.start,
-            about: "files" in of ? inFiles(one, of.files) : [],
-          },
+          start: { ...one.start, about: inFiles(one, files) },
         })),
       fileAt = filesNow(now, shown);
     return {

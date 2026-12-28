@@ -114,6 +114,19 @@ try {
   );
   await expect(graph.getByRole("link", remark)).toBeVisible();
   await expect(graph.locator(".said-flag")).toHaveCount(1);
+  // The flag scrolls with its line, where the code is longer than its room.
+  const fromItsNumber = await graph
+    .locator(".code-graph-source:has(.said-flag)")
+    .evaluate((code) => {
+      code.style.maxHeight = "12px";
+      const flag = code.querySelector(".said-flag"),
+        top = (one) => one.getBoundingClientRect().top,
+        away = () => Math.round(top(flag) - top(flag.parentElement)),
+        before = away();
+      code.scrollTop = 12;
+      return { scrolled: code.scrollTop, moved: away() - before };
+    });
+  expect(fromItsNumber).toEqual({ scrolled: 12, moved: 0 });
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(linked).toBeVisible();
   const { link: started } = await createCodeLink({

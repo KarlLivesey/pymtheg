@@ -523,6 +523,8 @@ try {
       (one, at) =>
         at > 0 &&
         one.trim() &&
+        // Not broken into two rows.
+        one.length < 40 &&
         lines.filter((other) => other.trim() === one.trim()).length === 1,
     );
   for (const [words, line] of [
@@ -560,6 +562,52 @@ try {
   await page.goBack();
   await expect(flags).toHaveCount(1);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  // Whatever is done to the line, the flag and the list say the same of it.
+  const flagged = () =>
+    page.evaluate(() => {
+      const top = (one) => Math.round(one.getBoundingClientRect().top);
+      const numbers = new Map(
+        [...document.querySelectorAll(".cm-lineNumbers .cm-gutterElement")]
+          .filter((one) => one.style.visibility !== "hidden")
+          .map((one) => [top(one), Number(one.textContent)]),
+      );
+      return [...document.querySelectorAll(".said-signs svg")].map((flag) =>
+        numbers.get(top(flag.closest(".cm-gutterElement"))),
+      );
+    });
+  const at = alone + 2,
+    mod = "ControlOrMeta+",
+    found = [],
+    meant = [];
+  for (const [edit, keys, line, orElse] of [
+    ["duplicated", ["Shift+Alt+ArrowDown"], null, "2 lines have these words"],
+    ["one of the two deleted", [`${mod}Shift+K`], at],
+    ["cut", ["Home", "Shift+ArrowDown", `${mod}x`], null, "its line is gone"],
+    ["pasted at the top", [`${mod}Home`, `${mod}v`], 1],
+    ["edited", ["ArrowUp", "End", "x"], 1],
+    ["a line above the edited one", ["Home", "Enter"], 2],
+    ["the one above moved past it", ["ArrowUp", "Alt+ArrowDown"], 1],
+    ["the edited one moved down", ["ArrowUp", "Alt+ArrowDown"], 2],
+  ]) {
+    await text.focus();
+    for (const key of keys) await page.keyboard.press(key);
+    const flagsNow = await flagged();
+    await inFile.press("Enter");
+    const list = await ofFile.innerText();
+    await page.keyboard.press("Escape");
+    const says = orElse ?? `line ${line} ·`;
+    found.push([edit, flagsNow, list.includes(says) ? says : list]);
+    meant.push([edit, line ? [line] : [], says]);
+  }
+  expect(found).toEqual(meant);
+  // Back leads to the line, however far down it is.
+  await text.press(`${mod}Home`);
+  await page.keyboard.insertText("\n".repeat(300));
+  await inFile.press("Enter");
+  await ofFile.getByRole("link", { name: "This line is hard to read" }).click();
+  await expect(thread).toContainText("This line is hard to read");
+  await page.goBack();
+  await expect(flags).toBeInViewport();
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",
   );
