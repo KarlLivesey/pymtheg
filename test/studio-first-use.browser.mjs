@@ -15,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { interceptFirst } from "./browser-intercept.ts";
 import { finding, openMap } from "./studio-places.ts";
 import { editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
@@ -136,12 +137,26 @@ try {
     "work-budget-2.pym",
   );
   await page.getByLabel("Design file name").fill("work-budget.pym");
+  // The form stays until the answer is there, and shows it.
+  const answer = Promise.withResolvers();
+  await interceptFirst(page, "**/api/save", async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();
-  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
-    "already exists",
-  );
+  const newForm = page.getByRole("dialog");
+  await expect(
+    newForm.getByRole("button", { name: "Creating…" }),
+  ).toBeFocused();
+  for (let i = 0; i < 2; i++) await page.keyboard.press("Escape");
+  await newForm
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click({ force: true });
+  await expect(newForm).toBeVisible();
+  answer.resolve();
+  await expect(newForm.getByRole("alert")).toContainText("already exists");
   await page.keyboard.press("Escape");
   // With a design file and no plan yet, Home leads to where a plan starts:
   // the first record.

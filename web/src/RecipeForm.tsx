@@ -23,6 +23,7 @@ import type {
   InterfaceContext,
 } from "../../src/editing/interface-builder";
 import { Button } from "./ui/Button";
+import { useStaysOpen } from "./ui/useStaysOpen";
 function definedTypes(values: InterfaceType[]) {
   const names = new Map<string, { name: string; kind: "record" | "choice" }>();
   const pending = [...values];
@@ -422,6 +423,8 @@ export function RecipeForm({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [choosing, setChoosing] = useState(initialDraft?.choosing ?? true);
+  useStaysOpen(busy);
+  const creating = busy ? "Creating…" : undefined;
   const reportDraft = useEffectEvent(onDraft);
   useEffect(
     () => reportDraft({ id, options, path, choosing }),
@@ -552,12 +555,19 @@ export function RecipeForm({
           </p>
         )}
         <div className="modal-actions">
-          <button type="button" className="button secondary" onClick={onClose}>
+          <Button reason={creating} onClick={onClose}>
             Cancel
-          </button>
-          <button className="button primary" disabled={busy || !preview}>
-            {busy ? "Creating…" : "Create and check"}
-          </button>
+          </Button>
+          <Button
+            type="submit"
+            look="primary"
+            reason={
+              creating ??
+              (preview ? undefined : "Finish the input values first")
+            }
+          >
+            {creating ?? "Create and check"}
+          </Button>
         </div>
       </form>
     </div>
