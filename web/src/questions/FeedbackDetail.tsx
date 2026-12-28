@@ -7,6 +7,7 @@ import type { FeedbackPage } from "../../../src/studio/questions-protocol";
 import { writeAddress } from "../address";
 import { shownRecordId } from "../display";
 import { moment } from "../home/moment";
+import { PhotosShown } from "../photos/PhotosShown";
 import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
 import { shownState } from "../ui/state";
@@ -131,11 +132,21 @@ export function FeedbackDetail({
           {title}
         </h2>
         {rest && <p className="question-text">{rest}</p>}
+        <PhotosShown
+          photos={detail.photos}
+          of={{
+            question,
+            by: isYours ? "you" : from.name,
+            at: detail.at,
+            words: detail.words,
+          }}
+        />
       </header>
       {detail.about.map((about, i) => (
         <Place key={i} about={about} />
       ))}
       <QuestionTurns
+        question={question}
         detail={{ turns: [], turnsTotal: 0, nextOffset: null, talk }}
         onEarlier={onEarlier}
         you={you}

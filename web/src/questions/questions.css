@@ -194,14 +194,14 @@
 .question-said {
   color: var(--built);
 }
-.question-turns li {
+.question-turns > ol > li {
   padding: var(--space-2) 0 var(--space-2) var(--space-3);
   border-left: 3px solid var(--line);
 }
-.question-turns li.person {
+.question-turns > ol > li.person {
   border-left-color: var(--action);
 }
-.question-turns li + li {
+.question-turns > ol > li + li {
   margin-top: var(--space-2);
 }
 .answer-field {

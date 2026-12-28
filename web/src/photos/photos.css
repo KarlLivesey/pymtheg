@@ -1,0 +1,177 @@
+/* SPDX-License-Identifier: MIT */
+.with-photos {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.with-photos p {
+  margin: 0;
+}
+/* Where a picture falls when it is let go. */
+.with-photos[data-over] {
+  outline: 2px dashed var(--action);
+  outline-offset: 4px;
+  border-radius: var(--corner);
+}
+.photos-chosen,
+.photos-shown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.photos-chosen li {
+  position: relative;
+}
+.photos-chosen img {
+  display: block;
+  height: 80px;
+  min-width: 60px;
+  max-width: 132px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--corner);
+  object-fit: cover;
+  object-position: top;
+}
+.photos-chosen .icon-button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  background: var(--surface);
+  color: var(--ink);
+}
+@media (pointer: coarse) {
+  .photos-chosen .icon-button {
+    width: 36px;
+    height: 36px;
+  }
+}
+.photos-add {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.photos-add > .button {
+  flex: none;
+  margin-right: auto;
+  margin-left: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+}
+.photos-add svg {
+  vertical-align: -3px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.photos-trouble {
+  color: var(--lichen);
+}
+.photos-shown {
+  margin-top: var(--space-2);
+}
+.photo-small {
+  display: block;
+  height: 104px;
+  min-width: 48px;
+  max-width: 200px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-control);
+  border-radius: var(--corner);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+.photos-shown[data-one] .photo-small {
+  height: 176px;
+  max-width: min(100%, 320px);
+}
+.photo-small:hover {
+  border-color: var(--action);
+}
+.photo-small img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.photo-away {
+  box-sizing: border-box;
+  width: 200px;
+  min-height: 104px;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px dashed var(--line-control);
+  border-radius: var(--corner);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+.photo-away strong {
+  display: block;
+  color: var(--ink);
+}
+.photo-large {
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--canvas);
+  color: var(--ink);
+}
+.photo-large[open] {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+.photo-large > header,
+.photo-large > footer {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-4);
+}
+.photo-large > header {
+  justify-content: space-between;
+}
+.photo-large > footer {
+  justify-content: center;
+  color: var(--ink-2);
+}
+.photo-large > header p {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.photo-large > header strong {
+  margin-right: var(--space-2);
+  color: var(--ink);
+}
+.photo-stage {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 0 var(--space-4);
+}
+.photo-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  border: 1px solid var(--line);
+  object-fit: contain;
+}

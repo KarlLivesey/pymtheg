@@ -45,6 +45,14 @@
   align-items: center;
   color: var(--ink-2);
 }
+/* The button keeps its place, and the words wrap beside it. */
+.say .answer-actions {
+  flex-wrap: nowrap;
+}
+.say .answer-actions > span {
+  flex: 1 1 0;
+  min-width: 0;
+}
 .said-of {
   display: grid;
   gap: var(--space-1);

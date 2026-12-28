@@ -21,13 +21,15 @@ export function readFromTab(name: string): unknown {
     return null;
   }
 }
-/** Keeps a value; null takes it away. */
+/** Keeps a value; null takes it away. False where the browser refuses it. */
 export function keepInTab(name: string, value: unknown) {
-  if (!project) return;
+  if (!project) return false;
   try {
     if (value === null) sessionStorage.removeItem(keyOf(name));
     else sessionStorage.setItem(keyOf(name), JSON.stringify(value));
+    return true;
   } catch {
     // Storage refused: it holds until the page is left.
+    return false;
   }
 }

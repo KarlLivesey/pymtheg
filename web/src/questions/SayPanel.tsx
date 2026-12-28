@@ -32,6 +32,8 @@ import {
   type SayDraft,
 } from "./say-draft";
 import { useStaysInSight } from "./in-sight";
+import { keepPhotos, sentPhotos, usePhotos } from "../photos/chosen-photos";
+import { PhotoField, whoReads } from "../photos/PhotoField";
 import { WhoAreYou } from "./WhoAreYou";
 import { useYourName } from "./your-name";
 import "./questions.css";
@@ -219,7 +221,8 @@ function SayForm({
   const [isOff, setOff] = useState(false);
   const draft = useSayDraft() ?? notSaid(isOff ? null : found);
   const { about } = draft,
-    words = draft.words.trim();
+    words = draft.words.trim(),
+    photos = usePhotos("say");
   const [isSaving, setSaving] = useState(false),
     [trouble, setTrouble] = useState("");
   const isOpen = useRef(false),
@@ -265,11 +268,13 @@ function SayForm({
                   },
             ]
           : [],
+        ...sentPhotos(photos.photos),
         ...(by ? { by } : {}),
       })) as SayResult;
       if ("refused" in result) return fail(result.message);
       const { question, title, already } = result.saved;
       dropSayDraft(draft);
+      keepPhotos("say", []);
       if (isOpen.current) onClose();
       onSaid({
         question,
@@ -301,39 +306,49 @@ function SayForm({
         void send();
       }}
     >
-      <textarea
-        ref={field}
-        className="text-input"
-        aria-label="What did you see?"
-        placeholder="What did you see?"
-        rows={2}
-        maxLength={4000}
-        value={draft.words}
-        readOnly={isSaving}
-        onFocus={staysInSight}
-        onChange={(event) => change({ words: event.target.value })}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
-            return;
-          event.preventDefault();
-          event.stopPropagation();
-          void send();
-        }}
-      />
-      {about && (
-        <p className="say-with">
-          <span>about {aboutWords(about)}</span>
-          <IconButton
-            label={`Not about ${aboutWords(about)}`}
-            onClick={() => change({ about: null })}
-          >
-            <span aria-hidden="true">×</span>
-          </IconButton>
-        </p>
-      )}
+      <PhotoField
+        photos={photos}
+        isSaving={isSaving}
+        beside={
+          about && (
+            <span className="say-with">
+              <span>about {aboutWords(about)}</span>
+              <IconButton
+                label={`Not about ${aboutWords(about)}`}
+                onClick={() => change({ about: null })}
+              >
+                <span aria-hidden="true">×</span>
+              </IconButton>
+            </span>
+          )
+        }
+      >
+        <textarea
+          ref={field}
+          className="text-input"
+          aria-label="What did you see?"
+          placeholder="What did you see?"
+          rows={2}
+          maxLength={4000}
+          value={draft.words}
+          readOnly={isSaving}
+          onFocus={staysInSight}
+          onChange={(event) => change({ words: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
+              return;
+            event.preventDefault();
+            event.stopPropagation();
+            void send();
+          }}
+        />
+      </PhotoField>
       {trouble && <p role="alert">{trouble}</p>}
       <div className="answer-actions">
-        <span>All who have the project read it.{by && ` You are ${by}.`}</span>
+        <span>
+          {whoReads(photos.photos.length)}
+          {by && ` You are ${by}.`}
+        </span>
         <Button
           type="submit"
           look={words ? "primary" : "secondary"}
