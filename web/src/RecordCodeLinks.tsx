@@ -637,6 +637,8 @@ function LinkMenu({
             ]
           : []),
         {
+          // The link can have another name while this is open.
+          id: "remove",
           label: `Remove link to ${name}`,
           disabled: !onRemove,
           reason: savingWaits,

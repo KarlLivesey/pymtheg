@@ -80,11 +80,14 @@ export function runActions({
     scopes: (saved.length
       ? [
           ...saved.map(({ name, label }) => ({
+            // Its label counts the inputs, and it can be called anything.
+            id: `saved ${name}`,
             label: `Scope: ${label}`,
             isChosen: !needsScope && scopeName === name,
             onSelect: () => onScope(name),
           })),
           {
+            id: "own scope",
             label: "Scope: custom",
             isChosen: !needsScope && scopeName === undefined,
             onSelect: () => onScope(undefined),

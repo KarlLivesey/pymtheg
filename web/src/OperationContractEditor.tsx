@@ -44,7 +44,8 @@ export function OperationContractEditor(props: {
   );
   const [preview, setPreview] = useState<SourceEditPreview | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  /** What is under way, in words. */
+  const [busy, setBusy] = useState("");
   const root = useRef<HTMLElement>(null);
   const focus = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -69,7 +70,7 @@ export function OperationContractEditor(props: {
     setShownFor(loadedFor);
     setCurrent(null);
     setPreview(null);
-    setBusy(false);
+    setBusy("");
     setError("");
   }
   // Loads the checked operation; an unfinished form keeps its own baseline.
@@ -132,7 +133,7 @@ export function OperationContractEditor(props: {
   async function previewChanges() {
     if (!current || !edit || conflict || !props.runId) return;
     const request = ++generation.current;
-    setBusy(true);
+    setBusy("Reading the preview…");
     setError("");
     try {
       const next = readSourceEditPreview(
@@ -158,7 +159,7 @@ export function OperationContractEditor(props: {
       if (mounted.current && generation.current === request)
         setError(String(e));
     } finally {
-      if (mounted.current && generation.current === request) setBusy(false);
+      if (mounted.current && generation.current === request) setBusy("");
     }
   }
   const subject =
@@ -273,7 +274,7 @@ export function OperationContractEditor(props: {
         {edit && (
           <fieldset
             className="declaration-fields"
-            disabled={busy || conflict || !current}
+            disabled={!!busy || conflict || !current}
           >
             <legend>Rules and work</legend>
             <OperationRulesEditor
@@ -441,7 +442,7 @@ export function OperationContractEditor(props: {
           </button>
           <button
             className="button secondary"
-            disabled={busy}
+            disabled={!!busy}
             onClick={props.onRefresh}
           >
             Check current source
@@ -449,7 +450,7 @@ export function OperationContractEditor(props: {
           <button
             className="button secondary"
             disabled={!current || !edit || conflict}
-            aria-disabled={busy || undefined}
+            aria-disabled={!!busy || undefined}
             data-preview-operation=""
             onClick={() => {
               if (!busy) void previewChanges();
@@ -458,12 +459,19 @@ export function OperationContractEditor(props: {
             Preview {current?.kind === "flow" ? "component" : "operation"}{" "}
             changes
           </button>
-          <button
-            className="button primary"
-            disabled={busy || !preview || conflict}
+          <Button
+            look="primary"
+            reason={
+              busy ||
+              (conflict
+                ? "Settle what changed first"
+                : preview
+                  ? undefined
+                  : "Preview the changes first")
+            }
             onClick={() => {
               if (!preview) return;
-              setBusy(true);
+              setBusy("Applying…");
               void props
                 .onApply(preview)
                 .catch((e) => {
@@ -473,13 +481,13 @@ export function OperationContractEditor(props: {
                   }
                 })
                 .finally(() => {
-                  if (mounted.current) setBusy(false);
+                  if (mounted.current) setBusy("");
                 });
             }}
           >
             Apply {current?.kind === "flow" ? "component" : "operation"} changes
             and check
-          </button>
+          </Button>
         </div>
       </section>
     </div>

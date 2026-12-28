@@ -685,7 +685,23 @@ try {
   const call = page.getByRole("dialog", { name: "Add call" });
   await call.getByLabel("Function or method").fill("TAX");
   await call.getByRole("button", { name: /TAX Tax/ }).click();
+  // It stays while it is saved, however often one presses Escape or Cancel.
+  const saves = Promise.withResolvers();
+  await interceptFirst(
+    page,
+    "**/api/architecture/design-call",
+    async (route) => {
+      await saves.promise;
+      await route.continue();
+    },
+  );
   await call.getByRole("button", { name: "Save call" }).click();
+  const saving = call.getByRole("button", { name: "Saving…" });
+  await expect(saving).toBeFocused();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Escape");
+  await call.getByRole("button", { name: "Cancel" }).click({ force: true });
+  await expect(saving).toBeVisible();
+  saves.resolve();
   await expect(outgoing).toContainText("Calls");
   // Moving the function keeps its call and returns to the same card.
   await record
