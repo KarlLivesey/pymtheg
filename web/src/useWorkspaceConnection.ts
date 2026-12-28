@@ -18,6 +18,8 @@ export function useWorkspaceConnection(
   const delay = useRef(1000);
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState("Opening workspace…");
+  /** What the browser or Studio said to the last try. */
+  const [detail, setDetail] = useState("");
   const [canRetry, setCanRetry] = useState(false);
   const [enter, setEnter] = useState<(() => void) | null>(null);
   useEffect(() => onNewSession((enter) => setEnter(() => enter)), []);
@@ -26,7 +28,7 @@ export function useWorkspaceConnection(
   const deliver = useEffectEvent(receive);
 
   function retry() {
-    setMessage("Reconnecting to the workspace…");
+    setMessage("Asking Studio again…");
     setAttempt((n) => n + 1);
   }
 
@@ -59,15 +61,17 @@ export function useWorkspaceConnection(
       if (error instanceof ApiError && error.status === 401) {
         setCanRetry(false);
         setMessage(
-          "This Studio session has ended. Keep this tab open for your edits and open the new Studio address in another tab.",
+          "Studio was started again. Copy what you have not sent from this tab, then open the address that Studio printed.",
         );
         return;
       }
-      const seconds = delay.current / 1000;
-      const reason = opened.current
-        ? "Workspace connection lost. Your edits are still here."
-        : "Could not open the workspace.";
-      setMessage(`${reason} Retrying in ${seconds} s. ${String(error)}`);
+      // Why it does not is not known here, nor whether it will.
+      setMessage(
+        opened.current
+          ? "Studio does not answer. What was not sent is only in this tab: keep it open. It tries again by itself."
+          : "Studio does not answer yet. This page tries again by itself.",
+      );
+      setDetail(String(error));
       setCanRetry(true);
       timer = window.setTimeout(retry, delay.current);
       delay.current = Math.min(delay.current * 2, 30000);
@@ -81,6 +85,7 @@ export function useWorkspaceConnection(
     connected: !message && !enter,
     // Whatever becomes of this tab's own connection meanwhile.
     message: enter ? newAddress : message,
+    detail: canRetry && !enter ? detail : "",
     retry: canRetry && !enter ? retry : null,
     enter,
   };

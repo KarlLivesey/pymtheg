@@ -22,10 +22,10 @@ The colour theme is in **Settings** and follows your system by default. Choose
 **Light** or **Dark** to override it. Your browser remembers this choice for
 the same Studio address and port when local storage is available.
 
-If the workspace connection drops, Studio keeps your edits and retries
-automatically. Choose **Retry now** to reconnect sooner. If you restarted
-the server, open its new address in another tab and keep the old tab open
-until you have saved or copied your edits.
+If Studio does not answer, what was not sent is only in this tab: keep it
+open. It tries again by itself. Choose **Retry now** to try sooner. If
+Studio was started again, copy what you have not sent from this tab, then
+open the address that Studio printed.
 
 Home and Designs show the selected run’s file and snapshot
 size. **Previous run** marks earlier evidence. **Source changed** lists

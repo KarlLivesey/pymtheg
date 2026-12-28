@@ -541,6 +541,7 @@ function App() {
   const {
     connected,
     message: connectionMessage,
+    detail: connectionDetail,
     retry: retryConnection,
     enter: startAnew,
     recordChanges,
@@ -1055,7 +1056,9 @@ function App() {
               </>
             }
           >
-            {connectionMessage}
+            <span title={connectionDetail || undefined}>
+              {connectionMessage}
+            </span>
           </Notice>
         )}
         {!!project?.inventoryWarnings?.length && (
