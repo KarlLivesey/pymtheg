@@ -37,13 +37,14 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
-.menu-list [role^="menuitem"]:is(:hover, :focus-visible):not(:disabled) {
+.menu-list
+  [role^="menuitem"]:is(:hover, :focus-visible):not([aria-disabled="true"]) {
   background: var(--selection);
 }
 .menu-list [role^="menuitem"] small {
   display: block;
 }
-.menu-list [role^="menuitem"]:is(:disabled, [aria-disabled="true"]) {
+.menu-list [role^="menuitem"][aria-disabled="true"] {
   color: var(--ink-2);
   cursor: default;
 }

@@ -15,6 +15,8 @@ import "./menu.css";
 export interface MenuAction {
   label: string;
   onSelect: () => void;
+  /** It cannot be chosen now. It can have the focus all the same, and keeps
+   * it where that comes while the menu is open. */
   disabled?: boolean | undefined;
   title?: string | undefined;
   /** Why it cannot be used now: said below its name, as a phone shows no
@@ -83,9 +85,11 @@ export function Menu({
   }, [open, isLeft]);
   useEffect(() => {
     if (!open) return;
-    menu.current
-      ?.querySelector<HTMLButtonElement>("[role^=menuitem]:not(:disabled)")
-      ?.focus();
+    (
+      menu.current?.querySelector<HTMLElement>(
+        "[role^=menuitem]:not([aria-disabled])",
+      ) ?? menu.current?.querySelector<HTMLElement>("[role^=menuitem]")
+    )?.focus();
     const outside = (event: MouseEvent) => {
       const target = event.target as Node;
       if (!menu.current?.contains(target) && !button.current?.contains(target))
@@ -94,10 +98,18 @@ export function Menu({
     document.addEventListener("mousedown", outside);
     return () => document.removeEventListener("mousedown", outside);
   }, [open]);
+  // What is behind it can be read again while it is open. An action that is no
+  // longer offered goes with the focus on it: the first takes it.
+  useLayoutEffect(() => {
+    if (open && document.activeElement === document.body)
+      menu.current
+        ?.querySelector<HTMLButtonElement>("[role^=menuitem]")
+        ?.focus();
+  });
   const onKeyDown = (event: React.KeyboardEvent) => {
     const all = [
       ...(menu.current?.querySelectorAll<HTMLButtonElement>(
-        "[role^=menuitem]:not(:disabled)",
+        "[role^=menuitem]",
       ) ?? []),
     ];
     const at = all.indexOf(document.activeElement as HTMLButtonElement);
@@ -122,10 +134,13 @@ export function Menu({
         className={className}
         title={title}
         aria-label={ariaLabel}
-        disabled={disabled}
+        // Not disabled: it would lose the focus, or could not take it back.
+        aria-disabled={disabled || undefined}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
+        onClick={() => {
+          if (open || !disabled) setOpen(!open);
+        }}
       >
         {label} <span aria-hidden="true">▾</span>
       </button>
@@ -145,34 +160,38 @@ export function Menu({
               {intro}
             </small>
           )}
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role={item.isChosen === undefined ? "menuitem" : "menuitemradio"}
-              aria-checked={item.isChosen}
-              disabled={!item.reason && (disabled || item.disabled)}
-              title={item.title}
-              aria-disabled={!!item.reason || undefined}
-              aria-keyshortcuts={ariaKeys(item.keys)}
-              onClick={() => {
-                if (item.reason) return;
-                setOpen(false);
-                // A dialog the action opens returns focus where it was: here.
-                button.current?.focus();
-                item.onSelect();
-              }}
-            >
-              {item.keys ? (
-                <span className="menu-keyed">
-                  {item.label} <kbd aria-hidden="true">{item.keys}</kbd>
-                </span>
-              ) : (
-                item.label
-              )}
-              {item.reason && <small>{item.reason}</small>}
-            </button>
-          ))}
+          {items.map((item) => {
+            const isOff = !!(disabled || item.disabled || item.reason);
+            return (
+              <button
+                key={item.label}
+                type="button"
+                role={
+                  item.isChosen === undefined ? "menuitem" : "menuitemradio"
+                }
+                aria-checked={item.isChosen}
+                title={item.title ?? (disabled ? title : undefined)}
+                aria-disabled={isOff || undefined}
+                aria-keyshortcuts={ariaKeys(item.keys)}
+                onClick={() => {
+                  if (isOff) return;
+                  setOpen(false);
+                  // A dialog the action opens returns focus where it was: here.
+                  button.current?.focus();
+                  item.onSelect();
+                }}
+              >
+                {item.keys ? (
+                  <span className="menu-keyed">
+                    {item.label} <kbd aria-hidden="true">{item.keys}</kbd>
+                  </span>
+                ) : (
+                  item.label
+                )}
+                {item.reason && <small>{item.reason}</small>}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
