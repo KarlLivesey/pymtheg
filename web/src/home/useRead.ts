@@ -2,6 +2,7 @@
 // One answer of the server that Home shows a part from.
 import { useEffect, useState } from "react";
 import { readUntilAnswered } from "../api";
+import { nextMoment } from "../moments";
 
 export interface Read<T> {
   /** The last answer; none while the first is awaited, nor once a later read
@@ -9,6 +10,8 @@ export interface Read<T> {
   value: T | null;
   /** Why it could not be read. */
   error: string;
+  /** When that read began (moments.ts). */
+  began: number;
 }
 
 /** Reads `path` (null: not yet), and again with every change of `round`. What
@@ -22,14 +25,16 @@ export function useRead<T>(
   const [read, setRead] = useState<Read<T> & { of?: string | null }>({
     value: null,
     error: "",
+    began: 0,
   });
   useEffect(() => {
     if (path === null) return;
-    const request = new AbortController();
+    const request = new AbortController(),
+      began = nextMoment();
     readUntilAnswered(path, request.signal)
       .then((answer) => {
         if (!request.signal.aborted)
-          setRead({ value: answer as T, error: "", of });
+          setRead({ value: answer as T, error: "", of, began });
       })
       .catch((reason: unknown) => {
         if (request.signal.aborted) return;
@@ -37,9 +42,10 @@ export function useRead<T>(
           value: null,
           error: reason instanceof Error ? reason.message : String(reason),
           of,
+          began,
         });
       });
     return () => request.abort();
   }, [path, round, of]);
-  return read.of === of ? read : { value: null, error: "" };
+  return read.of === of ? read : { value: null, error: "", began: 0 };
 }

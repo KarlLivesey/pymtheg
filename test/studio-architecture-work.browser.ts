@@ -249,10 +249,91 @@ try {
   await told(/^Not taken back: The record was changed elsewhere since/);
   await expect(page.locator(".architecture-detail")).toContainText("somebody");
   // What one says next goes by what stands there, not by one's own save.
-  await page.getByRole("button", { name: "Change owner" }).click();
-  await page.getByLabel("owner", { exact: true }).fill("someone new");
-  await page.keyboard.press("Enter");
+  const write = async (press: string, label: string, words: string) => {
+    await page.getByRole("button", { name: press, exact: true }).click();
+    await page.getByLabel(label, { exact: true }).fill(words);
+    await page.keyboard.press("Enter");
+  };
+  await write("Change owner", "owner", "someone new");
   await told(/^Changed the owner of /);
+  // Of two quick changes each is one's own: with the second taken back, or
+  // refused, the first stands there.
+  const owner = page.locator('[data-field="owner"]'),
+    dismissAll = () =>
+      page.evaluate(async () => {
+        for (;;) {
+          const buttons = document.querySelectorAll<HTMLElement>(
+            ".undo-line button[aria-label=Dismiss]",
+          );
+          if (!buttons.length) return;
+          buttons[0]!.click();
+          await new Promise(requestAnimationFrame);
+        }
+      });
+  for (const [one, two, isRefused] of [
+    ["First", "Second", false],
+    ["Third", "Fourth", true],
+  ] as const) {
+    await dismissAll();
+    const answers = [gate(), gate()] as const;
+    await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+      await answers[1].wait;
+      await (isRefused
+        ? route.fulfill({ status: 400, json: { error: "Not now." } })
+        : route.continue());
+    });
+    await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+      await answers[0].wait;
+      await route.continue();
+    });
+    await write("Change owner", "owner", one);
+    await write("Change owner", "owner", two);
+    answers[0].release();
+    await told(/^Changed the owner of /);
+    await expect(owner).toContainText(two);
+    await dismissAll();
+    answers[1].release();
+    if (isRefused)
+      await owner.getByRole("button", { name: "Throw it away" }).click();
+    else {
+      await told(/^Changed the owner of /);
+      await page.getByRole("button", { name: /^Undo/ }).click();
+    }
+    await expect(owner).toContainText(one);
+  }
+  // Accepted is what stood there: with other words by the time the save before
+  // it is answered, it is not.
+  const pressed = gate(),
+    say = async (detail: string) => {
+      const { revision, item, target } = await stored();
+      await studio.savePlanItem(
+        app!.service,
+        revision,
+        { ...item, detail },
+        "Other words",
+        signal,
+        target,
+        "another",
+      );
+    };
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    const response = await route.fetch();
+    await pressed.wait;
+    await say("Nobody has seen this");
+    await route.fulfill({ response });
+  });
+  await write("Change owner", "owner", "Fifth");
+  await page.getByRole("button", { name: "Change status" }).click();
+  await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
+  pressed.release();
+  await expect(
+    page.getByText("The record was changed elsewhere since."),
+  ).toBeVisible();
+  assert.equal((await stored()).item.status, "proposed");
+  await say("");
+  await expect(
+    page.getByRole("button", { name: "Say what it is" }),
+  ).toBeVisible();
   // Nor does the server go back over it.
   const theirs = await stored();
   await assert.rejects(
@@ -272,11 +353,6 @@ try {
   // goes, and what was written meanwhile waits for it.
   await lose("**/api/architecture/plan", true);
   isAway = true;
-  const write = async (press: string, label: string, words: string) => {
-    await page.getByRole("button", { name: press, exact: true }).click();
-    await page.getByLabel(label, { exact: true }).fill(words);
-    await page.keyboard.press("Enter");
-  };
   await write("Change title", "title", "Track requirement twice");
   await expect(lookAgain).toBeVisible();
   await write("Say when it is done", "when it is done", "It is seen twice");

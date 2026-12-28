@@ -54,6 +54,8 @@ export function ArchitectureViewDetail({
   offers,
   revisions,
   past,
+  began,
+  onAnswer,
   editBlocked,
   startPlanning,
   editDocument,
@@ -91,6 +93,8 @@ export function ArchitectureViewDetail({
   revisions: ComponentProps<typeof Inspector>["revisions"];
   /** An earlier version of the plan is open. */
   past: boolean;
+  began: ComponentProps<typeof Inspector>["began"];
+  onAnswer: ComponentProps<typeof Inspector>["onAnswer"];
   /** Whether another edit or draft recovery prevents document editing. */
   editBlocked: boolean;
   /** A planning record was deleted (in a new revision). */
@@ -179,6 +183,8 @@ export function ArchitectureViewDetail({
           // so it need not wait while the record is read again.
           fieldsBlocked={planBlocked || (stale && !reading)}
           past={past}
+          began={began}
+          onAnswer={onAnswer}
           offers={offers}
           revisions={revisions}
           onEdit={({ item, target, revision }) =>
