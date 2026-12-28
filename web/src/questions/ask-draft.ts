@@ -12,6 +12,9 @@ export interface AskDraft extends Written {
   target: string;
   choices: { title: string; means: string }[];
   waits: boolean;
+  /** The question's own: sent twice, it is asked once. Another text has
+   * another. */
+  key: string;
   /** Where one was when it was begun. */
   about: AskedAbout | null;
 }
@@ -21,6 +24,7 @@ export const notBegun = (about: AskedAbout | null): AskDraft => ({
   target: "agent",
   choices: [],
   waits: false,
+  key: crypto.randomUUID(),
   about,
 });
 

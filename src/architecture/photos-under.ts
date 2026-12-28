@@ -31,11 +31,13 @@ export async function withPhotosUnder<T extends { question: string }>(
   input: CodeLinkOptions & {
     by: Who;
     photos: readonly NewPhoto[];
+    /** What they come with, where it is not the last answer. */
+    words?: string;
     now?: Date;
   },
   does: () => Promise<T>,
 ): Promise<T & PhotosUnder> {
-  const { root = process.cwd(), by, photos, now } = input;
+  const { root = process.cwd(), by, photos, words, now } = input;
   if (!photos.length) return does();
   notesOf(photos);
   const { bavail, bsize } = statfsSync(root),
@@ -52,6 +54,7 @@ export async function withPhotosUnder<T extends { question: string }>(
       question: done.question,
       by,
       photos,
+      ...(words ? { words } : {}),
       ...(now ? { now } : {}),
     });
     return { ...done, photos: kept };

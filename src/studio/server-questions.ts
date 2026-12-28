@@ -99,7 +99,13 @@ const saySchema = z
   })
   .strict();
 const questionSchema = z
-  .object({ ask: askSchema, by: own.by, photos: photosSchema })
+  .object({
+    ask: askSchema,
+    by: own.by,
+    photos: photosSchema,
+    /** The question's own, made where it is written. */
+    key: z.uuid().optional(),
+  })
   .strict();
 const withdrawSchema = z.object(own).strict();
 const messageSchema = z
@@ -268,7 +274,7 @@ export async function questionsRoute({
       return send(result);
     }
     if (url.pathname === "/api/questions/ask") {
-      const { photos, ask, ...said } = await sent(
+      const { photos, ask, key, ...said } = await sent(
         req,
         questionSchema,
         withPhotos,
@@ -276,8 +282,13 @@ export async function questionsRoute({
       const by = whoDoes(said.by);
       const result: AskResult = {
         saved: await withPhotosUnder(
-          { ...input, by, photos: photosOf(photos) },
-          () => askQuestion({ ...changing, ask, by }),
+          {
+            ...input,
+            by,
+            photos: photosOf(photos),
+            words: "Photos with the question",
+          },
+          () => askQuestion({ ...changing, ask, key, by }),
         ),
       };
       return send(result);

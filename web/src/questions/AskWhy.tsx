@@ -129,6 +129,13 @@ export function AskWhy({
     if (!own || isSaving) return;
     setSaving(true);
     setTrouble("");
+    // Sent again after a lost answer, or a reload, it is the same question.
+    const sending = {
+      words,
+      target,
+      asKey: draft?.asKey ?? crypto.randomUUID(),
+    };
+    keepWhyDraft(key, sending);
     try {
       const result = (await api("questions/ask", {
         ask: {
@@ -136,12 +143,13 @@ export function AskWhy({
           for: target,
           about: subject ? [subject] : [],
         },
+        key: sending.asKey,
         ...(you ? {} : { by: name }),
       })) as AskResult;
       // Asked, it stands here as not decided yet.
       if ("refused" in result) failed(result.message);
       else {
-        dropWhyDraft(key, draft);
+        dropWhyDraft(key, sending);
         const at = form.current?.closest("section")?.parentElement;
         const { question, already } = result.saved;
         tellDone({
@@ -217,7 +225,8 @@ export function AskWhy({
             value={target}
             onChange={({ target: { value } }) => {
               setTarget(value);
-              if (draft) keepWhyDraft(key, { ...draft, target: value });
+              if (draft)
+                keepWhyDraft(key, { words: draft.words, target: value });
             }}
           >
             {targets.map((one) => (

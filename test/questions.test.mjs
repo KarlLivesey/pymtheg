@@ -3158,6 +3158,27 @@ test("a photo stays on this machine until a person takes it into the design", as
       });
       assert.equal(back.answer, undefined);
       assert.equal((await under()).length, 2);
+      // Sent again with its key, a question is the one it was, whatever became
+      // of it, and so are its photos.
+      const key = crypto.randomUUID(),
+        lost = await asking("Which end?", { photos, key });
+      const { question: end } = lost.saved;
+      await answerQuestion({
+        ...inThird,
+        root: twice,
+        question: end,
+        by: claude,
+        reply: { words: "This" },
+      });
+      const { saved: twiceAsked } = await asking("Which end?", { photos, key });
+      assert.deepEqual(
+        [twiceAsked.question, twiceAsked.already, twiceAsked.isOver],
+        [end, true, true],
+      );
+      assert.equal(
+        (await sent(`/one?question=${end}`)).talk.messages.length,
+        1,
+      );
       // What somebody writes counts.
       const { question: which } = side;
       const again = { question: which, seen: 2, reply: { words: "Right" } };

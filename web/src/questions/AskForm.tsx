@@ -95,7 +95,7 @@ export function AskForm({
       );
   };
   const change = (part: Partial<AskDraft>) => {
-    askDrafts.keep(asked, { ...draft, ...part });
+    askDrafts.keep(asked, { ...draft, key: crypto.randomUUID(), ...part });
   };
   const choices = draft.choices.filter((one) => one.title.trim());
   const title = draft.words.trim();
@@ -130,11 +130,13 @@ export function AskForm({
     try {
       const result = (await api("questions/ask", {
         ask,
+        key: draft.key,
         ...sentPhotos(photos.photos),
         ...(by ? { by } : {}),
       })) as AskResult;
       if ("refused" in result) return fail(result.message);
-      const { question, waitsFor, already, holdsUp, photosLeft } = result.saved;
+      const { question, waitsFor, already, isOver, holdsUp, photosLeft } =
+        result.saved;
       askDrafts.drop(asked, draft);
       // They wait where they can be sent as a message.
       if (photosLeft !== undefined)
@@ -145,7 +147,7 @@ export function AskForm({
         question,
         undo: already ? undefined : () => withdrawAsked(question, by),
         said:
-          `${already ? "Asked before" : "Asked"}: ${question}. It waits for ${forWhom(waitsFor)}` +
+          `${already ? "Asked before" : "Asked"}: ${question}. It waits for ${isOver ? "nobody any more" : forWhom(waitsFor)}` +
           (holdsUp
             ? `, and ${holdsUp === 1 ? "1 record waits" : `${holdsUp} records wait`} for it.`
             : ".") +
