@@ -3,6 +3,7 @@
 import type { AnsweredQuestion } from "../../../src/architecture/questions-change";
 import type { QuestionRow } from "../../../src/architecture/questions-list";
 import type { FeedbackRow } from "../../../src/architecture/feedback-read";
+import type { SaidRow } from "../../../src/architecture/said-about";
 import type {
   FeedbackPage,
   QuestionPage,
@@ -193,8 +194,11 @@ export const resolvedWords = (
 ) =>
   `${by.name === you ? "You" : by.name} ${isClaim ? "says it is resolved" : "resolved it"}`;
 /** The line below something that was said, in the list. */
-export function feedbackWords(row: FeedbackRow, you: string | null) {
-  const { by, last, resolved, waitsFor, waitsForYou, became, about } = row;
+export function feedbackWords(
+  row: SaidRow & Partial<Pick<FeedbackRow, "about">>,
+  you: string | null,
+) {
+  const { by, last, resolved, waitsFor, waitsForYou, became, about = [] } = row;
   const who = (name: string) => (name === you ? "You" : name);
   return [
     resolved

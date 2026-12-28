@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: MIT
 /** What waits for whom: the plan's questions and the feedback in one list, by
  * one order. What each is, is questions-read.ts and feedback-read.ts. */
+import { hash } from "../shared/identity.js";
 import { linkedWorktree } from "../shared/linked-worktree.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import {
   allFeedback,
   feedbackRow,
+  filesNow,
   type Feedback,
   type FeedbackRow,
 } from "./feedback-read.js";
 import { photoPlaces, placesWith } from "./photo-files.js";
 import { draftsIn } from "./question-drafts.js";
+import { recordsOf } from "./said-about.js";
 import { isFeedback } from "./question-talk-files.js";
 import type { TalkStands } from "./question-talk.js";
 import {
@@ -75,6 +78,8 @@ export interface Waiting {
   question: string;
   /** Something said of the project, and no question. */
   isFeedback?: true;
+  /** The records that feedback is about, by their IDs in the plan. */
+  records?: string[];
   /** Another text whenever somebody has said something, and the same when Git
    * brings it here under another ID. */
   said: string;
@@ -92,6 +97,9 @@ export interface QuestionList {
   /** Who has asked, answered or been asked, by name, where that was asked
    * for. */
   names?: string[];
+  /** With them: another whenever there are other threads of feedback, or one
+   * of them goes on. */
+  saidMark?: string;
   /** All that wait for you, where that was asked for. */
   yours?: Waiting[];
   items: (QuestionRow | FeedbackRow)[];
@@ -255,11 +263,13 @@ export async function listQuestions(
       question: string,
       said: string,
       by: Who | undefined,
-      isFeedback = false,
+      feedback?: Feedback,
     ) =>
       yours.push({
         question,
-        ...(isFeedback ? { isFeedback } : {}),
+        ...(feedback
+          ? { isFeedback: true as const, records: recordsOf(now, feedback) }
+          : {}),
         said,
         ...(you.name !== undefined &&
         sameWho(by, { is: you.is, name: you.name })
@@ -319,11 +329,14 @@ export async function listQuestions(
       for (const question of questionsElsewhere(now)) add(question);
     }
     const unreadable: string[] = [];
+    const threads: string[] = [];
     if (input.only !== "questions")
       for (const one of allFeedback(now.root, (_, folder) =>
         unreadable.push(folder),
       )) {
         const { id, start, said, waitsFor, speaker, last } = one;
+        const stands = `${one.folder} ${said.length} ${last.at}`;
+        threads.push(stands);
         const group =
           waitsFor === null
             ? "resolved"
@@ -331,8 +344,7 @@ export async function listQuestions(
               ? "yours"
               : "others";
         counts[group]++;
-        if (group === "yours")
-          wait(id, `${one.folder} ${said.length} ${last.at}`, last.by, true);
+        if (group === "yours") wait(id, stands, last.by, one);
         for (const { by } of [start, ...said]) names.add(by.name);
         const { at } = waitsFor === null ? last : start;
         places.push({ id, feedback: one, group, holdsUp: 0, at });
@@ -345,21 +357,26 @@ export async function listQuestions(
         (isOver(a.group) ? -byTime : byTime)
       );
     });
+    const shown = places.slice(offset, offset + limit),
+      fileAt = filesNow(
+        now,
+        shown.flatMap(({ feedback }) => feedback ?? []),
+      );
     return {
       revision: now.plan.revision,
       yours,
-      items: places
-        .slice(offset, offset + limit)
-        .map(({ id, question, feedback, holdsUp, group }) => {
-          if (feedback) return feedbackRow(now, feedback, you);
-          const one = question ?? findQuestion(now, id);
-          input.onShown?.(one);
-          const row = rowOf(now, one, holdsUp, group === "yours");
-          return input.withDrafts && isDraftFor(now, one, you)
-            ? { ...row, draftForYou: true as const }
-            : row;
-        }),
+      items: shown.map(({ id, question, feedback, holdsUp, group }) => {
+        if (feedback) return feedbackRow(now, feedback, you, fileAt);
+        const one = question ?? findQuestion(now, id);
+        input.onShown?.(one);
+        const row = rowOf(now, one, holdsUp, group === "yours");
+        return input.withDrafts && isDraftFor(now, one, you)
+          ? { ...row, draftForYou: true as const }
+          : row;
+      }),
       unreadable,
+      // The checkouts can be read in any order.
+      saidMark: hash(threads.sort().join("\n")),
       unread: now.checkouts().unread,
       goingWith: input.withDrafts ? goingWith(now, input.only) : [],
       nextOffset: offset + limit < places.length ? offset + limit : null,
@@ -375,7 +392,7 @@ export async function listQuestions(
     ...(input.withNames
       ? { names: [...names].sort().slice(0, namesShown) }
       : {}),
-    ...(input.withYours ? { yours: page.yours } : {}),
+    ...(input.withYours ? { yours: page.yours, saidMark: page.saidMark } : {}),
     items: page.items,
     offset,
     nextOffset: page.nextOffset,

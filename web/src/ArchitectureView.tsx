@@ -126,6 +126,10 @@ export function ArchitectureView({
   );
   const isYours = (one: string) =>
     !!questions.list.value?.yours?.some(({ question }) => question === one);
+  const saidWaits = (record: string) =>
+    !!questions.list.value?.yours?.some(({ records }) =>
+      records?.includes(record),
+    );
   const draft = useArchitectureDraft();
   const [naming, setNaming] = useState(false),
     [versionName, setVersionName] = useState("");
@@ -1182,6 +1186,7 @@ export function ArchitectureView({
                   },
                   onReturnToMap: fromMap ? onReturnToDesign : undefined,
                   isYours,
+                  saidWaits,
                   above: newLine,
                 }
               }
@@ -1235,6 +1240,7 @@ export function ArchitectureView({
                   startPlanning={startPlanning}
                   editDocument={editDocument}
                   isYours={isYours}
+                  said={{ waits: saidWaits, round: questions.saidRound }}
                   onSay={onAsk}
                   onRecordRemoved={(id) => {
                     closeSelection();

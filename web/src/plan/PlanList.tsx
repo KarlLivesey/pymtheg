@@ -12,10 +12,12 @@ import {
 } from "react";
 import type { PlanListRow } from "../../../src/shared/plan-list";
 import { readAddress } from "../address";
+import { recordId } from "../display";
 import { isPlainKey, pageStep } from "../search-keys";
+import { QuestionSign } from "../questions/QuestionSign";
 import { drifted, shownItemState, waitsForYou } from "../ui/state";
 import { listLines, type NamedGroup } from "./list-lines";
-import type { IsYours } from "./slates";
+import type { IsYours, SaidWaits } from "./slates";
 import { StateMark } from "../ui/StateMark";
 import { ReadStatus } from "../ReadStatus";
 import { proseSummary, TextGist } from "../TextGist";
@@ -50,6 +52,7 @@ export function PlanList({
   onClose,
   owned,
   isYours,
+  saidWaits,
   version,
   children,
 }: {
@@ -74,6 +77,7 @@ export function PlanList({
   owned: boolean;
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
+  saidWaits: SaidWaits;
   /** What the open version is called. */
   version: string;
   /** Below the lines. */
@@ -305,7 +309,12 @@ export function PlanList({
               onOpen(record.id, record.name);
             }}
           >
-            <Line record={record} owned={owned} isYours={isYours} />
+            <Line
+              record={record}
+              owned={owned}
+              isYours={isYours}
+              saidWaits={saidWaits}
+            />
           </button>
         ) : (
           <span className="plan-row coming" aria-hidden="true" />
@@ -399,11 +408,13 @@ function Line({
   record,
   owned,
   isYours,
+  saidWaits,
 }: {
   record: PlanListRow;
   /** Some record has an owner: there is a column for them. */
   owned: boolean;
   isYours: IsYours;
+  saidWaits: SaidWaits;
 }) {
   const {
     id,
@@ -427,6 +438,8 @@ function Line({
       : plain;
   const short = (conflictOf ?? id).replace(/^plan:/, "");
   const called = id.startsWith("plan:") ? short : key;
+  // What is asked about it holds it up: that is its state already.
+  const isSaidToYou = state !== waitsForYou && saidWaits(recordId(id));
   const wrong = conflictOf ? "this ID is there twice" : trouble?.brief;
   return (
     <>
@@ -449,6 +462,12 @@ function Line({
       </span>
       <span className="plan-row-state">{state.word}</span>
       <span className={`plan-row-trouble ${trouble?.waits ? "waits" : ""}`}>
+        {isSaidToYou && (
+          <span className="plan-row-said">
+            <QuestionSign look="yours" isFeedback />
+            {waitsForYou.word}
+          </span>
+        )}{" "}
         {wrong ?? (code && <code title={code}>{code}</code>)}
         {!!trouble?.more && `, ${trouble.more} more`}
       </span>
