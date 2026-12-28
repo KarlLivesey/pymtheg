@@ -507,8 +507,12 @@ test("each design keeps what its last check of each kind found, until it is mend
       );
       return response.json();
     };
-    const listed = async () =>
-      (await get("plan-list?view=attention")).items.map(({ id }) => id);
+    const listed = async (revision = "") =>
+      (
+        await get(
+          `plan-list?view=attention${revision && `&revision=${revision}`}`,
+        )
+      ).items.map(({ id }) => id);
     const wrong = async () => [
       await listed(),
       (await get("record-in-version?id=plan%3AP1")).issues.map((i) => i.kind),
@@ -549,8 +553,19 @@ test("each design keeps what its last check of each kind found, until it is mend
     host.project = () => (reads++, project());
     assert.deepEqual(await listed(), ["plan:P1"]);
     assert.equal(reads, 0);
+    // An earlier version of the plan is judged by the designs of now as well.
+    assert.deepEqual(await listed(planned.id), ["plan:P1"]);
     // At once, before any watch has said a word.
     await charge(true);
+    assert.deepEqual(await wrong(), [[], []]);
+    assert.deepEqual(await listed(planned.id), []);
+    // What an import did not find can come later.
+    await put(
+      "pay.pym",
+      'import "extra.pym"; flow charge() -> Bool { return true; }',
+    );
+    assert.deepEqual(await listed(), ["plan:P1"]);
+    await put("extra.pym", "flow extra() -> Bool { return true; }");
     assert.deepEqual(await wrong(), [[], []]);
   } finally {
     await app?.close();

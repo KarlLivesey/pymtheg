@@ -38,6 +38,8 @@ export interface SourceCatalogueHost {
 export interface SourceCatalogues {
   catalogues: Map<string, SourceCatalogue>;
   files: Map<string, { file: string; hash: string }[]>;
+  /** By the same snapshots: where nothing was found for an import. */
+  absent: Map<string, string[]>;
   key: { key: string; id: string } | null;
   readonly root: string;
   readonly host: SourceCatalogueHost;
@@ -49,6 +51,7 @@ export function createSourceCatalogues(
   return {
     catalogues: new Map<string, SourceCatalogue>(),
     files: new Map<string, { file: string; hash: string }[]>(),
+    absent: new Map<string, string[]>(),
     key: null,
     root,
     host,
@@ -190,8 +193,14 @@ export async function capture(
         hash: source.hash,
       })),
     );
+    sources.absent.set(
+      catalogue.snapshotId,
+      checked.ir.snapshot.sources.flatMap((source) => source.absent ?? []),
+    );
     while (sources.files.size > 3)
       sources.files.delete(sources.files.keys().next().value!);
+    while (sources.absent.size > 3)
+      sources.absent.delete(sources.absent.keys().next().value!);
     while (sources.catalogues.size > 3)
       sources.catalogues.delete(sources.catalogues.keys().next().value!);
     sources.key = { key, id: catalogue.snapshotId };
@@ -376,5 +385,6 @@ export async function captureSelection(
 export function clear(sources: SourceCatalogues): void {
   sources.catalogues.clear();
   sources.files.clear();
+  sources.absent.clear();
   sources.key = null;
 }

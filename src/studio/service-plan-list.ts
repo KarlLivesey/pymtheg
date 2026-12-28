@@ -722,7 +722,11 @@ async function findWrong(
   const { wrong } = standing;
   if (
     wrong?.from === from &&
-    (!current || (wrong.designs && designsMark(wrong.designs) === ask.designs))
+    // How the designs are is said of those that the plan of now rests on: for
+    // an earlier version nothing is kept.
+    current &&
+    wrong.designs &&
+    designsMark(wrong.designs) === ask.designs
   )
     return wrong.key;
   const { key, issues, designs } = await architectureWorkIssues(

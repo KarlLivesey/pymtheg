@@ -2,7 +2,7 @@
 // Source attention for plans that link source components: captures the linked
 // files in bounded batches and reports planning issues against them, keeping
 // each scope's findings when another scope is unavailable.
-import { relative, resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { loadConfig } from "../project/config.js";
 import { staleSourcesAsync } from "../language/project.js";
 import { hash, json } from "../shared/identity.js";
@@ -47,6 +47,10 @@ async function sourceAttentionCatalogue(
     missing = new Set<string>(),
     unstable = new Set<string>();
   const fileHashes = new Map<string, string>();
+  const read: DesignsRead = {},
+    absent = new Set<string>();
+  const nameOf = (path: string) =>
+    relative(sources.root, path).split(sep).join("/");
   let retainedBytes = 0;
   // A previously captured import can disappear without being a direct link.
   // Check its identity separately; failure to load a root is not evidence that
@@ -122,6 +126,12 @@ async function sourceAttentionCatalogue(
         return;
       }
       retainedBytes += bytes;
+      // Also those that declare nothing, and what an import did not find.
+      for (const { file, hash } of sources.files.get(catalogue.snapshotId) ??
+        [])
+        read[nameOf(file)] = hash;
+      for (const path of sources.absent.get(catalogue.snapshotId) ?? [])
+        absent.add(nameOf(path));
       for (const entry of catalogue.entries) {
         if (
           fileHashes.has(entry.file) &&
@@ -192,10 +202,12 @@ async function sourceAttentionCatalogue(
   };
   // One that no capture has read is as the project had it before all of them:
   // changed since, it is read again.
-  const before = new Map(project.files.map((file) => [file.path, file.hash])),
-    read: DesignsRead = Object.fromEntries(fileHashes);
+  const before = new Map(project.files.map((file) => [file.path, file.hash]));
   for (const file of [...files, ...expectedFiles])
     read[file] ??= missing.has(file) ? null : (before.get(file) ?? "");
+  for (const file of absent) read[file] ??= null;
+  // Another while it was read: that is no way for it to be again.
+  for (const file of unstable) read[file] = "unstable";
   return { catalogue, read };
 }
 export async function sourceAttention(
