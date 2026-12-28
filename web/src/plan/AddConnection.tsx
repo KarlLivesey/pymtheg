@@ -13,7 +13,7 @@ import {
   sourceSelectionSchema,
   type SourceSelection,
 } from "../../../src/shared/source-contracts";
-import { api } from "../api";
+import { api, notKept } from "../api";
 import { RecordPicker } from "../RecordPicker";
 import { isFocusFree } from "./focus-free";
 import { toAdd } from "./to-add";
@@ -94,9 +94,7 @@ export function AddConnection({
       );
       close();
     } catch (error) {
-      setTrouble(
-        `Not kept: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      setTrouble(notKept(error));
       if (isFocusFree() && pressed instanceof HTMLElement) pressed.focus();
       setSaving(false);
       setRound((n) => n + 1);

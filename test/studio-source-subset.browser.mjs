@@ -61,22 +61,9 @@ try {
   // One of the two is taken off where it stands, though neither is found.
   await page.getByRole("button", { name: "Take off: supports b" }).click();
   await expect(page.getByText(/^Took off what P supports/)).toBeVisible();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  const form = page.getByRole("region", { name: "Planning record" });
-  await form.getByLabel("Status", { exact: true }).selectOption("superseded");
-  const complete = page.waitForResponse(
-    (r) =>
-      r.url().endsWith("/api/architecture/plan") &&
-      r.request().method() === "POST",
-  );
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  const result = await complete;
-  assert.equal(result.status(), 200, await result.text());
-  await expect(form).toHaveCount(0);
+  await page.getByRole("button", { name: "Change status" }).click();
+  await page.getByRole("menuitem", { name: "superseded", exact: true }).click();
+  await expect(page.getByText(/^Changed the status of P/)).toBeVisible();
   const current = await queries.architectureOverview(app.service.architecture),
     record = await queries.architectureRecord(
       app.service.architecture,

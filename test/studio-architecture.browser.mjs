@@ -98,11 +98,11 @@ try {
     path: browserEvidence("product-audit/planning-overview.png"),
     fullPage: true,
   });
+  // A record saved without an ID got the first readable one.
+  await expect(page).toHaveURL(/record=plan(:|%3A)R1/);
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })
     .click();
-  // A record saved without an ID got the first readable one.
-  await expect(form.getByLabel("Record ID")).toHaveValue("R1");
   // Save and Cancel are with the title, in view when the form opens at
   // desktop, phone width and 200% zoom (720×450); the page never scrolls
   // sideways; and a refused save says why beside them until the input that
@@ -348,7 +348,9 @@ try {
   // back to the starting title is a change against another editor's title,
   // and taking the stored version is none.
   await editRecord();
-  const recordId = await form.getByLabel("Record ID").inputValue(),
+  const recordId = new URLSearchParams(new URL(page.url()).hash.slice(1))
+      .get("record")
+      .replace("plan:", ""),
     signal = new AbortController().signal,
     title = form.getByLabel("Short title"),
     stored = async () => {

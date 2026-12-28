@@ -56,6 +56,7 @@ import { NoRecords } from "./plan/NoRecords";
 import { beginNewDraft } from "./plan/new-draft";
 import { showOf, viewOf, type ViewRequest } from "./usePlaces";
 import { readAddress, type Address } from "./address";
+import { untilKnown } from "./plan/edit-drafts";
 import type { How } from "./useAddress";
 import type { Ask } from "./useAddress";
 import { PlanViews } from "./PlanViews";
@@ -454,6 +455,11 @@ export function ArchitectureView({
             again === target || (await lookupEntity(at.id, again.id));
           if (goneOn()) return;
           if (kept) return inspect(again.id, at, again.label, again !== target);
+          // Not gone if a save of one's own is giving it another ID: then the
+          // address names that one by the time the save is known.
+          await untilKnown();
+          const named = readAddress(location.hash)?.record;
+          if (goneOn() || (named && named !== again.id)) return;
         }
         if (target) cancelSelection();
         closeOpened();
@@ -494,7 +500,7 @@ export function ArchitectureView({
   const blockedByEdit = editOpen || !!draft.restored;
   const shownNotice =
     openRecord?.action && busy && !blockedByEdit
-      ? `Opening the ${openRecord.action === "edit" ? openRecord.kind : openRecord.action === "add-module" ? "module" : openRecord.action === "add" ? "record" : "function"} editor after the design refreshes…`
+      ? `Opening the ${openRecord.action === "add-module" ? "module" : openRecord.action === "add" ? "record" : "function"} editor after the design refreshes…`
       : isHeld
         ? planningActionHelp
         : notice;
@@ -509,7 +515,7 @@ export function ArchitectureView({
       ? (indexId ?? "")
       : undefined,
     blockedByEdit,
-    (request, revision, item, target) => {
+    (request, revision, item) => {
       setNotice("");
       // A record belongs to the plan, wherever it was asked for.
       if (request.action === "add") {
@@ -518,7 +524,7 @@ export function ArchitectureView({
         begin();
         return;
       }
-      openPlanEditor(revision, item, target, false, request);
+      openPlanEditor(revision, item, undefined, false, request);
     },
     setError,
     (request) => {
@@ -704,8 +710,6 @@ export function ArchitectureView({
   const openName =
     openTarget?.kind === "record" ? openTarget.label : openTarget?.path;
   const graphForm = planning && !!graphRequest;
-  const graphFocus =
-    graphRequest?.action === "edit" ? graphRequest.focus : undefined;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   const isEmpty = !index && !overviewPending;
   const newLine = isNew &&
@@ -965,7 +969,7 @@ export function ArchitectureView({
       )}
       {planning && (
         <PlanEditor
-          graphFocus={graphForm ? (graphFocus ?? "title") : undefined}
+          fromGraph={graphForm}
           onOpenSource={onOpenSource}
           revision={draftBase}
           entitiesRevision={index?.id ?? draftBase}
@@ -1284,6 +1288,7 @@ export function ArchitectureView({
               {(row, offers) => (
                 <ArchitectureViewDetail
                   offers={offers}
+                  revisions={revisions}
                   past={!atHead}
                   rowStatus={row?.status}
                   drifted={!!row?.trouble?.drift}

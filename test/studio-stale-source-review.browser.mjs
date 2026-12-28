@@ -63,6 +63,39 @@ try {
     path: browserEvidence("product-audit/stale-source-review-recovered.png"),
     fullPage: true,
   });
+  // Studio is started anew before it could say what became of a save: nobody
+  // knows, and that is said. It is not guessed, nor sent once more.
+  const takeOff = page.getByRole("button", { name: "Take off: needs decide" }),
+    sent = [];
+  await page.route("**/api/architecture/plan", async (route) => {
+    sent.push(route.request().postDataJSON().once);
+    if (sent.length > 1) return route.continue();
+    await route.fetch();
+    const port = Number(new URL(app.url).port);
+    await app.close();
+    app = await startStudio({ path: root, port });
+    await route.abort();
+  });
+  await takeOff.click();
+  const detail = page.locator(".architecture-detail");
+  await expect(
+    detail.getByText("It is not known whether that was kept"),
+  ).toBeVisible();
+  await expect(detail).not.toContainText("Not kept");
+  expect(sent.map(({ key, asks }) => [key, !!asks])).toEqual([
+    [sent[0].key, false],
+    [sent[0].key, true],
+  ]);
+  // Of what was chosen nothing more is said either.
+  await page.unroute("**/api/architecture/plan");
+  await interceptFirst(page, "**/api/architecture/plan", (route) =>
+    route.abort(),
+  );
+  await page.getByRole("button", { name: "Change status" }).click();
+  await page.getByRole("menuitem", { name: "superseded", exact: true }).click();
+  await expect(detail.locator(".in-place-refused")).toHaveText(
+    /^\s*It is not known whether/,
+  );
   console.log(
     "A part of a design that changed before it was chosen is not kept as it was, and is as it is now.",
   );

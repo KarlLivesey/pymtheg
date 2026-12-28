@@ -275,7 +275,7 @@ export function NextStep({
             {press("look at it", () =>
               goTo(
                 `[data-changed="${CSS.escape(next.first.id)}"] button`,
-                "[aria-label='What needs attention'] h3",
+                ":is([aria-label='Its designs'], [aria-label='What needs attention']) h3",
               ),
             )}
             , and say whether it still fits.

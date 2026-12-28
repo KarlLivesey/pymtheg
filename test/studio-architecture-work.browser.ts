@@ -169,18 +169,21 @@ try {
         if (isDone) await route.fetch();
         await route.abort();
       });
-  await lose("**/api/architecture/plan", true);
+  // While Studio is away, what became of a save cannot be asked either.
   let isAway = true;
-  await page.route("**/api/architecture?summary=1", (route) =>
-    isAway ? route.abort() : route.fallback(),
+  await page.route("**/api/architecture/plan", (route) =>
+    isAway && route.request().postDataJSON().once.asks
+      ? route.abort()
+      : route.fallback(),
   );
+  await lose("**/api/architecture/plan", true);
   await takeOff.press("Enter");
   await expect(
     page.getByText("It is not known whether that was kept"),
   ).toBeVisible();
   // While Studio is away the focus stays there.
   const lookAgain = page.getByRole("button", { name: "Look again" });
-  const stillAway = page.waitForRequest("**/api/architecture?summary=1");
+  const stillAway = page.waitForRequest("**/api/architecture/plan");
   await lookAgain.press("Enter");
   await stillAway;
   await expect(lookAgain).toBeFocused();
@@ -237,11 +240,19 @@ try {
     mine.target,
     "another",
   );
+  // The page has read theirs before it hears of its own.
+  await expect(page.locator('[data-field="owner"]')).toContainText("somebody");
   isAway = false;
   await lookAgain.press("Enter");
-  await told(/^Now .* calls “Keep orders”. The record was changed elsewhere/);
-  await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  await told(/^Now .* calls “Keep orders”/);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await told(/^Not taken back: The record was changed elsewhere since/);
   await expect(page.locator(".architecture-detail")).toContainText("somebody");
+  // What one says next goes by what stands there, not by one's own save.
+  await page.getByRole("button", { name: "Change owner" }).click();
+  await page.getByLabel("owner", { exact: true }).fill("someone new");
+  await page.keyboard.press("Enter");
+  await told(/^Changed the owner of /);
   // Nor does the server go back over it.
   const theirs = await stored();
   await assert.rejects(
@@ -310,6 +321,67 @@ try {
   assert.deepEqual(questions, ["beforeunload"]);
   await write("Change title", "title", "Track requirement");
   await told(/^Changed the title of /);
+  // What is written and not kept goes along with a record that gets another ID,
+  // and back with it.
+  const detail = page.locator(".architecture-detail"),
+    unkept = detail.getByText("“It counts all of them” was not kept.");
+  await interceptFirst(page, "**/api/architecture/plan", (route) =>
+    route.fulfill({ status: 400, json: { error: "Not now." } }),
+  );
+  await write("Say what it is", "what it is", "It counts all of them");
+  await expect(unkept).toBeVisible();
+  const asR1 = await stored();
+  await detail.getByText("More about this record", { exact: true }).click();
+  // An ID that is another's: whose it is, is said.
+  await write("Change its ID", "its ID", "R10");
+  await expect(detail).toContainText("R10 is the ID of “Keep orders” already");
+  await detail
+    .locator('[data-field="id"]')
+    .getByRole("button", { name: "Throw it away" })
+    .click();
+  // That was all of it. The page has read that there is no R1 any more by the
+  // time it hears that this was its own doing.
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    const noR1 = page.waitForResponse(
+      async (response) =>
+        /entities\?.*id=plan%3AR1$/.test(response.url()) &&
+        !(await response.json()).entities.length,
+    );
+    const response = await route.fetch();
+    await noR1;
+    await route.fulfill({ response });
+  });
+  await write("Change its ID", "its ID", "TRACK");
+  await expect(page).toHaveURL(/record=plan:TRACK/);
+  await expect(unkept).toBeVisible();
+  // The way back of one record is not that of another.
+  const head = (await architectureHead(app.service.architecture))!,
+    payments = await queries.architectureRecord(
+      app.service.architecture,
+      head,
+      "plan:R11",
+    );
+  await assert.rejects(
+    studio.savePlanItem(
+      app.service,
+      head,
+      asR1.item,
+      "Undo",
+      signal,
+      {
+        document: payments.entity.document,
+        originalId: "R11",
+        backTo: asR1.revision,
+      },
+      "another",
+    ),
+    /changed elsewhere since/,
+  );
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(page).toHaveURL(new RegExp(`record=plan:${id}(&|$)`));
+  await expect(unkept).toBeVisible();
+  await detail.getByRole("button", { name: "Throw it away" }).click();
+  await expect(unkept).toHaveCount(0);
   // Twice the same is no second connection.
   const twice = await connectWith(page, "R10", "supports");
   await twice.getByRole("button", { name: /^R10 Keep orders/ }).click();

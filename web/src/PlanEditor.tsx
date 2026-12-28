@@ -52,7 +52,7 @@ function planValue(item: object) {
 }
 
 export function PlanEditor({
-  graphFocus,
+  fromGraph,
   revision,
   entitiesRevision,
   revisions,
@@ -74,7 +74,8 @@ export function PlanEditor({
   onBaseChanged,
   onOpenSource,
 }: {
-  graphFocus: "title" | "parent" | undefined;
+  /** A new module or function of the map. */
+  fromGraph: boolean;
   revision: string;
   entitiesRevision: string;
   revisions: { id: string; label: string; created: string }[];
@@ -237,10 +238,8 @@ export function PlanEditor({
     setError("");
     setItem((old) => ({ ...old, [field]: value }));
   };
-  const fromGraph = !!graphFocus;
   // The rest is changed where it stands, on the record's page.
-  const hasAll = !targetRecord || fromGraph || isRepair;
-  const focusParent = graphFocus === "parent";
+  const hasAll = !targetRecord || isRepair;
   // Bring Save and Cancel into view with the first focused field.
   const head = useRef<HTMLDivElement>(null);
   const save = useRef<HTMLButtonElement>(null);
@@ -253,7 +252,7 @@ export function PlanEditor({
       Short title
       <input
         className="text-input"
-        autoFocus={!focusParent}
+        autoFocus
         value={item.title}
         onChange={(e) => change("title", e.target.value)}
       />
@@ -261,7 +260,7 @@ export function PlanEditor({
   );
   const structure = (
     <PlanStructureFields
-      graphFocus={graphFocus}
+      isParentFolded={fromGraph}
       item={item}
       byId={byId}
       revision={revision}
@@ -280,10 +279,12 @@ export function PlanEditor({
           placeholder="Describe the intended behaviour, reason or question."
         />
       </label>
-      <FunctionDesignFields
-        item={item}
-        onChange={(value) => change("functionDesign", value)}
-      />
+      {hasAll && (
+        <FunctionDesignFields
+          item={item}
+          onChange={(value) => change("functionDesign", value)}
+        />
+      )}
     </>
   );
   return (
@@ -298,7 +299,7 @@ export function PlanEditor({
       <div className="plan-editor-head" ref={head}>
         <h2>
           {graphKind
-            ? `${editing ? "Edit" : "Add"} ${graphKind}`
+            ? `Add ${graphKind}`
             : editing
               ? initial?.title || "Edit planning record"
               : `New ${item.kind.replaceAll("-", " ")}`}
@@ -364,14 +365,13 @@ export function PlanEditor({
       {fromGraph && (
         <div className="graph-purpose">
           {titleField}
-          {focusParent && structure}
           {behaviour}
         </div>
       )}
       {item.kind === "decision" && (
         <DecisionImpact links={item.links} byId={byId} />
       )}
-      {item.kind === "decision" && item.previousDecision && (
+      {hasAll && item.kind === "decision" && item.previousDecision && (
         <DecisionComparison
           item={item}
           previous={item.previousDecision}
@@ -473,7 +473,7 @@ export function PlanEditor({
           />
         </label>
       </div>
-      {hasAll && !focusParent && structure}
+      {hasAll && structure}
       {!fromGraph && behaviour}
       <label>
         How will we know it is done?
@@ -568,9 +568,7 @@ export function PlanEditor({
           ))}
         </fieldset>
       )}
-      {/* What was looked at of a design is said here still. */}
-      {(hasAll ||
-        item.links.some(({ target }) => target.startsWith("source:"))) && (
+      {hasAll && (
         <SourcePlanLinks
           item={item}
           revision={entitiesRevision}
@@ -579,82 +577,86 @@ export function PlanEditor({
           onBusyChange={setSourceBusy}
         />
       )}
-      <details>
-        <summary>Record supporting evidence</summary>
-        <p>
-          Status is your recorded claim. Pymtheg does not automatically prove
-          it. Identify the source and the exact revision checked.
-        </p>
-        <label>
-          Evidence or review notes
-          <textarea
-            aria-label="Evidence or review notes"
-            rows={3}
-            value={item.evidence}
-            onChange={(e) => change("evidence", e.target.value)}
-          />
-        </label>
-        {revisions.length > 50 && (
-          <label>
-            Find an evidence revision
-            <input
-              value={revisionQuery}
-              onChange={(e) => setRevisionQuery(e.target.value)}
-              placeholder="Revision name or date"
-            />
-          </label>
-        )}
-        <label>
-          Revision the evidence concerns
-          <select
-            aria-label="Revision the evidence concerns"
-            value={item.evidenceRevision}
-            onChange={(e) => change("evidenceRevision", e.target.value)}
-          >
-            <option value="">Choose a saved revision</option>
-            {item.evidenceRevision && !evidenceRevision && (
-              <option value={item.evidenceRevision}>
-                Unavailable saved revision ·{" "}
-                {item.evidenceRevision.slice(0, 12)}
-              </option>
+      {hasAll && (
+        <>
+          <details>
+            <summary>Record supporting evidence</summary>
+            <p>
+              Status is your recorded claim. Pymtheg does not automatically
+              prove it. Identify the source and the exact revision checked.
+            </p>
+            <label>
+              Evidence or review notes
+              <textarea
+                aria-label="Evidence or review notes"
+                rows={3}
+                value={item.evidence}
+                onChange={(e) => change("evidence", e.target.value)}
+              />
+            </label>
+            {revisions.length > 50 && (
+              <label>
+                Find an evidence revision
+                <input
+                  value={revisionQuery}
+                  onChange={(e) => setRevisionQuery(e.target.value)}
+                  placeholder="Revision name or date"
+                />
+              </label>
             )}
-            {matchingRevisions.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label} · {r.created} · {r.id.slice(0, 8)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {evidenceRevision && (
-          <p>
-            Evidence concerns “{evidenceRevision.label}”, saved{" "}
-            {evidenceRevision.created}.
-          </p>
-        )}
-        <button
-          className="text-link"
-          onClick={() => change("evidenceRevision", entitiesRevision)}
-        >
-          Use currently viewed revision
-        </button>
-      </details>
-      <details>
-        <summary>Record identity</summary>
-        <p>
-          Links use this ID. Changing it does not silently redirect existing
-          links.
-        </p>
-        <label>
-          Record ID
-          <input
-            className="text-input"
-            value={item.id}
-            maxLength={120}
-            placeholder={editing ? "" : "Assigned when saved (R1, R2, …)"}
-            onChange={(e) => change("id", e.target.value)}
-          />
-        </label>
-      </details>
+            <label>
+              Revision the evidence concerns
+              <select
+                aria-label="Revision the evidence concerns"
+                value={item.evidenceRevision}
+                onChange={(e) => change("evidenceRevision", e.target.value)}
+              >
+                <option value="">Choose a saved revision</option>
+                {item.evidenceRevision && !evidenceRevision && (
+                  <option value={item.evidenceRevision}>
+                    Unavailable saved revision ·{" "}
+                    {item.evidenceRevision.slice(0, 12)}
+                  </option>
+                )}
+                {matchingRevisions.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label} · {r.created} · {r.id.slice(0, 8)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {evidenceRevision && (
+              <p>
+                Evidence concerns “{evidenceRevision.label}”, saved{" "}
+                {evidenceRevision.created}.
+              </p>
+            )}
+            <button
+              className="text-link"
+              onClick={() => change("evidenceRevision", entitiesRevision)}
+            >
+              Use currently viewed revision
+            </button>
+          </details>
+          <details>
+            <summary>Record identity</summary>
+            <p>
+              Links use this ID. Changing it does not silently redirect existing
+              links.
+            </p>
+            <label>
+              Record ID
+              <input
+                className="text-input"
+                value={item.id}
+                maxLength={120}
+                placeholder={editing ? "" : "Assigned when saved (R1, R2, …)"}
+                onChange={(e) => change("id", e.target.value)}
+              />
+            </label>
+          </details>
+        </>
+      )}
       {idConflict && (
         <p role="alert">
           This record ID already exists. Choose another ID for the new record.

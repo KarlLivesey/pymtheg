@@ -52,6 +52,7 @@ export function ArchitectureViewDetail({
   planningChanges,
   planBlocked,
   offers,
+  revisions,
   past,
   editBlocked,
   startPlanning,
@@ -87,6 +88,7 @@ export function ArchitectureViewDetail({
   planBlocked: boolean;
   /** Owners and groups there are. */
   offers: { owners: string[]; groups: string[] };
+  revisions: ComponentProps<typeof Inspector>["revisions"];
   /** An earlier version of the plan is open. */
   past: boolean;
   /** Whether another edit or draft recovery prevents document editing. */
@@ -169,6 +171,7 @@ export function ArchitectureViewDetail({
           inspect={inspect}
           openDocument={openDocument}
           onOpenCode={onOpenCode}
+          onOpenDesign={onOpenSource}
           onOpenCopy={openCopy}
           changes={planningChanges}
           blocked={planBlocked || stale}
@@ -177,6 +180,7 @@ export function ArchitectureViewDetail({
           fieldsBlocked={planBlocked || (stale && !reading)}
           past={past}
           offers={offers}
+          revisions={revisions}
           onEdit={({ item, target, revision }) =>
             startPlanning(item, target, revision)
           }

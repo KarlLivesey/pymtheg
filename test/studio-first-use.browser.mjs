@@ -234,9 +234,14 @@ try {
   await graph
     .getByRole("button", { name: "Edit module", disabled: false })
     .press("Enter");
-  await expect(editor.getByLabel("Short title")).toBeFocused();
-  await editor.getByLabel("Short title").fill("Pricing rules");
-  await editor.getByRole("button", { name: "Save module" }).click();
+  const itsTitle = page
+    .locator(".architecture-detail")
+    .getByLabel("title", { exact: true });
+  await expect(itsTitle).toBeFocused();
+  await itsTitle.fill("Pricing rules");
+  await itsTitle.press("Enter");
+  await expect(page.getByText(/^Changed the title of /)).toBeVisible();
+  await page.getByRole("button", { name: "Back to the map" }).click();
   await expect(
     graph.getByRole("heading", { name: "Pricing rules", exact: true }),
   ).toBeFocused();

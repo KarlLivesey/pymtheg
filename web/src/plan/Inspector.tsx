@@ -15,7 +15,10 @@ import {
   type PlanItem,
 } from "../../../src/architecture/schema";
 import { statusSettled } from "../../../src/architecture/plan-progress";
-import { functionDesignOf } from "../../../src/architecture/function-design";
+import {
+  functionDesignOf,
+  isFunctionKind,
+} from "../../../src/architecture/function-design";
 import type { SourceSelection } from "../../../src/shared/source-contracts";
 import type { PlanItemDetail } from "../../../src/architecture/plan-item-reads";
 import { object, planEdit, type Detail } from "../ArchitectureViewData";
@@ -23,7 +26,6 @@ import { NotKnown, readUntilAnswered } from "../api";
 import type { OpenCode } from "../CodeLinkActions";
 import { CopyId } from "../CopyId";
 import { recordId, shownRecordId } from "../display";
-import { FunctionDesignSummary } from "../FunctionDesign";
 import type { RecordInVersion } from "../../../src/shared/plan-list";
 import { useRead } from "../home/useRead";
 import { useFocusOnRemoval } from "../useFocusOnRemoval";
@@ -49,10 +51,21 @@ import { writeAddress } from "../address";
 import type { IsYours, SaidWaits } from "./slates";
 import { AddConnection, verbOf } from "./AddConnection";
 import { AddToRecord } from "./AddToRecord";
+import { AgreedWords } from "./AgreedWords";
+import { designFields, HowItWorks } from "./HowItWorks";
+import { aboutPart, DesignParts, partName } from "./DesignParts";
 import { InPlace } from "./InPlace";
+import { EvidenceAbout, type SavedVersion } from "./EvidenceAbout";
 import { PartOf } from "./PartOf";
 import { placeFields, PlannedPlace } from "./PlannedPlace";
-import { beginEdit, editNow, editOf, useEdit, type Edit } from "./edit-drafts";
+import {
+  beginEdit,
+  dropEdit,
+  editNow,
+  editOf,
+  useEdit,
+  type Edit,
+} from "./edit-drafts";
 import { Tickets } from "./Tickets";
 import { mostTickets, ticketsOf } from "../../../src/shared/ticket-names";
 import {
@@ -82,12 +95,14 @@ export function Inspector({
   inspect,
   openDocument,
   onOpenCode,
+  onOpenDesign,
   onOpenCopy,
   changes,
   blocked,
   fieldsBlocked,
   past,
   offers,
+  revisions,
   onEdit: openForm,
   onRemoved,
   isYours,
@@ -106,6 +121,8 @@ export function Inspector({
   inspect: (id: string) => Promise<void>;
   openDocument: (path: string) => Promise<void>;
   onOpenCode: OpenCode;
+  /** Opens a design file; none where that cannot be. */
+  onOpenDesign: ((file: string) => void) | undefined;
   onOpenCopy: (id: string) => void;
   changes: number;
   /** Another edit or a draft to recover comes first. */
@@ -115,6 +132,8 @@ export function Inspector({
   /** An earlier version of the plan: changed by the form alone. */
   past: boolean;
   offers: { owners: string[]; groups: string[] };
+  /** The saved versions of the design, the newest first. */
+  revisions: readonly SavedVersion[];
   onEdit: (last: Base) => void;
   onRemoved: (id: string) => void;
   /** Whether a question is one that whoever is here answers. */
@@ -128,19 +147,16 @@ export function Inspector({
   const id = typeof data.id === "string" ? data.id : shownRecordId(entity.id);
   /** Whole, to compare it by. */
   const planId = typeof data.id === "string" ? data.id : recordId(entity.id);
-  const evidence = typeof data.evidence === "string" && data.evidence;
   const was = Array.isArray(data.previousIds) ? data.previousIds : [];
   const location = object(data.location) ? data.location : {};
   const needs = edges.filter((edge) => edge.kind !== "part-of");
   const question = entity.kind === "question";
   /** What one asked for in the menu, where it is not written but chosen. */
   const [asked, setAsked] = useState<{
-    /** What it was part of when one began to look for another. */
-    parent: string | null;
     code: boolean;
     needs: boolean;
     why: number;
-  }>({ parent: null, code: false, needs: false, why: 0 });
+  }>({ code: false, needs: false, why: 0 });
   // All of it from one reading, so that nothing on the page denies another.
   // The plan as it is has no revision here: right after a save the one shown
   // is an earlier one.
@@ -177,6 +193,15 @@ export function Inspector({
     changes + again,
     entity.id,
   );
+  // A design is often changed in another program, and nothing tells of that:
+  // whoever comes back from there sees what it says now.
+  const hasDesigns = !past && needs.some(({ to }) => to.startsWith("source:"));
+  useEffect(() => {
+    if (!hasDesigns) return;
+    const look = () => setAgain((n) => n + 1);
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, [hasDesigns]);
   const stands = read.value;
   const shown = stands?.shown;
   const next = stands?.next;
@@ -188,10 +213,12 @@ export function Inspector({
       !["missing-criteria", "open-decision", "open-question"].includes(
         issue.kind,
       ) &&
+      !aboutPart(issue) &&
       !besideLink(issue, needs),
   );
+  const ofDesigns = issues.filter(aboutPart);
   /** All it would say is that there is nothing to do. */
-  const isIdle = next?.do === "nothing" && !wrong.length;
+  const isIdle = next?.do === "nothing" && !wrong.length && !ofDesigns.length;
   const text = (field: string) => textOf(data, field);
   const place = stands?.place;
   const top = useRef<HTMLParagraphElement>(null);
@@ -205,6 +232,7 @@ export function Inspector({
     past || detail.revision !== revision,
   );
   const onEdit = () => whenSaved(openForm);
+  const design = functionDesignOf(data);
   const own: Record<EditedField, string> = {
     title: text("title"),
     detail: text("detail"),
@@ -219,6 +247,14 @@ export function Inspector({
     path: textOf(location, "path"),
     symbol: textOf(location, "symbol"),
     signature: textOf(location, "signature"),
+    evidence: text("evidence"),
+    evidenceRevision: text("evidenceRevision"),
+    id: text("id"),
+    why: design?.why ?? "",
+    inputs: design?.inputs ?? "",
+    outputs: design?.outputs ?? "",
+    failures: design?.failures ?? "",
+    recovery: design?.recovery ?? "",
   };
   const notNow = past
     ? "This is an earlier version of the plan. Go to the current one to change it."
@@ -266,6 +302,8 @@ export function Inspector({
     | "acceptance"
     | "tickets"
     | "group"
+    | "evidence"
+    | (typeof designFields)[number]
     | (typeof placeFields)[number];
   // Something is written there, though nothing is said there yet.
   const isWritten = (edit: Edit | undefined) =>
@@ -279,10 +317,31 @@ export function Inspector({
     path: isWritten(useEdit(editOf(entity.id, "path"))),
     symbol: isWritten(useEdit(editOf(entity.id, "symbol"))),
     signature: isWritten(useEdit(editOf(entity.id, "signature"))),
+    evidence: isWritten(useEdit(editOf(entity.id, "evidence"))),
+    why: isWritten(useEdit(editOf(entity.id, "why"))),
+    inputs: isWritten(useEdit(editOf(entity.id, "inputs"))),
+    outputs: isWritten(useEdit(editOf(entity.id, "outputs"))),
+    failures: isWritten(useEdit(editOf(entity.id, "failures"))),
+    recovery: isWritten(useEdit(editOf(entity.id, "recovery"))),
   };
+  /** What it was part of when one began to look for another, here or on the
+   * map; null while one does not. */
+  const parentOf = editOf(entity.id, "parent"),
+    parentSeen = useEdit(parentOf)?.was ?? null;
   const isPlaceWritten = placeFields.some((name) => written[name]),
     isPlaced = placeFields.some((name) => valueOf(name, own[name]));
   const canChange = !past && editable;
+  const hasDesign = designFields.some(
+      (name) => written[name] || valueOf(name, own[name]),
+    ),
+    // Another use of that field is left as it is.
+    canHaveDesign = data.functionDesign === undefined || !!design;
+  const evidence = valueOf("evidence", own.evidence);
+  /** Accepted before in other words: said above everything else. */
+  const agreed =
+    canChange && entity.kind === "decision" && object(data.previousDecision)
+      ? planItemSchema.safeParse(detail.data).data
+      : undefined;
   // What the kind was when one opened the choices: another can come while they
   // are open.
   const kindSeen = useRef<string>(null);
@@ -507,11 +566,13 @@ export function Inspector({
               </span>
             )}
             <small className="eyebrow">
-              {past ? "as recorded" : !answer && whyThisState}
+              {past
+                ? "as recorded"
+                : !answer && !agreed?.previousDecision && whyThisState}
             </small>
             {refused && (
               <span role="alert" className="in-place-refused">
-                {notKept(refused)} {refused.reason}
+                {!refused.isUnknown && notKept(refused)} {refused.reason}
               </span>
             )}
           </dd>
@@ -547,7 +608,7 @@ export function Inspector({
             </dd>
           </div>
         )}
-        {(parent || asked.parent !== null) && (
+        {(parent || parentSeen !== null) && (
           <div className="part-of">
             <dt>Part of</dt>
             <dd data-field="parent">
@@ -557,12 +618,11 @@ export function Inspector({
                   parent={parent}
                   revision={revision}
                   notNow={notNow}
-                  was={asked.parent}
+                  was={parentSeen}
                   onOpen={(isOpen) =>
-                    setAsked((now) => ({
-                      ...now,
-                      parent: isOpen ? parent : null,
-                    }))
+                    isOpen
+                      ? beginEdit(parentOf, parent)
+                      : dropEdit(parentOf, editNow(parentOf))
                   }
                   onKeep={(value, before) => keep("parent", value, before)}
                 >
@@ -621,19 +681,37 @@ export function Inspector({
           </button>
         </p>
       )}
-      {!answer && next && stands && !(isIdle && said.waits(planId)) && (
-        <NextStep
-          next={next}
-          stands={stands}
-          accept={() => keep("status", "accepted", ownStatus)}
-          blocked={blocked}
-          onEdit={onEdit}
-          inspect={inspect}
-          goTo={goTo}
-          pressAt={pressAt}
-          faults={wrong.length}
+      {agreed?.previousDecision && (
+        <AgreedWords
+          item={agreed}
+          previous={agreed.previousDecision}
+          waits={savingWaits ?? notNow}
+          onAccept={() => keep("status", "accepted", ownStatus)}
+          onPutBack={(words) =>
+            change((item) => ({ ...item, ...words }), {
+              label: `Put the accepted words back: ${words.title}`,
+              done: `Put the accepted words of ${id} back`,
+            })
+          }
         />
       )}
+      {!answer &&
+        next &&
+        stands &&
+        !agreed?.previousDecision &&
+        !(isIdle && said.waits(planId)) && (
+          <NextStep
+            next={next}
+            stands={stands}
+            accept={() => keep("status", "accepted", ownStatus)}
+            blocked={blocked}
+            onEdit={onEdit}
+            inspect={inspect}
+            goTo={goTo}
+            pressAt={pressAt}
+            faults={wrong.length}
+          />
+        )}
       {entity.conflictOf && (
         <p role="alert" className="message error-message">
           Conflicting identity: {entity.conflictOf}. This definition comes from{" "}
@@ -685,7 +763,13 @@ export function Inspector({
           </div>
         )
       )}
-      <FunctionDesignSummary design={functionDesignOf(data)} />
+      {hasDesign && (
+        <HowItWorks
+          field={field}
+          isWritten={(name) => written[name]}
+          add={add}
+        />
+      )}
       {code}
       {(wrong.length > 0 || read.error) && (
         <RecordIssues
@@ -696,6 +780,27 @@ export function Inspector({
           }}
           loud={false}
           onOpenCopy={onOpenCopy}
+        />
+      )}
+      {ofDesigns.length > 0 && (
+        <DesignParts
+          item={planEdit(detail).item}
+          revision={revision}
+          issues={ofDesigns}
+          waits={canChange ? (savingWaits ?? notNow) : null}
+          onOpenDesign={onOpenDesign}
+          onFits={(seen) =>
+            change((item) => ({ ...item, sourceReviewSelection: seen }), {
+              label: `Its designs still fit: ${own.title}`,
+              done: `Said that ${id} still fits its designs`,
+            })
+          }
+          onReplace={(old, next, seen) =>
+            change((item) => withOther(item, old, next, seen), {
+              label: `Connect: ${own.title}`,
+              done: `Now ${id} is connected with ${partName(next)}`,
+            })
+          }
         />
       )}
       <Connections
@@ -758,13 +863,26 @@ export function Inspector({
           Built only when all its parts are
         </label>
       )}
-      {entity.kind === "decision" && object(data.previousDecision) && (
-        <p className="message notice-message">
-          The decision wording changed. Choose Edit to compare it with the
-          earlier wording and accept it again.
-        </p>
+      {(evidence || written.evidence) && (
+        <section data-field="evidence">
+          <h3>Evidence</h3>
+          <InPlace
+            label="its evidence"
+            long
+            most={planTextLimit}
+            {...field("evidence")}
+          />
+          {evidence && (
+            <EvidenceAbout
+              value={valueOf("evidenceRevision", own.evidenceRevision)}
+              revisions={revisions}
+              waits={canChange ? (savingWaits ?? notNow) : "Read only"}
+              onKeep={(next, was) => keep("evidenceRevision", next, was)}
+            />
+          )}
+        </section>
       )}
-      {(evidence || incoming.length > 0 || question) && (
+      {(incoming.length > 0 || question) && (
         <PlanningEvidence
           detail={detail}
           incoming={incoming}
@@ -826,7 +944,7 @@ export function Inspector({
             },
             !parent && {
               label: "What it is part of",
-              onSelect: () => setAsked((now) => ({ ...now, parent: "" })),
+              onSelect: () => beginEdit(parentOf, ""),
             },
             !question &&
               !statusSettled.has(entity.kind) &&
@@ -843,6 +961,16 @@ export function Inspector({
               label: "Why it is so",
               onSelect: () => setAsked((now) => ({ ...now, why: now.why + 1 })),
             },
+            isFunctionKind(kind) &&
+              canHaveDesign &&
+              !hasDesign && {
+                label: "How it works",
+                onSelect: () => begin("inputs"),
+              },
+            !evidence && {
+              label: "Evidence",
+              onSelect: () => begin("evidence"),
+            },
             !tickets && {
               label: "A ticket",
               onSelect: () => begin("tickets"),
@@ -854,6 +982,20 @@ export function Inspector({
         <History key={`history ${entity.id}`} item={id} changes={changes} />
         <details>
           <summary>More about this record</summary>
+          {canChange && (
+            <div data-field="id">
+              <span>Its ID</span>
+              <InPlace
+                label="its ID"
+                needed
+                most={120}
+                hint="It can be another while nothing is connected with it."
+                {...field("id")}
+              >
+                <code>{own.id}</code>
+              </InPlace>
+            </div>
+          )}
           {typeof data.originRevision === "string" && (
             <p>
               Based on stored revision{" "}
@@ -918,6 +1060,25 @@ function withLink(item: PlanItem, link: Link, selection?: SourceSelection) {
     }),
   };
 }
+/** With another part of a design in the place of one that is gone. */
+function withOther(
+  item: PlanItem,
+  old: string,
+  next: string,
+  seen: SourceSelection,
+) {
+  if (!item.links.some(({ target }) => target === old))
+    throw Error("It was taken off elsewhere since.");
+  const links = item.links.map((link) =>
+    link.target === old ? { ...link, target: next } : link,
+  );
+  return {
+    ...item,
+    // Connected with both, it is so once.
+    links: links.filter((link, i) => links.findIndex(isLink(link)) === i),
+    sourceSelections: { ...item.sourceSelections, [next]: seen },
+  };
+}
 /** Without a connection, and what was kept of a part of a design with it. */
 function withoutLink(item: PlanItem, gone: Link) {
   if (!item.links.some(isLink(gone)))
@@ -944,7 +1105,9 @@ const notKept = ({ field, value }: { field: ChosenField; value: string }) =>
       ? `“${value.replaceAll("-", " ")}” was not kept.`
       : field === "parent"
         ? "What it is part of was not changed."
-        : "How its parts count was not changed.";
+        : field === "evidenceRevision"
+          ? "What its evidence is about was not changed."
+          : "How its parts count was not changed.";
 
 const Marked = ({ state }: { state: ShownState }) => (
   <StateMark state={state}>
