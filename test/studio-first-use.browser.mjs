@@ -493,14 +493,28 @@ try {
   await saidHere.getByRole("link", { name: "It is slow" }).press("Enter");
   await thread.getByRole("button", { name: "It is resolved" }).click();
   await expect(thread).toContainText("You resolved it");
+  // Resolved meanwhile, it is among those; answered, it has moved down.
   await page.goBack();
-  await expect(saidHere.getByRole("link")).toHaveCount(1);
-  await saidHere.getByRole("link").press("Enter");
-  await expect(thread).toContainText("The name is too short");
-  await page.goBack();
-  await expect(saidHere.getByRole("link")).toBeFocused();
-  await saidHere.getByRole("button", { name: "1 resolved" }).press("Enter");
+  await expect(
+    saidHere.getByRole("link", { name: "It is slow" }),
+  ).toBeFocused();
   await expect(saidHere).toContainText("You resolved it");
+  for (let n = 1; n < 6; n++)
+    await sayFeedback({
+      root,
+      by: { name: "Claude", is: "agent" },
+      words: `Remark ${n}`,
+      about,
+    });
+  await expect(saidHere).toContainText("1 more");
+  const short = saidHere.getByRole("link", { name: "The name is too short" });
+  await short.press("Enter");
+  await thread.getByLabel("Your word to it").fill("Which one?");
+  await thread.getByRole("button", { name: "Reply" }).click();
+  await expect(thread).toContainText("Which one?");
+  await page.goBack();
+  await expect(short).toBeFocused();
+  await expect(saidHere).toContainText("waits for an agent");
   // Said about a line of a design, it has a flag there, which goes with the
   // line. The bottom line lists all that is said in the file.
   const design = "work-budget.pym",

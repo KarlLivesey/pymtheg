@@ -12,7 +12,7 @@ import {
 } from "react";
 import type { PlanListRow } from "../../../src/shared/plan-list";
 import { readAddress } from "../address";
-import { shownRecordId } from "../display";
+import { recordId } from "../display";
 import { isPlainKey, pageStep } from "../search-keys";
 import { QuestionSign } from "../questions/QuestionSign";
 import { drifted, shownItemState, waitsForYou } from "../ui/state";
@@ -439,7 +439,7 @@ function Line({
   const short = (conflictOf ?? id).replace(/^plan:/, "");
   const called = id.startsWith("plan:") ? short : key;
   // What is asked about it holds it up: that is its state already.
-  const isSaidToYou = state !== waitsForYou && saidWaits(shownRecordId(id));
+  const isSaidToYou = state !== waitsForYou && saidWaits(recordId(id));
   const wrong = conflictOf ? "this ID is there twice" : trouble?.brief;
   return (
     <>

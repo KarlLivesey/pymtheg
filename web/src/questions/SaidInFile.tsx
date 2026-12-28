@@ -14,7 +14,7 @@ import { asYou, useYourName } from "./your-name";
 const most = 500;
 /** What was said in a file, by its path in the project; null while none is
  * to be read. */
-export function useSaidIn(file: string | null, round: number) {
+export function useSaidIn(file: string | null, round: string) {
   const as = asYou(useYourName());
   return useRead<SaidPage>(
     file &&

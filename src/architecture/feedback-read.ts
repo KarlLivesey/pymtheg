@@ -8,7 +8,7 @@ import { z } from "zod";
 import { otherCheckouts } from "../shared/git-folders.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { isCut } from "../shared/line-words.js";
-import { filesByWords, linesAround } from "./line-by-words.js";
+import { lookUp } from "./line-by-words.js";
 import {
   photosInDesign,
   photosNow,
@@ -16,7 +16,6 @@ import {
   type PhotoNow,
   type TalkShown,
 } from "./photo-files.js";
-import { bare } from "./plan-records-read.js";
 import { PlanVersionError } from "./plan-versions.js";
 import { answerSchema, sameWho, type Who } from "./question.js";
 import { here } from "./question-copies.js";
@@ -231,41 +230,74 @@ export type AboutNow =
     }
   /** A later release knows what that is. */
   | { of: string; isUnknown: true };
-const filesOf = new WeakMap<Reading, ReturnType<typeof filesByWords>>();
-export function aboutNow(now: Reading, about: About = []): AboutNow[] {
-  const fileAt = filesOf.get(now) ?? filesByWords(now.root);
-  filesOf.set(now, fileAt);
-  return about.map((one): AboutNow => {
+/** What is known of the files that some feedback is about: looked up for all
+ * that is shown together. */
+export type FilesNow = ReturnType<typeof lookUp>;
+export const filesNow = (
+  { root }: Reading,
+  shown: readonly Pick<Feedback, "start">[],
+): FilesNow =>
+  lookUp(
+    root,
+    shown.flatMap(({ start: { about = [] } }) =>
+      about.flatMap(({ of, path, line, text }) =>
+        of === "file" && typeof path === "string"
+          ? [
+              {
+                path,
+                words:
+                  typeof line === "number" && typeof text === "string"
+                    ? text
+                    : undefined,
+              },
+            ]
+          : [],
+      ),
+    ),
+  );
+function aboutNow(
+  now: Reading,
+  about: About = [],
+  fileAt: FilesNow,
+): AboutNow[] {
+  return about.flatMap((one): AboutNow[] => {
     if (one.of === "record" && typeof one.id === "string") {
-      const record = now.plan.records.record(bare(one.id));
-      return {
-        of: "record",
-        id: one.id,
-        ...(record ? { title: record.title } : {}),
-      };
+      const ids = now.idsNow(one.id);
+      return (ids.length ? ids : [one.id]).map((id) => {
+        const record = now.plan.records.record(id);
+        return {
+          of: "record",
+          id,
+          ...(record ? { title: record.title } : {}),
+        };
+      });
     }
     if (one.of !== "file" || typeof one.path !== "string")
-      return { of: one.of, isUnknown: true };
+      return [{ of: one.of, isUnknown: true }];
     const { path } = one,
       found = fileAt(path),
       file = {
         of: "file" as const,
         path,
-        ...(found === undefined ? { isGone: true as const } : {}),
+        ...(found ? {} : { isGone: true as const }),
       };
     if (typeof one.line !== "number" || typeof one.text !== "string")
-      return file;
-    const nowAt = [...(found?.linesWith(one.text) ?? [])],
-      [line] = nowAt;
-    return {
-      ...file,
-      wasLine: one.line,
-      text: one.text,
-      ...(isCut(one.text) ? { isCut: true as const } : {}),
-      ...(nowAt.length === 1 && !isCut(one.text)
-        ? { line: line!, lines: linesAround(found!.lines, line!) }
-        : { nowAt }),
+      return [file];
+    const { lines: nowAt, around } = found?.get(one.text) ?? {
+      lines: [],
+      around: [],
     };
+    return [
+      {
+        ...file,
+        wasLine: one.line,
+        text: one.text,
+        ...(isCut(one.text) ? { isCut: true as const } : {}),
+        ...(nowAt.length === 1 && !isCut(one.text)
+          ? { line: nowAt[0]!, lines: around }
+          : { nowAt }),
+      },
+    ];
   });
 }
 
@@ -277,14 +309,22 @@ export interface Became {
 }
 export const recordOf = ({ said }: Feedback) =>
   said.findLast((one) => one.became !== undefined)?.became;
-export const becameNow = (
+export function becameNow(
   now: Reading,
-  record: string | undefined,
-): Became | undefined =>
-  record === undefined ? undefined : (resting(now, [record])[0] ?? { record });
+  written: string | undefined,
+): Became | undefined {
+  if (written === undefined) return undefined;
+  const [record = written] = now.idsNow(written);
+  return resting(now, [record])[0] ?? { record };
+}
 /** What a feedback is called, where it stands and whose turn it is, for
  * whoever looks. */
-function standing(now: Reading, one: Feedback, you?: You) {
+function standing(
+  now: Reading,
+  one: Feedback,
+  you?: You,
+  fileAt = filesNow(now, [one]),
+) {
   const { waitsFor, speaker, resolved, start } = one,
     became = becameNow(now, recordOf(one));
   return {
@@ -300,7 +340,7 @@ function standing(now: Reading, one: Feedback, you?: You) {
     ...(became ? { became } : {}),
     by: start.by,
     at: start.at,
-    about: aboutNow(now, start.about),
+    about: aboutNow(now, start.about, fileAt),
   };
 }
 type Standing = ReturnType<typeof standing>;
@@ -314,6 +354,7 @@ export function feedbackRow(
   now: Reading,
   one: Feedback,
   you: You,
+  fileAt: FilesNow,
 ): FeedbackRow {
   const last = one.said.at(-1);
   const photos = [one.start, ...one.said].reduce(
@@ -321,7 +362,7 @@ export function feedbackRow(
     0,
   );
   return {
-    ...standing(now, one, you),
+    ...standing(now, one, you, fileAt),
     ...(last ? { last } : {}),
     ...(photos ? { photos } : {}),
   };

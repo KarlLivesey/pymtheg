@@ -1309,7 +1309,8 @@ function App() {
                         shown === "designs" && project
                           ? relativePath(project.root, file)
                           : null,
-                      round: waitingQuestions.round,
+                      round: waitingQuestions.saidRound,
+                      disk: source.diskFile?.hash,
                     }}
                     deleted={source.diskFile?.exists === false}
                     current={current}

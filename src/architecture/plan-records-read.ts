@@ -68,6 +68,9 @@ export interface PlanRecords {
   all(): Iterable<PlanItem>;
   /** `all`, of each only what its state is judged from. */
   facts(): Iterable<Pick<PlanItem, "id" | "kind" | "status">>;
+  /** The records by the IDs they had before (`earlierIds`). It looks at every
+   * record once: for an ID that no record has. */
+  byEarlierId(): ReadonlyMap<string, readonly string[]>;
   /** Every record of one of `kinds`, one at a time, in plan order. */
   ofKinds(kinds: ReadonlySet<string>): Iterable<PlanItem>;
   /** How many records (as `all` gives them) there are of each kind and
@@ -99,6 +102,23 @@ export interface PlanRecords {
   definedIn(id: string): string[];
   /** The native plan's documents (plan-pages.ts). */
   nativeDocuments: ReadonlySet<string>;
+}
+
+/** The IDs a record had before and no other record has now: what was written
+ * under them is its own. */
+export const earlierIds = (
+  records: Pick<PlanRecords, "record">,
+  { previousIds = [] }: Pick<PlanItem, "previousIds">,
+) => previousIds.filter((one) => !records.record(one));
+function ofEarlierIds(
+  records: Pick<PlanRecords, "record">,
+  items: Iterable<Pick<PlanItem, "id" | "previousIds">>,
+) {
+  const found = new Map<string, string[]>();
+  for (const item of items)
+    for (const one of earlierIds(records, item))
+      addToGroup(found, one, item.id);
+  return found;
 }
 
 /** At a path (or, unless `exact`, under it), both read by their keys; the
@@ -335,6 +355,19 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
           status: r.status as PlanItem["status"],
         };
     },
+    byEarlierId: () =>
+      ofEarlierIds(
+        reader,
+        db
+          .prepare(
+            `SELECT r.id, json_extract(r.body, '$.previousIds') AS ids FROM plan_records AS r WHERE instr(r.body, '"previousIds"') > 0 AND json_type(r.body, '$.previousIds') = 'array' AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")}`,
+          )
+          .all()
+          .map((r) => ({
+            id: String(r.id),
+            previousIds: JSON.parse(String(r.ids)) as string[],
+          })),
+      ),
     ofKinds: function* (kinds) {
       for (const r of ofKinds.iterate(JSON.stringify([...kinds])))
         yield JSON.parse(String(r.body)) as PlanItem;
@@ -657,6 +690,7 @@ function fromItems(
         limit,
       ),
     record: (id) => byId.get(bare(id)),
+    byEarlierId: () => ofEarlierIds(reader, items),
     progressFacts: (id) => byId.get(bare(id)),
     documentOf: (id) =>
       byId.has(bare(id))

@@ -108,7 +108,13 @@ export function SourcePane({
   path: string;
   /** The file from the project's root, while its text is on the screen, and
    * another number whenever something may have been said of it. */
-  saidOf: { file: string | null; round: number };
+  saidOf: {
+    file: string | null;
+    round: string;
+    /** Another whenever the file is another on the disk, as after a save:
+     * the lines are found anew. */
+    disk: string | null | undefined;
+  };
   deleted: boolean;
   current: StudioRun | null;
   // Identifies runs started by this window.
@@ -208,7 +214,8 @@ export function SourcePane({
           isYours: !!row.waitsForYou,
         })),
       ),
-    [said],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- found anew
+    [said, saidOf.disk],
   );
   // For the list, once it is opened.
   const linesHaving = useMemo(
