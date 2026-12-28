@@ -35,7 +35,12 @@ export const {
   useDraft: useWhyDraft,
   keep: keepWhyDraft,
   drop: dropWhyDraft,
-} = draftsIn<{ words: string; target: string }>("why");
+} = draftsIn<{
+  words: string;
+  target: string;
+  /** As a question's draft has it (ask-draft.ts). */
+  asKey?: string;
+}>("why");
 
 /** Photos whose words arrived without them, to be sent as a message. */
 export const leftPhotos = (sent: Written | undefined, seen: number): Draft => ({

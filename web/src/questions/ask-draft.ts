@@ -12,6 +12,9 @@ export interface AskDraft extends Written {
   target: string;
   choices: { title: string; means: string }[];
   waits: boolean;
+  /** The question's own: sent twice, it is asked once. Another text has
+   * another. */
+  key: string;
   /** Where one was when it was begun. */
   about: AskedAbout | null;
 }
@@ -21,6 +24,7 @@ export const notBegun = (about: AskedAbout | null): AskDraft => ({
   target: "agent",
   choices: [],
   waits: false,
+  key: crypto.randomUUID(),
   about,
 });
 
@@ -37,7 +41,10 @@ export const isBegun = (one: AskDraft) =>
 /** The one there is, the same in every panel. It is kept also when only what
  * it is about was taken off. */
 export const asked = "question";
-export const askDrafts = draftsIn<AskDraft>("asked", { isGone: () => false });
+export const askDrafts = draftsIn<AskDraft>("asked", {
+  isGone: () => false,
+  asLeft: (draft) => ({ ...draft, key: draft.key ?? crypto.randomUUID() }),
+});
 askDrafts.takeOver("ask", asked, (draft) => {
   const { title, ...rest } = draft as AskDraft & { title: string };
   return { ...notBegun(null), ...rest, words: title };

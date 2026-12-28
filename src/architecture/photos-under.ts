@@ -31,11 +31,13 @@ export async function withPhotosUnder<T extends { question: string }>(
   input: CodeLinkOptions & {
     by: Who;
     photos: readonly NewPhoto[];
+    /** It asks: they are the question's own. */
+    isOfAsking?: boolean;
     now?: Date;
   },
   does: () => Promise<T>,
 ): Promise<T & PhotosUnder> {
-  const { root = process.cwd(), by, photos, now } = input;
+  const { root = process.cwd(), by, photos, isOfAsking = false, now } = input;
   if (!photos.length) return does();
   notesOf(photos);
   const { bavail, bsize } = statfsSync(root),
@@ -52,6 +54,7 @@ export async function withPhotosUnder<T extends { question: string }>(
       question: done.question,
       by,
       photos,
+      isOfAsking,
       ...(now ? { now } : {}),
     });
     return { ...done, photos: kept };
