@@ -41,10 +41,13 @@ import {
 } from "./schema.js";
 import { newRecordDocument, pageText } from "./plan-pages.js";
 import { RequestError } from "../shared/request-error.js";
+import { entryDigest } from "./plan-versions.js";
 import {
+  openVersion,
   planItemsIn,
   requireExpectedOpen,
   startVersionIn,
+  versionEntry,
 } from "./plan-versions-table.js";
 import type { ArchitectureAccess } from "./access.js";
 import * as architectureAccess from "./access.js";
@@ -164,7 +167,8 @@ export type IntoVersion = { group?: string | undefined } & (
       /** The open one, as it was shown; null: none was open. */
       version: string | null;
     }
-  /** A new one that begins with it, as none is open. */
+  /** A new one that begins with it, as none is open. Where one was opened
+   * meanwhile it goes into that. */
   | { start: string }
 );
 export interface PlanItemSave {
@@ -625,6 +629,8 @@ export async function savePlanItem(
     // The head's documents were taken unread: each is checked before the
     // save writes, as reading it would (the folder write reads some later).
     if (headId) checkStoredDocuments(store, headId);
+    /** Where it went: the version, and its entry there (`entryDigest`). */
+    let place: { version: string; entry: string } | undefined;
     const saved = await saveStorePreparedCheckpoint(
       store,
       label,
@@ -641,17 +647,22 @@ export async function savePlanItem(
                   group: into.group,
                   expectedEntry: null,
                 };
-              if ("start" in into) {
-                startVersionIn(
-                  target,
-                  { id: into.start, startedFrom: checkpoint },
-                  [entry],
-                  () => [],
-                );
-                return;
-              }
-              requireExpectedOpen(db, into.version);
-              if (into.version !== null) planItemsIn(target, [entry], () => []);
+              if (!("start" in into)) requireExpectedOpen(db, into.version);
+              const version = openVersion(db)
+                ? planItemsIn(target, [entry], () => [])
+                : "start" in into
+                  ? startVersionIn(
+                      target,
+                      { id: into.start, startedFrom: checkpoint },
+                      [entry],
+                      () => [],
+                    )
+                  : undefined;
+              if (version)
+                place = {
+                  version: version.id,
+                  entry: entryDigest(versionEntry(db, version.id, item.id)!),
+                };
             },
           }
         : {},
@@ -669,6 +680,7 @@ export async function savePlanItem(
       document: path,
       entity: entity?.id,
       contentHash: contentHash(item),
+      place,
     };
   }
 }

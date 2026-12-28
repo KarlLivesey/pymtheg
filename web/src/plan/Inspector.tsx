@@ -768,6 +768,12 @@ function History({ item, changes }: { item: string; changes: number }) {
               {version.reason && ` (${version.reason})`}
             </li>
           ))}
+          {detail.versionsTotal > detail.versions.length && (
+            <li>
+              and {detail.versionsTotal - detail.versions.length} versions
+              before
+            </li>
+          )}
           {detail.changes.map((change, i) => (
             <li key={i}>
               {change.change}{" "}

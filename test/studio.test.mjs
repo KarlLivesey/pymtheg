@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Studio: the local API, file saves, checks with guided inputs, scenarios,
 // recovery and draft saving.
+import { randomUUID } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -15,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
-import { whyNotKnown } from "../dist/shared/not-known-words.js";
+import { commandFor, whyNotKnown } from "../dist/shared/not-known-words.js";
 import { DatabaseSync } from "node:sqlite";
 import { mergeRun } from "../dist/studio/state.js";
 import {
@@ -34,6 +35,7 @@ import {
   createRequirement,
 } from "../dist/architecture/code-links.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 
 const source =
@@ -576,7 +578,7 @@ test("draft saving keeps the latest local text, and a failed save or clear never
 
 test("the code graph shows a folder's children with their links counted, a file's declarations, and what a declaration touches", async () => {
   const dir = await mkdtemp(join(tmpdir(), "pym-studio-graph-"));
-  let app;
+  let app, fresh;
   try {
     await cp(
       new URL("fixtures/acceptance/sample/service", import.meta.url),
@@ -591,6 +593,13 @@ test("the code graph shows a folder's children with their links counted, a file'
         "export function box(n: number) {\n  return n;\n}\nexport const go = (x: any) => x.start();\n",
       "ui/page.ts":
         'import { box } from "./parts/box";\nexport function page() {\n  return box(1) + box(2);\n}\n',
+      // Either module may be `client`, and neither was downloaded.
+      "away/go.mod":
+        "module example.com/away\n\ngo 1.22\n\nrequire (\n\texample.org/client-go v1.0.0\n\texample.net/client v1.0.0\n)\n",
+      "away/go.sum":
+        "example.org/client-go v1.0.0 h1:a=\nexample.net/client v1.0.0 h1:b=\n",
+      "away/c.go":
+        'package away\n\nimport (\n\t"example.org/client-go"\n\t"example.net/client"\n)\n\nfunc use() { client.New() }\n',
       "deep/only/one.ts": "export const one = 1;\n",
       "deep/only/two.ts": "export const two = 2;\n",
       "ui/test/box.test.ts": 'import { box } from "../parts/box";\nbox(3);\n',
@@ -701,6 +710,15 @@ test("the code graph shows a folder's children with their links counted, a file'
     );
     assert.ok(beside.libraries.calls >= 1);
     assert.match(beside.libraries.names.join(), /Println/);
+    // What a command could bring is told where it is missing, and only there.
+    assert.deepEqual(beside.hints, {});
+    const { hints } = await get("file-ties?path=away/c.go");
+    assert.deepEqual(
+      [hints.goImport.reason, hints.goImport.line],
+      ["dependency-not-downloaded", 8],
+    );
+    assert.equal(commandFor("go"), "go mod download");
+    assert.equal(commandFor("typescript"), undefined);
     const [box, go] = (await get("file?path=ui/parts/box.ts")).symbols;
     const boxTies = await get("file-ties?path=ui/parts/box.ts");
     assert.deepEqual(
@@ -945,8 +963,107 @@ test("the code graph shows a folder's children with their links counted, a file'
       "shop: Stock",
       "shop: Till",
     ]);
+    // One that is sent twice with its key is added once.
+    const twice = await Promise.all(
+      [false, true].map((again) =>
+        post("plan-here", {
+          title: "Shelf",
+          kind: "module",
+          group: "shop",
+          path: "shop",
+          once: { key: "shelf", again },
+        }),
+      ),
+    );
+    assert.equal(twice[0].item, twice[1].item);
+    assert.deepEqual(
+      (
+        await level({ type: "folder", dir: "", nodes: ["service"] })
+      ).planned.filter((i) => i.title === "Shelf").length,
+      1,
+    );
+    // Its state in the version one looks at is the list's, however many
+    // versions it was carried through before.
+    for (let next = 2; next <= 21; next++)
+      await changePlanVersion({
+        ...options,
+        action: "finish",
+        next: { id: `v${next}` },
+        rest: "carry",
+        reason: "later",
+      });
+    await createCodeLink({
+      ...options,
+      record: "R2",
+      selector: "ComputeTotal",
+    });
+    const listed = (await level(pricing)).nodes["total.go"].list,
+      carried = await get("plan-item?item=R2&version=v21");
+    assert.equal(listed.find((i) => i.item === "R2").state, "built");
+    assert.deepEqual(carried.inVersion, { state: "built" });
+    assert.equal(carried.versions.at(-1).version, "v21");
+    // Also the very first two: the second goes into the version that the first
+    // began.
+    await app.close();
+    fresh = await mkdtemp(join(tmpdir(), "pym-first-"));
+    app = await startStudio({ path: fresh });
+    const ask = async (path, body) => {
+      const answer = await fetch(new URL(`/api/${path}`, app.url), {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${app.token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      return [answer.status, await answer.json()];
+    };
+    const first = await Promise.all(
+      ["One", "Two"].map((title) =>
+        ask("code-graph/plan-here", { title, kind: "module", group: "a" }),
+      ),
+    );
+    assert.deepEqual(
+      first.map(([status, { version }]) => [status, version]),
+      [
+        [200, "v1"],
+        [200, "v1"],
+      ],
+      JSON.stringify(first),
+    );
+    // A new record is not taken back once it was moved to another group.
+    const { id: noId, ...blank } = newPlanItem("");
+    const [, added] = await ask("architecture/plan", {
+      revision: "",
+      item: { id: noId, ...blank, title: "Three" },
+      label: "Add: Three",
+      into: { version: "v1", group: "a" },
+      once: { key: randomUUID(), again: false },
+      answer: "saved",
+    });
+    assert.equal(added.record, "plan:R3");
+    const undo = (expectedEntry) =>
+      ask("plan-versions/remove-record", {
+        item: "R3",
+        expectedHash: added.contentHash,
+        expectedEntry,
+      });
+    const move = (group) =>
+      changePlanVersion({
+        root: fresh,
+        action: "plan",
+        items: [{ item: "R3", group }],
+      });
+    await move("b");
+    const [refused, why] = await undo(added.entry);
+    assert.equal(refused, 409);
+    assert.match(why.error, /^R3 changed its place in the plan since; nothing/);
+    assert.equal((await undo(null))[0], 409);
+    await move("a");
+    assert.equal((await undo(added.entry))[0], 200);
   } finally {
     await app?.close();
+    if (fresh) await rm(fresh, { recursive: true, force: true });
     await rm(dir, { recursive: true, force: true });
   }
 });

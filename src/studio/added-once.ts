@@ -12,6 +12,8 @@ export interface AddedRecord {
   title: string;
   /** Of the record as it was added (`contentHash`). */
   contentHash: string;
+  /** Its entry in the open version (`entryDigest`); null: it is in none. */
+  entry: string | null;
 }
 /** It was sent before, and nobody knows what became of it. */
 export const notKnown = Symbol("not known");

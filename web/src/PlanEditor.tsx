@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+import type { NewPlace } from "./plan/draft-place";
+import { intoOf, useWhereNew } from "./plan/useWhereNew";
+import { WhereNewGoes } from "./plan/WhereNewGoes";
 import { newPlanItem } from "../../src/architecture/planning";
 import { useState, useEffect, useEffectEvent, useRef } from "react";
 import { DecisionImpact, Relationship } from "./DecisionLinks";
@@ -59,6 +62,9 @@ export function PlanEditor({
   initial,
   recovered = false,
   targetRecord,
+  place,
+  onPlace,
+  round,
   busy,
   onSaving,
   onRefused,
@@ -81,6 +87,11 @@ export function PlanEditor({
   targetRecord?:
     | { document: string; originalId: string; itemIndex?: number | undefined }
     | undefined;
+  /** Where a new record goes, where that was chosen. */
+  place?: NewPlace | undefined;
+  onPlace: (place: NewPlace) => void;
+  /** Counts the changes of the plan. */
+  round: number;
   /** A save is under way. The view knows it, so that leaving waits for the
    * answer: the text is saved or a draft, never both. */
   busy: boolean;
@@ -151,6 +162,8 @@ export function PlanEditor({
     [relation, setRelation] =
       useState<PlanItem["links"][number]["kind"]>("depends-on"),
     [error, setError] = useState("");
+  const where = useWhereNew(entitiesRevision, place?.beside, round, !!place);
+  const into = place ? intoOf(where, place) : {};
   const reportDraft = useEffectEvent(onDraft);
   useEffect(() => {
     if (changed) {
@@ -160,7 +173,7 @@ export function PlanEditor({
       draftStored.current = false;
       reportDraft(null);
     }
-  }, [changed, item, revision, targetRecord]);
+  }, [changed, item, revision, targetRecord, place]);
   const editing = !!targetRecord;
   const { byId, need } = lookup;
   useEffect(() => {
@@ -184,6 +197,13 @@ export function PlanEditor({
       );
       return;
     }
+    if (!into) {
+      setError(
+        `Not saved: where it goes could not be read. ${where.error} Save tries again.`,
+      );
+      where.retry();
+      return;
+    }
     onSaving(true);
     setError("");
     try {
@@ -200,6 +220,7 @@ export function PlanEditor({
         item: id.trim()
           ? planItemSchema.parse({ id, ...rest })
           : { id: "", ...planItemSchema.omit({ id: true }).parse(rest) },
+        ...into,
         label: (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
         answer: "saved",
       })) as { record: string };
@@ -291,6 +312,7 @@ export function PlanEditor({
               (editing && !changed && !target.trim() && !links.isAsking) ||
               busy ||
               sourceBusy ||
+              (!into && !where.error) ||
               idConflict ||
               (editing && !item.id.trim()) ||
               !item.title.trim() ||
@@ -386,6 +408,19 @@ export function PlanEditor({
           />
         </label>
       </details>
+      {place && where.version && (
+        <div className="plan-form-grid">
+          <WhereNewGoes
+            inForm
+            where={where}
+            place={place}
+            onChange={(change) => {
+              setError("");
+              onPlace({ ...place, ...change });
+            }}
+          />
+        </div>
+      )}
       <div className="plan-form-grid">
         <label>
           Kind

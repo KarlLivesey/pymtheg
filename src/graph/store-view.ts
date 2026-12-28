@@ -289,60 +289,6 @@ export function openLinksOfFile(
     .all(path) as ReturnType<typeof openLinksOfFile>;
 }
 
-export interface FanCount {
-  direction: "in" | "out";
-  kind: string;
-  class: LinkClass;
-  count: number;
-}
-
-/** How a link reaches its target, as SQL over `l`. */
-const linkClass = `CASE WHEN l.target IS NOT NULL THEN 'resolved'
-  WHEN l.resolution='unresolved' THEN 'unresolved'
-  WHEN EXISTS (SELECT 1 FROM graph_candidates c WHERE c.link=l.id) THEN 'all-of'
-  ELSE 'library' END`;
-
-/** A node's links out and in, counted. A file's are those to and from others. */
-export function linkFan(store: SqliteGraphStore, node: NodeRef): FanCount[] {
-  store.readCheckpoint?.();
-  const [out, into] =
-    node.type === "symbol"
-      ? [
-          `SELECT l.kind AS kind,${linkClass} AS class,count(*) AS n FROM graph_links l
-           WHERE ${linkEnd("l.source", ":node")} AND l.kind<>'${STRUCTURE}' GROUP BY kind,class`,
-          `SELECT kind,'resolved' AS class,count(*) AS n FROM graph_links
-           WHERE ${linkEnd("target", ":node")} AND kind<>'${STRUCTURE}' GROUP BY kind
-           UNION ALL
-           SELECT l.kind,'all-of',count(*) FROM graph_candidates c
-           JOIN graph_links l ON l.id=c.link
-           WHERE c.symbol=:node AND l.kind<>'${STRUCTURE}' GROUP BY l.kind`,
-        ]
-      : [
-          `SELECT l.kind AS kind,${linkClass} AS class,count(*) AS n FROM graph_links l
-           LEFT JOIN graph_symbols t ON t.id=l.target
-           WHERE l.file=:node AND l.kind<>'${STRUCTURE}' AND (t.file IS NULL OR t.file<>:node)
-           GROUP BY l.kind,class`,
-          `SELECT l.kind AS kind,'resolved' AS class,count(*) AS n FROM graph_symbols t
-           JOIN graph_links l ON ${linkEnd("l.target", "t.id")}
-           WHERE t.file=:node AND l.file<>:node AND l.kind<>'${STRUCTURE}' GROUP BY l.kind
-           UNION ALL
-           SELECT l.kind,'all-of',count(DISTINCT l.id) FROM graph_symbols t
-           JOIN graph_candidates c ON c.symbol=t.id JOIN graph_links l ON l.id=c.link
-           WHERE t.file=:node AND l.file<>:node AND l.kind<>'${STRUCTURE}' GROUP BY l.kind`,
-        ];
-  const read = (sql: string, direction: FanCount["direction"]) =>
-    store.db
-      .prepare(sql)
-      .all({ node: node.type === "symbol" ? node.id : node.path })
-      .map((row) => ({
-        direction,
-        kind: row.kind as string,
-        class: row.class as LinkClass,
-        count: Number(row.n),
-      }));
-  return [...read(out, "out"), ...read(into, "in")];
-}
-
 const linkedSql = (links: string) =>
   `SELECT other AS id,kind,class,count(*) AS count FROM (${links})
    WHERE other<>:id GROUP BY other,kind,class ORDER BY count DESC,other`;

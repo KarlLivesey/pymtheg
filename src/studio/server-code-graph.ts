@@ -320,6 +320,7 @@ export function codeGraphRoutes(
           item: parameter(url, "item"),
           ...(version ? { version } : {}),
           storedGraph: true,
+          offset: "newest",
           limit: 20,
         });
         return send(listedConnections(detail));
