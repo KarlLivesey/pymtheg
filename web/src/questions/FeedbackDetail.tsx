@@ -7,12 +7,7 @@ import type { FeedbackPage } from "../../../src/studio/questions-protocol";
 import { writeAddress } from "../address";
 import { shownRecordId } from "../display";
 import { moment } from "../home/moment";
-import {
-  keepPhotos,
-  readingIt,
-  sentPhotos,
-  usePhotos,
-} from "../photos/chosen-photos";
+import { sentPhotos, usePhotos } from "../photos/chosen-photos";
 import { PhotoField, whoReads } from "../photos/PhotoField";
 import { PhotosShown } from "../photos/PhotosShown";
 import { Button } from "../ui/Button";
@@ -20,9 +15,11 @@ import { withMod } from "../ui/keys";
 import { shownState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import {
+  answerDrafts,
   dropAnswerDraft,
   keepAnswerDraft,
   useAnswerDraft,
+  type Draft,
 } from "./answer-drafts";
 import { useStaysInSight } from "./in-sight";
 import { QuestionSign } from "./QuestionSign";
@@ -62,7 +59,11 @@ export function FeedbackDetail({
   const draft = useAnswerDraft(question),
     words = draft?.words ?? "",
     own = words.trim(),
-    photos = usePhotos(question),
+    photos = usePhotos<Draft>(answerDrafts, question, () => ({
+      as: "remark",
+      seen: talk.total,
+      words: "",
+    })),
     /** A photo says something without words, too. */
     isBegun = !!own || photos.photos.length > 0;
   const [said, setSaid] = useState<{ words: string; total: number }>();
@@ -102,7 +103,6 @@ export function FeedbackDetail({
       },
       () => {
         dropAnswerDraft(question, draft);
-        keepPhotos(question, []);
         setSaid({ words: done, total: talk.total + 1 });
         heading.current?.focus();
         onChanged();
@@ -114,11 +114,7 @@ export function FeedbackDetail({
     became && cameOf && cameOf.tone !== "good"
       ? `${shownRecordId(became.record)} is ${cameOf.word}, and not built.`
       : "";
-  const saving = isSaving
-      ? "Saving…"
-      : photos.isReading
-        ? readingIt
-        : undefined,
+  const saving = isSaving ? "Saving…" : photos.reason,
     needsWords = saving ?? (isBegun ? undefined : "Write something first");
   const isYours = from.name === you;
   // A first line that is longer than a title is read whole.
@@ -227,6 +223,7 @@ export function FeedbackDetail({
               readOnly={isSaving}
               onChange={(event) =>
                 keepAnswerDraft(question, {
+                  ...draft,
                   as: "remark",
                   seen: talk.total,
                   words: event.target.value,

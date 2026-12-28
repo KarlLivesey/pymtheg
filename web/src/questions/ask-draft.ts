@@ -3,7 +3,7 @@
 // change of anything in it, and stays in this tab until it is asked: over a
 // closed dialog, a failed save and a reload.
 import { useSyncExternalStore } from "react";
-import { keepInTab, readFromTab } from "../tab-store";
+import { keepWordsInTab, readFromTab } from "../tab-store";
 import type { AskedAbout } from "./asked-about";
 
 export interface AskDraft {
@@ -45,7 +45,7 @@ export const useAskDraft = () => useSyncExternalStore(follow, () => draft);
 export const askDraft = () => draft;
 export function keepAskDraft(next: AskDraft | null) {
   draft = next;
-  keepInTab("ask", next);
+  keepWordsInTab("ask", next);
   for (const reader of readers) reader();
 }
 /** Clears what was sent, and nothing that was written since. */
