@@ -34,7 +34,7 @@ try {
     page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "New record", exact: true }),
+    page.getByRole("button", { name: /^(New record|Write the first record)$/ }),
   ).toBeEnabled();
   await expect(
     page.getByRole("button", {

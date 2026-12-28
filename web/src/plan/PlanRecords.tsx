@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // The plan's list with its tools, beside the record that is open.
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import {
   pastViews,
   type PlanList as Answer,
@@ -14,6 +20,7 @@ import { Divider, useKeptWidth, type Widths } from "../ui/Divider";
 import { Empty } from "../ui/Empty";
 import { placeLeft } from "./list-place";
 import { forView } from "./plan-filters";
+import { NoRecords } from "./NoRecords";
 import { PlanList } from "./PlanList";
 import { PlanTools } from "./PlanTools";
 import { versionName } from "../../../src/shared/project-sentence";
@@ -38,6 +45,9 @@ const widths: Widths = {
 };
 const usualWidth = 460;
 
+/** The first record, for a plan without any; none where a form is open. */
+type NewRecord = ComponentProps<typeof NoRecords> | false;
+
 export function PlanRecords({
   revision,
   past,
@@ -54,6 +64,7 @@ export function PlanRecords({
   isYours,
   saidWaits,
   above,
+  offers,
   children,
 }: {
   revision: string;
@@ -73,6 +84,7 @@ export function PlanRecords({
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
   saidWaits: SaidWaits;
+  offers: NewRecord;
   /** What stands above the list. */
   above: ReactNode;
   /** The open record, given its line. */
@@ -252,6 +264,7 @@ export function PlanRecords({
             narrowed={narrowed}
             onClear={clear}
             onAll={() => onFilter({ ...noFilters, view: "all" })}
+            offers={offers}
           />
         )}
         {own && !!head?.questions && (
@@ -332,11 +345,13 @@ function Nothing({
   narrowed,
   onClear,
   onAll,
+  offers,
 }: {
   filters: PlanFilters;
   narrowed: boolean;
   onClear: () => void;
   onAll: () => void;
+  offers: NewRecord;
 }) {
   if (narrowed)
     return (
@@ -344,8 +359,9 @@ function Nothing({
         <Button onClick={onClear}>Clear filters</Button>
       </Empty>
     );
+  // The bar has the full button.
+  if (view === "all") return offers && <NoRecords {...offers} />;
   const says = {
-    all: ["No records yet", "Write the first with New record."],
     next: [
       "Nothing is left to build",
       "Start a version, or plan more records in the open one.",
@@ -359,7 +375,7 @@ function Nothing({
   return (
     <Empty title={says[0]!}>
       <p>{says[1]}</p>
-      {view !== "all" && <Button onClick={onAll}>Show all records</Button>}
+      <Button onClick={onAll}>Show all records</Button>
     </Empty>
   );
 }

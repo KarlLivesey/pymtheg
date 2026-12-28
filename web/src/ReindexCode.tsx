@@ -264,6 +264,7 @@ export function ReindexCode({
   first = false,
   saysAge = true,
   isQuiet = false,
+  look = "secondary",
 }: {
   onIndexed: (completedRevision?: number) => void;
   /** Say nothing while auto-sync keeps the index current. */
@@ -280,6 +281,8 @@ export function ReindexCode({
   saysAge?: boolean;
   /** One line at the end of something else. */
   isQuiet?: boolean;
+  /** Primary where it is the one thing to do. */
+  look?: "primary" | "secondary";
 }) {
   const [run, setRun] = useState<IndexView | null>(null);
   const [starting, setStarting] = useState(false);
@@ -421,7 +424,7 @@ export function ReindexCode({
         ref={startButton}
         data-read-code
         type="button"
-        className={isQuiet ? "text-link" : "button secondary"}
+        className={isQuiet ? "text-link" : `button ${look}`}
         title={
           isQuiet && autoSync?.mode === "on-demand"
             ? `Studio cannot follow changes to the files: ${autoSync.reason}.`
