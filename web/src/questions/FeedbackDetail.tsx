@@ -7,6 +7,13 @@ import type { FeedbackPage } from "../../../src/studio/questions-protocol";
 import { writeAddress } from "../address";
 import { shownRecordId } from "../display";
 import { moment } from "../home/moment";
+import {
+  keepPhotos,
+  readingIt,
+  sentPhotos,
+  usePhotos,
+} from "../photos/chosen-photos";
+import { PhotoField, whoReads } from "../photos/PhotoField";
 import { PhotosShown } from "../photos/PhotosShown";
 import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
@@ -54,10 +61,16 @@ export function FeedbackDetail({
   const by = detail.you || !you ? {} : { by: you };
   const draft = useAnswerDraft(question),
     words = draft?.words ?? "",
-    own = words.trim();
+    own = words.trim(),
+    photos = usePhotos(question),
+    /** A photo says something without words, too. */
+    isBegun = !!own || photos.photos.length > 0;
   const [said, setSaid] = useState<{ words: string; total: number }>();
   const field = useRef<HTMLTextAreaElement>(null),
-    staysInSight = useStaysInSight(field, words);
+    staysInSight = useStaysInSight(
+      field,
+      `${words}${photos.photos.length || ""}`,
+    );
   const isClaim = !!resolved?.isClaim,
     isResolved = !!resolved && !isClaim;
   const { isSaving, trouble, send } = useQuestionSave(
@@ -84,10 +97,12 @@ export function FeedbackDetail({
         question,
         ...(own ? { words: own } : {}),
         ...(does ? { does } : {}),
+        ...sentPhotos(photos.photos),
         ...by,
       },
       () => {
         dropAnswerDraft(question, draft);
+        keepPhotos(question, []);
         setSaid({ words: done, total: talk.total + 1 });
         heading.current?.focus();
         onChanged();
@@ -99,8 +114,12 @@ export function FeedbackDetail({
     became && cameOf && cameOf.tone !== "good"
       ? `${shownRecordId(became.record)} is ${cameOf.word}, and not built.`
       : "";
-  const saving = isSaving ? "Saving…" : undefined,
-    needsWords = saving ?? (own ? undefined : "Write something first");
+  const saving = isSaving
+      ? "Saving…"
+      : photos.isReading
+        ? readingIt
+        : undefined,
+    needsWords = saving ?? (isBegun ? undefined : "Write something first");
   const isYours = from.name === you;
   // A first line that is longer than a title is read whole.
   const all = detail.words.trim();
@@ -178,7 +197,7 @@ export function FeedbackDetail({
                 {unbuilt || "It counts as resolved once a person agrees."}
               </span>
               <Button
-                look={own || unbuilt ? "secondary" : "primary"}
+                look={isBegun || unbuilt ? "secondary" : "primary"}
                 reason={saving}
                 onClick={() => write("Resolved.", "resolves")}
               >
@@ -189,46 +208,48 @@ export function FeedbackDetail({
           <label className="sr-only" htmlFor={fieldId}>
             Your word to it
           </label>
-          <textarea
-            ref={field}
-            id={fieldId}
-            className="text-input"
-            onFocus={staysInSight}
-            rows={2}
-            maxLength={4000}
-            placeholder={
-              isClaim
-                ? "What is still wrong?"
-                : isResolved
-                  ? "Is it back? What do you see?"
-                  : "Write to it…"
-            }
-            value={words}
-            readOnly={isSaving}
-            onChange={(event) =>
-              keepAnswerDraft(question, {
-                as: "remark",
-                seen: talk.total,
-                words: event.target.value,
-              })
-            }
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
-                return;
-              event.preventDefault();
-              if (!needsWords)
-                write(
-                  isResolved ? "Open again." : "Sent.",
-                  isResolved ? "opens" : undefined,
-                );
-            }}
-          />
+          <PhotoField photos={photos} isSaving={isSaving}>
+            <textarea
+              ref={field}
+              id={fieldId}
+              className="text-input"
+              onFocus={staysInSight}
+              rows={2}
+              maxLength={4000}
+              placeholder={
+                isClaim
+                  ? "What is still wrong?"
+                  : isResolved
+                    ? "Is it back? What do you see?"
+                    : "Write to it…"
+              }
+              value={words}
+              readOnly={isSaving}
+              onChange={(event) =>
+                keepAnswerDraft(question, {
+                  as: "remark",
+                  seen: talk.total,
+                  words: event.target.value,
+                })
+              }
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
+                  return;
+                event.preventDefault();
+                if (!needsWords)
+                  write(
+                    isResolved ? "Open again." : "Sent.",
+                    isResolved ? "opens" : undefined,
+                  );
+              }}
+            />
+          </PhotoField>
           <SaveTrouble trouble={trouble} />
           <div className="answer-actions">
-            <span>All who have the project read it.</span>
+            <span>{whoReads(photos.photos.length)}</span>
             {isResolved ? (
               <Button
-                look={own ? "primary" : "secondary"}
+                look={isBegun ? "primary" : "secondary"}
                 reason={saving}
                 onClick={() => write("Open again.", "opens")}
               >
@@ -253,7 +274,7 @@ export function FeedbackDetail({
                   </Button>
                 )}
                 <Button
-                  look={own ? "primary" : "secondary"}
+                  look={isBegun ? "primary" : "secondary"}
                   reason={needsWords}
                   title={withMod("Enter")}
                   onClick={() => write("Sent.")}

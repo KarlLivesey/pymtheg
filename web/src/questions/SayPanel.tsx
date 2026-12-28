@@ -32,7 +32,13 @@ import {
   type SayDraft,
 } from "./say-draft";
 import { useStaysInSight } from "./in-sight";
-import { keepPhotos, sentPhotos, usePhotos } from "../photos/chosen-photos";
+import {
+  keepPhotos,
+  photosIn,
+  readingIt,
+  sentPhotos,
+  usePhotos,
+} from "../photos/chosen-photos";
 import { PhotoField, whoReads } from "../photos/PhotoField";
 import { WhoAreYou } from "./WhoAreYou";
 import { useYourName } from "./your-name";
@@ -56,6 +62,8 @@ function turnInto(next: Saying, about: AskedAbout | null) {
   const said = sayDraft(),
     asked = askDraft();
   if (next === "question") {
+    // A question has no place for photos yet.
+    if (photosIn("say").length) return;
     if (!said?.words.trim() || (asked && isBegun(asked))) return;
     const [title = "", ...rest] = said.words.trim().split("\n");
     keepAskDraft({
@@ -227,7 +235,10 @@ function SayForm({
     [trouble, setTrouble] = useState("");
   const isOpen = useRef(false),
     field = useRef<HTMLTextAreaElement>(null);
-  const staysInSight = useStaysInSight(field, `${draft.words}${trouble}`);
+  const staysInSight = useStaysInSight(
+    field,
+    `${draft.words}${trouble}${photos.photos.length || ""}`,
+  );
   useEffect(() => {
     isOpen.current = true;
     return () => {
@@ -243,7 +254,13 @@ function SayForm({
     if (!next.about) setOff(true);
     keepSayDraft(next.words ? next : null);
   };
-  const reason = isSaving ? "Sending…" : words ? undefined : "Write it first";
+  const reason = isSaving
+    ? "Sending…"
+    : photos.isReading
+      ? readingIt
+      : words
+        ? undefined
+        : "Write it first";
   const fail = (why: string) => {
     setTrouble(why);
     giveBackSayDraft(draft);
@@ -288,6 +305,7 @@ function SayForm({
                 );
               await takeBackSaid(question, by);
               giveBackSayDraft(draft);
+              if (!photosIn("say").length) keepPhotos("say", photos.photos);
             },
       });
     } catch (error) {

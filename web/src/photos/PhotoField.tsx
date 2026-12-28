@@ -4,7 +4,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
-import { mostPhotos, type Photos } from "./chosen-photos";
+import { mostPhotos, readingIt, type Photos } from "./chosen-photos";
 import { weightOf } from "./draw-anew";
 import "./photos.css";
 
@@ -93,7 +93,7 @@ export function PhotoField({
           bar
           reason={
             isReading
-              ? "Reading the picture…"
+              ? readingIt
               : isFull
                 ? `${mostPhotos} photos go with one message`
                 : isSaving

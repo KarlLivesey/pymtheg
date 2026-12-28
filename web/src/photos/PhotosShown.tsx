@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PhotoNow } from "../../../src/architecture/photo-files";
 import { moment } from "../home/moment";
 import { IconButton } from "../ui/IconButton";
+import { useBackCloses } from "../ui/useBackCloses";
 import { useModal } from "../ui/useModal";
 import { photoUrl, usePhoto } from "./photo-read";
 import { weightOf } from "./draw-anew";
@@ -126,6 +127,7 @@ function Large({
   const photo = photos[at]!,
     { url, error } = usePhoto(question, photo.file);
   const modal = useModal(true, onClose);
+  useBackCloses(onClose);
   const go = (by: number) => onGo((at + by + photos.length) % photos.length);
   // The next is read already when one goes on to it.
   const next = photos[(at + 1) % photos.length]!.file;

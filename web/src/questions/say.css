@@ -68,6 +68,13 @@
   white-space: pre-wrap;
 }
 @media (max-width: 700px) {
+  .say .answer-actions {
+    position: sticky;
+    bottom: calc(-1 * var(--space-3));
+    margin-bottom: calc(-1 * var(--space-3));
+    padding-block: var(--space-2) var(--space-3);
+    background: var(--surface);
+  }
   .say {
     inset: auto 0 var(--places, 0);
     width: auto;

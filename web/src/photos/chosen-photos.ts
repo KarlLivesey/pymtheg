@@ -7,6 +7,8 @@ import { keepInTab, readFromTab } from "../tab-store";
 import { drawnAnew, type ChosenPhoto } from "./draw-anew";
 
 export const mostPhotos = 4;
+/** Why nothing can be sent for a moment. */
+export const readingIt = "Reading the picture…";
 const none: readonly ChosenPhoto[] = [];
 const chosen = new Map<string, readonly ChosenPhoto[]>();
 const readers = new Set<() => void>();
@@ -44,13 +46,15 @@ export function usePhotos(field: string) {
     setReading(true);
     const troubles: string[] = [];
     for (const file of files) {
-      if (photosIn(field).length >= mostPhotos) {
-        troubles.push(`${mostPhotos} photos go with one message.`);
-        break;
-      }
       try {
-        const photo = await drawnAnew(file),
+        // Others can have come while it was drawn: it is counted after that.
+        const photo =
+            photosIn(field).length < mostPhotos ? await drawnAnew(file) : null,
           now = photosIn(field);
+        if (!photo || now.length >= mostPhotos) {
+          troubles.push(`${mostPhotos} photos go with one message.`);
+          break;
+        }
         // The same picture twice is one.
         if (!now.some(({ url }) => url === photo.url))
           setKept(keepPhotos(field, [...now, photo]));
