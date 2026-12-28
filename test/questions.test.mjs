@@ -2758,7 +2758,49 @@ test("what waits for whom is one list, of questions and of feedback", async () =
       assert.deepEqual(yours.find((one) => one.question === mine).records, [
         "B",
       ]);
+      // Another thread in place of one as old as it is seen to be another,
+      // though there are as many and the last word is the same.
+      const markWith = async (words) => {
+        const now = new Date("2026-01-02T03:04:05Z"),
+          { question } = await sayFeedback({ ...at, by: flint, words, now }),
+          { saidMark } = await studio("?by=Sam&feedback=1");
+        await takeBackFeedback({ ...at, question, by: flint });
+        return saidMark;
+      };
+      assert.notEqual(await markWith("One"), await markWith("Another"));
+      // It is said of the record, whatever ID that has by now, short or long.
+      const renamed = "checkout-validation",
+        plan = (...items) =>
+          changePlanVersion({ ...at, action: "plan", items });
+      await plan({ item: "V1", title: "Check it" });
+      const early = (
+        await sayFeedback({
+          ...at,
+          by: flint,
+          words: "Too late",
+          about: [{ of: "record", id: "V1" }],
+        })
+      ).question;
+      await under(early, flint, undefined, { words: "Done", became: "V1" });
+      const openOf = async (record) => (await saidOf(`record=${record}`)).open;
+      const says = async () => {
+        const waits = (await studio("?by=Sam&feedback=1")).yours;
+        const { about, became } = await studio(`/one?question=${early}`);
+        return [
+          waits.find((one) => one.question === early).records,
+          about.map(({ id }) => id),
+          became.record,
+        ];
+      };
+      await plan({ item: renamed, renameFrom: "V1" });
+      assert.equal(await openOf(renamed), 1);
+      assert.deepEqual(await says(), [[renamed], [renamed], renamed]);
+      // An ID that another record has now is that one's.
+      await plan({ item: "V1", title: "A new one" });
+      assert.deepEqual([await openOf(renamed), await openOf("V1")], [0, 1]);
+      assert.deepEqual(await says(), [["V1"], ["V1"], "V1"]);
       for (const [question, by] of [
+        [early, flint],
         [mine, flint],
         [dark, sam],
         [ofBoth, sam],

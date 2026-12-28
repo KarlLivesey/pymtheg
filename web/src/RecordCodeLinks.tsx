@@ -61,7 +61,7 @@ export function RecordCodeLinks({
   /** Code never carries this kind: shown only where some is linked. */
   never: boolean;
   /** Another number whenever something may have been said of the code. */
-  saidRound: number;
+  saidRound: string;
   /** One wants to link some: shown though there is nothing to tell. */
   isAsked: boolean;
   /** Where the plan has it: shown until code is linked there. */

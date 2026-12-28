@@ -20,6 +20,7 @@ import {
   removeCodeLink,
   createRequirement,
 } from "../dist/architecture/code-links.js";
+import { sayFeedback } from "../dist/architecture/feedback-change.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { interceptFirst } from "./browser-intercept.ts";
 
@@ -87,6 +88,19 @@ try {
   await expect(linked.getByRole("region", { name: "Why total" })).toHaveCount(
     0,
   );
+  // Said about a line of it, that is seen below its link, and at the line where
+  // its source is shown; the thread is one press away.
+  await sayFeedback({
+    root,
+    by: { name: "Claude", is: "agent" },
+    words: "One is a riddle",
+    about: [{ of: "file", path: "app.ts", line: 2 }],
+  });
+  const remark = { name: "One is a riddle" };
+  await linked.getByRole("link", remark).press("Enter");
+  await expect(page.locator(".question-page")).toContainText(remark.name);
+  await page.goBack();
+  await expect(linked.getByRole("link", remark)).toBeFocused();
   await choose("total", "Open in code graph");
   const graph = page.getByRole("region", { name: "Code graph", exact: true });
   await expect(
@@ -98,6 +112,8 @@ try {
   await expect(graph.getByRole("region", { name: "Source" })).toContainText(
     "return start(1);",
   );
+  await expect(graph.getByRole("link", remark)).toBeVisible();
+  await expect(graph.locator(".said-flag")).toHaveCount(1);
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(linked).toBeVisible();
   const { link: started } = await createCodeLink({

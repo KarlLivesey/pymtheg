@@ -80,7 +80,7 @@ export function CodeGraphPanel({
   onPathStart: (node: FocusTarget) => void;
   onPath: (to: string) => void;
   /** Another number whenever something may have been said. */
-  saidRound: number;
+  saidRound: string;
   /** The plan version over the graph, when the overlay is on. */
   plan: PlanStatus | null;
   /** The planned items whose code is in the selected node. */

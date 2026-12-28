@@ -4,7 +4,7 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { isFileError } from "../shared/file-errors.js";
-import { wordsOf } from "../shared/line-words.js";
+import { linesOfWords, wordsOf } from "../shared/line-words.js";
 
 /** A file of the project as it is now; none where it cannot be read, or where
  * a link leads out of the project. */
@@ -23,48 +23,53 @@ const linesOf = (text: string) => text.split(/\r?\n/);
 export const lineCount = (text: string) => linesOf(text).length;
 export const wordsAt = (text: string, line: number) =>
   wordsOf(linesOf(text)[line - 1] ?? "");
-/** Files that are looked at for one answer, each read once however many
- * places it is asked for. */
-export function filesByWords(root: string) {
-  const files = new Map<string, FileByWords | undefined>();
-  return (path: string): FileByWords | undefined => {
-    if (!files.has(path)) {
-      const text = projectText(root, path);
-      files.set(path, text === undefined ? undefined : byWords(text));
-    }
-    return files.get(path);
-  };
+/** A place in a file, by the words of its line. */
+export interface WordsIn {
+  path: string;
+  words: string | undefined;
 }
-export interface FileByWords {
-  lines: readonly string[];
+export interface FoundWords {
   /** The lines, from 1, that have these words now, or begin so. */
-  linesWith: (words: string) => readonly number[];
+  lines: number[];
+  /** Of one line alone: it, with those beside it. */
+  around: { line: number; text: string }[];
 }
-function byWords(text: string): FileByWords {
-  const lines = linesOf(text);
-  let found: Map<string, number[]> | undefined;
-  return {
-    lines,
-    linesWith: (words) => {
-      if (!found) {
-        found = new Map();
-        for (const [index, line] of lines.entries()) {
-          const its = wordsOf(line),
-            same = found.get(its);
-          if (same) same.push(index + 1);
-          else found.set(its, [index + 1]);
-        }
-      }
-      return found.get(words) ?? [];
-    },
-  };
+/** What was found of these places. Each file is read once, and let go before
+ * the next: only what was asked for is kept. */
+export function lookUp(
+  root: string,
+  places: readonly WordsIn[],
+): (path: string) => ReadonlyMap<string, FoundWords> | undefined {
+  const files = new Map<string, Map<string, FoundWords> | undefined>();
+  const wanted = new Map<string, Set<string>>();
+  for (const { path, words } of places) {
+    const those = wanted.get(path) ?? new Set();
+    wanted.set(path, those);
+    if (words !== undefined) those.add(words);
+  }
+  for (const [path, those] of wanted) {
+    const text = projectText(root, path);
+    files.set(path, text === undefined ? undefined : findIn(text, those));
+  }
+  return (path) => files.get(path);
+}
+function findIn(text: string, wanted: ReadonlySet<string>) {
+  const lines = wanted.size ? linesOf(text) : [],
+    found = new Map<string, FoundWords>();
+  for (const [words, at] of linesOfWords(lines, wanted))
+    found.set(words, {
+      lines: at,
+      around: at.length === 1 ? linesAround(lines, at[0]!) : [],
+    });
+  return found;
 }
 /** A line with those beside it. */
-export const linesAround = (
-  lines: readonly string[],
-  line: number,
-  beside = 1,
-) =>
-  lines
-    .map((words, index) => ({ line: index + 1, text: words }))
-    .slice(Math.max(0, line - 1 - beside), line + beside);
+const linesAround = (lines: readonly string[], line: number, beside = 1) => {
+  const from = Math.max(0, line - 1 - beside);
+  // Kept lines must not hold on to the whole file through sliced strings.
+  return structuredClone(
+    lines
+      .slice(from, line + beside)
+      .map((text, index) => ({ line: from + index + 1, text })),
+  );
+};

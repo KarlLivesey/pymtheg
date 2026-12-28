@@ -146,6 +146,9 @@ export interface Reading {
   code: PlanCode | null;
   plan: PlanReading;
   judge: ReturnType<typeof statusJudge>;
+  /** The IDs that records have now whose ID was this one when somebody wrote
+   * it; none where there is no such record any more. */
+  idsNow: (id: string) => readonly string[];
   /** Whether the open version has put a record away (`table.putAway`). */
   isPutAway: (id: string) => boolean;
 }
@@ -158,7 +161,8 @@ export function readingOf(
   among?: readonly OtherCheckout[],
 ): Reading {
   let checkouts: Checkouts | undefined,
-    putAway: ReadonlySet<string> | undefined;
+    putAway: ReadonlySet<string> | undefined,
+    renamed: ReturnType<PlanReading["records"]["byEarlierId"]> | undefined;
   return {
     root,
     checkouts: () => (checkouts ??= betweenCheckouts(root, "all", among)),
@@ -166,6 +170,10 @@ export function readingOf(
     store,
     code,
     plan,
+    idsNow: (id) =>
+      plan.records.record(id)
+        ? [bare(id)]
+        : ((renamed ??= plan.records.byEarlierId()).get(bare(id)) ?? []),
     judge: statusJudge(plan.records, code ?? { linksOf: () => [] }),
     isPutAway: (id) => !!store && (putAway ??= table.putAway(store.db)).has(id),
   };

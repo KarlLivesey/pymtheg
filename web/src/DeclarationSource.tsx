@@ -59,12 +59,12 @@ export function DeclarationSource({
   source: SymbolSource;
   /** With what was said of its lines: another number whenever that may be
    * more. */
-  saidRound?: number;
+  saidRound?: string;
 }) {
   const lines = source.text.split("\n");
   const { here, you } = useSaidAt(
     saidRound === undefined ? undefined : source,
-    saidRound ?? 0,
+    saidRound ?? "",
   );
   const flags = new Map(
     here.map(({ line }) => [

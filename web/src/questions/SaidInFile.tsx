@@ -14,7 +14,7 @@ import { asYou, useYourName } from "./your-name";
 const most = 500;
 /** What was said in files, by their paths in the project; null while none are
  * to be read. */
-export function useSaidIn(files: readonly string[] | null, round: number) {
+export function useSaidIn(files: readonly string[] | null, round: string) {
   const as = asYou(useYourName()),
     of = files?.map((one) => `file=${encodeURIComponent(one)}`).join("&");
   return useRead<SaidPage>(

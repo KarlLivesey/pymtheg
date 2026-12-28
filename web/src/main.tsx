@@ -1107,7 +1107,7 @@ function App() {
             ask={ask}
             onShown={places.onShown}
             codeChanges={codeChanges}
-            saidRound={waitingQuestions.round}
+            saidRound={waitingQuestions.saidRound}
             onIndexed={observeCode}
             planningChanges={planningChange.count}
             onOpenRecord={(item) =>
@@ -1310,7 +1310,8 @@ function App() {
                         shown === "designs" && project
                           ? relativePath(project.root, file)
                           : null,
-                      round: waitingQuestions.round,
+                      round: waitingQuestions.saidRound,
+                      disk: source.diskFile?.hash,
                     }}
                     deleted={source.diskFile?.exists === false}
                     current={current}

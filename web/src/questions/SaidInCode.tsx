@@ -39,7 +39,7 @@ function saidWithin(said: SaidPage | null, code: Code): SaidAt[] {
 }
 
 /** The threads about these lines, and a sign for each line that has some. */
-export function useSaidAt(code: Code | undefined, round: number) {
+export function useSaidAt(code: Code | undefined, round: string) {
   const said = useSaidIn(code ? [code.file] : null, round),
     here = code ? saidWithin(said, code) : [];
   return { here, you: said?.readAs ?? null };
@@ -86,7 +86,7 @@ export function SaidFlag({ rows }: { rows: readonly SaidRow[] }) {
 }
 
 /** All that was said in a file, on its own page in Code. */
-export function SaidOfFile({ file, round }: { file: string; round: number }) {
+export function SaidOfFile({ file, round }: { file: string; round: string }) {
   const said = useSaidIn([file], round);
   if (!said?.items.length) return null;
   return (
@@ -113,7 +113,7 @@ export function SaidOfLink({
   file: string;
   /** What was said in the files of the record's links. */
   said: SaidPage | null;
-  round: number;
+  round: string;
 }) {
   // Its lines are read only where something is said of a line of its file.
   const isNear = !!said?.items.some(({ places }) =>

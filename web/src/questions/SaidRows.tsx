@@ -58,7 +58,7 @@ export const SaidRows = ({
   );
 
 /** A list as it was when somebody went on to a thread: the browser's Back
- * leads to the same line of it. */
+ * leads to the same line of it, wherever that is by then. */
 interface Left {
   entry: string;
   list: string;
@@ -66,34 +66,38 @@ interface Left {
   isAll: boolean;
 }
 let left: Left | undefined;
-/** Whether one is back from a thread of that list. */
-export const backFrom = (list: string) =>
-  left?.list === list && left.entry === entryKey() ? left : undefined;
+/** Where one is back from, on a page that is opened by going back to it. */
+export const useBackFrom = () =>
+  useState(() => (left?.entry === entryKey() ? left : undefined))[0];
 
 /** Some of them, with the others one press away. */
 export function SaidList({
   list,
+  goesOn,
   rows,
   atFirst = 5,
   ...shown
 }: Parameters<typeof SaidRows>[0] & {
   /** Its name, to come back to. */
   list: string;
+  /** The list whose threads can have come here meanwhile. */
+  goesOn?: string;
   atFirst?: number;
 }) {
-  const [back] = useState(() => backFrom(list)),
-    [isAll, setAll] = useState(!!back?.isAll);
+  const from = useBackFrom(),
+    back = from && [list, goesOn].includes(from.list) ? from : undefined;
+  const [isAllNow, setAll] = useState<boolean>(),
+    at = rows.findIndex(({ question }) => question === back?.question),
+    isAll = isAllNow ?? ((back?.list === list && back.isAll) || at >= atFirst);
   const box = useRef<HTMLDivElement>(null),
     more = rows.length - atFirst;
   useEffect(() => {
-    if (!back || back !== left) return;
-    const link = box.current?.querySelector<HTMLElement>(
-      `[data-said="${CSS.escape(back.question)}"]`,
-    );
-    if (!link) return;
+    if (at < 0 || !back || back !== left) return;
     left = undefined;
-    link.focus();
-  }, [back, rows]);
+    box.current
+      ?.querySelector<HTMLElement>(`[data-said="${CSS.escape(back.question)}"]`)
+      ?.focus();
+  }, [back, at]);
   if (!rows.length) return null;
   return (
     <div
