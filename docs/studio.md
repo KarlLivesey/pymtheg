@@ -253,6 +253,9 @@ design, for everybody and for good, or remove it.
 agent says that it is resolved, it counts once you agree: **Yes, resolved**, or write
 what is still wrong. Resolved, **It is back** opens it again.
 
+What was said about a record also stands on the record itself, under **Said about it**,
+and the list has a flag where that waits for you.
+
 **Talk** also has what an agent or a person asked: first what waits
 for you, by how much work it holds up. Press a choice, and it is decided; what
 you wrote in the field goes along with it. Or write your own answer and choose

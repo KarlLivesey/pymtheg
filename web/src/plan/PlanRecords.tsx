@@ -17,7 +17,7 @@ import { forView } from "./plan-filters";
 import { PlanList } from "./PlanList";
 import { PlanTools } from "./PlanTools";
 import { versionName } from "../../../src/shared/project-sentence";
-import type { IsYours } from "./slates";
+import type { IsYours, SaidWaits } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
 
 const noFilters = {
@@ -52,6 +52,7 @@ export function PlanRecords({
   onClose,
   onReturnToMap,
   isYours,
+  saidWaits,
   above,
   children,
 }: {
@@ -71,6 +72,7 @@ export function PlanRecords({
   onReturnToMap: (() => void) | undefined;
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
+  saidWaits: SaidWaits;
   /** What stands above the list. */
   above: ReactNode;
   /** The open record, given its line. */
@@ -221,6 +223,7 @@ export function PlanRecords({
         onSubmitted={() => setSubmitted(null)}
         wentBack={wentBack}
         isYours={isYours}
+        saidWaits={saidWaits}
         version={head?.sectionsOf ? versionName(head.sectionsOf) : ""}
         owned={offer.owners.some(([name]) => name !== "unassigned")}
         onOpen={onOpen}

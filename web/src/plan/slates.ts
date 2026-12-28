@@ -22,6 +22,8 @@ export const legend: Record<Look, string> = {
 };
 /** Whether whoever looks is the one to answer it. */
 export type IsYours = (question: string) => boolean;
+/** Whether something said about a record waits for whoever looks. */
+export type SaidWaits = (record: string) => boolean;
 
 export function lookOf(slate: SlateKind, isYours: IsYours) {
   const { state, kind, drift, waitsForAnswers } = slate;

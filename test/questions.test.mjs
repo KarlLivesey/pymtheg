@@ -2708,6 +2708,100 @@ test("what waits for whom is one list, of questions and of feedback", async () =
         jumps,
         "Q2",
       ]);
+      // What was said about one place alone, of a file with its lines.
+      await writeFile(join(twice, "here.ts"), "one\ntwo\n");
+      const ofBoth = (
+        await studio("/say", {
+          words: "Two is late",
+          about: [
+            { of: "file", path: "here.ts", line: 2 },
+            { of: "record", id: "B" },
+          ],
+        })
+      ).saved.question;
+      const saidOf = (place, more = "") =>
+        studio(`/said?by=Sam&${place}${more}`);
+      const [there] = (await saidOf("file=here.ts")).items;
+      assert.deepEqual(
+        [there.question, there.places, there.about],
+        [ofBoth, [{ wasLine: 2, text: "two", line: 2 }], undefined],
+      );
+      assert.deepEqual(await saidOf("record=A"), {
+        open: 0,
+        resolved: 0,
+        items: [],
+        you: null,
+        readAs: "Sam",
+      });
+      // What waits for whoever looks is first; what is resolved only counts,
+      // unless it is asked for.
+      const aboutB = (by, words) =>
+        sayFeedback({ ...at, by, words, about: [{ of: "record", id: "B" }] });
+      const { question: dark } = await aboutB(sam, "Too dark");
+      await under(dark, sam, "resolves");
+      const { question: mine } = await aboutB(flint, "Too bright");
+      const ofB = await saidOf("record=B");
+      assert.deepEqual(
+        [ofB.open, ofB.resolved, ofB.items.map((one) => one.question)],
+        [2, 1, [mine, ofBoth]],
+      );
+      assert.deepEqual(
+        (await saidOf("record=B", "&resolved=1")).items.at(-1).question,
+        dark,
+      );
+      // Of what waits for one it says which records that is about.
+      const { yours } = await studio("?by=Sam&feedback=1");
+      assert.deepEqual(yours.find((one) => one.question === mine).records, [
+        "B",
+      ]);
+      // Another thread in place of one as old as it is seen to be another,
+      // though there are as many and the last word is the same.
+      const markWith = async (words) => {
+        const now = new Date("2026-01-02T03:04:05Z"),
+          { question } = await sayFeedback({ ...at, by: flint, words, now }),
+          { saidMark } = await studio("?by=Sam&feedback=1");
+        await takeBackFeedback({ ...at, question, by: flint });
+        return saidMark;
+      };
+      assert.notEqual(await markWith("One"), await markWith("Another"));
+      // It is said of the record, whatever ID that has by now, short or long.
+      const renamed = "checkout-validation",
+        plan = (...items) =>
+          changePlanVersion({ ...at, action: "plan", items });
+      await plan({ item: "V1", title: "Check it" });
+      const early = (
+        await sayFeedback({
+          ...at,
+          by: flint,
+          words: "Too late",
+          about: [{ of: "record", id: "V1" }],
+        })
+      ).question;
+      await under(early, flint, undefined, { words: "Done", became: "V1" });
+      const openOf = async (record) => (await saidOf(`record=${record}`)).open;
+      const says = async () => {
+        const waits = (await studio("?by=Sam&feedback=1")).yours;
+        const { about, became } = await studio(`/one?question=${early}`);
+        return [
+          waits.find((one) => one.question === early).records,
+          about.map(({ id }) => id),
+          became.record,
+        ];
+      };
+      await plan({ item: renamed, renameFrom: "V1" });
+      assert.equal(await openOf(renamed), 1);
+      assert.deepEqual(await says(), [[renamed], [renamed], renamed]);
+      // An ID that another record has now is that one's.
+      await plan({ item: "V1", title: "A new one" });
+      assert.deepEqual([await openOf(renamed), await openOf("V1")], [0, 1]);
+      assert.deepEqual(await says(), [["V1"], ["V1"], "V1"]);
+      for (const [question, by] of [
+        [early, flint],
+        [mine, flint],
+        [dark, sam],
+        [ofBoth, sam],
+      ])
+        await takeBackFeedback({ ...at, question, by });
       const nowhere = [{ of: "file", path: "gone.ts" }];
       const slip = await studio("/say", { words: "Here", about: nowhere });
       assert.equal(slip.refused, "invalid-input");

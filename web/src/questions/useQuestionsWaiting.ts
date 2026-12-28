@@ -18,6 +18,8 @@ export interface QuestionsWaiting {
   as: string;
   /** Another number whenever it was read again. */
   round: number;
+  /** Another only when something was said as feedback, or the plan changed. */
+  saidRound: string;
   readAgain: () => void;
 }
 export function useQuestionsWaiting(
@@ -58,6 +60,7 @@ export function useQuestionsWaiting(
     count: list.value?.waitsForYou ?? 0,
     as,
     round,
+    saidRound: `${changes} ${list.value?.saidMark ?? ""}`,
     readAgain: () => setAgain((n) => n + 1),
   };
 }

@@ -26,6 +26,7 @@ import type {
 } from "../architecture/questions-list.js";
 import type { PhotoGoes, removePhoto } from "../architecture/photos.js";
 import type { PhotosUnder } from "../architecture/photos-under.js";
+import type { SaidAbout } from "../architecture/said-about.js";
 import type { QuestionDetail } from "../architecture/questions-read.js";
 import type { Why } from "../architecture/questions-why.js";
 
@@ -47,6 +48,8 @@ export type QuestionsPage<Row = QuestionRow> = Omit<QuestionList, "items"> &
     /** The first that waits for them, whole, where the page asked for it. */
     first?: QuestionPage;
   };
+/** What was said about one record, or in one file. */
+export type SaidPage = SaidAbout & ForYou;
 export type TalkPage = QuestionsPage<QuestionRow | FeedbackRow>;
 /** Why something is as it is. */
 export type WhyPage = Why & ForYou;

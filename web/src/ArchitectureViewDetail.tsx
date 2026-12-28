@@ -58,6 +58,7 @@ export function ArchitectureViewDetail({
   editDocument,
   onRecordRemoved,
   isYours,
+  said,
   onSay,
 }: {
   rowStatus: string | undefined;
@@ -93,6 +94,7 @@ export function ArchitectureViewDetail({
   /** A planning record was deleted (in a new revision). */
   onRecordRemoved: (id: string) => void;
   isYours: ComponentProps<typeof Inspector>["isYours"];
+  said: ComponentProps<typeof Inspector>["said"];
   onSay: () => void;
   startPlanning: (
     initial: PlanItem | undefined,
@@ -180,6 +182,7 @@ export function ArchitectureViewDetail({
           }
           onRemoved={onRecordRemoved}
           isYours={isYours}
+          said={said}
           onSay={onSay}
         />
       ) : detail ? (
