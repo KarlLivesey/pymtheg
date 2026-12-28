@@ -4,6 +4,7 @@
 // words, and one that was replaced names what it offered.
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import { moment } from "../home/moment";
+import { PhotosShown } from "../photos/PhotosShown";
 
 /** All that a thread is drawn from: feedback has no answers in it. */
 type Thread = Pick<
@@ -39,10 +40,12 @@ const did: Record<string, string> = {
 };
 
 export function QuestionTurns({
+  question,
   detail,
   onEarlier,
   you,
 }: {
+  question: string;
   detail: Thread;
   onEarlier: () => void;
   you?: string | null;
@@ -86,6 +89,15 @@ export function QuestionTurns({
               ) : (
                 <>
                   <Words of={message} />
+                  <PhotosShown
+                    photos={message.photos}
+                    of={{
+                      question,
+                      by: by.name === you ? "you" : by.name,
+                      at,
+                      words: message.words ?? "",
+                    }}
+                  />
                   {message.became && (
                     <p className="question-meta">It became {message.became}.</p>
                   )}

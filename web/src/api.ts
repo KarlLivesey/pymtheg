@@ -275,6 +275,21 @@ export async function api(
   );
 }
 
+/** What is no JSON: a photo's bytes. */
+export async function bytesOf(path: string): Promise<Blob> {
+  const response = await reach("/api/" + path, {
+    headers: { Authorization: "Bearer " + session },
+  });
+  if (response.ok) return response.blob();
+  const value: unknown = await response.json().catch(() => undefined);
+  throw new ApiError(
+    response.status,
+    record(value) && typeof value.error === "string"
+      ? value.error
+      : "The photo could not be read.",
+  );
+}
+
 /** Send a GET or a POST with an already serialized JSON body. */
 export async function apiJson(
   path: string,

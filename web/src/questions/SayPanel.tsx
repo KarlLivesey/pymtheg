@@ -23,15 +23,10 @@ import {
   notBegun,
 } from "./ask-draft";
 import { aboutOf, aboutWords, type AskedAbout } from "./asked-about";
-import {
-  dropSayDraft,
-  giveBackSayDraft,
-  keepSayDraft,
-  sayDraft,
-  useSayDraft,
-  type SayDraft,
-} from "./say-draft";
+import { said, sayDrafts, type SayDraft } from "./say-draft";
 import { useStaysInSight } from "./in-sight";
+import { sentPhotos, usePhotos } from "../photos/chosen-photos";
+import { PhotoField, whoReads } from "../photos/PhotoField";
 import { WhoAreYou } from "./WhoAreYou";
 import { useYourName } from "./your-name";
 import "./questions.css";
@@ -51,21 +46,23 @@ async function takeBackSaid(question: string, by: string | undefined) {
 /** The words go along when one says them as the other after all. Where that has
  * something of its own, or would lose what it has no place for, each stays. */
 function turnInto(next: Saying, about: AskedAbout | null) {
-  const said = sayDraft(),
+  const one = sayDrafts.now(said),
+    hasSaid = !!one?.words.trim() || !!one?.photos?.length,
     asked = askDraft();
   if (next === "question") {
-    if (!said?.words.trim() || (asked && isBegun(asked))) return;
-    const [title = "", ...rest] = said.words.trim().split("\n");
+    // A question has no place for photos yet.
+    if (one?.photos?.length || !one?.words.trim() || (asked && isBegun(asked)))
+      return;
+    const [title = "", ...rest] = one.words.trim().split("\n");
     keepAskDraft({
-      ...notBegun(said.about),
+      ...notBegun(one.about),
       title: title.slice(0, 240),
       situation: [title.slice(240), ...rest].join("\n").trim(),
     });
-    keepSayDraft(null);
+    sayDrafts.drop(said, one);
   } else {
-    if (said?.words.trim() || !asked || !isBegun(asked) || !isOnlyWords(asked))
-      return;
-    keepSayDraft({
+    if (hasSaid || !asked || !isBegun(asked) || !isOnlyWords(asked)) return;
+    sayDrafts.keep(said, {
       ...notSaid(about),
       about: asked.about,
       words: [asked.title, asked.situation].filter(Boolean).join("\n"),
@@ -217,14 +214,19 @@ function SayForm({
   const name = useYourName(),
     by = list?.you ? undefined : name || undefined;
   const [isOff, setOff] = useState(false);
-  const draft = useSayDraft() ?? notSaid(isOff ? null : found);
+  const begun = notSaid(isOff ? null : found),
+    draft = sayDrafts.useDraft(said) ?? begun;
   const { about } = draft,
-    words = draft.words.trim();
+    words = draft.words.trim(),
+    photos = usePhotos(sayDrafts, said, () => begun);
   const [isSaving, setSaving] = useState(false),
     [trouble, setTrouble] = useState("");
   const isOpen = useRef(false),
     field = useRef<HTMLTextAreaElement>(null);
-  const staysInSight = useStaysInSight(field, `${draft.words}${trouble}`);
+  const staysInSight = useStaysInSight(
+    field,
+    `${draft.words}${trouble}${photos.photos.length || ""}`,
+  );
   useEffect(() => {
     isOpen.current = true;
     return () => {
@@ -234,16 +236,17 @@ function SayForm({
   useEffect(() => {
     if (trouble) field.current?.focus();
   }, [trouble]);
-  /** Nothing is begun, and kept, before there is a word of it. */
   const change = (part: Partial<SayDraft>) => {
     const next = { ...draft, ...part };
     if (!next.about) setOff(true);
-    keepSayDraft(next.words ? next : null);
+    sayDrafts.keep(said, next);
   };
-  const reason = isSaving ? "Sending…" : words ? undefined : "Write it first";
+  const reason = isSaving
+    ? "Sending…"
+    : (photos.reason ?? (words ? undefined : "Write it first"));
   const fail = (why: string) => {
     setTrouble(why);
-    giveBackSayDraft(draft);
+    sayDrafts.giveBack(said, draft);
     if (!isOpen.current)
       onFailed(`${why} It is kept: open Say something again`);
   };
@@ -265,11 +268,12 @@ function SayForm({
                   },
             ]
           : [],
+        ...sentPhotos(photos.photos),
         ...(by ? { by } : {}),
       })) as SayResult;
       if ("refused" in result) return fail(result.message);
       const { question, title, already } = result.saved;
-      dropSayDraft(draft);
+      sayDrafts.drop(said, draft);
       if (isOpen.current) onClose();
       onSaid({
         question,
@@ -277,12 +281,12 @@ function SayForm({
         undo: already
           ? undefined
           : async () => {
-              if (sayDraft())
+              if (sayDrafts.now(said))
                 throw new Error(
                   "you have begun something else. Send or clear that first",
                 );
               await takeBackSaid(question, by);
-              giveBackSayDraft(draft);
+              sayDrafts.giveBack(said, draft);
             },
       });
     } catch (error) {
@@ -301,39 +305,49 @@ function SayForm({
         void send();
       }}
     >
-      <textarea
-        ref={field}
-        className="text-input"
-        aria-label="What did you see?"
-        placeholder="What did you see?"
-        rows={2}
-        maxLength={4000}
-        value={draft.words}
-        readOnly={isSaving}
-        onFocus={staysInSight}
-        onChange={(event) => change({ words: event.target.value })}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
-            return;
-          event.preventDefault();
-          event.stopPropagation();
-          void send();
-        }}
-      />
-      {about && (
-        <p className="say-with">
-          <span>about {aboutWords(about)}</span>
-          <IconButton
-            label={`Not about ${aboutWords(about)}`}
-            onClick={() => change({ about: null })}
-          >
-            <span aria-hidden="true">×</span>
-          </IconButton>
-        </p>
-      )}
+      <PhotoField
+        photos={photos}
+        isSaving={isSaving}
+        beside={
+          about && (
+            <span className="say-with">
+              <span>about {aboutWords(about)}</span>
+              <IconButton
+                label={`Not about ${aboutWords(about)}`}
+                onClick={() => change({ about: null })}
+              >
+                <span aria-hidden="true">×</span>
+              </IconButton>
+            </span>
+          )
+        }
+      >
+        <textarea
+          ref={field}
+          className="text-input"
+          aria-label="What did you see?"
+          placeholder="What did you see?"
+          rows={2}
+          maxLength={4000}
+          value={draft.words}
+          readOnly={isSaving}
+          onFocus={staysInSight}
+          onChange={(event) => change({ words: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
+              return;
+            event.preventDefault();
+            event.stopPropagation();
+            void send();
+          }}
+        />
+      </PhotoField>
       {trouble && <p role="alert">{trouble}</p>}
       <div className="answer-actions">
-        <span>All who have the project read it.{by && ` You are ${by}.`}</span>
+        <span>
+          {whoReads(photos.photos.length)}
+          {by && ` You are ${by}.`}
+        </span>
         <Button
           type="submit"
           look={words ? "primary" : "secondary"}

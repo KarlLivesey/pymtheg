@@ -2,7 +2,9 @@
 import { useLayoutEffect, type RefObject, type SyntheticEvent } from "react";
 
 function staysInSight(field: HTMLElement) {
-  field.parentElement
+  // Photos can stand in between.
+  field
+    .closest(":has(> .answer-actions)")
     ?.querySelector(":scope > .answer-actions")
     ?.scrollIntoView({ block: "nearest" });
   field.scrollIntoView({ block: "nearest" });

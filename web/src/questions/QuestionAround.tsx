@@ -65,6 +65,7 @@ export function QuestionAround({
             <p className="question-text">{detail.situation}</p>
           )}
           <QuestionTurns
+            question={detail.question}
             detail={detail}
             onEarlier={onEarlier}
             you={detail.readAs}

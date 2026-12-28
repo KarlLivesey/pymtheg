@@ -104,3 +104,67 @@ test("reader links preserve the selected collection and never invent filesystem 
     { kind: "external", href: "https://example.test/design" },
   );
 });
+
+test("a tab with little room keeps the words of a draft before its photos", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "pym-drafts-test-")),
+    before = [globalThis.document, globalThis.sessionStorage];
+  /** A tab that has room for so many letters. */
+  const room = 400,
+    refuses = (tab, name, value) =>
+      Object.entries({ ...tab, [name]: value }).join().length > room;
+  const tab = Object.defineProperties(
+    {},
+    {
+      getItem: { value: (name) => tab[name] ?? null },
+      removeItem: { value: (name) => void delete tab[name] },
+      setItem: {
+        value(name, value) {
+          if (refuses(tab, name, value)) throw new Error("Full");
+          tab[name] = value;
+        },
+      },
+    },
+  );
+  Object.assign(globalThis, {
+    document: { documentElement: { dataset: { project: "shop" } } },
+  });
+  Object.defineProperty(globalThis, "sessionStorage", {
+    value: tab,
+    configurable: true,
+    writable: true,
+  });
+  try {
+    const outfile = join(temp, "drafts.mjs");
+    await build({
+      entryPoints: [resolve("web/src/drafts.ts")],
+      outfile,
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      alias: { react: createRequire(import.meta.url).resolve("react") },
+    });
+    /** The page anew: what it has then is what the tab kept. */
+    const opened = async (count) =>
+      (await import(`${pathToFileURL(outfile).href}?${count}`)).draftsIn(
+        "said",
+      );
+    const photos = [{ url: "p".repeat(100), width: 1, height: 1, bytes: 75 }],
+      drafts = await opened(1);
+    drafts.keep("a", { words: "Short", photos });
+    assert.equal(drafts.kept("a"), "all");
+    assert.deepEqual((await opened(2)).now("a"), { words: "Short", photos });
+    // The longer words fit only without the photo.
+    const words = "w".repeat(250);
+    drafts.keep("a", { words, photos });
+    assert.equal(drafts.kept("a"), "words");
+    assert.deepEqual((await opened(3)).now("a"), { words });
+    drafts.keep("a", { words: "w".repeat(500), photos });
+    assert.equal(drafts.kept("a"), "nothing");
+  } finally {
+    Object.assign(globalThis, {
+      document: before[0],
+      sessionStorage: before[1],
+    });
+    await rm(temp, { recursive: true, force: true });
+  }
+});
