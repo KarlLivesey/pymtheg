@@ -16,6 +16,10 @@ export interface FoundRecord {
   kind: string;
   status: string;
   text: string;
+  /** The ticket it was found by. */
+  ticket?: string;
+  /** What was typed is the whole of that. */
+  exact?: true;
 }
 /** A document, or a section of one (`fragment`, as the reader names it). */
 export interface FoundDocument {
