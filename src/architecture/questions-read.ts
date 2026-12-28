@@ -663,7 +663,10 @@ export function whyNotTakenBack(
     return `The last answer to ${record.id} is not yours: only ${last.by.name} can take it back.`;
   if (last.choices || last.about || last.meanwhile)
     return "An answer that offers choices or names records is not taken back. Give a better one.";
-  const since = talkSince(talk.places, talk.name, last.at)[0];
+  // The photos of the answer itself are none of it, and stay.
+  const since = talkSince(talk.places, talk.name, last.at).find(
+    ({ withAnswer }) => withAnswer === undefined || withAnswer !== last.id,
+  );
   if (since)
     return `${since.by.name} has written something since. Give another answer instead.`;
   if (

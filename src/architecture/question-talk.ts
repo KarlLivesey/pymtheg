@@ -35,6 +35,9 @@ export const messageSchema = z.looseObject({
   /** The record that came of it. */
   became: z.string().max(120).optional(),
   photos: z.array(photoSchema).max(20).optional(),
+  /** Its photos belong to this answer, by its ID: it says nothing of its own
+   * since then. */
+  withAnswer: z.string().max(300).optional(),
 });
 export type Message = z.infer<typeof messageSchema>;
 

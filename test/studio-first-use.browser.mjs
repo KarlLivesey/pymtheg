@@ -177,6 +177,7 @@ try {
   await expect(
     question.getByRole("button", { name: /^Photo\. You, .*with the answer/ }),
   ).toBeVisible();
+  await expect(question.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Say something" }).first(),
   ).toBeVisible();

@@ -3148,6 +3148,23 @@ test("a photo stays on this machine until a person takes it into the design", as
         ["Photos with the answer", 1],
         withQuestion,
       ]);
+      // They are no word said since: the answer can still be taken back, and
+      // they stay.
+      const mine = `/one?question=${side.question}&by=Sam`;
+      assert.equal((await sent(mine)).canTakeBack, true);
+      const { saved: back } = await sent("/take-back", {
+        question: side.question,
+        seen: 1,
+      });
+      assert.equal(back.answer, undefined);
+      assert.equal((await under()).length, 2);
+      // What somebody writes counts.
+      const { question: which } = side;
+      const again = { question: which, seen: 2, reply: { words: "Right" } };
+      await sent("/answer", { ...again, photos });
+      assert.equal((await sent(mine)).canTakeBack, true);
+      await sent("/write", { question: which, words: "Look again", photos });
+      assert.equal((await sent(mine)).canTakeBack, undefined);
       // On a design of a later release nobody changes a file of it, whichever
       // way they write; what waits is still read.
       await writeToFeedback({ ...inThird, question, by: claude, words: "Yes" });
