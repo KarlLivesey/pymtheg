@@ -165,8 +165,16 @@ for (const file of selected) {
       .filter((line) => !line.includes(" pw:api "))
       .join("\n"),
   );
+  // Whether the page still answers is asked every few seconds: of a long wait
+  // nothing else would be left.
+  const asked = /page\.evaluate (started|succeeded)/;
   if (result.status !== 0)
-    console.error(`Its last steps:\n${steps.slice(-25).join("\n")}`);
+    console.error(
+      `Its last steps:\n${steps
+        .filter((step) => !asked.test(step))
+        .slice(-25)
+        .join("\n")}`,
+    );
   record.journeys.push({
     file,
     started,

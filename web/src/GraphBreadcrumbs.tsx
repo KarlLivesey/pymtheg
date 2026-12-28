@@ -29,7 +29,9 @@ export function GraphBreadcrumbs({
       graph.current === document.activeElement
     )
       graph.current
-        ?.querySelector<SVGElement>(`[data-node="${CSS.escape(level.anchor)}"]`)
+        ?.querySelector<
+          HTMLElement | SVGElement
+        >(`[data-row="${CSS.escape(level.anchor)}"], [data-node="${CSS.escape(level.anchor)}"]`)
         ?.focus();
   }, [graph, level, ready]);
   return (

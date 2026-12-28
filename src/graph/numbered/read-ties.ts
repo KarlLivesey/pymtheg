@@ -127,11 +127,21 @@ export const linksOutOfSight = (
 ): {
   counts: { kind: string; class: "unresolved" | "library"; links: number }[];
   open: OpenLink[];
+  /** What is used of libraries, as it is written, the most used first. */
+  libraryNames: string[];
 } =>
   read(store, (rows) => {
-    if (!rows.analysed) return { counts: [], open: [] };
+    if (!rows.analysed) return { counts: [], open: [], libraryNames: [] };
     const range = bounds(store, path);
     return {
+      libraryNames: statement(
+        store,
+        `SELECT l.name FROM link l CROSS JOIN word k ON k.id=l.kind
+         WHERE ${within("l.id")} AND ${counted} AND l.target IS NULL AND l.state=1
+         GROUP BY l.name ORDER BY max(k.text='calls') DESC,count(*) DESC,min(l.start) LIMIT :limit`,
+      )
+        .all({ ...range, limit })
+        .map((row) => textOf(row.name)),
       counts: statement(
         store,
         `SELECT k.text AS kind,CASE l.state WHEN 0 THEN 'unresolved' ELSE 'library' END AS class,count(*) AS links

@@ -127,6 +127,52 @@ try {
   await undo.click();
   await expect(again).toBeVisible();
   assert.deepEqual(await decision(), reworded);
+  // Its tickets are written in their place: put on, one taken off, and that
+  // undone. That is no change of the decision.
+  await work.getByRole("button", { name: "Add a ticket" }).click();
+  const names = work.getByLabel("tickets", { exact: true });
+  await expect(names).toBeFocused();
+  await expect(names).toHaveAccessibleDescription(/go into Git with the plan/);
+  await names.fill("SHOP-142,BO-7");
+  await names.press("Enter");
+  const tickets = work.locator("[data-field=tickets]");
+  await expect(tickets.getByRole("listitem")).toHaveText(["SHOP-142", "BO-7"]);
+  await expect(undo).toBeVisible();
+  assert.deepEqual((await decision()).tickets, ["SHOP-142", "BO-7"]);
+  await tickets.getByRole("button", { name: "Change tickets" }).click();
+  await names.fill("BO-7");
+  await names.press("Enter");
+  await expect(tickets.getByRole("listitem")).toHaveText(["BO-7"]);
+  await expect(page.getByText(/^Changed the tickets of D1/)).toBeVisible();
+  await undo.click();
+  await expect(tickets.getByRole("listitem")).toHaveText(["SHOP-142", "BO-7"]);
+  const withTickets = await decision();
+  assert.equal(withTickets.previousDecision?.id, "D1");
+  // What is begun and not kept stays, and is not kept from a page of the past.
+  await tickets.getByRole("button", { name: "Change tickets" }).click();
+  await names.fill("SHOP-142 BO-7 LATER-1");
+  const goTo = (rev) =>
+    page.evaluate(
+      (hash) => (location.hash = hash),
+      `#view=plan${rev}&record=plan:D1`,
+    );
+  await goTo(`&rev=${head.id}`);
+  await expect(names).toHaveAccessibleDescription(
+    /^Not kept yet\. This is an earlier version of the plan/,
+  );
+  await names.press("Enter");
+  await expect(names).toHaveValue("SHOP-142 BO-7 LATER-1");
+  assert.deepEqual(await decision(), withTickets);
+  await goTo("");
+  await expect(names).toHaveAccessibleDescription(/Enter keeps it/);
+  await names.press("Escape");
+  await tickets.getByRole("button", { name: "Change tickets" }).click();
+  await names.fill("");
+  await names.press("Enter");
+  await expect(
+    work.getByRole("button", { name: "Add a ticket" }),
+  ).toBeFocused();
+  await expect.poll(async () => "tickets" in (await decision())).toBe(false);
   console.log(
     "Renamed linked target is visible in Attention; explicit acknowledgement clears the reminder and preserves original provenance.",
   );

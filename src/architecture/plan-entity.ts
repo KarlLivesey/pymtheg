@@ -23,8 +23,15 @@ export const reviewBookkeeping = new Set([
 
 /** Plan fields that say where a record is in its life, not what it says.
  * A code link reviews what its record says, so its reviewed hash leaves them
- * out: accepting a decision does not ask for its links to be reviewed. */
-export const lifecycleFields = new Set(["status", "previousDecision"]);
+ * out: accepting a decision, or naming a ticket, does not ask for its links to
+ * be reviewed. */
+export const lifecycleFields = new Set([
+  "status",
+  "previousDecision",
+  "tickets",
+]);
+/** What is no change of a record for those that are linked to it. */
+const notCompared = new Set([...reviewBookkeeping, "tickets"]);
 
 /** A record's hash over everything it says (the entity's `contentHash`). */
 export const contentHash = (item: PlanItem): string =>
@@ -41,11 +48,11 @@ export const reviewHash = (item: PlanItem): string => {
 };
 
 /** A record's hash as link change detection reads it: without its review
- * and baseline bookkeeping. With none of those fields of its own, that is
+ * and baseline bookkeeping, and its tickets. With none of those fields of its own, that is
  * the same text as the whole record's, so its `content` hash is it. */
 function relationshipHash(item: PlanItem, content: string): string {
   let bookkeeping = false;
-  for (const key of reviewBookkeeping)
+  for (const key of notCompared)
     if (Object.hasOwn(item, key)) {
       bookkeeping = true;
       break;
@@ -54,7 +61,7 @@ function relationshipHash(item: PlanItem, content: string): string {
   return hash(
     JSON.stringify(
       Object.fromEntries(
-        Object.entries(item).filter(([key]) => !reviewBookkeeping.has(key)),
+        Object.entries(item).filter(([key]) => !notCompared.has(key)),
       ),
     ),
   );
@@ -68,7 +75,7 @@ const answerFields = new Set(["asked", "answers", "status"]);
 function linkHash(item: PlanItem): string | undefined {
   if (item.kind !== "question") return undefined;
   const said = Object.entries(item).filter(
-    ([key]) => !reviewBookkeeping.has(key) && !answerFields.has(key),
+    ([key]) => !notCompared.has(key) && !answerFields.has(key),
   );
   return hash(JSON.stringify(Object.fromEntries(said)));
 }

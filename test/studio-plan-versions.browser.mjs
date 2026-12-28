@@ -661,7 +661,7 @@ try {
   await expect(
     graph.getByRole("region", { name: "Why", exact: true }),
   ).toContainText("Nothing says why.");
-  await expect(graph.locator(".code-graph-node.selected")).toContainText(
+  await expect(graph.locator(".file-inside [aria-current]")).toContainText(
     "total",
   );
   await expect(graph.getByRole("region", { name: "Source" })).toContainText(
@@ -810,8 +810,8 @@ try {
     candidate.getByRole("button", { name: "Copy location (app.ts:1)" }),
   ).toHaveAttribute("title", "app.ts:1");
   await candidate.getByRole("button", { name: /Open in code graph/ }).click();
-  await expect(graph.locator(".code-graph-node.selected")).toHaveAttribute(
-    "data-node",
+  await expect(graph.locator(".file-inside [aria-current]")).toHaveAttribute(
+    "data-row",
     selector,
   );
   await expect(graph.getByRole("region", { name: "Source" })).toContainText(

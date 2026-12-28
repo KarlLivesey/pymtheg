@@ -156,6 +156,8 @@ const writes: Partial<Record<keyof PlanRecordInput, keyof PlanItem>> = {
   status: "status",
   connections: "links",
   disconnect: "links",
+  tickets: "tickets",
+  dropTickets: "tickets",
 };
 /** First definition of each requested ID, in one pass over the loaded pages. */
 function selectedRecords(
@@ -228,7 +230,9 @@ function recordChanges(
     const keys = fields.get(input.item) ?? new Set<string>();
     for (const key of Object.keys(writes))
       if (input[key as keyof PlanRecordInput] !== undefined)
-        keys.add(key === "disconnect" ? "connections" : key);
+        keys.add(
+          { disconnect: "connections", dropTickets: "tickets" }[key] ?? key,
+        );
     fields.set(input.item, keys);
   }
   const committed = selectedRecords(after, ids);

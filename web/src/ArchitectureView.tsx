@@ -692,14 +692,16 @@ export function ArchitectureView({
         beside={isNew.beside}
         round={planningChange.count}
         onAdded={(id) => {
-          void load()
-            .then((loaded) => {
-              // Beside the list it opens; in its place it would take the
-              // line away from whoever writes the next.
-              if (!window.matchMedia("(max-width: 1100px)").matches)
-                return inspect(id, loaded.index);
-            })
-            .catch(failed);
+          // Beside the list it opens; in its place it would take the line away
+          // from whoever writes the next.
+          const opens = !window.matchMedia("(max-width: 1100px)").matches;
+          // The notice of this change reads the plan anew, and would end a
+          // read begun here, and with it what opens after it.
+          if (opens && index) void inspect(id);
+          else
+            void load()
+              .then((loaded) => (opens ? inspect(id, loaded.index) : undefined))
+              .catch(failed);
         }}
         onOpen={(id) => void inspect(id)}
         onForm={(item, place) => {

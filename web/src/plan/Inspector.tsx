@@ -45,6 +45,8 @@ import { writeAddress } from "../address";
 import type { IsYours } from "./slates";
 import { InPlace } from "./InPlace";
 import { beginEdit, editOf, useEdit, type Edit } from "./edit-drafts";
+import { Tickets } from "./Tickets";
+import { mostTickets, ticketsOf } from "../../../src/shared/ticket-names";
 import { useRecordEdit, type Base, type EditedField } from "./useRecordEdit";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
@@ -70,6 +72,7 @@ export function Inspector({
   onOpenCopy,
   changes,
   blocked,
+  fieldsBlocked,
   past,
   offers,
   onEdit: openForm,
@@ -93,6 +96,8 @@ export function Inspector({
   changes: number;
   /** Another edit or a draft to recover comes first. */
   blocked: boolean;
+  /** The same for what is written in its place. */
+  fieldsBlocked: boolean;
   /** An earlier version of the plan: changed by the form alone. */
   past: boolean;
   offers: { owners: string[]; groups: string[] };
@@ -186,12 +191,20 @@ export function Inspector({
     status: text("status"),
     owner: text("owner"),
     acceptance: text("acceptance"),
+    tickets: ticketsOf(data).join(" "),
     group: place?.group ?? "",
   };
+  const notNow = past
+    ? "This is an earlier version of the plan. Go to the current one to change it."
+    : entity.conflictOf
+      ? "This ID has two definitions. Edit changes one of them."
+      : fieldsBlocked
+        ? "Another edit, or a draft to recover, comes first."
+        : undefined;
   /** What a field shows, and keeps. */
   const field = (name: EditedField) => ({
     value: valueOf(name, own[name]),
-    blocked: blocked || past || !editable,
+    notNow,
     of: editOf(entity.id, name),
     onKeep: (value: string, was: string) => keep(name, value, was),
   });
@@ -200,6 +213,7 @@ export function Inspector({
   const editable = !entity.conflictOf;
   const acceptance = valueOf("acceptance", own.acceptance);
   const note = valueOf("detail", own.detail);
+  const tickets = valueOf("tickets", own.tickets);
   const owner = valueOf("owner", entity.owner).replace(/^unassigned$/, "");
   const ownStatus = valueOf("status", entity.status);
   // What was kept a moment ago shows in the state too, where that was it.
@@ -215,7 +229,7 @@ export function Inspector({
   );
   const shownWord = state.word;
   const setWord = shownState(ownStatus).word;
-  type Added = "detail" | "owner" | "acceptance";
+  type Added = "detail" | "owner" | "acceptance" | "tickets";
   // Something is written there, though nothing is said there yet.
   const isWritten = (edit: Edit | undefined) =>
     !!edit && !(edit.isSent && !edit.words);
@@ -223,18 +237,19 @@ export function Inspector({
     detail: isWritten(useEdit(editOf(entity.id, "detail"))),
     owner: isWritten(useEdit(editOf(entity.id, "owner"))),
     acceptance: isWritten(useEdit(editOf(entity.id, "acceptance"))),
+    tickets: isWritten(useEdit(editOf(entity.id, "tickets"))),
   };
   /** Nothing is said there yet: one can, in its place. */
   const add = (name: Added, words: string) => {
     if (past || !editable) return null;
     // It stays while nothing can be saved, and the focus with it.
-    const waits = blocked || !!savingWaits;
+    const waits = savingWaits ?? notNow;
     return (
       <button
         type="button"
         className="invite"
-        title={savingWaits}
-        aria-disabled={waits || undefined}
+        title={waits}
+        aria-disabled={!!waits || undefined}
         onClick={() => {
           if (!waits) beginEdit(editOf(entity.id, name), "");
         }}
@@ -588,6 +603,31 @@ export function Inspector({
             <li key={other}>{link(other)}</li>
           ))}
         </Few>
+      )}
+      {(!question || tickets || written.tickets) && (
+        <section
+          className="inspector-links"
+          aria-label="Tickets"
+          data-field="tickets"
+        >
+          {!tickets && !written.tickets ? (
+            add("tickets", "Add a ticket")
+          ) : (
+            <>
+              <h3>Tickets</h3>
+              <InPlace
+                label="tickets"
+                most={mostTickets * 101}
+                hint="A space between two. The names go into Git with the plan."
+                {...field("tickets")}
+              >
+                {tickets && (
+                  <Tickets names={tickets} patterns={stands?.ticketPatterns} />
+                )}
+              </InPlace>
+            </>
+          )}
+        </section>
       )}
       {code}
       <History key={`history ${entity.id}`} item={id} changes={changes} />

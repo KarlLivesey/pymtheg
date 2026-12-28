@@ -63,7 +63,7 @@ function openCounts(open: OpenCount[], node: string) {
 
 export function draw(
   data: LevelData,
-  kinds: Set<string>,
+  kinds: ReadonlySet<string>,
   overlay: PlanOverlay | null,
 ) {
   const nodes: DrawnNode[] = [];
@@ -149,8 +149,16 @@ export function draw(
       });
   if (overlay) {
     for (const node of nodes) {
-      const held = overlay.byNode.get(node.id);
-      if (held) node.plan = { items: held.items, built: held.built };
+      // The drawing has no node for a declaration that the page does not list.
+      const held = [
+        overlay.byNode.get(node.id),
+        ...(node.id === "@file" ? overlay.unlisted.values() : []),
+      ].filter((one) => one !== undefined);
+      if (held.length)
+        node.plan = {
+          items: held.reduce((n, one) => n + one.items, 0),
+          built: held.reduce((n, one) => n + one.built, 0),
+        };
     }
     // Designed items drawn here: where the plan places them, or the parts
     // of the item whose level this is.

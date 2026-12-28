@@ -1,0 +1,246 @@
+/* SPDX-License-Identifier: MIT */
+.file-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  gap: 0 var(--space-6);
+  align-items: start;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.file-columns > :is(header, .file-columns-state) {
+  grid-column: 1 / -1;
+}
+.file-columns > header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  margin-bottom: var(--space-3);
+}
+.file-columns > header :is(h2, p) {
+  margin: 0;
+}
+.file-columns > header p {
+  color: var(--ink-2);
+}
+.file-columns > header .button {
+  margin-left: auto;
+}
+.file-columns h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.file-columns ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* In the middle: the file, on a surface of its own. */
+.file-inside {
+  padding: var(--space-3) var(--space-2);
+  border-radius: var(--corner);
+  background: var(--surface);
+}
+.file-inside h3 {
+  padding: 0 var(--space-2);
+}
+.file-inside ul + h3 {
+  margin-top: var(--space-4);
+}
+.file-inside li {
+  display: flex;
+  align-items: center;
+  padding-left: calc(var(--depth, 0) * var(--space-4));
+}
+.file-inside li > button:first-child {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--row);
+  padding: 6px var(--space-2);
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  text-align: left;
+}
+.file-inside li > button:first-child:hover:not([aria-current]) {
+  background: var(--surface-2);
+}
+.file-inside li > button:first-child[aria-current] {
+  background: var(--selection);
+}
+.file-inside small {
+  color: var(--ink-2);
+}
+.inside-name {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+.file-inside .inside-other {
+  flex-wrap: wrap;
+  padding: 6px var(--space-2);
+}
+.inside-other > * {
+  flex-basis: 100%;
+}
+.file-gone {
+  max-width: 60ch;
+  overflow-wrap: anywhere;
+}
+/* One line, whatever stands in it: choosing never makes a row higher. */
+.inside-line {
+  display: flex;
+  gap: 0 6px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.inside-line > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inside-line .inside-note {
+  flex: 0 1000 auto;
+}
+.inside-line .inside-goes {
+  flex: none;
+  margin-left: auto;
+  color: var(--action);
+  font-weight: 600;
+}
+.inside-hint {
+  height: 1.5em;
+  overflow: hidden;
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inside-more {
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+.inside-file {
+  color: var(--ink-2);
+}
+.inside-record {
+  display: block;
+  margin-top: 2px;
+}
+.inside-record .state-mark {
+  display: flex;
+  gap: var(--space-2);
+}
+.inside-title {
+  color: var(--ink);
+}
+/* What is chosen, beside the file or its drawing. */
+.code-graph-about {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+.file-back {
+  display: none;
+  justify-content: space-between;
+  align-items: center;
+}
+/* Beside it. */
+.file-ties {
+  padding-top: var(--space-3);
+}
+.tie-file {
+  margin-bottom: var(--space-4);
+}
+.tie-file > :is(small, p, .tie-open, .tie-path) {
+  display: block;
+  margin: 0 0 var(--space-1);
+}
+.tie-file h4 {
+  margin: 0 0 var(--space-1);
+  font-weight: 400;
+}
+.tie-beside h4 {
+  font-weight: 600;
+}
+.tie-path {
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: var(--text-caption);
+}
+.tie-file a {
+  text-decoration: none;
+}
+.tie-file a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.tie-file li {
+  margin-bottom: var(--space-2);
+}
+.tie-file li a {
+  display: block;
+  font-family: var(--mono);
+  font-weight: 600;
+}
+.tie-file :is(small, p) {
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+.tie-open,
+.tie-line {
+  display: block;
+}
+/* One is chosen: what does not go with it steps back. */
+.tie-file li[data-goes="false"] a {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.tie-file [data-goes="true"] :is(a, small),
+.tie-open[data-goes="true"] {
+  color: var(--ink);
+}
+.tie-file li[data-goes="true"] {
+  padding-left: var(--space-2);
+  margin-left: calc(-1 * var(--space-2) - 2px);
+  border-left: 2px solid var(--action);
+}
+@media (max-width: 900px) {
+  /* First what is in the file, then who goes with it. */
+  .file-columns {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    gap: var(--space-4);
+  }
+  /* The button beside the name, what is said of the file below both. */
+  .file-columns > header p {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .file-inside {
+    order: 1;
+  }
+  .file-ties {
+    order: 2;
+  }
+  .file-ties summary h3 {
+    display: inline;
+    color: inherit;
+  }
+  .file-ties summary {
+    cursor: pointer;
+    padding: var(--space-2) 0;
+    font-weight: 600;
+  }
+  /* What is chosen takes the place of the file, with the way back to it. */
+  .code-graph-body > .file-columns[data-chosen] {
+    display: none;
+  }
+  .file-back {
+    display: flex;
+  }
+}
