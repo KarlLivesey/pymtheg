@@ -3112,7 +3112,6 @@ test("a photo stays on this machine until a person takes it into the design", as
       // An answer and the asking have theirs right under them. What is known of
       // the photos is judged first; after that what was done counts.
       const { photos } = drawn(noted),
-        reply = { words: "Left" },
         asking = (title, more) => sent("/ask", { ask: { title }, ...more });
       const { refused: asked } = await asking("Which side?", {
         photos: drawn(Buffer.from("<svg/>")).photos,
@@ -3125,22 +3124,26 @@ test("a photo stays on this machine until a person takes it into the design", as
         );
       const withQuestion = ["Photos with the question", 1];
       assert.deepEqual(await under(), [withQuestion]);
-      const lies3 = join(twice, ".pymtheg/shared/talk"),
-        folder = (await readdir(lies3)).find((one) =>
-          one.startsWith(side.question.toLowerCase()),
-        );
-      assert.ok(folder);
-      const aside = join(twice, "aside");
-      await rename(join(lies3, folder), aside);
-      await writeFile(join(lies3, folder), "");
-      const answered = { question: side.question, seen: 0, reply, photos };
-      const { saved: half } = await sent("/answer", answered);
+      // Something stands where the photo goes.
+      const kept = join(twice, ".pymtheg/shared/talk"),
+        beside = (await readdir(kept, { recursive: true })).find((one) =>
+          one.endsWith(side.photos[0].file),
+        ),
+        inWay = join(kept, beside, "..", newPhoto(other, "it").file);
+      await mkdir(join(inWay, "more"), { recursive: true });
+      const { saved: half } = await sent("/answer", {
+        question: side.question,
+        seen: 0,
+        reply: { words: "Left" },
+        photos: drawn(other).photos,
+      });
       assert.deepEqual([half.turn, half.photos], [1, undefined]);
       assert.ok(half.photosLeft && !half.photosLeft.includes(twice));
-      await rm(join(lies3, folder));
-      await rename(aside, join(lies3, folder));
-      const { question: asideOf } = side;
-      await sent("/write", { question: asideOf, photos });
+      await rm(inWay, { recursive: true });
+      await sent("/write", {
+        question: side.question,
+        photos: drawn(other).photos,
+      });
       assert.deepEqual(await under(), [
         ["Photos with the answer", 1],
         withQuestion,

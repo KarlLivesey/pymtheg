@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Photos beside a field for words, wherever one writes: pasted, dropped, or
 // chosen with one quiet button. Each is seen small, and can be taken out.
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
-import { mostPhotos, readingIt, type Photos } from "./chosen-photos";
+import { mostPhotos, type Photos } from "./chosen-photos";
 import { weightOf } from "./draw-anew";
 import "./photos.css";
 
@@ -19,7 +19,7 @@ const sign = (
 );
 
 export function PhotoField({
-  photos: { photos, add, remove, trouble, isReading, isKept },
+  photos: { photos, add, remove, trouble, reason, kept },
   isSaving,
   beside,
   children,
@@ -34,6 +34,16 @@ export function PhotoField({
   const file = useRef<HTMLInputElement>(null),
     [isOver, setOver] = useState(false);
   const isFull = photos.length >= mostPhotos;
+  const chosen = useRef<HTMLUListElement>(null),
+    opener = useRef<HTMLButtonElement>(null),
+    /** Where the one was that was taken out: the next has the focus. */
+    tookOut = useRef<number | null>(null);
+  useEffect(() => {
+    if (tookOut.current === null) return;
+    const left = chosen.current?.querySelectorAll("button");
+    (left?.[tookOut.current] ?? opener.current)?.focus();
+    tookOut.current = null;
+  }, [photos]);
   return (
     <div
       className="with-photos"
@@ -68,7 +78,11 @@ export function PhotoField({
     >
       {children}
       {photos.length > 0 && (
-        <ul className="photos-chosen" aria-label="Photos that go along">
+        <ul
+          ref={chosen}
+          className="photos-chosen"
+          aria-label="Photos that go along"
+        >
           {photos.map((photo, i) => (
             <li key={photo.url}>
               <img
@@ -79,7 +93,10 @@ export function PhotoField({
               <IconButton
                 label={`Take photo ${i + 1} out`}
                 disabled={isSaving}
-                onClick={() => remove(photo)}
+                onClick={() => {
+                  tookOut.current = i;
+                  remove(photo);
+                }}
               >
                 <span aria-hidden="true">×</span>
               </IconButton>
@@ -89,16 +106,16 @@ export function PhotoField({
       )}
       <div className="photos-add">
         <Button
+          ref={opener}
           look="quiet"
           bar
           reason={
-            isReading
-              ? readingIt
-              : isFull
-                ? `${mostPhotos} photos go with one message`
-                : isSaving
-                  ? "Sending…"
-                  : undefined
+            isSaving
+              ? "Sending…"
+              : (reason ??
+                (isFull
+                  ? `${mostPhotos} photos go with one message`
+                  : undefined))
           }
           title="Or paste one, or drop it here"
           onClick={() => file.current?.click()}
@@ -119,10 +136,12 @@ export function PhotoField({
           }}
         />
       </div>
-      {!isKept && (
+      {photos.length > 0 && kept !== "all" && (
         <p className="photos-trouble">
-          A reload would lose these photos: the browser has no more room for
-          them. Your words are kept.
+          A reload would lose{" "}
+          {kept === "words" ? "these photos" : "this, words and photos"}: the
+          browser has no more room for {kept === "words" ? "them" : "it"}.
+          {kept === "words" && " Your words are kept."}
         </p>
       )}
       {trouble && (

@@ -9,24 +9,12 @@ import type {
   WithdrawResult,
 } from "../../../src/studio/questions-protocol";
 import { api } from "../api";
-import {
-  keepPhotos,
-  movePhotos,
-  readingIt,
-  sentPhotos,
-  usePhotos,
-} from "../photos/chosen-photos";
+import { sentPhotos, usePhotos } from "../photos/chosen-photos";
 import { PhotoField, whoReads } from "../photos/PhotoField";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
-import {
-  askDraft,
-  dropAskDraft,
-  keepAskDraft,
-  notBegun,
-  useAskDraft,
-  type AskDraft,
-} from "./ask-draft";
+import { asked, askDrafts, notBegun, type AskDraft } from "./ask-draft";
+import { answerDrafts, leftPhotos } from "./answer-drafts";
 import { aboutWords, type AskedAbout } from "./asked-about";
 import { forWhom, photosLeftWords } from "./question-words";
 import { useYourName } from "./your-name";
@@ -75,9 +63,10 @@ export function AskForm({
   const name = useYourName();
   const by = list?.you ? undefined : name || undefined;
   // One that was begun elsewhere is about what it was begun about.
-  const draft = useAskDraft() ?? notBegun(found);
+  const begun = notBegun(found),
+    draft = askDrafts.useDraft(asked) ?? begun;
   const { about } = draft,
-    photos = usePhotos("ask");
+    photos = usePhotos(askDrafts, asked, () => begun);
   /** Open from the start where there is something in it. */
   const [hadMore] = useState(
     !!draft.situation || draft.choices.length > 0 || draft.waits,
@@ -100,20 +89,20 @@ export function AskForm({
     setTrouble(why);
     if (!isOpen.current)
       onFailed(
-        askDraft() === draft
+        askDrafts.now(asked) === draft
           ? `${why} It is kept: open Say something again`
           : `${why} You asked: “${title}”`,
       );
   };
   const change = (part: Partial<AskDraft>) => {
-    keepAskDraft({ ...draft, ...part });
+    askDrafts.keep(asked, { ...draft, ...part });
   };
   const choices = draft.choices.filter((one) => one.title.trim());
-  const title = draft.title.trim();
+  const title = draft.words.trim();
   const reason = isSaving
     ? "Asking…"
-    : photos.isReading
-      ? readingIt
+    : photos.reason
+      ? photos.reason
       : !title
         ? "Write the question first"
         : choices.length === 1
@@ -146,10 +135,10 @@ export function AskForm({
       })) as AskResult;
       if ("refused" in result) return fail(result.message);
       const { question, waitsFor, already, holdsUp, photosLeft } = result.saved;
-      dropAskDraft(draft);
+      askDrafts.drop(asked, draft);
       // They wait where they can be sent as a message.
-      if (photosLeft === undefined) keepPhotos("ask", []);
-      else movePhotos("ask", question);
+      if (photosLeft !== undefined)
+        answerDrafts.giveBack(question, leftPhotos(draft, 0));
       // Another may stand in its place by now.
       if (isOpen.current) onClose();
       onAsked({
@@ -200,10 +189,10 @@ export function AskForm({
             <input
               ref={question}
               className="text-input"
-              value={draft.title}
+              value={draft.words}
               maxLength={240}
               autoComplete="off"
-              onChange={(event) => change({ title: event.target.value })}
+              onChange={(event) => change({ words: event.target.value })}
             />
           </label>
           <div className="ask-with">

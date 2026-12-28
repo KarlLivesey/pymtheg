@@ -360,8 +360,28 @@ try {
   await page.keyboard.press("f");
   await expect(seen).toHaveValue("The list jumps");
   await expect(chosen.getByRole("img")).toHaveCount(2);
+  // What is written while that is on its way is not sent, and stays, words and
+  // photos. Undo writes nothing over it.
+  const arrives = Promise.withResolvers();
+  await page.route("**/api/questions/say", async (route) => {
+    await arrives.promise;
+    await route.continue();
+  });
   await seen.press("ControlOrMeta+Enter");
-  await expect(say).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("f");
+  await seen.fill("");
+  await say.locator("input[type=file]").setInputFiles(pictures[1]);
+  await expect(chosen.getByRole("img")).toHaveCount(3);
+  arrives.resolve();
+  await expect(justDone).toContainText("Said: The list jumps");
+  await page.unroute("**/api/questions/say");
+  await expect(chosen.getByRole("img")).toHaveCount(3);
+  await justDone.getByRole("button", { name: /^Undo/ }).click();
+  await expect(justDone).toContainText("you have begun something else");
+  for (let left = 3; left; left--)
+    await chosen.getByRole("button", { name: "Take photo 1 out" }).click();
+  await page.keyboard.press("Escape");
   await list.getByRole("button", { name: /The list jumps/ }).click();
   const small = thread.getByRole("button", { name: /^Photo .*The list jumps/ }),
     large = page.getByRole("dialog", { name: /^Photo/ });

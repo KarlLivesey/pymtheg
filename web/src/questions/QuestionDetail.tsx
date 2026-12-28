@@ -9,7 +9,6 @@ import type {
 } from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
 import { moment } from "../home/moment";
-import { usePhotos } from "../photos/chosen-photos";
 import { Button } from "../ui/Button";
 import { AnswerField } from "./AnswerField";
 import {
@@ -59,21 +58,11 @@ export function QuestionDetail({
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [wants, setWants] = useState<"answer" | "remark" | null>(null);
-  const draft = useAnswerDraft(question),
-    photos = usePhotos(question);
+  const draft = useAnswerDraft(question);
   /** Which field is open; what is not sent keeps its own, whoever says
-   * something meanwhile. Photos alone answer nothing. */
+   * something meanwhile. */
   const open =
-    wants ??
-    (draft
-      ? draft.as === "remark"
-        ? "remark"
-        : "answer"
-      : photos.photos.length &&
-          answer &&
-          (!waitsFor || detail.resolved?.isClaim)
-        ? "remark"
-        : null);
+    wants ?? (draft ? (draft.as === "remark" ? "remark" : "answer") : null);
   const [last, setLast] = useState<Said>();
   const said = last && stillSaid(last, detail);
   // An agent's word that it is resolved leaves the answer standing, and waits
@@ -109,7 +98,7 @@ export function QuestionDetail({
     setWants(null);
     onChanged();
   };
-  const save = useQuestionSave(detail, draft, onChanged, photos.photos),
+  const save = useQuestionSave(detail, draft, onChanged),
     { isSaving, trouble, send } = save;
   const by = detail.you || !you ? {} : { by: you };
   const why = <SaveTrouble trouble={trouble} />;
@@ -161,6 +150,7 @@ export function QuestionDetail({
       stood = draft?.words.trimEnd() ?? "",
       notes = draft?.notes;
     keepAnswerDraft(question, {
+      ...draft,
       as,
       seen: draft?.seen ?? turnsTotal,
       words: stood ? `${stood}\n${words}` : words,
@@ -314,7 +304,6 @@ export function QuestionDetail({
             onWrite={() => setWants(isRemark ? "remark" : "answer")}
             onSaved={done}
             save={save}
-            photos={photos}
             by={by}
             trouble={why}
           />

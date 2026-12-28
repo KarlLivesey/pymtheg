@@ -15,31 +15,11 @@ import { IconButton } from "../ui/IconButton";
 import { withMod } from "../ui/keys";
 import { Segmented } from "../ui/Segmented";
 import { AskForm, type AskedNow } from "./AskForm";
-import {
-  askDraft,
-  isBegun,
-  isOnlyWords,
-  keepAskDraft,
-  notBegun,
-} from "./ask-draft";
+import { asked, askDrafts, isBegun, isOnlyWords, notBegun } from "./ask-draft";
 import { aboutOf, aboutWords, type AskedAbout } from "./asked-about";
-import {
-  dropSayDraft,
-  giveBackSayDraft,
-  keepSayDraft,
-  sayDraft,
-  useSayDraft,
-  type SayDraft,
-} from "./say-draft";
+import { said, sayDrafts, type SayDraft } from "./say-draft";
 import { useStaysInSight } from "./in-sight";
-import {
-  keepPhotos,
-  movePhotos,
-  photosIn,
-  readingIt,
-  sentPhotos,
-  usePhotos,
-} from "../photos/chosen-photos";
+import { sentPhotos, usePhotos } from "../photos/chosen-photos";
 import { PhotoField, whoReads } from "../photos/PhotoField";
 import { WhoAreYou } from "./WhoAreYou";
 import { useYourName } from "./your-name";
@@ -57,34 +37,33 @@ async function takeBackSaid(question: string, by: string | undefined) {
   if ("refused" in result) throw new Error(result.message);
 }
 
-/** The words and photos go along when one says them as the other after all. Where that has
- * something of its own, or would lose what it has no place for, each stays. */
+/** Words and photos go along when one says them as the other after all. Where
+ * that has something of its own, or would lose what it has no place for, each
+ * stays. */
 function turnInto(next: Saying, about: AskedAbout | null) {
-  const said = sayDraft(),
-    asked = askDraft(),
-    hasSaid = !!said?.words.trim() || photosIn("say").length > 0,
-    hasAsked = (!!asked && isBegun(asked)) || photosIn("ask").length > 0;
+  const one = sayDrafts.now(said),
+    hasSaid = !!one?.words.trim() || !!one?.photos?.length,
+    other = askDrafts.now(asked),
+    hasAsked = !!other && isBegun(other);
   if (next === "question") {
-    if (!hasSaid || hasAsked) return;
-    const [title = "", ...rest] = (said?.words ?? "").trim().split("\n");
-    if (said)
-      keepAskDraft({
-        ...notBegun(said.about),
-        title: title.slice(0, 240),
-        situation: [title.slice(240), ...rest].join("\n").trim(),
-      });
-    keepSayDraft(null);
-    movePhotos("say", "ask");
+    if (!one || !hasSaid || hasAsked) return;
+    const [words = "", ...rest] = one.words.trim().split("\n");
+    askDrafts.keep(asked, {
+      ...notBegun(one.about),
+      words: words.slice(0, 240),
+      situation: [words.slice(240), ...rest].join("\n").trim(),
+      photos: one.photos ?? [],
+    });
+    sayDrafts.drop(said, one);
   } else {
-    if (hasSaid || !hasAsked || (asked && !isOnlyWords(asked))) return;
-    if (asked)
-      keepSayDraft({
-        ...notSaid(about),
-        about: asked.about,
-        words: [asked.title, asked.situation].filter(Boolean).join("\n"),
-      });
-    keepAskDraft(null);
-    movePhotos("ask", "say");
+    if (hasSaid || !hasAsked || !isOnlyWords(other)) return;
+    sayDrafts.keep(said, {
+      ...notSaid(about),
+      about: other.about,
+      words: [other.words, other.situation].filter(Boolean).join("\n"),
+      photos: other.photos ?? [],
+    });
+    askDrafts.drop(asked, other);
   }
 }
 /** An empty line has no words to find it by: then it is the file. */
@@ -231,10 +210,11 @@ function SayForm({
   const name = useYourName(),
     by = list?.you ? undefined : name || undefined;
   const [isOff, setOff] = useState(false);
-  const draft = useSayDraft() ?? notSaid(isOff ? null : found);
+  const begun = notSaid(isOff ? null : found),
+    draft = sayDrafts.useDraft(said) ?? begun;
   const { about } = draft,
     words = draft.words.trim(),
-    photos = usePhotos("say");
+    photos = usePhotos(sayDrafts, said, () => begun);
   const [isSaving, setSaving] = useState(false),
     [trouble, setTrouble] = useState("");
   const isOpen = useRef(false),
@@ -252,22 +232,17 @@ function SayForm({
   useEffect(() => {
     if (trouble) field.current?.focus();
   }, [trouble]);
-  /** Nothing is begun, and kept, before there is a word of it. */
   const change = (part: Partial<SayDraft>) => {
     const next = { ...draft, ...part };
     if (!next.about) setOff(true);
-    keepSayDraft(next.words ? next : null);
+    sayDrafts.keep(said, next);
   };
   const reason = isSaving
     ? "Sending…"
-    : photos.isReading
-      ? readingIt
-      : words
-        ? undefined
-        : "Write it first";
+    : (photos.reason ?? (words ? undefined : "Write it first"));
   const fail = (why: string) => {
     setTrouble(why);
-    giveBackSayDraft(draft);
+    sayDrafts.giveBack(said, draft);
     if (!isOpen.current)
       onFailed(`${why} It is kept: open Say something again`);
   };
@@ -294,8 +269,7 @@ function SayForm({
       })) as SayResult;
       if ("refused" in result) return fail(result.message);
       const { question, title, already } = result.saved;
-      dropSayDraft(draft);
-      keepPhotos("say", []);
+      sayDrafts.drop(said, draft);
       if (isOpen.current) onClose();
       onSaid({
         question,
@@ -303,13 +277,12 @@ function SayForm({
         undo: already
           ? undefined
           : async () => {
-              if (sayDraft())
+              if (sayDrafts.now(said))
                 throw new Error(
                   "you have begun something else. Send or clear that first",
                 );
               await takeBackSaid(question, by);
-              giveBackSayDraft(draft);
-              if (!photosIn("say").length) keepPhotos("say", photos.photos);
+              sayDrafts.giveBack(said, draft);
             },
       });
     } catch (error) {

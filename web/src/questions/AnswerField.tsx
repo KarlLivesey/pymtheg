@@ -12,18 +12,16 @@ import type {
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import type { Shared } from "../../../src/architecture/questions-drafts";
 import type { PhotosUnder } from "../../../src/architecture/photos-under";
-import {
-  keepPhotos,
-  readingIt,
-  sentPhotos,
-  type Photos,
-} from "../photos/chosen-photos";
+import { sentPhotos, usePhotos } from "../photos/chosen-photos";
 import { PhotoField, whoReads } from "../photos/PhotoField";
 import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
 import {
+  answerDrafts,
   dropAnswerDraft,
   keepAnswerDraft,
+  leftPhotos,
+  type Draft,
   useAnswerDraft,
 } from "./answer-drafts";
 import { begunNow, waysOf, type Way } from "./answer-ways";
@@ -40,7 +38,6 @@ export function AnswerField({
   detail,
   isRemark,
   save: { isSaving, send },
-  photos,
   by,
   trouble,
   onWrite,
@@ -51,8 +48,6 @@ export function AnswerField({
   /** Something is added: nothing is decided here. */
   isRemark: boolean;
   save: QuestionSave;
-  /** Those chosen for this question. */
-  photos: Photos;
   /** Who says it, where Git does not. */
   by: { by?: string };
   /** Why the last was not saved, by the buttons. */
@@ -68,13 +63,19 @@ export function AnswerField({
   const field = useRef<HTMLTextAreaElement>(null);
   const [isLeft, setLeft] = useState(false);
   const draft = useAnswerDraft(question);
+  const photos = usePhotos<Draft>(answerDrafts, question, () => ({
+    as: begunNow(detail, isRemark),
+    seen: turnsTotal,
+    words: "",
+  }));
   const words = draft?.words ?? "",
     own = words.trim(),
     many = photos.photos.length,
+    isBegun = !!own || many > 0,
     along = sentPhotos(photos.photos);
   const staysInSight = useStaysInSight(field, `${words}${many || ""}`);
   // Nothing but blanks is not begun yet.
-  const begun = own && draft ? draft.as : begunNow(detail, isRemark);
+  const begun = isBegun && draft ? draft.as : begunNow(detail, isRemark);
   // Words that were only here: those notes go once these are said.
   const kept = own ? draft?.notes : undefined,
     here = detail.onlyHereIds ?? detail.onlyHere?.map((note) => note.id);
@@ -86,13 +87,13 @@ export function AnswerField({
     keepAnswerDraft(question, {
       ...(next.trim() && kept ? { notes: kept } : {}),
       as: begun,
-      seen: own && draft ? draft.seen : turnsTotal,
+      seen: isBegun && draft ? draft.seen : turnsTotal,
       words: next,
+      photos: photos.photos,
     });
   };
-  const saved = (said: Said, isWithPhotos = true) => {
+  const saved = (said: Said) => {
     dropAnswerDraft(question, draft);
-    if (isWithPhotos) keepPhotos(question, []);
     onSaved(said);
   };
 
@@ -101,17 +102,16 @@ export function AnswerField({
   const answered = (result: AnsweredQuestion & PhotosUnder) => {
     const left = result.photosLeft,
       said = answerWords(result);
-    saved(
-      {
-        ...said,
-        ...(left === undefined
-          ? {}
-          : { words: `The answer is saved. ${photosLeftWords(left)}` }),
-        turns: result.turn,
-        messages: talk.total + (result.photos ? 1 : 0),
-      },
-      left === undefined,
-    );
+    saved({
+      ...said,
+      ...(left === undefined
+        ? {}
+        : { words: `The answer is saved. ${photosLeftWords(left)}` }),
+      turns: result.turn,
+      messages: talk.total + (result.photos ? 1 : 0),
+    });
+    if (left !== undefined)
+      answerDrafts.giveBack(question, leftPhotos(draft, result.turn));
   };
   const wrote = (
     asksBack: boolean,
@@ -169,11 +169,7 @@ export function AnswerField({
       (result) => wrote(does === "asks-back", result),
     );
   }
-  const saving = isSaving
-    ? "Saving…"
-    : photos.isReading
-      ? readingIt
-      : undefined;
+  const saving = isSaving ? "Saving…" : photos.reason;
   /** A photo says something by itself, and decides nothing. */
   const reasonFor = (does: Way["does"]) =>
     saving ?? (own || (many && does !== "answer") ? undefined : "Write first");
@@ -187,11 +183,11 @@ export function AnswerField({
   const latest = turns[0];
   return (
     <div className="answer-field" aria-busy={isSaving}>
-      {own && draft && turnsTotal > draft.seen && latest && (
+      {isBegun && draft && turnsTotal > draft.seen && latest && (
         <p className="answer-news" role="status">
           {latest.by.name}{" "}
           {latest.takesBack ? "took an answer back" : "answered"} while you were
-          writing. Your words are kept.
+          writing. What you have here is kept.
         </p>
       )}
       {offer && (
@@ -244,6 +240,7 @@ export function AnswerField({
                 as: begun,
                 seen: turnsTotal,
                 words: notes.before,
+                photos: photos.photos,
               });
               setLeft(true);
               // Once the words about it are there, to be read with it.
@@ -307,8 +304,7 @@ export function AnswerField({
           <Button
             reason={saving}
             onClick={() => {
-              write("");
-              keepPhotos(question, []);
+              dropAnswerDraft(question, draft);
               onKeep();
             }}
           >
@@ -316,15 +312,7 @@ export function AnswerField({
           </Button>
         )}
         {beside && (
-          <Button
-            look={
-              !own && isReady(beside) && !isReady(first)
-                ? "primary"
-                : "secondary"
-            }
-            reason={reasonFor(beside.does)}
-            onClick={() => take(beside)}
-          >
+          <Button reason={reasonFor(beside.does)} onClick={() => take(beside)}>
             {beside.label}
           </Button>
         )}
