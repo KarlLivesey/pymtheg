@@ -1,5 +1,34 @@
 # Changes
 
+## 0.9.29
+
+What was said about your project now stands where it was said: on the record, in the plan's list, at the line of a design or of code. A record is changed on its own page, with what it needs and what it is part of. Questions and answers take photos, and a photo can go into the design.
+
+Upgrading from 0.9.27 or 0.9.28 does not change your planning database, and your code is not indexed again.
+
+### Studio
+
+- What was said about a record stands on its page, under "Said about it", one press from the conversation. In the plan's list an amber flag and "waits for you" stand beside the record's state (#2915).
+- What was said about a line of a design or of code stands at that line as a flag. In a design it goes along while you type. Where the line cannot be told for certain there is no flag (#2916, #2917).
+- At the bottom of a design, "3 said here" lists all that is open in it, also what was said about a line that is gone (#2916).
+- On a record's page, what was said about the lines of its linked code stands under the link (#2917).
+- A record is changed on its own page: its kind in the top line, what it is part of and where its code will be in their place, each with Undo. What it does not have yet is behind one "Add…", so a record with only a name shows only that (#2911).
+- What a record needs is added and taken off on its page. Records, documents and parts of designs are found by the same words, and both can be undone (#2918).
+- If something a record is connected with has changed since, its line there says so, with "Look at the change" and one press to say that it still fits. This holds now for a record with evidence too (#2918).
+- For a record that is there, the form behind "Edit" no longer has its kind, what it is part of, its place in the code and its connections. They are on its page (#2911, #2918).
+- "Add and go on" in the line for a new record adds it and opens its page. It takes the place of "All fields" (#2911).
+- If somebody else changed the same thing while you were choosing or writing, Studio says so and keeps theirs. Undo no longer takes back what somebody else changed in the record since (#2911, #2918).
+- If Studio's answer to a save is lost, the record's page looks whether it was kept and says so. Until that is known your words stay in the tab, and the browser asks before you leave. A record's group is not looked up yet (#2918).
+- Questions and answers take photos, as feedback does: up to four with each. They stand right under the question or the answer. A photo alone decides nothing, and Undo of an answer leaves its photos (#2910).
+- A photo stays on your machine until you take it into the design, or remove it, where you see it large. Studio first says what comes of it: how much it weighs, and that Git keeps it for good (#2913).
+- A question you send again because no answer came is asked once, also if somebody has answered it meanwhile (#2914).
+- An open menu keeps its focus and its keys while Studio reads the page again (#2912).
+
+### Known limits
+
+- If two worktrees gave the same ID to two records and one of them got another, what was said about that one before can show on the other. Nothing that is stored tells them apart (#2915).
+- 0.9.28 and earlier keep the photos of an answer, but take them for a remark: after Undo they can name the wrong one whose turn it is (#2910).
+
 ## 0.9.28
 
 Pymtheg has a new logo. In Studio a new record is one line and Enter, the Map shows the records themselves, a file or folder of your code reads as three columns, and photos go with feedback. A record can name its tickets. Before you build something, Pymtheg tells you when it looks built already in another worktree.
