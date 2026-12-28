@@ -14,6 +14,26 @@ const notStored: ReadonlySet<string> = new Set([
   "sourceReviewSnapshot",
 ]);
 
+/** Written by the server along with what one saved. */
+const ofServer: ReadonlySet<string> = new Set([
+  ...notStored,
+  "linkBaselines",
+  "sourceExpectations",
+  "sourceRoots",
+  "sourceHashes",
+  "previousDecision",
+  "previousIds",
+]);
+/** Whether nobody else changed the record since it was sent. A decision in
+ * other words is proposed again by itself. */
+export const isJustAsSent = (sent: PlanItem, now: PlanItem) =>
+  [...new Set([...Object.keys(sent), ...Object.keys(now)])].every(
+    (key) =>
+      ofServer.has(key) ||
+      (key === "status" && !!now.previousDecision) ||
+      sameSortedJson(sent[key], now[key]),
+  );
+
 export function whatStands(
   before: PlanItem,
   sent: PlanItem,

@@ -15,6 +15,7 @@ import {
 } from "../../../src/shared/source-contracts";
 import { api } from "../api";
 import { RecordPicker } from "../RecordPicker";
+import { isFocusFree } from "./focus-free";
 import { toAdd } from "./to-add";
 
 /** How one is connected with the other, as one says it of the first. */
@@ -76,6 +77,7 @@ export function AddConnection({
   async function keep(target: string, name: string, part?: Part) {
     if (waits || isSaving) return;
     if (has(target)) return setTrouble(`It ${verbOf(kind)} “${name}” already.`);
+    const pressed = document.activeElement;
     setSaving(true);
     setTrouble("");
     try {
@@ -95,6 +97,7 @@ export function AddConnection({
       setTrouble(
         `Not kept: ${error instanceof Error ? error.message : String(error)}`,
       );
+      if (isFocusFree() && pressed instanceof HTMLElement) pressed.focus();
       setSaving(false);
       setRound((n) => n + 1);
     }

@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 import { architectureHead } from "../dist/architecture/access.js";
 import * as edits from "../dist/architecture/edits.js";
 import * as imports from "../dist/architecture/imports.js";
@@ -177,8 +178,14 @@ try {
   await expect(
     page.getByText("It is not known whether that was kept"),
   ).toBeVisible();
+  // While Studio is away the focus stays there.
+  const lookAgain = page.getByRole("button", { name: "Look again" });
+  const stillAway = page.waitForRequest("**/api/architecture?summary=1");
+  await lookAgain.press("Enter");
+  await stillAway;
+  await expect(lookAgain).toBeFocused();
   isAway = false;
-  await page.getByRole("button", { name: "Look again" }).click();
+  await lookAgain.press("Enter");
   await told(/^Took off what .* satisfies: Keep orders/);
   await expect(page.getByText(/not kept/i)).toHaveCount(0);
   // The keyboard goes on from the record, which has no other connection.
@@ -196,6 +203,87 @@ try {
   );
   await keepOrders.click();
   await told(/^Now .* supports “Keep orders”/);
+  // Somebody else changes the record before one has looked: their change stays.
+  const id = new URLSearchParams(new URL(page.url()).hash.slice(1))
+      .get("record")!
+      .replace("plan:", ""),
+    stored = async () => {
+      const revision = (await architectureHead(app!.service.architecture))!,
+        { data, entity } = await queries.architectureRecord(
+          app!.service.architecture,
+          revision,
+          `plan:${id}`,
+        );
+      return {
+        revision,
+        item: data as ReturnType<typeof newPlanItem>,
+        target: { document: entity.document, originalId: id },
+      };
+    },
+    before = await stored();
+  await lose("**/api/architecture/plan", true);
+  isAway = true;
+  await (await connectWith(page, "R10", "calls"))
+    .getByRole("button", { name: /^R10 Keep orders/ })
+    .click();
+  await expect(lookAgain).toBeVisible();
+  const mine = await stored();
+  await studio.savePlanItem(
+    app.service,
+    mine.revision,
+    { ...mine.item, owner: "somebody" },
+    "Another owner",
+    signal,
+    mine.target,
+    "another",
+  );
+  isAway = false;
+  await lookAgain.press("Enter");
+  await told(/^Now .* calls “Keep orders”. The record was changed elsewhere/);
+  await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  await expect(page.locator(".architecture-detail")).toContainText("somebody");
+  // Nor does the server go back over it.
+  const theirs = await stored();
+  await assert.rejects(
+    studio.savePlanItem(
+      app.service,
+      theirs.revision,
+      before.item,
+      "Undo",
+      signal,
+      { ...theirs.target, backTo: before.revision },
+      "another",
+    ),
+    /changed elsewhere since/,
+  );
+  assert.deepEqual(await stored(), theirs);
+  // What is not known to be kept is not saved: the browser asks before the page
+  // goes, and what was written meanwhile waits for it.
+  await lose("**/api/architecture/plan", true);
+  isAway = true;
+  const write = async (press: string, label: string, words: string) => {
+    await page.getByRole("button", { name: press, exact: true }).click();
+    await page.getByLabel(label, { exact: true }).fill(words);
+    await page.keyboard.press("Enter");
+  };
+  await write("Change title", "title", "Track requirement twice");
+  await expect(lookAgain).toBeVisible();
+  await write("Say when it is done", "when it is done", "It is seen twice");
+  const asks = page.waitForEvent("dialog");
+  void page.evaluate(() => location.reload()).catch(() => {});
+  const dialog = await asks;
+  assert.equal(dialog.type(), "beforeunload");
+  await dialog.dismiss();
+  isAway = false;
+  await lookAgain.press("Enter");
+  await expect
+    .poll(async () => {
+      const { title, acceptance } = (await stored()).item;
+      return [title, acceptance];
+    })
+    .toEqual(["Track requirement twice", "It is seen twice"]);
+  await write("Change title", "title", "Track requirement");
+  await told(/^Changed the title of /);
   // Twice the same is no second connection.
   const twice = await connectWith(page, "R10", "supports");
   await twice.getByRole("button", { name: /^R10 Keep orders/ }).click();

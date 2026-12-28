@@ -2,7 +2,7 @@
 // A text changed where it stands: a click on it or its pencil opens it, Enter
 // or leaving keeps it, Escape puts back what was there. Until then the words
 // are in the tab (edit-drafts.ts), and stand here again when one comes back.
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { isComposing } from "../search-keys";
 import { useSavingWaits } from "../SaveButton";
 import { IconButton } from "../ui/IconButton";
@@ -61,17 +61,6 @@ export function InPlace({
   const closed = useRef(false);
   const list = useId(),
     told = useId();
-  // The browser asks before what is written here is lost.
-  useEffect(() => {
-    if (text === null) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      if (text.trim() === edit?.was) return;
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [text, edit?.was]);
   /** What was refused goes on where it was, and against what stood there then:
    * what someone else wrote since is not taken for what one saw. */
   const open = () => {

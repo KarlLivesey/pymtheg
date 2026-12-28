@@ -33,8 +33,46 @@ const edits = draftsIn<Edit>("edits", {
 });
 export const useEdit = edits.useDraft;
 export const editNow = edits.now;
-export const keepEdit = edits.keep;
-export const dropEdit = edits.drop;
+export function keepEdit(of: string, edit: Edit) {
+  edits.keep(of, edit);
+  guard();
+}
+export function dropEdit(of: string, edit: Edit | undefined) {
+  edits.drop(of, edit);
+  guard();
+}
 /** Opens a field with what stands there. */
 export const beginEdit = (of: string, was: string, words = was) =>
-  edits.keep(of, { words, was, isAsked: true });
+  keepEdit(of, { words, was, isAsked: true });
+
+let underWay = 0;
+/** Counts as unsaved until it is known what became of it. */
+export function holdUntilKnown(saving: Promise<unknown>) {
+  underWay++;
+  guard();
+  const end = () => {
+    underWay--;
+    guard();
+  };
+  void saving.then(end, end);
+}
+/** The browser asks before the page goes with something that is not known to be
+ * kept. */
+const warn = (event: BeforeUnloadEvent) => {
+  event.preventDefault();
+  event.returnValue = "";
+};
+function guard() {
+  const isUnsaved =
+    underWay > 0 ||
+    edits
+      .all()
+      .some(
+        ({ words, was, isSent, refused }) =>
+          isSent || refused || words.trim() !== was,
+      );
+  if (isUnsaved) window.addEventListener("beforeunload", warn);
+  else window.removeEventListener("beforeunload", warn);
+}
+// What came back with the page is not kept yet either.
+guard();

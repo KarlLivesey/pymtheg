@@ -16,8 +16,16 @@ import { planEdit, readRecord, type Detail } from "../ArchitectureViewData";
 import { tellDone } from "../ui/undo";
 import { placeFields, type PlaceField } from "./PlannedPlace";
 import { toAdd } from "./to-add";
-import { whatStands } from "./what-stands";
-import { dropEdit, editNow, editOf, keepEdit, type Edit } from "./edit-drafts";
+import { isFocusFree } from "./focus-free";
+import { isJustAsSent, whatStands } from "./what-stands";
+import {
+  dropEdit,
+  editNow,
+  editOf,
+  holdUntilKnown,
+  keepEdit,
+  type Edit,
+} from "./edit-drafts";
 
 export type RecordField =
   | "title"
@@ -103,6 +111,9 @@ function changedItem(
   return { ...rest, tickets: names };
 }
 const never = new AbortController().signal;
+/** Going back would take away what somebody else did since. */
+const noWayBack =
+  ". The record was changed elsewhere since, so there is no Undo here.";
 /** What stands there is not what one saw. */
 class ChangedElsewhere extends Error {}
 const changedSince = (field: EditedField) =>
@@ -164,9 +175,9 @@ export function useRecordEdit(
       if (!shown.current) return giveUp.current();
       setUnsure({
         isKept,
+        // Its button stays, and the focus on it, until that is answered.
         lookAgain: () => {
           end();
-          setUnsure(undefined);
           resolve();
         },
       });
@@ -179,11 +190,16 @@ export function useRecordEdit(
           revision ??
           ((await api("architecture?summary=1")) as { activeRevision: string })
             .activeRevision;
-        return await readRecord(at, id, never, (path, signal) =>
+        const read = await readRecord(at, id, never, (path, signal) =>
           api(path, undefined, signal),
         );
+        setUnsure(undefined);
+        return read;
       } catch (error) {
-        if (isAnswer(error)) throw error;
+        if (isAnswer(error)) {
+          setUnsure(undefined);
+          throw error;
+        }
         await untilAsked(revision !== undefined);
       }
   }
@@ -191,6 +207,7 @@ export function useRecordEdit(
   /** After what is under way, which never fails here. */
   function next<T>(save: () => Promise<T>): Promise<T> {
     const saving = waiting.current.then(save);
+    holdUntilKnown(saving);
     waiting.current = saving.catch(() => {});
     return saving;
   }
@@ -243,11 +260,15 @@ export function useRecordEdit(
       if (stands === "another")
         throw new ChangedElsewhere("The record was changed elsewhere since.");
     }
-    return (left.current = {
+    left.current = {
       ...edit,
       revision: stored.revision,
       from: now.current.detail.revision,
-    });
+    };
+    return {
+      ...left.current,
+      isChangedSince: revision === undefined && !isJustAsSent(item, edit.item),
+    };
   }
   async function saveField(field: RecordField, next: string, seen: string) {
     const value = stored(field, next),
@@ -259,6 +280,7 @@ export function useRecordEdit(
       changedItem(before.item, field, value),
       `Update: ${field === "title" ? value : before.item.title}`,
     );
+    if (after.isChangedSince) return undefined;
     return async () => {
       await write(
         after,
@@ -302,33 +324,43 @@ export function useRecordEdit(
         ...old,
         [field]: { value, saved: true, from: readOf(field) },
       }));
-    void next(() =>
+    const toField = () =>
+      top.current?.parentElement
+        ?.querySelector<HTMLElement>(
+          `[data-field="${field}"] :is(button, select, input)`,
+        )
+        ?.focus();
+    void next<(() => Promise<void>) | undefined>(() =>
       field === "group" ? saveGroup(value, was) : saveField(field, value, was),
     ).then(
       (undo) => {
         settle(value);
         dropEdit(of, sent);
+        if (isFocusFree()) toField();
+        const text = `Changed the ${words[field]} of ${name}`;
         tellDone({
-          text: `Changed the ${words[field]} of ${name}`,
-          undo: async () => {
-            try {
-              await next(undo);
-            } catch (error) {
-              throw error instanceof ApiError ? Error(reasonOf(error)) : error;
-            }
-            settle(was);
-          },
+          ...(undo
+            ? {
+                text,
+                undo: async () => {
+                  try {
+                    await next(undo);
+                  } catch (error) {
+                    throw error instanceof ApiError
+                      ? Error(reasonOf(error))
+                      : error;
+                  }
+                  settle(was);
+                },
+              }
+            : { text: text + noWayBack }),
           here: () => !!top.current?.getClientRects().length,
-          focus: () =>
-            top.current?.parentElement
-              ?.querySelector<HTMLElement>(
-                `[data-field="${field}"] :is(button, select, input)`,
-              )
-              ?.focus(),
+          focus: toField,
         });
       },
       (error: unknown) => {
         const reason = reasonOf(error);
+        if (isFocusFree()) toField();
         setTold((old) => ({ ...old, [field]: undefined }));
         const newer = editNow(of);
         if (isChosen(field)) setRefused({ field, value, reason });
@@ -366,6 +398,7 @@ export function useRecordEdit(
     const back = await next(async () => {
       const before = base();
       const after = await write(before, edit(before.item), label);
+      if (after.isChangedSince) return undefined;
       return () =>
         write(
           after,
@@ -386,14 +419,20 @@ export function useRecordEdit(
       throw Error(reason);
     });
     tellDone({
-      text: done,
-      undo: async () => {
-        try {
-          await next(back);
-        } catch (error) {
-          throw error instanceof ApiError ? Error(reasonOf(error)) : error;
-        }
-      },
+      ...(back
+        ? {
+            text: done,
+            undo: async () => {
+              try {
+                await next(back);
+              } catch (error) {
+                throw error instanceof ApiError
+                  ? Error(reasonOf(error))
+                  : error;
+              }
+            },
+          }
+        : { text: done + noWayBack }),
       here: () => !!top.current?.getClientRects().length,
       focus: () => toAdd(top.current?.parentElement),
     });

@@ -14,6 +14,7 @@ import type { Detail } from "../ArchitectureViewData";
 import { shownRecordId } from "../display";
 import { IconButton } from "../ui/IconButton";
 import { verbOf } from "./AddConnection";
+import { isFocusFree } from "./focus-free";
 import { LinkedTargetComparison } from "../LinkedTargetComparison";
 import { useSavingWaits } from "../SaveButton";
 
@@ -75,7 +76,7 @@ export function Connections({
     if (!taken.current || taken.current.button.isConnected) return;
     const { at } = taken.current;
     taken.current = undefined;
-    if (document.activeElement !== document.body) return;
+    if (!isFocusFree()) return;
     const left = root.current?.querySelectorAll<HTMLElement>(".connection-off");
     (
       left?.[Math.min(at, left.length - 1)] ??
@@ -100,6 +101,7 @@ export function Connections({
       });
     } catch (e) {
       taken.current = undefined;
+      if (isFocusFree()) button.focus();
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
@@ -114,7 +116,7 @@ export function Connections({
       await onFits();
       setLooking("");
       // The button goes with what it was about.
-      if (place.current?.contains(document.activeElement))
+      if (place.current?.contains(document.activeElement) || isFocusFree())
         record?.querySelector("h2")?.focus({ preventScroll: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

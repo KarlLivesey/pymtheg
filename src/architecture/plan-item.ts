@@ -60,6 +60,8 @@ import {
   storeRecordSide,
   checkStoredDocuments,
   type ArchitectureStore,
+  storeDocumentHashes,
+  storeRevisionsById,
 } from "./store.js";
 import type { RecordSide } from "./record-changes.js";
 import type { ArchitectureView } from "./view.js";
@@ -122,6 +124,46 @@ function formerRecord(
       "What it was before is not kept any more. Nothing was changed.",
     );
   return found;
+}
+/** Whether one save alone made of `former`, as `backTo` has the record, what
+ * `revision` has: a save looked up after its answer was lost can have another's
+ * on top, which going back would take away. */
+function isOneSave(
+  store: ArchitectureStore,
+  backTo: string,
+  revision: string,
+  path: string,
+  id: string,
+  ordinal: number,
+  former: PlanItem,
+  now: PlanItem | undefined,
+): boolean {
+  const texts = new Map<string | undefined, string>();
+  const asIn = (revision: string) => {
+    const hash = storeDocumentHashes(store, revision).get(path);
+    let text = texts.get(hash);
+    if (text === undefined) {
+      const items = hash
+        ? planSchema.parse(
+            JSON.parse(readStoreDocument(store, revision, path).text),
+          ).items
+        : [];
+      text =
+        JSON.stringify(items.filter((item) => item.id === id)[ordinal]) ?? "";
+      texts.set(hash, text);
+    }
+    return text;
+  };
+  const [first, last] = [former, now].map((item) => JSON.stringify(item) ?? "");
+  let isBefore = false;
+  for (let at: string | null | undefined = revision; at !== backTo; ) {
+    at = storeRevisionsById(store, [at])[0]?.parentId;
+    if (!at) return false;
+    const was = asIn(at);
+    if (was === first) isBefore = true;
+    else if (isBefore || was !== last) return false;
+  }
+  return true;
 }
 function clear(item: PlanItem) {
   for (const key of Object.keys(item))
@@ -325,6 +367,22 @@ export async function savePlanItem(
     )
       throw new ArchitectureConflict(
         "This planning record changed since your edit began. Review the current record before applying your changes.",
+      );
+    if (
+      former &&
+      !isOneSave(
+        store,
+        target!.backTo!,
+        revision,
+        path,
+        originalId,
+        ordinal,
+        former,
+        before,
+      )
+    )
+      throw new ArchitectureConflict(
+        "This planning record was changed elsewhere since. Going back would take that away too, so nothing was changed.",
       );
     // As it was: nothing of it is worked out anew.
     if (former) Object.assign(clear(item), former);

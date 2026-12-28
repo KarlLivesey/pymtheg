@@ -598,7 +598,7 @@ export function Inspector({
         </p>
       )}
       {unsure && (
-        <p role="alert" className="message error-message">
+        <p role="alert" className="message error-message not-known">
           {unsure.isKept
             ? "That was kept, but the record could not be read again."
             : new NotKnown().message}{" "}
