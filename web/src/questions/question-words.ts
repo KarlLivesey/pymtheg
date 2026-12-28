@@ -143,6 +143,10 @@ export function answerWords({
     : { waitsFor, words: `Answered.${seen}` };
 }
 
+/** After an answer, or the asking, that counts though its photos failed. */
+export const photosLeftWords = (why: string) =>
+  `The photos did not go along: ${why.replace(/[.!]*$/, ".")}`;
+
 /** The line below a question in the list. */
 export function rowWords(row: QuestionRow, you: string | null) {
   const { stands, waitsForYou, waitsFor, askedBy, holdsUp, resolved } = row;

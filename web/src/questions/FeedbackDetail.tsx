@@ -77,6 +77,7 @@ export function FeedbackDetail({
     { turnsTotal: talk.total, readAs: you },
     draft,
     onChanged,
+    photos.photos,
   );
   // In a long talk one comes for what was said last, if it waits for one.
   const start = useEffectEvent(() => {

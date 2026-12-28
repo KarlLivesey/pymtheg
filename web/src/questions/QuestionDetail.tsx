@@ -9,6 +9,7 @@ import type {
 } from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
 import { moment } from "../home/moment";
+import { usePhotos } from "../photos/chosen-photos";
 import { Button } from "../ui/Button";
 import { AnswerField } from "./AnswerField";
 import {
@@ -58,11 +59,21 @@ export function QuestionDetail({
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [wants, setWants] = useState<"answer" | "remark" | null>(null);
-  const draft = useAnswerDraft(question);
-  /** Which field is open; words that are not sent keep theirs, whoever says
-   * something meanwhile. */
+  const draft = useAnswerDraft(question),
+    photos = usePhotos(question);
+  /** Which field is open; what is not sent keeps its own, whoever says
+   * something meanwhile. Photos alone answer nothing. */
   const open =
-    wants ?? (draft ? (draft.as === "remark" ? "remark" : "answer") : null);
+    wants ??
+    (draft
+      ? draft.as === "remark"
+        ? "remark"
+        : "answer"
+      : photos.photos.length &&
+          answer &&
+          (!waitsFor || detail.resolved?.isClaim)
+        ? "remark"
+        : null);
   const [last, setLast] = useState<Said>();
   const said = last && stillSaid(last, detail);
   // An agent's word that it is resolved leaves the answer standing, and waits
@@ -98,7 +109,7 @@ export function QuestionDetail({
     setWants(null);
     onChanged();
   };
-  const save = useQuestionSave(detail, draft, onChanged),
+  const save = useQuestionSave(detail, draft, onChanged, photos.photos),
     { isSaving, trouble, send } = save;
   const by = detail.you || !you ? {} : { by: you };
   const why = <SaveTrouble trouble={trouble} />;
@@ -303,6 +314,7 @@ export function QuestionDetail({
             onWrite={() => setWants(isRemark ? "remark" : "answer")}
             onSaved={done}
             save={save}
+            photos={photos}
             by={by}
             trouble={why}
           />

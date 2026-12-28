@@ -1088,6 +1088,19 @@ export interface WrittenMessage {
   /** Those that came with it, and where they are. */
   photos?: PhotoNow[];
 }
+/** What photos without words come with: what they were sent with, where that
+ * is by the same hand. */
+function photoWords(
+  { answers, asked }: Pick<Question, "answers" | "asked">,
+  by: Who,
+) {
+  const { by: before } = answers.at(-1) ?? asked;
+  return before?.name !== by.name || before.is !== by.is
+    ? "Photos"
+    : answers.length
+      ? "Photos with the answer"
+      : "Photos with the question";
+}
 /** Writes under a question, which answers nothing: a remark, asking back, or
  * that it is resolved. It goes into the design folder, and with it into Git,
  * without a change of the plan. */
@@ -1097,17 +1110,18 @@ export async function writeToQuestion(
     by: Who;
     words?: string | undefined;
     does?: Does | undefined;
-    /** Beside words, since 0.9.24 shows a message without any as none. */
+    /** Without words they get some, since 0.9.24 shows a message without any
+     * as none. */
     photos?: readonly NewPhoto[];
     now?: Date;
   },
 ): Promise<WrittenMessage> {
   const id = bare(input.question),
-    words = input.words?.trim(),
+    said = input.words?.trim(),
     { by, does, photos = [] } = input;
-  if (!words && (photos.length || (does !== "resolves" && does !== "opens")))
+  if (!said && !photos.length && does !== "resolves" && does !== "opens")
     throw new PlanVersionError("invalid-input", "Say something: words.");
-  if (words && words.length > 4000)
+  if (said && said.length > 4000)
     throw new PlanVersionError(
       "invalid-input",
       "A message has at most 4,000 characters. Write several.",
@@ -1136,6 +1150,7 @@ export async function writeToQuestion(
         [id],
       );
     const { name, places } = question.talk;
+    const words = said || (photos.length ? photoWords(question, by) : "");
     // Said again, a message says nothing; after another answer it does.
     const last = talkSince(places, name, lastAnswer(answers)?.at ?? "").at(-1);
     const message: Message = {

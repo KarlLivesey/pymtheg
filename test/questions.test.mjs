@@ -3109,6 +3109,42 @@ test("a photo stays on this machine until a person takes it into the design", as
         [page.photos[0].where, page.photosInDesign.count],
         ["design", 1],
       );
+      // An answer and the asking have theirs right under them. What is known of
+      // the photos is judged first; after that what was done counts.
+      const { photos } = drawn(noted),
+        reply = { words: "Left" },
+        asking = (title, more) => sent("/ask", { ask: { title }, ...more });
+      const { refused: asked } = await asking("Which side?", {
+        photos: drawn(Buffer.from("<svg/>")).photos,
+      });
+      assert.equal(asked, "invalid-input");
+      const { saved: side } = await asking("Which side?", { photos });
+      const under = async () =>
+        (await sent(`/one?question=${side.question}`)).talk.messages.map(
+          (one) => [one.words, one.photos.length],
+        );
+      const withQuestion = ["Photos with the question", 1];
+      assert.deepEqual(await under(), [withQuestion]);
+      const lies3 = join(twice, ".pymtheg/shared/talk"),
+        folder = (await readdir(lies3)).find((one) =>
+          one.startsWith(side.question.toLowerCase()),
+        );
+      assert.ok(folder);
+      const aside = join(twice, "aside");
+      await rename(join(lies3, folder), aside);
+      await writeFile(join(lies3, folder), "");
+      const answered = { question: side.question, seen: 0, reply, photos };
+      const { saved: half } = await sent("/answer", answered);
+      assert.deepEqual([half.turn, half.photos], [1, undefined]);
+      assert.ok(half.photosLeft && !half.photosLeft.includes(twice));
+      await rm(join(lies3, folder));
+      await rename(aside, join(lies3, folder));
+      const { question: asideOf } = side;
+      await sent("/write", { question: asideOf, photos });
+      assert.deepEqual(await under(), [
+        ["Photos with the answer", 1],
+        withQuestion,
+      ]);
       // On a design of a later release nobody changes a file of it, whichever
       // way they write; what waits is still read.
       await writeToFeedback({ ...inThird, question, by: claude, words: "Yes" });

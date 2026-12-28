@@ -30,6 +30,13 @@ export function keepPhotos(field: string, photos: readonly ChosenPhoto[]) {
   for (const reader of readers) reader();
   return isKept;
 }
+/** They go along where their words go. */
+export function movePhotos(from: string, to: string) {
+  const photos = photosIn(from);
+  if (!photos.length) return;
+  keepPhotos(from, []);
+  keepPhotos(to, photos);
+}
 const follow = (reader: () => void) => {
   readers.add(reader);
   return () => void readers.delete(reader);

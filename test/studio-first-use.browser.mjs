@@ -165,8 +165,18 @@ try {
   await question.getByRole("button", { name: "That’s me" }).click();
   // Not just any field: the one for the name is there until it is read anew.
   await question.getByLabel("Your answer").fill("By the left");
+  // A photo goes along, and stands right under the answer.
+  await question.locator("input[type=file]").setInputFiles({
+    name: "left.png",
+    mimeType: "image/png",
+    buffer: await page.screenshot(),
+  });
+  await expect(question.getByRole("img", { name: /^Photo 1,/ })).toBeVisible();
   await question.getByRole("button", { name: "Decide" }).click();
   await expect(question).toContainText("Decided: By the left");
+  await expect(
+    question.getByRole("button", { name: /^Photo\. You, .*with the answer/ }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Say something" }).first(),
   ).toBeVisible();

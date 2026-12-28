@@ -7,6 +7,7 @@ import type {
   QuestionPage,
 } from "../../../src/studio/questions-protocol";
 import { api } from "../api";
+import type { ChosenPhoto } from "../photos/draw-anew";
 import type { Draft } from "./answer-drafts";
 
 type Route = "answer" | "take-back" | "write" | "share" | "draft" | "discard";
@@ -26,6 +27,8 @@ export function useQuestionSave(
   draft: Draft | undefined,
   /** Another answer or message was in the way: read again. */
   onStale: () => void,
+  /** Those that go along. */
+  photos: readonly ChosenPhoto[] = [],
 ) {
   const [isSaving, setSaving] = useState(false);
   const [trouble, setTrouble] = useState<(Trouble & { stood: string }) | null>(
@@ -37,6 +40,7 @@ export function useQuestionSave(
     detail.readAs,
     draft?.words,
     draft?.notes?.of,
+    photos.map(({ bytes }) => bytes),
   ]);
   async function send<T>(
     route: Route,

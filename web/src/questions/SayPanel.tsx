@@ -34,6 +34,7 @@ import {
 import { useStaysInSight } from "./in-sight";
 import {
   keepPhotos,
+  movePhotos,
   photosIn,
   readingIt,
   sentPhotos,
@@ -56,31 +57,34 @@ async function takeBackSaid(question: string, by: string | undefined) {
   if ("refused" in result) throw new Error(result.message);
 }
 
-/** The words go along when one says them as the other after all. Where that has
+/** The words and photos go along when one says them as the other after all. Where that has
  * something of its own, or would lose what it has no place for, each stays. */
 function turnInto(next: Saying, about: AskedAbout | null) {
   const said = sayDraft(),
-    asked = askDraft();
+    asked = askDraft(),
+    hasSaid = !!said?.words.trim() || photosIn("say").length > 0,
+    hasAsked = (!!asked && isBegun(asked)) || photosIn("ask").length > 0;
   if (next === "question") {
-    // A question has no place for photos yet.
-    if (photosIn("say").length) return;
-    if (!said?.words.trim() || (asked && isBegun(asked))) return;
-    const [title = "", ...rest] = said.words.trim().split("\n");
-    keepAskDraft({
-      ...notBegun(said.about),
-      title: title.slice(0, 240),
-      situation: [title.slice(240), ...rest].join("\n").trim(),
-    });
+    if (!hasSaid || hasAsked) return;
+    const [title = "", ...rest] = (said?.words ?? "").trim().split("\n");
+    if (said)
+      keepAskDraft({
+        ...notBegun(said.about),
+        title: title.slice(0, 240),
+        situation: [title.slice(240), ...rest].join("\n").trim(),
+      });
     keepSayDraft(null);
+    movePhotos("say", "ask");
   } else {
-    if (said?.words.trim() || !asked || !isBegun(asked) || !isOnlyWords(asked))
-      return;
-    keepSayDraft({
-      ...notSaid(about),
-      about: asked.about,
-      words: [asked.title, asked.situation].filter(Boolean).join("\n"),
-    });
+    if (hasSaid || !hasAsked || (asked && !isOnlyWords(asked))) return;
+    if (asked)
+      keepSayDraft({
+        ...notSaid(about),
+        about: asked.about,
+        words: [asked.title, asked.situation].filter(Boolean).join("\n"),
+      });
     keepAskDraft(null);
+    movePhotos("ask", "say");
   }
 }
 /** An empty line has no words to find it by: then it is the file. */
