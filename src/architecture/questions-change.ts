@@ -63,6 +63,7 @@ import {
   onThisMachine,
   talkName,
   talkPage,
+  allSince,
   talkSince,
   timeAfter,
 } from "./question-talk-files.js";
@@ -1088,23 +1089,25 @@ export interface WrittenMessage {
   /** Those that came with it, and where they are. */
   photos?: PhotoNow[];
 }
-/** What photos without words say: what they belong to, where that is by the
- * same hand. */
+/** What photos without words say. Right after what the same hand asked or
+ * answered they are a part of that; else, a reply perhaps, they are a turn of
+ * their own. */
 function ofPhotos(
-  { answers, asked }: Pick<Question, "answers" | "asked">,
+  { answers, asked, talk }: Pick<Question, "answers" | "asked" | "talk">,
   by: Who,
-  does: Does | undefined,
-): Pick<Message, "words" | "withAnswer"> {
-  const last = answers.at(-1),
-    { by: before } = last ?? asked;
-  if (does || last?.takesBack || !before || !sameWho(before, by))
+): Pick<Message, "words" | "partOf"> {
+  const answer = answers.at(-1),
+    before = answer ?? asked;
+  if (
+    answer?.takesBack ||
+    !before.by ||
+    !sameWho(before.by, by) ||
+    talkSince(talk.places, talk.name, before.at ?? "").length
+  )
     return { words: "Photos" };
-  return last
-    ? {
-        words: "Photos with the answer",
-        ...(last.id === undefined ? {} : { withAnswer: last.id }),
-      }
-    : { words: "Photos with the question" };
+  return answer
+    ? { words: "Photos with the answer", partOf: answer.id ?? answer.at }
+    : { words: "Photos with the question", partOf: "question" };
 }
 /** Writes under a question, which answers nothing: a remark, asking back, or
  * that it is resolved. It goes into the design folder, and with it into Git,
@@ -1156,14 +1159,16 @@ export async function writeToQuestion(
       );
     const { name, places } = question.talk;
     // Said again, a message says nothing; after another answer it does.
-    const last = talkSince(places, name, lastAnswer(answers)?.at ?? "").at(-1);
+    const last = allSince(places, name, lastAnswer(answers)?.at ?? "").at(-1);
     const message: Message = {
       by,
       at: timeOfNext(question, input.now),
       ...(said
         ? { words: said }
         : photos.length
-          ? ofPhotos(question, by, does)
+          ? does
+            ? { words: "Photos" }
+            : ofPhotos(question, by)
           : {}),
       ...(does ? { does } : {}),
       ...notesOf(photos),

@@ -196,8 +196,12 @@ export function talkPage(
   };
 }
 
-/** What was said since `at`, the oldest first. Only those files are read. */
-export function talkSince(
+/** What was said since `at`, the oldest first, for whoever judges the talk:
+ * whose turn it is, who spoke last, whether anything was said since. */
+export const talkSince = (...of: Parameters<typeof allSince>): Message[] =>
+  allSince(...of).filter(({ partOf }) => partOf === undefined);
+/** All that there is to show since `at`. Only those files are read. */
+export function allSince(
   places: readonly TalkPlace[],
   name: string,
   at: string,

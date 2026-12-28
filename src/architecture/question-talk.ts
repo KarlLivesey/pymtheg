@@ -35,9 +35,10 @@ export const messageSchema = z.looseObject({
   /** The record that came of it. */
   became: z.string().max(120).optional(),
   photos: z.array(photoSchema).max(20).optional(),
-  /** Its photos belong to this answer, by its ID: it says nothing of its own
-   * since then. */
-  withAnswer: z.string().max(300).optional(),
+  /** It is a part of an answer, by its ID, or of the "question" itself, and
+   * shows their photos: no turn of the talk, also once the answer is taken
+   * back. It is only shown (`talkSince`). */
+  partOf: z.string().max(300).optional(),
 });
 export type Message = z.infer<typeof messageSchema>;
 

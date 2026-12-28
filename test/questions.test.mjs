@@ -3158,6 +3158,30 @@ test("a photo stays on this machine until a person takes it into the design", as
       });
       assert.equal(back.answer, undefined);
       assert.equal((await under()).length, 2);
+      // Nor are they a reply: asked back, it waits for the same once the answer
+      // is taken back. Without an answer before them they are one.
+      const { saved: lamp } = await asking("Which lamp?", { photos });
+      const stands = async () => {
+        const one = await sent(`/one?question=${lamp.question}&by=Sam`);
+        return [one.waitsFor, one.waitsForYou, one.askedBack];
+      };
+      await writeToQuestion({
+        ...inThird,
+        root: twice,
+        question: lamp.question,
+        by: claude,
+        words: "Which room?",
+        does: "asks-back",
+      });
+      const before = await stands();
+      assert.deepEqual(before.slice(1), [true, true]);
+      const lit = { question: lamp.question, reply: { words: "The blue" } };
+      await sent("/answer", { ...lit, seen: 0, photos });
+      assert.notDeepEqual(await stands(), before);
+      await sent("/take-back", { question: lamp.question, seen: 1 });
+      assert.deepEqual(await stands(), before);
+      await sent("/write", { question: lamp.question, photos });
+      assert.notDeepEqual(await stands(), before);
       // What somebody writes counts.
       const { question: which } = side;
       const again = { question: which, seen: 2, reply: { words: "Right" } };
