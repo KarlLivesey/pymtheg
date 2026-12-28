@@ -62,9 +62,8 @@ export function DesignCall({
       ref={dialog}
       className="design-call"
       aria-label={title}
-      // At the key: a second Escape sends a `cancel` that nobody can prevent.
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && busy) e.preventDefault();
+      onCancel={(e) => {
+        if (busy) e.preventDefault();
       }}
       onClose={close}
     >
