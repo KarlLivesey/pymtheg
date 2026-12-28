@@ -1,5 +1,38 @@
 # Changes
 
+## 0.9.29
+
+Feedback now stands where it was given: on the record, in the plan's list, at the line of a design or of code. You change most of a record on its own page, also what it needs and what it is part of. Questions and answers take photos.
+
+Upgrading from 0.9.27 or 0.9.28 does not change your planning database, and your code is not indexed again.
+
+### Studio
+
+- Feedback about a record stands on its page, under "Said about it", one press from the conversation. In the plan's list an amber flag beside the record's state shows when feedback waits for you, unless the state says "waits for you" already (#2915).
+- Feedback about a line of a design or of code shows as a flag at that line. In a design the flag follows the line while you type. When Studio reads the saved file again, it looks for the line's original words. If they are gone, there twice or too long, there is no flag (#2916, #2917).
+- At the bottom of a design, "3 said here" counts the open feedback in it and lists it, up to 500, also feedback whose line is gone (#2916).
+- On a record's page, feedback about lines of its linked code stands under the link (#2917).
+- On a record's page you change its kind, what it is part of and where its code will be, each with Undo. "Add…" offers what the record does not have yet, such as an owner, a connection or a ticket (#2911, #2918).
+- What a record needs is added and taken off on its page, too. One search finds records, documents and parts of designs. You can undo both adding and taking off (#2918).
+- A record with evidence now also shows when a linked record or document has changed in a way that the evidence does not cover yet, with "Look at the change" (#2918).
+- For a record that is there, the usual "Edit" form leaves its kind, what it is part of, where its code will be and its connections to records and documents to the record's page. Connections to parts of a design that it has already are still checked and changed under "Edit" (#2911, #2918).
+- "Add and go on" in the line for a new record adds it and opens its page. It takes the place of "All fields" (#2911).
+- If the answer to a change you made on a record's page is lost, Studio looks whether the change was kept and says so. Until that is known your words stay in the tab, and the browser asks before you leave. If somebody else changed the record meanwhile, there is no Undo, so that theirs stays (#2918).
+- Questions and answers take photos, as feedback does: up to four with each. They stand right under the question or the answer. A photo alone decides nothing, and Undo of an answer leaves its photos (#2910).
+- Open a photo large to remove it, or to take it into the design, up to 1 MB. Until then the picture stays out of Git. The message that goes into the design has its size, its dimensions and a name made from its contents. Agents that work on the project can read it. Studio warns you that Git keeps a photo for good once it is committed (#2913).
+- If you send the same question again because no answer came, it is asked once, even if somebody has answered it meanwhile (#2914).
+- An open menu keeps its focus and its keys while Studio reads the page again (#2912).
+
+### For scripts
+
+- `POST /api/questions/photo/with-design` in Studio now only says what it would do. Send `isSure: true` to take the photo into the design (#2913).
+
+### Known limits
+
+- Changing a record's group works as before: a lost answer is not looked up, and Undo can take back a change of the group that somebody else made in the same moment (#2918).
+- If two worktrees gave two records the same ID and one was renamed, earlier feedback can show on the wrong one of them (#2915).
+- 0.9.28 and earlier can take the photos of an answer for a new reply. They may then refuse Undo, or name the wrong person as the next to reply (#2910).
+
 ## 0.9.28
 
 Pymtheg has a new logo. In Studio a new record is one line and Enter, the Map shows the records themselves, a file or folder of your code reads as three columns, and photos go with feedback. A record can name its tickets. Before you build something, Pymtheg tells you when it looks built already in another worktree.
