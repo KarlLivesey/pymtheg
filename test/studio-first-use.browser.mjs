@@ -7,6 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { startStudio } from "../dist/studio/server.js";
 import { writeToFeedback } from "../dist/architecture/feedback-change.js";
 import { askQuestion } from "../dist/architecture/questions-change.js";
+import { removePhoto } from "../dist/architecture/photos.js";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -413,21 +414,49 @@ try {
   ).toBeVisible();
   await expect(small).toHaveCount(2);
   // A person takes one into the design, or removes it: what comes of that is
-  // said before.
+  // said before. It is asked of that photo alone: removed elsewhere, no other
+  // takes its place.
+  const takes = large.getByRole("button", { name: "Take it into the design" }),
+    removes = large.getByRole("button", { name: "Remove", exact: true });
   await small.first().click();
-  await large.getByRole("button", { name: "Take it into the design" }).click();
+  await takes.click();
   await expect(large).toContainText("Git keeps it for good");
-  await large.getByRole("button", { name: "Take it into the design" }).click();
-  await expect(large).toContainText("goes with the design");
-  await large.getByRole("button", { name: "Remove" }).click();
+  const by = { name: "Ivy", is: "person" },
+    jumping = new URLSearchParams(new URL(jumps).hash.slice(1)).get("question"),
+    photo = await small.first().getAttribute("data-photo");
+  await removePhoto({ root, question: jumping, photo, by });
+  // The page hears of this at once, and of a file on this machine each minute.
+  await writeToFeedback({
+    root,
+    question: jumping,
+    by,
+    words: "Took one out.",
+  });
+  await expect(large).toHaveCount(0);
+  await expect(thread).toContainText("That photo is not here any more.");
+  await expect(small).toHaveCount(1);
+  // A double click asks, and does nothing.
+  await small.first().click();
+  await takes.dblclick();
+  await expect(large).toContainText("the design has 1 photo with it");
+  await expect(large).toContainText("only on this machine");
+  await large.getByRole("button", { name: "Not now" }).click();
+  await removes.dblclick();
+  await expect(large).toContainText("It goes from this machine, for good");
   await large.getByRole("button", { name: "Keep it" }).click();
-  await large.getByRole("button", { name: "Remove" }).click();
+  await takes.click();
+  await large
+    .locator(".photo-asks")
+    .getByRole("button", { name: "Take it into the design" })
+    .click();
+  await expect(large).toContainText("goes with the design");
+  await removes.click();
   await expect(large).toContainText("Git still has it in its history");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await large.getByRole("button", { name: "Remove it" }).click();
   await expect(large).toHaveCount(0);
   await expect(thread).toContainText("The photo is removed.");
-  await expect(small).toHaveCount(1);
+  await expect(small).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",

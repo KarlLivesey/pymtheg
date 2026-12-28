@@ -126,11 +126,7 @@ export function FeedbackDetail({
       ? ""
       : all;
   return (
-    <PhotoDeedsOf
-      value={
-        isAsked ? null : { by, inDesign: detail.photosInDesign, onChanged }
-      }
-    >
+    <PhotoDeedsOf value={isAsked ? null : { by, onChanged }}>
       <article ref={page} className="question-page" aria-labelledby={titleId}>
         <header>
           <p className="question-meta">

@@ -9,8 +9,11 @@ const read = new Map<string, Promise<string>>();
 /** So many are held; the longest unused goes first. */
 const mostHeld = 40;
 
+export const photoPath = (question: string, file: string) =>
+  `questions/photo?${new URLSearchParams({ question, photo: file }).toString()}`;
+
 export function photoUrl(question: string, file: string): Promise<string> {
-  const path = `questions/photo?${new URLSearchParams({ question, photo: file }).toString()}`;
+  const path = photoPath(question, file);
   const known = read.get(path) ?? bytesOf(path).then(asData);
   read.delete(path);
   read.set(path, known);
