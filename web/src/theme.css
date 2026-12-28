@@ -14,9 +14,6 @@
   --rail-ink-strong: #ffffff;
   --rail-action: #7fe3cf;
   --rail-lichen: #f0c36b;
-  --brand: #45cbb3;
-  --brand-slate: #a9b6d2;
-  --brand-slate-2: #7f8fb0;
 
   /* What everything lies on, and what is written there. */
   --canvas: light-dark(#f3f5f8, #1a1e2b);

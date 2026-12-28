@@ -4,6 +4,7 @@
 // bottom: all five places in reach of the thumb and in sight, which a drawer
 // would hide; the foot is one menu there.
 import { useState, useSyncExternalStore, type ReactNode } from "react";
+import mark from "../../assets/icon.svg";
 import { places, writeAddress, type Place } from "./address";
 import { keepPreference, savedPreference } from "./preferences";
 import { IconButton } from "./ui/IconButton";
@@ -95,11 +96,7 @@ export function Rail({
         title={title}
         onClick={(event) => follow(event, () => onGo("home"))}
       >
-        <svg className="brand-mark" viewBox="0 0 26 26" aria-hidden="true">
-          <path d="M8 14h10v9q0 2-2 2h-6q-2 0-2-2z" className="lowest" />
-          <path d="M1 7h11v9q0 2-2 2H3q-2 0-2-2zM14 7h11v9q0 2-2 2h-7q-2 0-2-2z" />
-          <path d="M7 0h12v8q0 2-2 2H9q-2 0-2-2z" className="newest" />
-        </svg>
+        <img className="brand-mark" src={mark} alt="" />
         <span className="rail-name project-title">{project}</span>
       </a>
       <div className="rail-places">
