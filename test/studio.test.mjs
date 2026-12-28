@@ -495,6 +495,63 @@ test("each design keeps what its last check of each kind found, until it is mend
     await run("bad.pym");
     await rm(join(dir, "m.pym"));
     assert.deepEqual(await known(), []);
+    // What the plan says needs attention rests on the designs too: the list
+    // hears of a change as the record's own page does, and also that it is
+    // taken back; the screens are told.
+    const charge = (answer) =>
+      put("pay.pym", `flow charge() -> Bool { return ${answer}; }`);
+    const get = async (path) => {
+      const response = await fetch(
+        new URL("/api/architecture/" + path, app.url),
+        { headers: { Authorization: "Bearer " + app.token } },
+      );
+      return response.json();
+    };
+    const listed = async () =>
+      (await get("plan-list?view=attention")).items.map(({ id }) => id);
+    const wrong = async () => [
+      await listed(),
+      (await get("record-in-version?id=plan%3AP1")).issues.map((i) => i.kind),
+    ];
+    const save = (revision, id, links) =>
+      studio.savePlanItem(
+        app.service,
+        revision,
+        { ...newPlanItem(id), title: id, acceptance: "It is seen.", links },
+        "Add " + id,
+        new AbortController().signal,
+        undefined,
+        "Test",
+      );
+    await charge(true);
+    const planned = await save("", "P1", [
+      { kind: "depends-on", target: "source:pay.pym#charge" },
+    ]);
+    assert.deepEqual(await wrong(), [[], []]);
+    const { linked } = await app.service.knowledge.looking;
+    const heard = new Promise((resolve) => {
+      const off = studio.subscribe(app.service, (event) => {
+        if (event.kind !== "designs" || event.known.linked === linked) return;
+        off();
+        resolve();
+      });
+    });
+    await charge(false);
+    await heard;
+    const isChanged = [["plan:P1"], ["changed-target"]];
+    assert.deepEqual(await wrong(), isChanged);
+    await save(planned.id, "P2", []);
+    assert.deepEqual(await wrong(), isChanged);
+    // Asked again with nothing new, it does not read the designs again.
+    const { host } = app.service.sources,
+      { project } = host;
+    let reads = 0;
+    host.project = () => (reads++, project());
+    assert.deepEqual(await listed(), ["plan:P1"]);
+    assert.equal(reads, 0);
+    // At once, before any watch has said a word.
+    await charge(true);
+    assert.deepEqual(await wrong(), [[], []]);
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });

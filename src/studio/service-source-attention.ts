@@ -12,11 +12,22 @@ import { StudioError } from "./errors.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import * as sourceCatalogues from "./service-source-catalogue.js";
 
+/** The design files that something was judged by, each with the digest of the
+ * text that was read; null where there was none. */
+export type DesignsRead = Record<string, string | null>;
+/** Says in short how these designs are: another once one of them is. */
+export const designsMark = (read: DesignsRead) =>
+  hash(json(Object.entries(read).sort(([a], [b]) => (a < b ? -1 : 1))));
+
 async function sourceAttentionCatalogue(
   sources: SourceCatalogues,
   plans: Parameters<typeof sourcePlanningIssues>[0],
   signal: AbortSignal,
-): Promise<SourceCatalogue | { unavailable: string }> {
+): Promise<{
+  catalogue: SourceCatalogue | { unavailable: string };
+  /** None where it has to be asked again, whatever they are then. */
+  read?: DesignsRead;
+}> {
   const project = await sources.host.project();
   const files = [
     ...new Set(
@@ -151,8 +162,10 @@ async function sourceAttentionCatalogue(
     unstable.add(relative(sources.root, path));
   if ((await loadConfig(sources.root)).hash !== project.configHash)
     return {
-      unavailable:
-        "Project configuration changed during source attention; retry the check.",
+      catalogue: {
+        unavailable:
+          "Project configuration changed during source attention; retry the check.",
+      },
     };
   for (const file of unstable)
     failures.set(file, "Source changed during this attention check; retry it.");
@@ -177,15 +190,23 @@ async function sourceAttentionCatalogue(
     meaning:
       "Source attention combines independently captured scopes. Each entry retains its snapshot; unavailable scopes do not erase other findings.",
   };
-  return catalogue;
+  // One that no capture has read is as the project had it before all of them:
+  // changed since, it is read again.
+  const before = new Map(project.files.map((file) => [file.path, file.hash])),
+    read: DesignsRead = Object.fromEntries(fileHashes);
+  for (const file of [...files, ...expectedFiles])
+    read[file] ??= missing.has(file) ? null : (before.get(file) ?? "");
+  return { catalogue, read };
 }
 export async function sourceAttention(
   sources: SourceCatalogues,
   plans: Parameters<typeof sourcePlanningIssues>[0],
   signal: AbortSignal,
 ) {
-  return sourcePlanningIssues(
+  const { catalogue, read } = await sourceAttentionCatalogue(
+    sources,
     plans,
-    await sourceAttentionCatalogue(sources, plans, signal),
+    signal,
   );
+  return { issues: sourcePlanningIssues(plans, catalogue), read };
 }

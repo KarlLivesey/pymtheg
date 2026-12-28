@@ -26,7 +26,7 @@ import {
   type OthersHave,
 } from "../architecture/other-worktrees.js";
 import { hasCodeLinkTable } from "../architecture/store-records.js";
-import type { PlanList, RecordInVersion } from "../shared/plan-list.js";
+import type { RecordInVersion } from "../shared/plan-list.js";
 import type { MapTies, PlanMap } from "../shared/plan-map.js";
 import { emptyMap, mapTies, planMap } from "./plan-map.js";
 import { storagePath } from "../storage/local.js";
@@ -53,11 +53,12 @@ import {
   recordIssues,
   recordInVersion,
   type PlanListAsk,
+  type ReadPlanList,
 } from "./service-plan-list.js";
 import type { StudioService } from "./service.js";
 
 export interface PlanAnswers {
-  list: PlanList | null;
+  list: ReadPlanList | null;
   issues: WorkIssue[];
   version: RecordInVersion;
   /** None until the last of them was looked at. */

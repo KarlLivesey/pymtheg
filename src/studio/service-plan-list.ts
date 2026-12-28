@@ -14,6 +14,7 @@ import type {
   RecordInVersion,
 } from "../shared/plan-list.js";
 import { hash } from "../shared/identity.js";
+import { designsMark, type DesignsRead } from "./service-source-attention.js";
 import { ticketPatterns } from "../project/ticket-addresses.js";
 import {
   hasPlanVersionTables,
@@ -72,6 +73,8 @@ export interface PlanListAsk {
   withoutQuestions?: boolean;
   /** Next: with the whole version by its groups. */
   withRoof?: boolean;
+  /** Attention: how the designs are by now (`designsMark`). */
+  designs?: string | undefined;
   offset: number;
   limit: number;
 }
@@ -130,13 +133,15 @@ interface Reading {
     | undefined;
 }
 type Listed = Omit<PlanList, "revision" | "view" | "groups" | "mark">;
+/** With the designs the list of now was made by, for who watches them. */
+export type ReadPlanList = PlanList & { designs?: DesignsRead | undefined };
 
 /** One page, read in the transaction that brought `standing` up to date. */
 export async function planList(
   source: PlanListSource,
   ask: PlanListAsk,
   signal: AbortSignal,
-): Promise<PlanList | null> {
+): Promise<ReadPlanList | null> {
   const { standing } = source;
   const read = await revisionView(source.architecture, ask.revision);
   if (!read) return null;
@@ -152,7 +157,8 @@ export async function planList(
     stateOf: current ? standingOf(standing) : () => undefined,
     group: groupAsked(db, ask.group),
   };
-  let listed: Listed, attention: string | undefined;
+  let listed: Listed & Pick<ReadPlanList, "designs">,
+    attention: string | undefined;
   if (ask.view === "next") {
     await orderStanding(standing, signal);
     const roof = ask.withRoof ? planRoof(standing) : undefined;
@@ -167,6 +173,7 @@ export async function planList(
       ...attentionList(reading),
       withoutCheck: standing.wrong!.withoutCheck,
       ...(current ? { compared: standing.checked?.compared ?? 0 } : {}),
+      ...(current ? { designs: standing.wrong!.designs } : {}),
     };
   } else listed = await recordList(source, reading, signal);
   const { failed, found } = standing.checked ?? {};
@@ -712,8 +719,13 @@ async function findWrong(
     !!ask.withoutCheck,
     current && [standing.mark, standing.checked],
   ]);
-  if (standing.wrong?.from === from) return standing.wrong.key;
-  const { key, issues } = await architectureWorkIssues(
+  const { wrong } = standing;
+  if (
+    wrong?.from === from &&
+    (!current || (wrong.designs && designsMark(wrong.designs) === ask.designs))
+  )
+    return wrong.key;
+  const { key, issues, designs } = await architectureWorkIssues(
     architecture,
     sources,
     view.id,
@@ -731,8 +743,8 @@ async function findWrong(
       : keepWrong(issues, (id, brief, more, drift) =>
           keep.run(id, brief, more, Number(drift)),
         );
-    standing.wrong = { from, key: found, withoutCheck };
-  } else standing.wrong = { ...standing.wrong, from };
+    standing.wrong = { from, key: found, withoutCheck, designs };
+  } else standing.wrong = { ...standing.wrong, from, designs };
   return found;
 }
 
