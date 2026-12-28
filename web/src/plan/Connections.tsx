@@ -14,7 +14,7 @@ import type { WorkIssue } from "../../../src/architecture/work";
 import type { Detail } from "../ArchitectureViewData";
 import { shownRecordId } from "../display";
 import { IconButton } from "../ui/IconButton";
-import { verbOf } from "./AddConnection";
+import { verbOf } from "./verb-of";
 import { aboutPart } from "./DesignParts";
 import { isFocusFree } from "./focus-free";
 import { TargetChange } from "./TargetChange";
@@ -124,6 +124,7 @@ export function Connections({
         kind: edge.kind as PlanConnectionKind,
         target: edge.to,
       });
+      if (looking === lineOf(edge)) look("");
     } catch (e) {
       taken.current = undefined;
       if (isFocusFree()) button.focus();

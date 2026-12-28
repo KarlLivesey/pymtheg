@@ -175,3 +175,72 @@ test("a tab with little room keeps the words of a draft before its photos", asyn
     await rm(temp, { recursive: true, force: true });
   }
 });
+
+test("what changed in a record is told by what each field is, and what has no words is not told", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "pym-changed-test-"));
+  try {
+    const outfile = join(temp, "what-changed.mjs");
+    await build({
+      entryPoints: [resolve("web/src/plan/what-changed.ts")],
+      outfile,
+      bundle: true,
+      platform: "node",
+      format: "esm",
+    });
+    const { whatChanged } = await import(pathToFileURL(outfile).href);
+    const version = (id, data, edges = []) => ({
+      entity: { id, name: data.title ?? id, document: "plan.json" },
+      data,
+      edges,
+    });
+    const record = (more) =>
+      version("plan:R1", {
+        id: "R1",
+        kind: "requirement",
+        title: "Keep it",
+        owner: "unassigned",
+        status: "proposed",
+        detail: "",
+        acceptance: "",
+        evidence: "Seen",
+        evidenceRevision: "one",
+        links: [],
+        ...more,
+      });
+    const says = (was, now) =>
+      whatChanged(was, now, () => "Same name").map(({ says }) => says);
+    assert.deepEqual(says(record({}), record({ evidenceRevision: "two" })), [
+      "Its evidence is about another version of the plan now.",
+    ]);
+    // A field of somebody's own does not stand in the place of one of ours.
+    assert.deepEqual(
+      says(
+        record({ state: "calm" }),
+        record({ state: "calm", status: "accepted" }),
+      ),
+      ["Its state was “proposed”, and is “accepted” now."],
+    );
+    assert.deepEqual(says(record({ state: "calm" }), record({ state: "x" })), [
+      "Its state (its own field) was “calm”, and is “x” now.",
+    ]);
+    assert.deepEqual(
+      says(record({ parent: "plan:A" }), record({ parent: "plan:B" })),
+      ["What it is part of was “Same name (A)”, and is “Same name (B)” now."],
+    );
+    // What a function calls went, and it is written as before.
+    const calls = (unresolved) =>
+      version("function:f", { id: "f" }, [
+        { kind: "calls", targetName: "g", unresolved },
+      ]);
+    assert.deepEqual(says(calls(false), calls(true)), [
+      "It calls “g”, which is not found any more, or there twice.",
+    ]);
+    // Bookkeeping: whoever shows this says that there are no words for it.
+    assert.deepEqual(
+      says(record({}), record({ linkReviewRevision: "two" })),
+      [],
+    );
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});

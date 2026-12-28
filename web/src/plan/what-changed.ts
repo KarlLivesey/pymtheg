@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: MIT
 // What is different between two versions of something a record is connected
-// with, by the names its page uses. What no page shows is left out.
+// with, by the names its page uses. What no page has words for is left out: who
+// finds nothing here says so, and not that nothing is different.
 import {
   planItemSchema,
+  type ArchitectureEdge,
   type ArchitectureEntity,
   type PlanItem,
 } from "../../../src/architecture/schema";
 import { functionDesignOf } from "../../../src/architecture/function-design";
 import { relationshipText } from "../../../src/architecture/relationship-text";
 import { ticketsOf } from "../../../src/shared/ticket-names";
-import { object } from "../ArchitectureViewData";
+import { object } from "../../../src/shared/guards";
+import { shownRecordId } from "../display";
 import { shownState } from "../ui/state";
-import { verbOf } from "./AddConnection";
+import { verbOf } from "./verb-of";
 
 export interface Version {
   entity: ArchitectureEntity;
   data: unknown;
+  /** What it was connected with there, and whether that was there. */
+  edges: ArchitectureEdge[];
 }
 export type Difference =
   /** Told in one sentence. */
@@ -25,7 +30,12 @@ export type Difference =
 
 /** Longer ones, and those of several lines, are shown by their lines. */
 const aSentence = 160;
-type Fields = Record<string, string>;
+/** Compared by what it is; the name is only how that is shown. */
+interface Field {
+  is: string;
+  name: string;
+  value: string;
+}
 
 export function whatChanged(
   before: Version,
@@ -49,10 +59,7 @@ export function whatChanged(
     ) as [string, string];
     return [
       ...moved,
-      ...differences(
-        { "Its title": before.entity.name },
-        { "Its title": after.entity.name },
-      ),
+      ...differences([titleOf(before)], [titleOf(after)]),
       ...(one === other
         ? []
         : relationshipText(one) === relationshipText(other)
@@ -61,19 +68,66 @@ export function whatChanged(
     ];
   }
   const [old, item] = [planned(before), planned(after)];
-  if (old && item)
+  if (old && item) {
+    const called = toldApart([old, item], nameOf);
     return [
       ...moved,
-      ...differences(fieldsOf(old, nameOf), fieldsOf(item, nameOf)),
-      ...connections(old, item, nameOf),
+      ...differences(fieldsOf(old, called), fieldsOf(item, called)),
+      ...evidenceOf(old, item),
+      ...connections(old, item, called),
+      ...lost(before, after),
     ];
+  }
   return [
     ...moved,
     ...differences(
-      { "Its title": before.entity.name, ...itsFields(anyFields(was)) },
-      { "Its title": after.entity.name, ...itsFields(anyFields(now)) },
+      [titleOf(before), ...itsFields(anyFields(was))],
+      [titleOf(after), ...itsFields(anyFields(now))],
     ),
+    ...lost(before, after),
   ];
+}
+
+const titleOf = ({ entity }: Version): Field => ({
+  is: "title",
+  name: "Its title",
+  value: entity.name,
+});
+/** What it is connected with by these versions, each by its name, and with its
+ * ID where another has the same. */
+function toldApart(items: PlanItem[], nameOf: (target: string) => string) {
+  const all = new Set(
+      items.flatMap(({ parent, links }) => [
+        ...(parent ? [parent] : []),
+        ...links.map(({ target }) => target),
+      ]),
+    ),
+    names = [...all].map(nameOf);
+  return (target: string) => {
+    const name = nameOf(target);
+    return names.filter((other) => other === name).length > 1
+      ? `${name} (${shownRecordId(target)})`
+      : name;
+  };
+}
+/** New words say it themselves: they are about the version they were written
+ * in. */
+const evidenceOf = (old: PlanItem, item: PlanItem): Difference[] =>
+  item.evidence === old.evidence &&
+  item.evidenceRevision !== old.evidenceRevision
+    ? [{ says: "Its evidence is about another version of the plan now." }]
+    : [];
+/** What was found there and is not now, or the other way round. */
+function lost(before: Version, after: Version): Difference[] {
+  const keyOf = ({ kind, targetName }: ArchitectureEdge) =>
+      JSON.stringify([kind, targetName]),
+    was = new Map(before.edges.map((edge) => [keyOf(edge), edge.unresolved]));
+  return after.edges
+    .filter((edge) => was.has(keyOf(edge)))
+    .filter((edge) => was.get(keyOf(edge)) !== edge.unresolved)
+    .map(({ kind, targetName, unresolved }) => ({
+      says: `It ${verbOf(kind)} “${targetName}”, which is ${unresolved ? "not found any more, or there twice" : "found now"}.`,
+    }));
 }
 
 const planned = ({ entity, data }: Version) =>
@@ -81,9 +135,9 @@ const planned = ({ entity, data }: Version) =>
     ? planItemSchema.safeParse(data).data
     : undefined;
 
-function fieldsOf(item: PlanItem, nameOf: (target: string) => string): Fields {
+function fieldsOf(item: PlanItem, nameOf: (target: string) => string): Field[] {
   const design = functionDesignOf(item);
-  return {
+  const ours = Object.entries({
     "Its title": item.title,
     "What it says": item.detail,
     "Its kind": item.kind.replaceAll("-", " "),
@@ -102,13 +156,21 @@ function fieldsOf(item: PlanItem, nameOf: (target: string) => string): Fields {
     "What happens then": design?.recovery ?? "",
     "Its evidence": item.evidence,
     "Its tickets": ticketsOf(item).join(", "),
-    ...itsFields(ownFields(item)),
-  };
+  }).map(([name, value]) => ({ is: name, name, value }));
+  const taken = new Set(ours.map(({ name }) => name));
+  return [
+    ...ours,
+    ...itsFields(ownFields(item)).map((field) =>
+      taken.has(field.name)
+        ? { ...field, name: `${field.name} (its own field)` }
+        : field,
+    ),
+  ];
 }
 
 /** What somebody added of their own, or keeps under a name Pymtheg uses for
  * something else. The rest is shown in its place, or is bookkeeping. */
-export const ownFields = (item: PlanItem): Fields =>
+export const ownFields = (item: PlanItem): Field[] =>
   anyFields(
     Object.fromEntries(
       Object.entries(item).filter(
@@ -143,55 +205,53 @@ function connections(
 }
 
 /** Of a record in a form of its own: each value by the names that lead to
- * it, as words. */
-function anyFields(data: unknown, path: readonly string[] = []): Fields {
-  if (Array.isArray(data) && data.every((one) => typeof one !== "object"))
-    return { [nameAt(path)]: data.join(", ") };
-  if (Array.isArray(data) || object(data))
-    return Object.assign(
-      {},
-      ...Object.entries(data).map(([key, value]) =>
-        anyFields(value, [
-          ...path,
-          Array.isArray(data) ? String(Number(key) + 1) : asWords(key),
-        ]),
-      ),
-    ) as Fields;
-  return data === undefined || data === null
-    ? {}
-    : {
-        [nameAt(path)]: typeof data === "string" ? data : JSON.stringify(data),
-      };
+ * it. */
+function anyFields(data: unknown, path: readonly string[] = []): Field[] {
+  const isList = Array.isArray(data);
+  if ((isList && data.some((one) => typeof one === "object")) || object(data))
+    return Object.entries(data as object).flatMap(([key, value]) =>
+      anyFields(value, [...path, isList ? String(Number(key) + 1) : key]),
+    );
+  if (data === undefined || data === null) return [];
+  return [
+    {
+      is: JSON.stringify(path),
+      name: path.map(asWords).join(", ") || "text",
+      value: isList
+        ? data.join(", ")
+        : typeof data === "string"
+          ? data
+          : JSON.stringify(data),
+    },
+  ];
 }
-const nameAt = (path: readonly string[]) => path.join(", ") || "text";
-const itsFields = (fields: Fields): Fields =>
-  Object.fromEntries(
-    Object.entries(fields).map(([name, value]) => [`Its ${name}`, value]),
-  );
+const itsFields = (fields: Field[]): Field[] =>
+  fields.map((field) => ({ ...field, name: `Its ${field.name}` }));
 const asWords = (key: string) =>
   key
     .replaceAll(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replaceAll(/[_-]+/g, " ")
     .toLowerCase();
 
-const differences = (was: Fields, now: Fields): Difference[] =>
-  [...new Set([...Object.keys(was), ...Object.keys(now)])].flatMap(
-    (of): Difference[] => {
-      const one = was[of] ?? "",
-        other = now[of] ?? "";
-      if (one === other) return [];
-      if (
-        [one, other].some((text) => text.length > aSentence || /\n/.test(text))
-      )
-        return [{ of, was: one, now: other }];
-      return [
-        {
-          says: !one
-            ? `${of}: “${other}” is new.`
-            : !other
-              ? `${of} was “${one}”, and nothing is said there now.`
-              : `${of} was “${one}”, and is “${other}” now.`,
-        },
-      ];
-    },
-  );
+const differences = (was: Field[], now: Field[]): Difference[] => {
+  const [before, after] = [was, now].map(
+      (fields) => new Map(fields.map((field) => [field.is, field])),
+    ) as [Map<string, Field>, Map<string, Field>],
+    all = new Map([...before, ...after]);
+  return [...all.values()].flatMap(({ is, name: of }): Difference[] => {
+    const one = before.get(is)?.value ?? "",
+      other = after.get(is)?.value ?? "";
+    if (one === other) return [];
+    if ([one, other].some((text) => text.length > aSentence || /\n/.test(text)))
+      return [{ of, was: one, now: other }];
+    return [
+      {
+        says: !one
+          ? `${of}: “${other}” is new.`
+          : !other
+            ? `${of} was “${one}”, and nothing is said there now.`
+            : `${of} was “${one}”, and is “${other}” now.`,
+      },
+    ];
+  });
+};

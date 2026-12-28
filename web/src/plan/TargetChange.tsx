@@ -3,12 +3,21 @@
 // looked at; or, where it is gone, what it was.
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { entitySchema, planItemSchema } from "../../../src/architecture/schema";
+import {
+  edgeSchema,
+  entitySchema,
+  planItemSchema,
+} from "../../../src/architecture/schema";
+import { writeAddress } from "../address";
 import { api, ApiError } from "../api";
 import { ChangedLines } from "./ChangedLines";
 import { whatChanged, type Version } from "./what-changed";
 
-const versionSchema = z.object({ entity: entitySchema, data: z.unknown() });
+const versionSchema = z.object({
+  entity: entitySchema,
+  data: z.unknown(),
+  edges: edgeSchema.array().default([]),
+});
 /** As it was in one revision; null where it was not there. */
 async function readVersion(
   revision: string | undefined,
@@ -98,7 +107,7 @@ export function TargetChange({
       ) : !was ? (
         <p>How it was then is not kept.</p>
       ) : now ? (
-        <Differences was={was} now={now} nameOf={nameOf} />
+        <Differences was={was} now={now} since={before!} nameOf={nameOf} />
       ) : (
         <AsItWas version={was} />
       )}
@@ -109,14 +118,26 @@ export function TargetChange({
 function Differences({
   was,
   now,
+  since,
   nameOf,
 }: {
   was: Version;
   now: Version;
+  /** The revision of `was`. */
+  since: string;
   nameOf: (target: string) => string;
 }) {
   const found = whatChanged(was, now, nameOf);
-  if (!found.length) return <p>Nothing that one sees of it is different.</p>;
+  if (!found.length)
+    return (
+      <p>
+        Something is different that this page has no words for: in what it uses,
+        or in how it is stored.{" "}
+        <a href={writeAddress({ view: "plan", show: "history", with: since })}>
+          Compare the plan with version {since.slice(0, 8)}
+        </a>
+      </p>
+    );
   return found.map((one, i) =>
     "says" in one ? (
       <p key={i}>{one.says}</p>

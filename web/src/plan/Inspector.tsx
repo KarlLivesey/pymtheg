@@ -49,7 +49,8 @@ import { IconButton } from "../ui/IconButton";
 import { footSigns } from "../Rail";
 import { writeAddress } from "../address";
 import type { IsYours, SaidWaits } from "./slates";
-import { AddConnection, verbOf } from "./AddConnection";
+import { AddConnection } from "./AddConnection";
+import { verbOf } from "./verb-of";
 import { AddToRecord } from "./AddToRecord";
 import { AgreedWords } from "./AgreedWords";
 import { ownFields } from "./what-changed";
@@ -247,9 +248,7 @@ export function Inspector({
   const onEdit = () => whenSaved(openForm);
   const design = functionDesignOf(data);
   const asItem = planItemSchema.safeParse(detail.data).data,
-    others = Object.entries(asItem ? ownFields(asItem) : {}).filter(
-      ([, value]) => value,
-    );
+    others = asItem ? ownFields(asItem).filter(({ value }) => value) : [];
   const own: Record<EditedField, string> = {
     title: text("title"),
     detail: text("detail"),
@@ -837,8 +836,8 @@ export function Inspector({
         }
         onFits={(shown) => {
           // They fit as one saw them, whatever is newer by now: in the open
-          // comparison, where that is still behind.
-          const seen = shown && shown !== revision ? shown : detail.revision;
+          // comparison, or as the page has read them.
+          const seen = shown || detail.revision;
           return change((item) => ({ ...item, linkReviewRevision: seen }), {
             label: `Its connections still fit: ${own.title}`,
             done: `Said that what ${id} is connected with still fits`,
@@ -1053,8 +1052,8 @@ export function Inspector({
           ) : null}
           {others.length > 0 && (
             <dl aria-label="Also written in it">
-              {others.map(([name, value]) => (
-                <div key={name}>
+              {others.map(({ is, name, value }) => (
+                <div key={is}>
                   <dt>{name}</dt>
                   <dd>{value}</dd>
                 </div>
