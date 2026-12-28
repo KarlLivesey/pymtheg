@@ -2011,25 +2011,11 @@
     position: static;
   }
 }
-.architecture-browser.documents-mode {
-  grid-template-columns: minmax(270px, 0.7fr) minmax(450px, 1.3fr);
-}
 /* The owner picker joins the other filters on single-column screens. */
 @media (max-width: 700px) {
   .architecture-browser {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-@media (max-width: 900px) {
-  .architecture-browser.documents-mode {
-    grid-template-columns: 1fr;
-  }
-}
-.architecture-browser.documents-mode[data-none] {
-  grid-template-columns: 1fr;
-}
-.documents-mode[data-none] > .architecture-detail {
-  display: none;
 }
 .try-inputs {
   margin: var(--space-2) var(--space-6) var(--space-4);

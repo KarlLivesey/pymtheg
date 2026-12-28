@@ -18,6 +18,7 @@ import {
 import * as studio from "./service.js";
 import * as queries from "./service-architecture-queries.js";
 import * as sourceCatalogues from "./service-source-catalogue.js";
+import { documentTitles } from "./service-search.js";
 import { sourceContractDetail } from "./service-source-detail.js";
 import { architectureHead } from "../architecture/access.js";
 import { architectureRecordsPage } from "./service-architecture-records.js";
@@ -261,6 +262,17 @@ export async function architectureReadRoutes({
           url.searchParams.get("q") ?? "",
         )
       ).matches,
+    );
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/document-titles"
+  )
+    return send(
+      await documentTitles(
+        service.architecture,
+        url.searchParams.get("revision") ?? "",
+        abortOnClose(res).signal,
+      ),
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/search-page")
     return send(

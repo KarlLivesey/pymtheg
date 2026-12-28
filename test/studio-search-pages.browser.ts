@@ -230,14 +230,13 @@ try {
   });
   await documentsTab.click();
   await expect(clear).toHaveCount(0);
-  const pathsOnly = page.getByRole("checkbox", { name: "Paths only" });
-  await pathsOnly.check();
-  await search.fill("Searchneedle");
-  await expect(page.getByText("No matching documents.")).toBeVisible();
+  await search.fill("Nowhere at all");
+  await expect(
+    page.getByRole("heading", { name: "Nothing matches “Nowhere at all”" }),
+  ).toBeVisible();
   await search.fill("DOC124");
   await expect(page.getByRole("button", { name: /doc124\.md/ })).toBeVisible();
   await clear.click();
-  await expect(pathsOnly).not.toBeChecked();
   await openList(page);
   await expect(search).toHaveValue("Payment");
   await expect(rows).toHaveCount(1);
@@ -306,7 +305,7 @@ try {
   await expect(count).toHaveText("125 records");
   await documentsTab.click();
   await expect(search).toHaveValue("doc124");
-  await expect(count).toHaveText("Showing 1 of 1 document");
+  await expect(count).toHaveText("1 document");
   const documents = page
     .getByRole("list", { name: "Documents", exact: true })
     .getByRole("button");
@@ -322,15 +321,21 @@ try {
   await expect(count).toBeEmpty();
   await expect(documents).toHaveCount(0);
   await retrySearch.click();
-  await expect(count).toHaveText("Showing 100 of 125 documents");
+  await expect(count).toHaveText("100 of 125 documents");
   await expect(documents).toHaveCount(100);
   await more.click();
   await expect(alert).toContainText("Couldn’t load more document matches.");
-  await expect(count).toHaveText("Showing 100 of 125 documents");
+  await expect(count).toHaveText("100 of 125 documents");
   await expect(documents).toHaveCount(100);
   await expect(search).toHaveValue("Searchneedle");
   await retrySearch.click();
-  await expect(count).toHaveText("Showing 125 of 125 documents");
+  await expect(count).toHaveText("125 documents");
+  // What stands at the end of a long list is shown there: the page stays.
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Pymtheg’s own files" }).click();
+  await expect(page.locator("#own-files > summary")).toBeFocused();
+  await expect(page.locator("#own-files")).toBeInViewport({ ratio: 0.95 });
+  await expect(page.locator(".where")).toBeInViewport({ ratio: 1 });
   await expect(documents).toHaveCount(125);
   await expect(alert).toHaveCount(0);
   await expect(more).toHaveCount(0);
@@ -369,7 +374,7 @@ try {
   const named = "Searchneedle 0 mentions B13. See SEARCHNEEDLE again.";
   await change(named);
   await (await lastRead).finished();
-  await expect(count).toHaveText("Showing 125 of 125 documents");
+  await expect(count).toHaveText("125 documents");
   await expect(documents.nth(10)).toBeFocused();
   assert.equal(
     await page.evaluate(() => (window as unknown as { fewest: number }).fewest),
@@ -378,7 +383,7 @@ try {
   // One that no longer matches is gone, and does not come back while the next
   // change is read, nor when that fails.
   await change("Nothing to find.");
-  await expect(count).toHaveText("Showing 124 of 124 documents");
+  await expect(count).toHaveText("124 documents");
   let fail = () => {};
   const failing = new Promise<void>((resolve) => (fail = resolve));
   const searches = /\/api\/architecture\/search-page/;
@@ -392,7 +397,7 @@ try {
   const readAgain = page.waitForRequest(searches);
   await change(named);
   await readAgain;
-  await expect(count).toHaveText("Showing 124 of 124 documents");
+  await expect(count).toHaveText("124 documents");
   await expect(documents).toHaveCount(124);
   fail();
   await expect(alert).toContainText("Search unavailable.");
@@ -400,7 +405,7 @@ try {
   await page.unroute(searches);
   await retrySearch.click();
   await expect(search).toBeFocused();
-  await expect(count).toHaveText("Showing 125 of 125 documents");
+  await expect(count).toHaveText("125 documents");
   await documents.nth(10).focus();
   await page.keyboard.press("Escape");
   await expect(search).toBeFocused();
