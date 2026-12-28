@@ -140,8 +140,9 @@ export function useRecordEdit(
   place: RecordInVersion["place"],
   /** What stands at the top of the record on the screen. */
   top: RefObject<HTMLElement | null>,
-  /** An earlier version is open: what stands there is not what is stored. */
-  isPast: boolean,
+  /** What stands there is of another version than the one that is stored: an
+   * earlier one is open, or was until now. */
+  isOfAnother: boolean,
 ) {
   const [told, setTold] = useState<Partial<Record<EditedField, Told>>>({});
   const [refused, setRefused] = useState<{
@@ -239,7 +240,7 @@ export function useRecordEdit(
   // next one may be kept already.
   const group = place?.group;
   useEffect(() => {
-    if (isPast) return;
+    if (isOfAnother) return;
     const { item } = planEdit(detail);
     for (const field of Object.keys(words) as EditedField[])
       dropIfKept(editOf(id, field), (typed) => {
@@ -248,7 +249,7 @@ export function useRecordEdit(
           ? value === group
           : stored(field, value) === isIn(item, field);
       });
-  }, [detail, id, group, isPast]);
+  }, [detail, id, group, isOfAnother]);
 
   const readOf = (field: EditedField) =>
     field === "group" ? now.current.place?.entry : now.current.detail.revision;
