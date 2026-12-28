@@ -38,7 +38,7 @@ export interface FoundRow extends Findable {
   part?: boolean;
   /** Only the note of the declaration matched. */
   byNote?: boolean;
-  /** What was typed is its name with the path to it. */
+  /** What was typed is its name with the path to it, or its ticket. */
   exact?: boolean;
   /** It leads on from the answers: Enter pressed before them does not mean
    * it. */
@@ -57,6 +57,8 @@ export function recordRow({
   kind,
   status,
   text,
+  ticket,
+  exact,
 }: FoundRecord): FoundRow {
   const short = id.replace(/^plan:/, "");
   return {
@@ -66,7 +68,10 @@ export function recordRow({
     id: short,
     name: name || short,
     names: [short, name, `${short} ${name}`],
-    text,
+    // The beginning of a ticket comes after what is called so itself.
+    ...(ticket ? { path: ticket } : {}),
+    ...(exact ? { exact } : {}),
+    text: ticket ? `Ticket ${ticket}` : text,
     ...(status ? { state: shownItemState(status, kind) } : {}),
     opens: { address: { view: "plan", record: id } },
   };
