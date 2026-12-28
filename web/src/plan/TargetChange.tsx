@@ -127,26 +127,31 @@ function Differences({
   since: string;
   nameOf: (target: string) => string;
 }) {
-  const found = whatChanged(was, now, nameOf);
-  if (!found.length)
-    return (
-      <p>
-        Something is different that this page has no words for: in what it uses,
-        or in how it is stored.{" "}
-        <a href={writeAddress({ view: "plan", show: "history", with: since })}>
-          Compare the plan with version {since.slice(0, 8)}
-        </a>
-      </p>
-    );
-  return found.map((one, i) =>
-    "says" in one ? (
-      <p key={i}>{one.says}</p>
-    ) : (
-      <div key={i}>
-        <p>{one.of} has other words now:</p>
-        <ChangedLines was={one.was} now={one.now} />
-      </div>
-    ),
+  const { told, isMore } = whatChanged(was, now, nameOf);
+  return (
+    <>
+      {told.map((one, i) =>
+        "says" in one ? (
+          <p key={i}>{one.says}</p>
+        ) : (
+          <div key={i}>
+            <p>{one.of} has other words now:</p>
+            <ChangedLines was={one.was} now={one.now} />
+          </div>
+        ),
+      )}
+      {(isMore || !told.length) && (
+        <p>
+          {told.length ? "More" : "Something"} is different that this page has
+          no words for: in what it uses, or in how it is stored.{" "}
+          <a
+            href={writeAddress({ view: "plan", show: "history", with: since })}
+          >
+            Compare the plan with version {since.slice(0, 8)}
+          </a>
+        </p>
+      )}
+    </>
   );
 }
 

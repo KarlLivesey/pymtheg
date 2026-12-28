@@ -1052,8 +1052,8 @@ export function Inspector({
           ) : null}
           {others.length > 0 && (
             <dl aria-label="Also written in it">
-              {others.map(({ is, name, value }) => (
-                <div key={is}>
+              {others.map(({ at, name, value }) => (
+                <div key={at.join()}>
                   <dt>{name}</dt>
                   <dd>{value}</dd>
                 </div>

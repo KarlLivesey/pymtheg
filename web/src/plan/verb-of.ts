@@ -14,6 +14,12 @@ const said: Record<PlanConnectionKind, string> = {
   imports: "imports",
   extends: "extends",
 };
+/** Those that only an imported design has. */
+const others: Record<string, string> = {
+  call: "calls",
+  references: "refers to",
+  "section-of": "is a section of",
+  "declared-in": "is declared in",
+};
 export const verbOf = (kind: string) =>
-  said[kind as PlanConnectionKind] ??
-  (kind === "references" ? "refers to" : kind.replaceAll("-", " "));
+  said[kind as PlanConnectionKind] ?? others[kind] ?? kind.replaceAll("-", " ");

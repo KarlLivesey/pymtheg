@@ -207,8 +207,10 @@ test("what changed in a record is told by what each field is, and what has no wo
         links: [],
         ...more,
       });
-    const says = (was, now) =>
-      whatChanged(was, now, () => "Same name").map(({ says }) => says);
+    const says = (was, now) => {
+      const { told, isMore } = whatChanged(was, now, () => "Same name");
+      return [...told.map(({ says }) => says), ...(isMore ? ["more"] : [])];
+    };
     assert.deepEqual(says(record({}), record({ evidenceRevision: "two" })), [
       "Its evidence is about another version of the plan now.",
     ]);
@@ -227,15 +229,48 @@ test("what changed in a record is told by what each field is, and what has no wo
       says(record({ parent: "plan:A" }), record({ parent: "plan:B" })),
       ["What it is part of was “Same name (A)”, and is “Same name (B)” now."],
     );
+    const needs = (target) =>
+      record({ links: [{ kind: "depends-on", target }] });
+    assert.deepEqual(
+      says(needs("source:a.pym#pay"), needs("source:b.pym#pay")),
+      [
+        "It needs “Same name (a.pym)” no more.",
+        "It needs “Same name (b.pym)” now.",
+      ],
+    );
     // What a function calls went, and it is written as before.
-    const calls = (unresolved) =>
-      version("function:f", { id: "f" }, [
-        { kind: "calls", targetName: "g", unresolved },
+    const calls = (more, data = {}) =>
+      version("function:f", { id: "f", ...data }, [
+        {
+          kind: "call",
+          to: "function:g",
+          targetName: "g",
+          unresolved: false,
+          ...more,
+        },
       ]);
-    assert.deepEqual(says(calls(false), calls(true)), [
+    assert.deepEqual(says(calls({}), calls({ to: "g", unresolved: true })), [
       "It calls “g”, which is not found any more, or there twice.",
     ]);
-    // Bookkeeping: whoever shows this says that there are no words for it.
+    // What is told does not hide what has no words.
+    const isAnother = ["Its description was “Old”, and is “New” now.", "more"];
+    const [old, fresh] = [{ description: "Old" }, { description: "New" }];
+    assert.deepEqual(
+      says(calls({}, old), calls({ to: "function:g2" }, fresh)),
+      isAnother,
+    );
+    const [ab, ba] = [
+      { a: "Nat", b: "Text" },
+      { b: "Text", a: "Nat" },
+    ];
+    assert.deepEqual(
+      says(
+        version("function:f", { ...old, args: ab }),
+        version("function:f", { ...fresh, args: ba }),
+      ),
+      isAnother,
+    );
+    // When it was looked at is no change of it.
     assert.deepEqual(
       says(record({}), record({ linkReviewRevision: "two" })),
       [],
