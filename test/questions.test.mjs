@@ -3162,6 +3162,35 @@ test("a photo stays on this machine until a person takes it into the design", as
       });
       assert.equal(back.answer, undefined);
       assert.equal((await under()).length, 2);
+      // Sent again with its key, a question is the one it was, whatever became
+      // of it, and so are its photos.
+      const key = crypto.randomUUID(),
+        lost = await asking("Which end?", { photos, key });
+      const { question: end } = lost.saved;
+      await answerQuestion({
+        ...inThird,
+        root: twice,
+        question: end,
+        by: claude,
+        reply: { words: "This" },
+      });
+      const { saved: twiceAsked } = await asking("Which end?", { photos, key });
+      assert.deepEqual(
+        [twiceAsked.question, twiceAsked.already, twiceAsked.isOver],
+        [end, true, true],
+      );
+      assert.equal(
+        (await sent(`/one?question=${end}`)).talk.messages.length,
+        1,
+      );
+      const next = { photos, key: crypto.randomUUID() },
+        { saved: rim } = await asking("Which rim?", next);
+      await sent("/withdraw", { question: rim.question });
+      const { saved: same } = await asking("Which rim?", next);
+      assert.deepEqual(
+        [same.question, same.photos?.length, same.photosLeft],
+        [rim.question, 1, undefined],
+      );
       // Nor are they a reply: asked back, it waits for the same once the answer
       // is taken back. Without an answer before them they are one.
       const { saved: lamp } = await asking("Which lamp?", { photos });

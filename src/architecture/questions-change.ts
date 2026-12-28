@@ -229,9 +229,19 @@ function requireRecords(hasRecord: HasRecord, about: readonly string[]) {
       unknown,
     );
 }
-function questionBegins({ ask, by, now }: { ask: Ask; by: Who; now?: Date }) {
+function questionBegins({
+  ask,
+  by,
+  now,
+  key = randomUUID(),
+}: {
+  ask: Ask;
+  by: Who;
+  now?: Date;
+  key?: string | undefined;
+}) {
   const asked = askedFrom(ask, {
-    key: randomUUID(),
+    key,
     by,
     at: (now ?? new Date()).toISOString(),
   });
@@ -252,36 +262,53 @@ export interface AskedQuestion {
   /** Records it is about that do not wait: they are built or settled, or an
    * imported document defines them. */
   notHeld: string[];
-  /** It was asked before and still waits: nothing was saved. */
+  /** It was asked before: nothing was saved. */
   already: boolean;
+  /** Asked before with the same key, and it waits for nobody any more. */
+  isOver?: true;
   revision: string;
 }
 /** Asks a question. Where the asker says that they wait, the records it is
  * about and still to do depend on it from now on, and it joins the open
  * version with them. */
 export async function askQuestion(
-  input: WriteInput & { ask: Ask; by: Who; now?: Date },
+  input: WriteInput & {
+    ask: Ask;
+    by: Who;
+    now?: Date;
+    /** Its own from before it is sent, for somebody who may not hear what
+     * became of it: sent again it is the same question, whatever was done
+     * with it meanwhile. */
+    key?: string | undefined;
+  },
 ): Promise<AskedQuestion> {
   const { title, situation } = input.ask,
     { asked, turn, about } = questionBegins(input);
   const saved = await onNewestPlan(async () => {
     const found = await reading(input, (now) => {
-      requireRecords(inPlan(now), about);
+      const { revision } = now.plan;
+      let same: string | undefined;
       for (const record of now.plan.records.ofKinds(questions)) {
-        if (record.title !== title || record.detail !== situation) continue;
+        const { id } = record;
+        if (input.key && questionFields(record).asked.key === input.key)
+          return { id, already: true, revision };
+        if (same || record.title !== title || record.detail !== situation)
+          continue;
         const before = questionFrom(now, record);
         if (
           before.stands === "waits" &&
           !before.answers.length &&
           sameTurn(turnsOf(before.asked, [])[0]!, turn)
         )
-          return { id: record.id, already: true, revision: now.plan.revision };
+          same = id;
       }
+      requireRecords(inPlan(now), about);
+      if (same) return { id: same, already: true, revision };
       return {
         id: freeId(now, (n) => `Q${n}`),
         already: false,
         held: heldFrom(now, turn, about),
-        revision: now.plan.revision,
+        revision,
       };
     });
     const { id, already, held = [], revision } = found;
@@ -319,6 +346,7 @@ export async function askQuestion(
     holdsUp,
     notHeld: saved.notHeld,
     already: saved.already,
+    ...(saved.already && waitsFor === undefined ? { isOver: true } : {}),
     revision: saved.revision,
   };
 }
@@ -1107,8 +1135,12 @@ function ofPhotos(
     return { words: "Photos" };
   return answer
     ? { words: "Photos with the answer", partOf: answer.id ?? answer.at }
-    : { words: "Photos with the question", partOf: "question" };
+    : withQuestion;
 }
+const withQuestion = {
+  words: "Photos with the question",
+  partOf: "question",
+};
 /** Writes under a question, which answers nothing: a remark, asking back, or
  * that it is resolved. It goes into the design folder, and with it into Git,
  * without a change of the plan. */
@@ -1121,6 +1153,8 @@ export async function writeToQuestion(
     /** Without words they get some, since 0.9.24 shows a message without any
      * as none. */
     photos?: readonly NewPhoto[];
+    /** The photos are the question's own, whatever was said since. */
+    isOfAsking?: boolean;
     now?: Date;
   },
 ): Promise<WrittenMessage> {
@@ -1137,6 +1171,29 @@ export async function writeToQuestion(
   const written = await reading(input, (now) => {
     const question = findQuestion(now, id);
     const { setAside, answers, isOther, resolved } = question;
+    const { name, places } = question.talk;
+    const message: Message = {
+      by,
+      at: timeOfNext(question, input.now),
+      ...(said
+        ? { words: said }
+        : photos.length
+          ? input.isOfAsking
+            ? withQuestion
+            : does
+              ? { words: "Photos" }
+              : ofPhotos(question, by)
+          : {}),
+      ...(does ? { does } : {}),
+      ...notesOf(photos),
+    };
+    const photosHere = () => photosNow(now.root, id, name, message);
+    // The question's own are shown once, whatever became of it since.
+    if (
+      input.isOfAsking &&
+      allSince(places, name, "").some((one) => sameTurn(one, message))
+    )
+      return { isNew: false, photos: photosHere() };
     if (setAside || isOther)
       throw new PlanVersionError(
         "invalid-input",
@@ -1157,29 +1214,15 @@ export async function writeToQuestion(
         `${id} is not marked as resolved.`,
         [id],
       );
-    const { name, places } = question.talk;
     // Said again, a message says nothing; after another answer it does.
     const last = allSince(places, name, lastAnswer(answers)?.at ?? "").at(-1);
-    const message: Message = {
-      by,
-      at: timeOfNext(question, input.now),
-      ...(said
-        ? { words: said }
-        : photos.length
-          ? does
-            ? { words: "Photos" }
-            : ofPhotos(question, by)
-          : {}),
-      ...(does ? { does } : {}),
-      ...notesOf(photos),
-    };
     // To another checkout's question it goes there first, and into the design
     // from there.
     const base = question.owner ? onThisMachine : inDesign;
     const isNew = withPhotosKept(now.root, name, photos, () =>
       addNext({ root: now.root, base }, name, message, last),
     );
-    return { isNew, photos: photosNow(now.root, id, name, message) };
+    return { isNew, photos: photosHere() };
   });
   const { waitsFor, askedIn } = await afterwards(input, id);
   return {
