@@ -12,17 +12,30 @@ import { SaidRows } from "./SaidRows";
 import { asYou, useYourName } from "./your-name";
 
 const most = 500;
-/** What was said in a file, by its path in the project; null while none is
- * to be read. */
-export function useSaidIn(file: string | null, round: string) {
-  const as = asYou(useYourName());
+/** What was said in a file, by its path in the project, or in those that a
+ * record is linked to; null while nothing is to be read. */
+export function useSaidIn(
+  of: { file: string } | { links: string } | null,
+  round: string,
+) {
+  const as = asYou(useYourName()),
+    asked = of && `${new URLSearchParams(of)}`;
   return useRead<SaidPage>(
-    file &&
-      `questions/said?file=${encodeURIComponent(file)}&limit=${most}${as}`,
+    asked && `questions/said?${asked}&limit=${most}${as}`,
     round,
-    file && file + as,
+    asked && asked + as,
   ).value;
 }
+/** Where in a file one is, as the server found it. */
+export const whereIn = ({ places = [] }: SaidRow, file: string) =>
+  places
+    .filter(({ path }) => path === file)
+    .map(({ text, line, nowAt }) =>
+      text === undefined
+        ? "of the whole file"
+        : placeWords(text, line === undefined ? (nowAt ?? []) : [line]),
+    )
+    .join(", ");
 /** The words of the lines that one is about. */
 export const linesSaidOf = ({ places = [] }: SaidRow): string[] =>
   places.flatMap(({ text }) => (text === undefined ? [] : [text]));

@@ -25,6 +25,8 @@ import { Menu } from "./ui/Menu";
 import { StateMark } from "./ui/StateMark";
 import { tellDone } from "./ui/undo";
 import { shownState } from "./ui/state";
+import { SaidOfLink } from "./questions/SaidInCode";
+import { useSaidIn } from "./questions/SaidInFile";
 import { WhyOfLink } from "./questions/WhyOfCode";
 import { SaveButton, useSavingWaits } from "./SaveButton";
 
@@ -45,6 +47,7 @@ export function RecordCodeLinks({
   never,
   isAsked,
   planned,
+  saidRound,
 }: {
   onOpenCode: OpenCode;
   record: string;
@@ -54,6 +57,8 @@ export function RecordCodeLinks({
   changes?: number;
   /** Code never carries this kind: shown only where some is linked. */
   never: boolean;
+  /** Another number whenever something may have been said of the code. */
+  saidRound: string;
   /** One wants to link some: shown though there is nothing to tell. */
   isAsked: boolean;
   /** Where the plan has it: shown until code is linked there. */
@@ -276,6 +281,11 @@ export function RecordCodeLinks({
     shownLinks = (current ?? previous)?.links ?? null,
     links = reading && !shownLinks?.links.length ? null : shownLinks,
     error = [editError, current?.error].filter(Boolean).join(" ");
+  const files = [...new Set(links?.links.map(({ path }) => path))].join("\n"),
+    said = useSaidIn(
+      files ? { links: recordId(record) } : null,
+      `${saidRound} ${files}`,
+    );
   function removalControls(link: Links["links"][number]) {
     if (removing === link.id) return <span role="status">Removing link…</span>;
     const open =
@@ -485,6 +495,14 @@ export function RecordCodeLinks({
                   )}
                 {link.state === "changed" && (
                   <LinkedCodeDifference link={link.id} readKey={current?.key} />
+                )}
+                {link.ref && (
+                  <SaidOfLink
+                    symbol={link.ref}
+                    file={link.path}
+                    said={said}
+                    round={saidRound}
+                  />
                 )}
                 {link.ref && askedOf === link.id && (
                   <WhyOfLink
