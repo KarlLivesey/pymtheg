@@ -190,12 +190,14 @@ try {
   isAway = false;
   // A press before the page has heard that this one came to nothing does
   // nothing: one presses again.
-  await expect(async () => {
-    await lookAgain.press("Enter", { timeout: 500 }).catch(() => {});
-    await expect(
-      page.getByText(/^Took off what .* satisfies: Keep orders/),
-    ).toBeVisible({ timeout: 500 });
-  }).toPass();
+  await expect
+    .poll(async () => {
+      await lookAgain.evaluateAll<void, HTMLElement>((all) => all[0]?.click());
+      return page
+        .getByText(/^Took off what .* satisfies: Keep orders/)
+        .isVisible();
+    })
+    .toBe(true);
   await expect(page.getByText(/not kept/i)).toHaveCount(0);
   // The keyboard goes on from the record, which has no other connection.
   await expect(takeOff).toHaveCount(0);
@@ -351,7 +353,9 @@ try {
   await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
   accepted.release();
   await expect(
-    page.getByText("The change before it was not kept, so this was not either."),
+    page.getByText(
+      "The change before it was not kept, so this was not either.",
+    ),
   ).toBeVisible();
   assert.equal((await stored()).item.status, "proposed");
   await page.getByRole("button", { name: "Throw it away" }).click();

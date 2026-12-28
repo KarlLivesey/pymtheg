@@ -553,9 +553,10 @@ export function Inspector({
                   ariaLabel="Change status"
                   title={
                     savingWaits ??
+                    notNow ??
                     `Its own status: ${shownState(ownStatus).word}`
                   }
-                  disabled={blocked || !!savingWaits}
+                  disabled={!!(savingWaits ?? notNow)}
                   intro={
                     setWord === shownWord
                       ? undefined
@@ -717,6 +718,7 @@ export function Inspector({
             stands={stands}
             accept={() => keep("status", "accepted", ownStatus)}
             blocked={blocked}
+            isHeld={!!notNow}
             onEdit={onEdit}
             inspect={inspect}
             goTo={goTo}
@@ -828,12 +830,13 @@ export function Inspector({
           })
         }
         onFits={() =>
-          change((item) => ({ ...item, linkReviewRevision: revision }), {
+          // They fit as they were read, whatever is newer by now.
+          change((item) => ({ ...item, linkReviewRevision: detail.revision }), {
             label: `Its connections still fit: ${own.title}`,
             done: `Said that what ${id} is connected with still fits`,
           })
         }
-        editable={!blocked && !past && !entity.conflictOf}
+        editable={!notNow}
         link={link}
         few={(label, rows) => <Few label={label}>{rows}</Few>}
       />
