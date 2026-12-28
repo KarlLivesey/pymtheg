@@ -2,12 +2,11 @@
 // A question that is written and not asked yet. It is begun with the first
 // change of anything in it, and stays in this tab until it is asked: over a
 // closed dialog, a failed save and a reload.
-import { useSyncExternalStore } from "react";
-import { keepWordsInTab, readFromTab } from "../tab-store";
+import { draftsIn, type Written } from "../drafts";
 import type { AskedAbout } from "./asked-about";
 
-export interface AskDraft {
-  title: string;
+/** Its words are the question itself. */
+export interface AskDraft extends Written {
   situation: string;
   /** A name, or one of a kind. */
   target: string;
@@ -17,7 +16,7 @@ export interface AskDraft {
   about: AskedAbout | null;
 }
 export const notBegun = (about: AskedAbout | null): AskDraft => ({
-  title: "",
+  words: "",
   situation: "",
   target: "agent",
   choices: [],
@@ -30,25 +29,16 @@ export const isOnlyWords = ({ choices, waits, target }: AskDraft) =>
   !choices.length && !waits && target === notBegun(null).target;
 /** Whether something of it would be missed. */
 export const isBegun = (one: AskDraft) =>
-  !!one.title.trim() || !!one.situation.trim() || !isOnlyWords(one);
+  !!one.words.trim() ||
+  !!one.situation.trim() ||
+  !!one.photos?.length ||
+  !isOnlyWords(one);
 
-const kept = readFromTab("ask") as Partial<AskDraft> | null;
-let draft: AskDraft | null = kept && { ...notBegun(null), ...kept };
-const readers = new Set<() => void>();
-function follow(reader: () => void) {
-  readers.add(reader);
-  return () => void readers.delete(reader);
-}
-/** The one that is begun, the same in every dialog. */
-export const useAskDraft = () => useSyncExternalStore(follow, () => draft);
-
-export const askDraft = () => draft;
-export function keepAskDraft(next: AskDraft | null) {
-  draft = next;
-  keepWordsInTab("ask", next);
-  for (const reader of readers) reader();
-}
-/** Clears what was sent, and nothing that was written since. */
-export function dropAskDraft(sent: AskDraft) {
-  if (draft === sent) keepAskDraft(null);
-}
+/** The one there is, the same in every panel. It is kept also when only what
+ * it is about was taken off. */
+export const asked = "question";
+export const askDrafts = draftsIn<AskDraft>("asked", { isGone: () => false });
+askDrafts.takeOver("ask", asked, (draft) => {
+  const { title, ...rest } = draft as AskDraft & { title: string };
+  return { ...notBegun(null), ...rest, words: title };
+});

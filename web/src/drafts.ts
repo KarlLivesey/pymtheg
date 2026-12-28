@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 import type { ChosenPhoto } from "./photos/draw-anew";
 import {
   hasPhotosInTab,
+  keepInTab,
   keepWordsInTab,
   keepPhotosInTab,
   readFromTab,
@@ -102,6 +103,13 @@ export function draftsIn<T extends Written>(
         : !drafts[of]?.photos?.length || hasPhotosInTab(photosOf(of))
           ? "all"
           : "words",
+    /** Takes over, once, the draft that releases up to 0.9.26 kept under a name
+     * of its own. */
+    takeOver: (before: string, of: string, as: (draft: object) => T) => {
+      const draft = readFromTab(before);
+      if (draft && !drafts[of]) keep(of, as(draft));
+      keepInTab(before, null);
+    },
     /** Gives back what was sent, unless something was written since. */
     restore: (of: string, draft: T) => {
       if (!drafts[of]) keep(of, draft);

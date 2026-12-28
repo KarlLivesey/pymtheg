@@ -11,15 +11,26 @@ import type {
 } from "../../../src/architecture/questions-change";
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import type { Shared } from "../../../src/architecture/questions-drafts";
+import type { PhotosUnder } from "../../../src/architecture/photos-under";
+import { sentPhotos, usePhotos } from "../photos/chosen-photos";
+import { PhotoField, whoReads } from "../photos/PhotoField";
 import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
 import {
+  answerDrafts,
   dropAnswerDraft,
   keepAnswerDraft,
+  leftPhotos,
+  type Draft,
   useAnswerDraft,
 } from "./answer-drafts";
 import { begunNow, waysOf, type Way } from "./answer-ways";
-import { answerWords, forWhom, type Said } from "./question-words";
+import {
+  answerWords,
+  forWhom,
+  photosLeftWords,
+  type Said,
+} from "./question-words";
 import { useStaysInSight } from "./in-sight";
 import type { QuestionSave } from "./useQuestionSave";
 
@@ -52,11 +63,19 @@ export function AnswerField({
   const field = useRef<HTMLTextAreaElement>(null);
   const [isLeft, setLeft] = useState(false);
   const draft = useAnswerDraft(question);
+  const photos = usePhotos<Draft>(answerDrafts, question, () => ({
+    as: begunNow(detail, isRemark),
+    seen: turnsTotal,
+    words: "",
+  }));
   const words = draft?.words ?? "",
-    own = words.trim();
-  const staysInSight = useStaysInSight(field, words);
+    own = words.trim(),
+    many = photos.photos.length,
+    isBegun = !!own || many > 0,
+    along = sentPhotos(photos.photos);
+  const staysInSight = useStaysInSight(field, `${words}${many || ""}`);
   // Nothing but blanks is not begun yet.
-  const begun = own && draft ? draft.as : begunNow(detail, isRemark);
+  const begun = isBegun && draft ? draft.as : begunNow(detail, isRemark);
   // Words that were only here: those notes go once these are said.
   const kept = own ? draft?.notes : undefined,
     here = detail.onlyHereIds ?? detail.onlyHere?.map((note) => note.id);
@@ -68,8 +87,9 @@ export function AnswerField({
     keepAnswerDraft(question, {
       ...(next.trim() && kept ? { notes: kept } : {}),
       as: begun,
-      seen: own && draft ? draft.seen : turnsTotal,
+      seen: isBegun && draft ? draft.seen : turnsTotal,
       words: next,
+      photos: photos.photos,
     });
   };
   const saved = (said: Said) => {
@@ -77,12 +97,22 @@ export function AnswerField({
     onSaved(said);
   };
 
-  const answered = (result: AnsweredQuestion) =>
+  /** The answer counts, also where its photos did not go along: they stay in
+   * the field, to be sent as a message. */
+  const answered = (result: AnsweredQuestion & PhotosUnder) => {
+    const left = result.photosLeft,
+      said = answerWords(result);
     saved({
-      ...answerWords(result),
+      ...said,
+      ...(left === undefined
+        ? {}
+        : { words: `The answer is saved. ${photosLeftWords(left)}` }),
       turns: result.turn,
-      messages: talk.total,
+      messages: talk.total + (result.photos ? 1 : 0),
     });
+    if (left !== undefined)
+      answerDrafts.giveBack(question, leftPhotos(draft, result.turn));
+  };
   const wrote = (
     asksBack: boolean,
     { waitsFor: next, already }: WrittenMessage,
@@ -108,6 +138,7 @@ export function AnswerField({
         ...(choice === undefined ? {} : { choice }),
         drafts: of.map(({ id: one }) => one),
         seen: turnsTotal,
+        ...along,
         ...by,
       },
       (shared) => {
@@ -117,9 +148,9 @@ export function AnswerField({
     );
   function answer(reply: Reply) {
     if (notes) return share("answer", reply.choice);
-    void send<AnsweredQuestion>(
+    void send<AnsweredQuestion & PhotosUnder>(
       "answer",
-      { question, reply, seen: turnsTotal, ...by },
+      { question, reply, seen: turnsTotal, ...along, ...by },
       answered,
     );
   }
@@ -130,29 +161,33 @@ export function AnswerField({
       "write",
       {
         question,
-        words: own,
+        ...(own ? { words: own } : {}),
         ...(does === "asks-back" ? { does } : {}),
+        ...along,
         ...by,
       },
       (result) => wrote(does === "asks-back", result),
     );
   }
+  const saving = isSaving ? "Saving…" : photos.reason;
+  /** A photo says something by itself, and decides nothing. */
+  const reasonFor = (does: Way["does"]) =>
+    saving ?? (own || (many && does !== "answer") ? undefined : "Write first");
   const take = ({ does }: Way) => {
-    if (!own) field.current?.focus();
+    if (reasonFor(does)) field.current?.focus();
     else if (does === "answer") answer({ words: own });
     else say(does);
   };
   const [first, beside] = waysOf(detail, begun);
+  const isReady = ({ does }: Way) => !!own || (many > 0 && does !== "answer");
   const latest = turns[0];
-  const saving = isSaving ? "Saving…" : undefined;
-  const reason = saving ?? (own ? undefined : "Write first");
   return (
     <div className="answer-field" aria-busy={isSaving}>
-      {own && draft && turnsTotal > draft.seen && latest && (
+      {isBegun && draft && turnsTotal > draft.seen && latest && (
         <p className="answer-news" role="status">
           {latest.by.name}{" "}
           {latest.takesBack ? "took an answer back" : "answered"} while you were
-          writing. Your words are kept.
+          writing. What you have here is kept.
         </p>
       )}
       {offer && (
@@ -161,8 +196,9 @@ export function AnswerField({
             <li key={choice.id}>
               <button
                 type="button"
-                aria-disabled={isSaving || undefined}
+                aria-disabled={!!saving || undefined}
                 onClick={() =>
+                  !saving &&
                   answer({
                     choice: choice.id,
                     ...(own ? { words: own } : {}),
@@ -204,6 +240,7 @@ export function AnswerField({
                 as: begun,
                 seen: turnsTotal,
                 words: notes.before,
+                photos: photos.photos,
               });
               setLeft(true);
               // Once the words about it are there, to be read with it.
@@ -226,46 +263,48 @@ export function AnswerField({
             ? "Something else, or a word with a choice"
             : "Your answer"}
       </label>
-      <textarea
-        id={id}
-        ref={field}
-        className="text-input"
-        aria-describedby={notes || isLeft ? `${id}-from` : undefined}
-        rows={2}
-        maxLength={4000}
-        placeholder={
-          isRemark
-            ? "It decides nothing…"
-            : offer
-              ? "Or say it in your own words…"
-              : "Say it in your own words…"
-        }
-        value={words}
-        readOnly={isSaving}
-        onFocus={staysInSight}
-        onChange={(event) => {
-          write(event.target.value);
-          onWrite();
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
-            return;
-          event.preventDefault();
-          take(first);
-        }}
-      />
+      <PhotoField photos={photos} isSaving={isSaving}>
+        <textarea
+          id={id}
+          ref={field}
+          className="text-input"
+          aria-describedby={notes || isLeft ? `${id}-from` : undefined}
+          rows={2}
+          maxLength={4000}
+          placeholder={
+            isRemark
+              ? "It decides nothing…"
+              : offer
+                ? "Or say it in your own words…"
+                : "Say it in your own words…"
+          }
+          value={words}
+          readOnly={isSaving}
+          onFocus={staysInSight}
+          onChange={(event) => {
+            write(event.target.value);
+            onWrite();
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
+              return;
+            event.preventDefault();
+            take(first);
+          }}
+        />
+      </PhotoField>
       {trouble}
       <div className="answer-actions">
         <span>
           {isSaving
             ? "Saving…"
-            : `All who have the project ${notes ? "will read" : "read"} it.${offer && own ? " Your words go along with a choice." : ""}`}
+            : `${whoReads(many, !!notes)}${offer && (own || many) ? ` Your ${many ? (own ? "words and photos" : "photos") : "words"} go along with a choice.` : ""}`}
         </span>
         {onKeep && (
           <Button
             reason={saving}
             onClick={() => {
-              write("");
+              dropAnswerDraft(question, draft);
               onKeep();
             }}
           >
@@ -273,13 +312,13 @@ export function AnswerField({
           </Button>
         )}
         {beside && (
-          <Button reason={reason} onClick={() => take(beside)}>
+          <Button reason={reasonFor(beside.does)} onClick={() => take(beside)}>
             {beside.label}
           </Button>
         )}
         <Button
-          look={own ? "primary" : "secondary"}
-          reason={reason}
+          look={isReady(first) ? "primary" : "secondary"}
+          reason={reasonFor(first.does)}
           title={withMod("Enter")}
           onClick={() => take(first)}
         >

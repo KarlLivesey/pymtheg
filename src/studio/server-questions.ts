@@ -45,6 +45,7 @@ import {
   removePhoto,
   takePhotoIntoDesign,
 } from "../architecture/photos.js";
+import { withPhotosUnder } from "../architecture/photos-under.js";
 import { readQuestion } from "../architecture/questions-read.js";
 import { whyOf } from "../architecture/questions-why.js";
 import { personInStudio } from "../architecture/recent-saves.js";
@@ -77,7 +78,6 @@ const change = {
   seen: z.number().int().min(0),
   evenIfBuilt: z.boolean().default(false),
 };
-const answerSchema = z.object({ ...change, reply: replySchema }).strict();
 const takeBackSchema = z
   .object({ ...change, seen: change.seen.optional() })
   .strict();
@@ -87,6 +87,9 @@ const photosSchema = z
   .array(z.object({ data: z.base64().min(1) }).strict())
   .max(mostPhotos)
   .default([]);
+const answerSchema = z
+  .object({ ...change, reply: replySchema, photos: photosSchema })
+  .strict();
 const saySchema = z
   .object({
     by: own.by,
@@ -95,7 +98,9 @@ const saySchema = z
     photos: photosSchema,
   })
   .strict();
-const questionSchema = z.object({ ask: askSchema, by: own.by }).strict();
+const questionSchema = z
+  .object({ ask: askSchema, by: own.by, photos: photosSchema })
+  .strict();
 const withdrawSchema = z.object(own).strict();
 const messageSchema = z
   .object({
@@ -119,6 +124,7 @@ const shareSchema = z
     as: z.enum(["answer", "remark", "asks-back"]),
     choice: z.string().max(40).optional(),
     drafts,
+    photos: photosSchema,
   })
   .strict();
 const pageSchema = z.object({
@@ -251,20 +257,28 @@ export async function questionsRoute({
     }
     if (req.method !== "POST") return false;
     if (url.pathname === "/api/questions/answer") {
-      const { by, ...answer } = await sent(req, answerSchema);
+      const { photos, ...answer } = await sent(req, answerSchema, withPhotos);
+      const by = whoDoes(answer.by);
       const result: AnswerResult = {
-        saved: await answerQuestion({
-          ...changing,
-          ...answer,
-          by: whoDoes(by),
-        }),
+        saved: await withPhotosUnder(
+          { ...input, by, photos: photosOf(photos) },
+          () => answerQuestion({ ...changing, ...answer, by }),
+        ),
       };
       return send(result);
     }
     if (url.pathname === "/api/questions/ask") {
-      const { by, ask } = await sent(req, questionSchema);
+      const { photos, ask, ...said } = await sent(
+        req,
+        questionSchema,
+        withPhotos,
+      );
+      const by = whoDoes(said.by);
       const result: AskResult = {
-        saved: await askQuestion({ ...changing, ask, by: whoDoes(by) }),
+        saved: await withPhotosUnder(
+          { ...input, by, photos: photosOf(photos) },
+          () => askQuestion({ ...changing, ask, by }),
+        ),
       };
       return send(result);
     }
@@ -367,9 +381,18 @@ export async function questionsRoute({
       return send(result);
     }
     if (url.pathname === "/api/questions/share") {
-      const { by, ...shared } = await sent(req, shareSchema);
+      const { by, photos, ...shared } = await sent(
+        req,
+        shareSchema,
+        withPhotos,
+      );
       const result: ShareResult = {
-        saved: await shareDraft({ ...changing, ...shared, by: whoDoes(by) }),
+        saved: await shareDraft({
+          ...changing,
+          ...shared,
+          photos: photosOf(photos),
+          by: whoDoes(by),
+        }),
       };
       return send(result);
     }

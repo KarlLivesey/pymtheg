@@ -154,5 +154,5 @@ export function PhotoField({
 }
 
 /** Who gets what is sent, for beside the button that sends it. */
-export const whoReads = (photos: number) =>
-  `All who have the project read it.${photos ? ` The ${photos > 1 ? "photos stay" : "photo stays"} on this machine.` : ""}`;
+export const whoReads = (photos: number, isYetTo = false) =>
+  `All who have the project ${isYetTo ? "will read" : "read"} it.${photos ? ` The ${photos > 1 ? "photos stay" : "photo stays"} on this machine.` : ""}`;

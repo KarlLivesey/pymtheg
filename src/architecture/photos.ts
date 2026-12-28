@@ -26,7 +26,7 @@ import {
   bringTalk,
   feedbackName,
   inDesign,
-  talkSince,
+  allSince,
   writeTalkBytes,
   type TalkPlace,
 } from "./question-talk-files.js";
@@ -63,7 +63,7 @@ function find(now: Reading, input: OfPhoto): Found {
     id = record.id;
     ({ name: folder, places } = talk);
     isHere = isInPlan;
-    said = talkSince(places, folder, "");
+    said = allSince(places, folder, "");
   } else {
     const one = feedbackNamed(root, given);
     ({ id, folder, places } = one);

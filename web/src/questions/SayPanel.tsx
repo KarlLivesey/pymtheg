@@ -15,13 +15,7 @@ import { IconButton } from "../ui/IconButton";
 import { withMod } from "../ui/keys";
 import { Segmented } from "../ui/Segmented";
 import { AskForm, type AskedNow } from "./AskForm";
-import {
-  askDraft,
-  isBegun,
-  isOnlyWords,
-  keepAskDraft,
-  notBegun,
-} from "./ask-draft";
+import { asked, askDrafts, isBegun, isOnlyWords, notBegun } from "./ask-draft";
 import { aboutOf, aboutWords, type AskedAbout } from "./asked-about";
 import { said, sayDrafts, type SayDraft } from "./say-draft";
 import { useStaysInSight } from "./in-sight";
@@ -43,31 +37,33 @@ async function takeBackSaid(question: string, by: string | undefined) {
   if ("refused" in result) throw new Error(result.message);
 }
 
-/** The words go along when one says them as the other after all. Where that has
- * something of its own, or would lose what it has no place for, each stays. */
+/** Words and photos go along when one says them as the other after all. Where
+ * that has something of its own, or would lose what it has no place for, each
+ * stays. */
 function turnInto(next: Saying, about: AskedAbout | null) {
   const one = sayDrafts.now(said),
     hasSaid = !!one?.words.trim() || !!one?.photos?.length,
-    asked = askDraft();
+    other = askDrafts.now(asked),
+    hasAsked = !!other && isBegun(other);
   if (next === "question") {
-    // A question has no place for photos yet.
-    if (one?.photos?.length || !one?.words.trim() || (asked && isBegun(asked)))
-      return;
-    const [title = "", ...rest] = one.words.trim().split("\n");
-    keepAskDraft({
+    if (!one || !hasSaid || hasAsked) return;
+    const [words = "", ...rest] = one.words.trim().split("\n");
+    askDrafts.keep(asked, {
       ...notBegun(one.about),
-      title: title.slice(0, 240),
-      situation: [title.slice(240), ...rest].join("\n").trim(),
+      words: words.slice(0, 240),
+      situation: [words.slice(240), ...rest].join("\n").trim(),
+      photos: one.photos ?? [],
     });
     sayDrafts.drop(said, one);
   } else {
-    if (hasSaid || !asked || !isBegun(asked) || !isOnlyWords(asked)) return;
+    if (hasSaid || !hasAsked || !isOnlyWords(other)) return;
     sayDrafts.keep(said, {
       ...notSaid(about),
-      about: asked.about,
-      words: [asked.title, asked.situation].filter(Boolean).join("\n"),
+      about: other.about,
+      words: [other.words, other.situation].filter(Boolean).join("\n"),
+      photos: other.photos ?? [],
     });
-    keepAskDraft(null);
+    askDrafts.drop(asked, other);
   }
 }
 /** An empty line has no words to find it by: then it is the file. */

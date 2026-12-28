@@ -245,7 +245,7 @@ record, the design's line or the code file you are in, unless you take that off,
 and you stay where you are. An agent reads it when it works here. **Undo** takes it back.
 
 Up to four photos go along: paste one, drop it, or choose **Add a photo**, also in a
-reply to it. They are made smaller and stay on this machine; others read that they
+reply, with a question and with an answer. They are made smaller and stay on this machine; others read that they
 are there. In **Talk**, press one to see it large.
 
 **Plan**, **Talk** has it, with all that was said to it and what became of it. When an

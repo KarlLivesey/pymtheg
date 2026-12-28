@@ -25,6 +25,7 @@ import type {
   QuestionRow,
 } from "../architecture/questions-list.js";
 import type { PhotoGoes, removePhoto } from "../architecture/photos.js";
+import type { PhotosUnder } from "../architecture/photos-under.js";
 import type { QuestionDetail } from "../architecture/questions-read.js";
 import type { Why } from "../architecture/questions-why.js";
 
@@ -59,11 +60,11 @@ export type Outcome<T> =
       refused: "answer-is-built" | "conflict" | "invalid-input";
       message: string;
     };
-export type AnswerResult = Outcome<AnsweredQuestion>;
+export type AnswerResult = Outcome<AnsweredQuestion & PhotosUnder>;
 export type DraftResult = Outcome<Awaited<ReturnType<typeof draftOf>>>;
 export type DiscardResult = Outcome<DraftsGone>;
 export type ShareResult = Outcome<Shared>;
-export type AskResult = Outcome<AskedQuestion>;
+export type AskResult = Outcome<AskedQuestion & PhotosUnder>;
 export type WithdrawResult = Outcome<
   Awaited<ReturnType<typeof withdrawQuestion>>
 >;

@@ -10,3 +10,4 @@ export interface SayDraft extends Written {
 /** The one there is. */
 export const said = "feedback";
 export const sayDrafts = draftsIn<SayDraft>("said");
+sayDrafts.takeOver("say", said, (draft) => draft as SayDraft);
