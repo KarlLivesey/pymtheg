@@ -324,7 +324,8 @@ function followPlannedSymbol(
 
 type ReadPlanned<T> = (
   graph: SqliteGraphStore,
-  view: GraphView,
+  /** Reads every indexed file: made for who needs it. */
+  view: () => GraphView,
   item: NonNullable<ReturnType<typeof planRecord>> & {
     location: PlanLocation;
   },
@@ -353,7 +354,7 @@ async function readPlanned<T>(
       if (!graph) return null;
       try {
         return graphStore.readCommandSnapshot(graph, () =>
-          read(graph, graphView(graph, summary.failedFiles), {
+          read(graph, () => graphView(graph, summary.failedFiles), {
             ...item,
             location,
           }),
@@ -370,7 +371,8 @@ async function readPlanned<T>(
 /** The link one record's planned location proposes. */
 export const recordLinkProposal = (
   input: CodeLinkOptions & { record: string },
-): Promise<LinkProposal | null> => readPlanned(input, proposeLink);
+): Promise<LinkProposal | null> =>
+  readPlanned(input, (graph, view, item) => proposeLink(graph, view(), item));
 
 /** Whether one of these symbols is what the record's planned location names:
  * the only one of that name there, or with no name planned, one in that file

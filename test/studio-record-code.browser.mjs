@@ -262,6 +262,24 @@ try {
   await page.keyboard.press("Escape");
   await expect(status).toBeFocused();
   await expect(second).toHaveCount(0);
+  // Nor is another kind that came while the choices were open; opened again,
+  // it is what one sees.
+  const kindOf = detail.getByLabel("Kind", { exact: true });
+  await kindOf.dispatchEvent("pointerdown");
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [{ item: "R7", kind: "risk" }],
+  });
+  await expect(kindOf).toHaveValue("risk");
+  await kindOf.selectOption("component");
+  await expect(detail.getByRole("alert")).toContainText(
+    "changed elsewhere since",
+  );
+  await expect(kindOf).toHaveValue("risk");
+  await kindOf.dispatchEvent("pointerdown");
+  await kindOf.selectOption("requirement");
+  await expect(page.getByText(/^Changed the kind of R7/)).toBeVisible();
   // Another parent that came while one looked for one is not written over.
   await add("What it is part of");
   const itsParent = detail.getByRole("textbox", { name: "What it is part of" });
