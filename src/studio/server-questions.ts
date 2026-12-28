@@ -34,7 +34,6 @@ import {
   takeFeedback,
 } from "../architecture/feedback-change.js";
 import {
-  mostPhotos,
   newPhoto,
   photosInDesign,
   type NewPhoto,
@@ -49,6 +48,7 @@ import { withPhotosUnder } from "../architecture/photos-under.js";
 import { readQuestion } from "../architecture/questions-read.js";
 import { whyOf } from "../architecture/questions-why.js";
 import { personInStudio } from "../architecture/recent-saves.js";
+import { mostPhotos } from "../shared/photo-limits.js";
 import { nameInGit } from "../project/git-name.js";
 import type {
   AnswerResult,
@@ -115,6 +115,8 @@ const draftSchema = z.object({ ...own, words: wordsSchema }).strict();
 const photoSchema = z
   .object({ ...own, photo: z.string().min(4).max(60) })
   .strict();
+/** Without `isSure` it only says what that would do. */
+const goesSchema = photoSchema.extend({ isSure: z.boolean().default(false) });
 const drafts = z.array(z.string().min(1).max(20)).max(100);
 const discardSchema = z.object({ ...own, drafts: drafts.min(1) }).strict();
 const shareSchema = z
@@ -347,14 +349,12 @@ export async function questionsRoute({
       return send(result);
     }
     if (url.pathname === "/api/questions/photo/with-design") {
-      const { by, ...photo } = await sent(req, photoSchema);
-      // The page has said before what it weighs, and that Git keeps it.
+      const { by, ...photo } = await sent(req, goesSchema);
       const result: PhotoGoesResult = {
         saved: await takePhotoIntoDesign({
           ...input,
           ...photo,
           by: whoDoes(by),
-          isSure: true,
         }),
       };
       return send(result);

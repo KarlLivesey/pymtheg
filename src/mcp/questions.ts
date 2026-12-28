@@ -31,7 +31,7 @@ import {
   takeBackFeedback,
   takeFeedback,
 } from "../architecture/feedback-change.js";
-import { mostInDesign } from "../architecture/photo-files.js";
+import { mostInDesign } from "../shared/photo-limits.js";
 import { photoType } from "../architecture/photo.js";
 import { lookAtPhoto } from "../architecture/photos.js";
 import { discardDrafts, draftOf } from "../architecture/questions-drafts.js";

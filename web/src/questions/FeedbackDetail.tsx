@@ -9,6 +9,7 @@ import { shownRecordId } from "../display";
 import { moment } from "../home/moment";
 import { sentPhotos, usePhotos } from "../photos/chosen-photos";
 import { PhotoField, whoReads } from "../photos/PhotoField";
+import { PhotoDeedsOf } from "../photos/PhotoDeeds";
 import { PhotosShown } from "../photos/PhotosShown";
 import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
@@ -125,183 +126,197 @@ export function FeedbackDetail({
       ? ""
       : all;
   return (
-    <article ref={page} className="question-page" aria-labelledby={titleId}>
-      <header>
-        <p className="question-meta">
-          <QuestionSign
-            isFeedback
-            look={
-              detail.waitsForYou ? "yours" : isResolved ? "answered" : "others"
-            }
-          />
-          {isYours ? "You" : from.name} said it ·{" "}
-          <time dateTime={detail.at}>{moment(detail.at)}</time>
-          {isResolved && ` · ${resolvedWords(resolved, you)}`}
-          {detail.waitsForYou ? (
-            <strong> · waits for you{isClaim && ": is it resolved?"}</strong>
-          ) : (
-            waitsFor && ` · waits for ${forWhom(waitsFor)}`
-          )}
-        </p>
-        <h2 id={titleId} ref={heading} tabIndex={-1}>
-          {title}
-        </h2>
-        {rest && <p className="question-text">{rest}</p>}
-        <PhotosShown
-          photos={detail.photos}
-          of={{
-            question,
-            by: isYours ? "you" : from.name,
-            at: detail.at,
-            words: detail.words,
-          }}
-        />
-      </header>
-      {detail.about.map((about, i) => (
-        <Place key={i} about={about} />
-      ))}
-      <QuestionTurns
-        question={question}
-        detail={{ turns: [], turnsTotal: 0, nextOffset: null, talk }}
-        onEarlier={onEarlier}
-        you={you}
-      />
-      {became && (
-        <section>
-          <h3>What became of it</h3>
-          <ul className="question-records">
-            <li>
-              <button type="button" onClick={() => onOpenRecord(became.record)}>
-                <code>{shownRecordId(became.record)}</code>
-                <span>{became.title ?? "not in the plan here"}</span>
-                {became.state && <StateMark state={shownState(became.state)} />}
-              </button>
-            </li>
-          </ul>
-        </section>
-      )}
-      <div className="question-said">
-        <p role="status">{said && talk.total <= said.total && said.words}</p>
-      </div>
-      {isAsked ? (
-        <WhoAreYou before={name} onNamed={() => {}} />
-      ) : (
-        <div className="answer-field">
-          {isClaim && (
-            <div className="question-actions">
-              <span>
-                {unbuilt || "It counts as resolved once a person agrees."}
-              </span>
-              <Button
-                look={isBegun || unbuilt ? "secondary" : "primary"}
-                reason={saving}
-                onClick={() => write("Resolved.", "resolves")}
-              >
-                Yes, resolved
-              </Button>
-            </div>
-          )}
-          <label className="sr-only" htmlFor={fieldId}>
-            Your word to it
-          </label>
-          <PhotoField photos={photos} isSaving={isSaving}>
-            <textarea
-              ref={field}
-              id={fieldId}
-              className="text-input"
-              onFocus={staysInSight}
-              rows={2}
-              maxLength={4000}
-              placeholder={
-                isClaim
-                  ? "What is still wrong?"
+    <PhotoDeedsOf value={isAsked ? null : { by, onChanged }}>
+      <article ref={page} className="question-page" aria-labelledby={titleId}>
+        <header>
+          <p className="question-meta">
+            <QuestionSign
+              isFeedback
+              look={
+                detail.waitsForYou
+                  ? "yours"
                   : isResolved
-                    ? "Is it back? What do you see?"
-                    : "Write to it…"
+                    ? "answered"
+                    : "others"
               }
-              value={words}
-              readOnly={isSaving}
-              onChange={(event) =>
-                keepAnswerDraft(question, {
-                  ...draft,
-                  as: "remark",
-                  seen: talk.total,
-                  words: event.target.value,
-                })
-              }
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey))
-                  return;
-                event.preventDefault();
-                if (!needsWords)
-                  write(
-                    isResolved ? "Open again." : "Sent.",
-                    isResolved ? "opens" : undefined,
-                  );
-              }}
             />
-          </PhotoField>
-          <SaveTrouble trouble={trouble} />
-          <div className="answer-actions">
-            <span>{whoReads(photos.photos.length)}</span>
-            {isResolved ? (
-              <Button
-                look={isBegun ? "primary" : "secondary"}
-                reason={saving}
-                onClick={() => write("Open again.", "opens")}
-              >
-                It is back
-              </Button>
+            {isYours ? "You" : from.name} said it ·{" "}
+            <time dateTime={detail.at}>{moment(detail.at)}</time>
+            {isResolved && ` · ${resolvedWords(resolved, you)}`}
+            {detail.waitsForYou ? (
+              <strong> · waits for you{isClaim && ": is it resolved?"}</strong>
             ) : (
-              <>
-                {!isClaim && (
-                  <Button
-                    reason={saving}
-                    onClick={() => write("Resolved.", "resolves")}
-                  >
-                    It is resolved
-                  </Button>
-                )}
-                {detail.waitsForYou && !isClaim && (
-                  <Button
-                    reason={needsWords}
-                    onClick={() => write("Asked back.", "asks-back")}
-                  >
-                    Ask back
-                  </Button>
-                )}
+              waitsFor && ` · waits for ${forWhom(waitsFor)}`
+            )}
+          </p>
+          <h2 id={titleId} ref={heading} tabIndex={-1}>
+            {title}
+          </h2>
+          {rest && <p className="question-text">{rest}</p>}
+          <PhotosShown
+            photos={detail.photos}
+            of={{
+              question,
+              by: isYours ? "you" : from.name,
+              at: detail.at,
+              words: detail.words,
+            }}
+          />
+        </header>
+        {detail.about.map((about, i) => (
+          <Place key={i} about={about} />
+        ))}
+        <QuestionTurns
+          question={question}
+          detail={{ turns: [], turnsTotal: 0, nextOffset: null, talk }}
+          onEarlier={onEarlier}
+          you={you}
+        />
+        {became && (
+          <section>
+            <h3>What became of it</h3>
+            <ul className="question-records">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onOpenRecord(became.record)}
+                >
+                  <code>{shownRecordId(became.record)}</code>
+                  <span>{became.title ?? "not in the plan here"}</span>
+                  {became.state && (
+                    <StateMark state={shownState(became.state)} />
+                  )}
+                </button>
+              </li>
+            </ul>
+          </section>
+        )}
+        <div className="question-said">
+          <p role="status">{said && talk.total <= said.total && said.words}</p>
+        </div>
+        {isAsked ? (
+          <WhoAreYou before={name} onNamed={() => {}} />
+        ) : (
+          <div className="answer-field">
+            {isClaim && (
+              <div className="question-actions">
+                <span>
+                  {unbuilt || "It counts as resolved once a person agrees."}
+                </span>
+                <Button
+                  look={isBegun || unbuilt ? "secondary" : "primary"}
+                  reason={saving}
+                  onClick={() => write("Resolved.", "resolves")}
+                >
+                  Yes, resolved
+                </Button>
+              </div>
+            )}
+            <label className="sr-only" htmlFor={fieldId}>
+              Your word to it
+            </label>
+            <PhotoField photos={photos} isSaving={isSaving}>
+              <textarea
+                ref={field}
+                id={fieldId}
+                className="text-input"
+                onFocus={staysInSight}
+                rows={2}
+                maxLength={4000}
+                placeholder={
+                  isClaim
+                    ? "What is still wrong?"
+                    : isResolved
+                      ? "Is it back? What do you see?"
+                      : "Write to it…"
+                }
+                value={words}
+                readOnly={isSaving}
+                onChange={(event) =>
+                  keepAnswerDraft(question, {
+                    ...draft,
+                    as: "remark",
+                    seen: talk.total,
+                    words: event.target.value,
+                  })
+                }
+                onKeyDown={(event) => {
+                  if (
+                    event.key !== "Enter" ||
+                    !(event.ctrlKey || event.metaKey)
+                  )
+                    return;
+                  event.preventDefault();
+                  if (!needsWords)
+                    write(
+                      isResolved ? "Open again." : "Sent.",
+                      isResolved ? "opens" : undefined,
+                    );
+                }}
+              />
+            </PhotoField>
+            <SaveTrouble trouble={trouble} />
+            <div className="answer-actions">
+              <span>{whoReads(photos.photos.length)}</span>
+              {isResolved ? (
                 <Button
                   look={isBegun ? "primary" : "secondary"}
-                  reason={needsWords}
-                  title={withMod("Enter")}
-                  onClick={() => write("Sent.")}
+                  reason={saving}
+                  onClick={() => write("Open again.", "opens")}
                 >
-                  {isClaim ? "Not yet" : "Reply"}
+                  It is back
                 </Button>
-              </>
-            )}
+              ) : (
+                <>
+                  {!isClaim && (
+                    <Button
+                      reason={saving}
+                      onClick={() => write("Resolved.", "resolves")}
+                    >
+                      It is resolved
+                    </Button>
+                  )}
+                  {detail.waitsForYou && !isClaim && (
+                    <Button
+                      reason={needsWords}
+                      onClick={() => write("Asked back.", "asks-back")}
+                    >
+                      Ask back
+                    </Button>
+                  )}
+                  <Button
+                    look={isBegun ? "primary" : "secondary"}
+                    reason={needsWords}
+                    title={withMod("Enter")}
+                    onClick={() => write("Sent.")}
+                  >
+                    {isClaim ? "Not yet" : "Reply"}
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      )}
-      <p className="question-meta">
-        Called <code>{question}</code> on the command line and by agents.
-        {detail.canTakeBack && (
-          <>
-            {" "}
-            <button
-              type="button"
-              className="text-link"
-              disabled={isSaving}
-              onClick={() =>
-                void send("take-back", { question, ...by }, () => onGone())
-              }
-            >
-              Take it back
-            </button>
-          </>
         )}
-      </p>
-    </article>
+        <p className="question-meta">
+          Called <code>{question}</code> on the command line and by agents.
+          {detail.canTakeBack && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="text-link"
+                disabled={isSaving}
+                onClick={() =>
+                  void send("take-back", { question, ...by }, () => onGone())
+                }
+              >
+                Take it back
+              </button>
+            </>
+          )}
+        </p>
+      </article>
+    </PhotoDeedsOf>
   );
 }
 

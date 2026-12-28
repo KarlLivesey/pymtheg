@@ -2,10 +2,9 @@
 // The photos chosen for a field and not sent yet. They are part of the draft
 // that has the field's words (drafts.ts), and go where it goes.
 import { useState } from "react";
+import { mostPhotos } from "../../../src/shared/photo-limits";
 import { noPhotos, type Drafts, type Written } from "../drafts";
 import { drawnAnew, type ChosenPhoto } from "./draw-anew";
-
-export const mostPhotos = 4;
 
 /** The photos of one draft, and what can be done with them. */
 export function usePhotos<T extends Written>(
