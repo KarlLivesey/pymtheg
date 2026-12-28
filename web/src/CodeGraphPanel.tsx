@@ -2,7 +2,7 @@
 // The side panel of the code graph: what the selected node is, its note,
 // how connected it is (links in and out by kind) and, for a declaration,
 // its source. With nothing selected it ranks this level's nodes and ties.
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { NodeDetail } from "../../src/studio/code-graph-detail";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { usePanelRead } from "./usePanelRead";
@@ -96,6 +96,14 @@ export function CodeGraphPanel({
   };
 }) {
   const problemSection = useRef<HTMLElement>(null);
+  // Who planned something goes on at its record, which takes the line's place.
+  const plannedName = useRef<HTMLHeadingElement>(null),
+    hasPlanned = useRef(false);
+  useLayoutEffect(() => {
+    if (!hasPlanned.current || !plannedName.current) return;
+    hasPlanned.current = false;
+    plannedName.current.focus();
+  });
   const details = usePanelRead<NodeDetail>(
     selected?.type === "symbol"
       ? "code-graph/detail?id=" + encodeURIComponent(selected.id) + "&source=1"
@@ -185,7 +193,10 @@ export function CodeGraphPanel({
           group={planning.group}
           isFile={planning.isFile}
           parent={planning.parent}
-          onPlanned={(item) => planning.onChanged("plan:" + item)}
+          onPlanned={(item, isLast) => {
+            hasPlanned.current = isLast;
+            planning.onChanged(isLast ? "plan:" + item : undefined);
+          }}
         />
         {isDrawn && (
           <>
@@ -250,7 +261,9 @@ export function CodeGraphPanel({
         className="code-graph-panel"
         aria-label={`Planned ${selected.item}`}
       >
-        <h2>{item?.title || selected.item}</h2>
+        <h2 ref={plannedName} tabIndex={-1}>
+          {item?.title || selected.item}
+        </h2>
         <p className="muted">
           {item ? stateWord(item.state) : "planned"}
           {item?.links.length ? "" : "; no code links to it yet."}

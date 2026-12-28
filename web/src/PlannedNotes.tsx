@@ -130,8 +130,7 @@ function PlannedNote({
     );
   // How it stands in the version one looks at, as the list beside it says;
   // its own status is of the plan.
-  const there = d.versions.find((one) => one.version === version?.id),
-    state = shownItemState(there?.state ?? d.status, d.kind);
+  const state = shownItemState(d.inVersion?.state ?? d.status, d.kind);
   return (
     <article
       ref={leaving}
@@ -204,8 +203,7 @@ function goesWith({
 
 /** Where an item outside the viewed version was last planned, e.g. ", built in v1". */
 function outside(detail: PlanItemDetail, version: NoteVersion | undefined) {
-  if (!version || detail.versions.some((v) => v.version === version.id))
-    return "";
+  if (!version || detail.inVersion) return "";
   const last = detail.versions.at(-1);
   return last
     ? `, ${stateWord(last.state)} in ${version.titles[last.version] || last.version}`

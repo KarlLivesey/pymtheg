@@ -2,12 +2,19 @@
 // To plan something where one is in the code, in one line: what it is called,
 // and Enter. What it is for, when it is done and what it goes with is said on
 // the record itself, which opens beside the code then.
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { PlanItem } from "../../../src/architecture/schema";
 import { api, ApiError } from "../api";
 import { draftsIn } from "../drafts";
 import { useOneAction } from "../OneAction";
+import {
+  asAnother,
+  leftOf,
+  wasAddedAlready,
+  type SentDraft,
+} from "../plan/sent-draft";
 import { SaveButton } from "../SaveButton";
+import { isComposing } from "../search-keys";
 
 /** What can be planned in a place of the code: what will be code there. All
  * else is added in Plan, and would be seen nowhere here. */
@@ -15,16 +22,14 @@ const kinds: readonly (readonly [PlanItem["kind"], string])[] = [
   ["component", "A part of the system"],
   ["module", "A module"],
   ["function", "A function"],
+  ["method", "A method"],
   ["type", "A type"],
   ["interface", "An interface"],
+  ["field", "A field"],
+  ["constant", "A constant"],
 ];
-interface Draft {
-  words: string;
+interface Draft extends SentDraft {
   kind: PlanItem["kind"];
-  /** Its own, for the server to add it once however often it is sent. */
-  key: string;
-  /** It was sent, and no answer said yet what became of it. */
-  wasSent?: boolean;
 }
 /** By the place it is planned in. */
 const drafts = draftsIn<Draft>("plan-here");
@@ -41,7 +46,8 @@ export function PlanHere({
   isFile: boolean;
   /** The planned record whose parts are shown, when planning inside one. */
   parent?: { item: string; title: string } | undefined;
-  onPlanned: (item: string) => void;
+  /** It was added; `isLast` where nothing else is being written here. */
+  onPlanned: (item: string, isLast: boolean) => void;
 }) {
   const action = useOneAction();
   const place = parent ? `plan:${parent.item}` : group;
@@ -54,6 +60,8 @@ export function PlanHere({
   const [isSaving, setSaving] = useState(false),
     [trouble, setTrouble] = useState("");
   const id = useId();
+  const opener = useRef<HTMLElement>(null),
+    field = useRef<HTMLInputElement>(null);
   const title = now.words.trim();
   const write = (change: Partial<Draft>) => {
     setTrouble("");
@@ -77,17 +85,26 @@ export function PlanHere({
         ...(group ? { path: group } : {}),
         ...(parent ? { parent: parent.item } : {}),
         once: { key: now.key, again: !!now.wasSent },
-      })) as { item: string } | { notKnown: true };
+      })) as { item: string; title: string } | { notKnown: true };
       if ("notKnown" in answer) {
-        drafts.keep(place, { ...now, ...newKey() });
+        drafts.keep(place, asAnother(now));
         setTrouble(
           "It was sent before, and Studio does not know whether it was added. Look for it above; Enter adds it now.",
         );
         return;
       }
-      drafts.drop(place, drafts.now(place));
-      setBlank(newDraft(now.kind));
-      onPlanned(answer.item);
+      const { item, title: added } = answer;
+      const draft = drafts.now(place),
+        isOurs = draft?.key === now.key,
+        left = isOurs ? leftOf(draft, added) : draft;
+      if (isOurs && left) {
+        drafts.keep(place, left);
+        setTrouble(wasAddedAlready(added, item));
+      } else if (isOurs) {
+        drafts.drop(place, draft);
+        setBlank(newDraft(now.kind));
+      }
+      onPlanned(item, !left);
     } catch (error) {
       const isRefused = error instanceof ApiError && error.status < 500;
       // Then there is nothing to ask about, unless an earlier try is open.
@@ -100,6 +117,8 @@ export function PlanHere({
       );
     } finally {
       setSaving(false);
+      // The button that was pressed was off while it was saved.
+      if (document.activeElement === document.body) field.current?.focus();
     }
   }
   return (
@@ -108,8 +127,18 @@ export function PlanHere({
       onToggle={(event) =>
         event.currentTarget.open ? action.claim() : action.release()
       }
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || isComposing(event)) return;
+        const form = event.currentTarget;
+        if (!form.open) return;
+        // What was written stays for when it is opened again.
+        event.preventDefault();
+        event.stopPropagation();
+        form.open = false;
+        opener.current?.focus();
+      }}
     >
-      <summary>Plan something here</summary>
+      <summary ref={opener}>Plan something here</summary>
       <form
         className="plan-here"
         aria-describedby={id}
@@ -119,6 +148,7 @@ export function PlanHere({
         }}
       >
         <input
+          ref={field}
           aria-label="Name"
           placeholder="What is missing here?"
           maxLength={240}
@@ -158,9 +188,8 @@ export function PlanHere({
     </details>
   );
 }
-const newKey = () => ({ key: crypto.randomUUID() as string, wasSent: false });
 const newDraft = (kind: Draft["kind"]): Draft => ({
   words: "",
   kind,
-  ...newKey(),
+  key: crypto.randomUUID(),
 });

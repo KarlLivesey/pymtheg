@@ -777,6 +777,40 @@ try {
       );
     }
   }
+  // On a phone as well: Escape closes the line and goes back to what opened
+  // it. Words that are others by the time a lost answer is asked for again
+  // are of another record, and who planned something goes on at it.
+  await graph.getByRole("button", { name: "As a list" }).click();
+  await node("service").press("Escape");
+  const line = page.locator("details.code-graph-plan-form"),
+    opener = line.getByText("Plan something here"),
+    name = line.getByLabel("Name");
+  await opener.press("Enter");
+  await name.press("Escape");
+  await expect(name).toBeHidden();
+  await expect(opener).toBeFocused();
+  await page.route(
+    "**/api/code-graph/plan-here",
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await opener.press("Enter");
+  await name.fill("Shipping label");
+  await name.press("Enter");
+  await expect(line.getByRole("alert")).toContainText("Not known whether");
+  await name.fill("Shipping bill");
+  await name.press("Enter");
+  await expect(line.getByRole("alert")).toContainText(
+    "“Shipping label” was added already",
+  );
+  await expect(name).toHaveValue("Shipping bill");
+  await name.press("Enter");
+  await expect(
+    panel.getByRole("heading", { name: "Shipping bill" }),
+  ).toBeFocused();
   await page.setViewportSize({ width: 1440, height: 1000 });
   console.log(
     "The code graph plans items where they will live and as parts of a planned item, shows them beside the code built for them, and tells where the two have come apart.",

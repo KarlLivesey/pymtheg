@@ -144,7 +144,9 @@ export async function planHere(
   service: StudioService,
   input: PlanHere,
   signal: AbortSignal,
-): Promise<{ item: string; version?: string } | { notKnown: true }> {
+): Promise<
+  { item: string; title?: string; version?: string } | { notKnown: true }
+> {
   if (!input.once) {
     const { record, version } = await addHere(service, input, signal);
     return { item: record, version };
@@ -153,7 +155,10 @@ export async function planHere(
   const added = await addedOnce(service, input.once, () =>
     addHere(service, input, new AbortController().signal),
   );
-  return added === notKnown ? { notKnown: true } : { item: added.record };
+  // With the title it was sent with first: other words may be sent by now.
+  return added === notKnown
+    ? { notKnown: true }
+    : { item: added.record, title: added.title };
 }
 async function addHere(
   service: StudioService,

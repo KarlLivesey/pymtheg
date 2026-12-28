@@ -980,6 +980,26 @@ test("the code graph shows a folder's children with their links counted, a file'
       ).planned.filter((i) => i.title === "Shelf").length,
       1,
     );
+    // Its state in the version one looks at is the list's, however many
+    // versions it was carried through before.
+    for (let next = 2; next <= 21; next++)
+      await changePlanVersion({
+        ...options,
+        action: "finish",
+        next: { id: `v${next}` },
+        rest: "carry",
+        reason: "later",
+      });
+    await createCodeLink({
+      ...options,
+      record: "R2",
+      selector: "ComputeTotal",
+    });
+    const listed = (await level(pricing)).nodes["total.go"].list,
+      carried = await get("plan-item?item=R2&version=v21");
+    assert.equal(listed.find((i) => i.item === "R2").state, "built");
+    assert.deepEqual(carried.inVersion, { state: "built" });
+    assert.equal(carried.versions.at(-1).version, "v21");
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });
