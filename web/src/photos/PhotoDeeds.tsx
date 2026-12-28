@@ -41,10 +41,12 @@ const once = (press: () => void) => (event: MouseEvent) => {
   if (event.detail < 2) press();
 };
 
-/** Of one photo: another has another of these. */
+/** Of one photo in one place: another photo, or the same one elsewhere, has
+ * another of these. */
 export function PhotoDeeds({
   question,
   photo,
+  isUnknown,
   asks,
   onAsk,
   onRemoved,
@@ -52,6 +54,8 @@ export function PhotoDeeds({
 }: {
   question: string;
   photo: PhotoNow;
+  /** An answer was lost, and Studio could not say what became of it. */
+  isUnknown: boolean;
   /** What it says now that it would do. */
   asks: Asks;
   onAsk: (asks: Asks) => void;
@@ -120,9 +124,6 @@ export function PhotoDeeds({
           if (stands) setTrouble(`No answer came. ${stands}`);
         } catch {
           onStands(undefined);
-          setTrouble(
-            "It is not known whether that was done: Studio does not answer. Once it does, look here again.",
-          );
         }
     } finally {
       setSaving(false);
@@ -165,6 +166,19 @@ export function PhotoDeeds({
       return "It can still be seen here. Try again.";
     });
   const saving = isSaving ? "Saving…" : undefined;
+  if (isUnknown)
+    return (
+      <>
+        <p role="alert" className="photo-trouble">
+          It is not known whether that was done: Studio did not answer.
+        </p>
+        <div className="photo-deeds">
+          <Button bar onClick={onChanged}>
+            Look again
+          </Button>
+        </div>
+      </>
+    );
   return (
     <>
       {asks && (

@@ -435,8 +435,18 @@ try {
   await expect(large).toHaveCount(0);
   await expect(thread).toContainText("That photo is not here any more.");
   await expect(small).toHaveCount(1);
-  // A double click asks, and does nothing.
+  // Escape leaves what was asked, however often: the photo stays large. In a
+  // page where one has done little yet, the browser closes it by itself.
+  await page.reload();
   await small.first().click();
+  for (const press of [takes, removes, takes]) {
+    await press.press("Enter");
+    await expect(large.locator(".photo-asks")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(large.locator(".photo-asks")).toHaveCount(0);
+  }
+  await expect(large).toBeVisible();
+  // A double click asks, and does nothing.
   await takes.dblclick();
   await expect(large).toContainText("the design has 1 photo with it");
   await expect(large).toContainText("only on this machine");
