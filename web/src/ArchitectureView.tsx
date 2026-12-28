@@ -295,16 +295,6 @@ export function ArchitectureView({
     setDocumentConflict(false);
     openDocumentEditor(path, text, label, index?.id ?? "", createOnly);
   }
-  /** Begins a new record, in the line above the list. */
-  function begin() {
-    // A document that is open stays with the documents.
-    const isElsewhere = view === "documents";
-    if (isElsewhere) closeSelection();
-    setIsNew({ beside: isElsewhere ? undefined : detail?.entity.id });
-    // Where a record lies over the list it would lie over the line.
-    leaveSelection("records");
-    setView("records");
-  }
   function openPlanEditor(
     base: string,
     initial: PlanItem | undefined,
@@ -401,9 +391,11 @@ export function ArchitectureView({
       ? "Restore or discard the recovered draft below before adding another planning record."
       : planning || editing || naming
         ? "Finish or close the current edit before adding another planning record."
-        : index && index.id !== activeRevision
-          ? "Go back to the current version of the plan to add a record."
-          : "";
+        : importing
+          ? "Finish or cancel the import first."
+          : index && index.id !== activeRevision
+            ? "Go back to the current version of the plan to add a record."
+            : "";
   // The planning store moved past the shown head revision (a CLI, MCP or
   // other Studio write): reload it, keeping the open record or document,
   // once no edit, save or load is running.
@@ -411,7 +403,25 @@ export function ArchitectureView({
     !!planningChange.revision &&
     planningChange.revision !== activeRevision &&
     (!index || index.id === activeRevision);
-  const editOpen = planning || editing || naming || importing;
+  /** A form for one thing is open. The one for an import stands above the
+   * others and is in nobody's way. */
+  const isEditing = planning || editing || naming;
+  const editOpen = isEditing || importing;
+  /** A record was to be begun where none can be: it is not, now or later. Why
+   * not is said as long as that is so. */
+  const [isHeld, setHeld] = useState(false);
+  if (isHeld && !planningActionHelp) setHeld(false);
+  /** Begins a new record, in the line above the list: now, or not at all. */
+  function begin() {
+    if (planningActionHelp) return setHeld(true);
+    // A document that is open stays with the documents.
+    const isElsewhere = view === "documents";
+    if (isElsewhere) closeSelection();
+    setIsNew({ beside: isElsewhere ? undefined : detail?.entity.id });
+    // Where a record lies over the list it would lie over the line.
+    leaveSelection("records");
+    setView("records");
+  }
   // Each reload restores the record or document that is open or to be opened
   // when it is done; a newer one supersedes one still restoring, which then
   // does nothing.
@@ -453,6 +463,11 @@ export function ArchitectureView({
         if (generation === reloads.current) setRenewing(false);
       });
   }
+  /** Back from an earlier version. The button for it goes with it. */
+  function goToCurrent() {
+    moreButton.current?.focus();
+    showNewest(true);
+  }
   const reloadFromStore = useEffectEvent(() => showNewest());
   useEffect(() => {
     if (behind && !editOpen && !busy && !overviewPending) reloadFromStore();
@@ -472,7 +487,7 @@ export function ArchitectureView({
     if (openRecord || openView) toHead();
   }, [openRecord, openView]);
   // A record another screen asked for: shown once the current records are
-  // loaded and no edit is open.
+  // loaded and no edit is open: going there closes that and keeps its draft.
   const [recordAsk, setRecordAsk] = useState(0);
   // A graph save returns to the graph before this view finishes refreshing.
   // The next edit waits for that revision. Only an existing edit takes priority.
@@ -480,7 +495,9 @@ export function ArchitectureView({
   const shownNotice =
     openRecord?.action && busy && !blockedByEdit
       ? `Opening the ${openRecord.action === "edit" ? openRecord.kind : openRecord.action === "add-module" ? "module" : openRecord.action === "add" ? "record" : "function"} editor after the design refreshes…`
-      : notice;
+      : isHeld
+        ? planningActionHelp
+        : notice;
   useGraphEditor(
     openRecord,
     atHead &&
@@ -504,7 +521,10 @@ export function ArchitectureView({
       openPlanEditor(revision, item, target, false, request);
     },
     setError,
-    (request) => setGraphAsk(request.count),
+    (request) => {
+      setGraphAsk(request.count);
+      if (planningActionHelp) setHeld(true);
+    },
   );
   const showAsked = useEffectEvent(() => {
     if (
@@ -520,18 +540,18 @@ export function ArchitectureView({
     void inspect(openRecord.id, index);
   });
   useEffect(() => {
-    if (editOpen || !atHead) return;
+    if (isEditing || !atHead) return;
     let live = true;
     void Promise.resolve().then(() => live && showAsked());
     return () => {
       live = false;
     };
-  }, [openRecord, index, editOpen, atHead]);
+  }, [openRecord, index, isEditing, atHead]);
   // A view another screen asked for. With filters it starts afresh, once no
-  // edit is open; without, it is shown as it was left, as by its own tab.
+  // edit is open: going there closes that and keeps its draft; without, it is shown as it was left, as by its own tab.
   const [viewAsk, setViewAsk] = useState(0);
   const viewDue = !!openView && openView.count !== viewAsk;
-  if (viewDue && (!openView.filter || !editOpen)) {
+  if (viewDue && (!openView.filter || !isEditing)) {
     setViewAsk(openView.count);
     const { view: asked, filter } = openView;
     // Next, Attention and Built are filters of the one list.
@@ -722,13 +742,7 @@ export function ArchitectureView({
     !newLine && {
       autoFocus: isBack,
       // Nothing is added to an earlier version of the plan.
-      past: atHead
-        ? undefined
-        : () => {
-            // The button goes with what it says.
-            moreButton.current?.focus();
-            showNewest(true);
-          },
+      past: atHead ? undefined : () => goToCurrent(),
     };
   return (
     <section
@@ -778,7 +792,7 @@ export function ArchitectureView({
               onClick={() => {
                 // A comparison is of the version it was asked for.
                 if (view === "changes") void load().catch(failed);
-                else showNewest(true);
+                else goToCurrent();
               }}
             >
               Back to the current version

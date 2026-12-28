@@ -89,8 +89,19 @@ try {
   await expect(offers).toHaveCount(0);
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(offers).toHaveCount(0);
+  // Nor does anything begin once the form is closed that was asked for before:
+  // it is said why not.
+  const why = page.getByText("Finish or cancel the import first.");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("New record");
+  await page
+    .getByRole("option", { name: /^New record/ })
+    .first()
+    .click();
+  await expect(why.filter({ visible: true }).first()).toBeVisible();
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await view("Cancel").press("Enter");
+  await expect(page.getByLabel("What it is called")).toHaveCount(0);
   await expect(offers).toHaveText(["Import documents"]);
   await expect(offers).toBeFocused();
   // Home of a version without records leads to the first one.

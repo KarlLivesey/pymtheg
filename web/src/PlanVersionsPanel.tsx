@@ -150,6 +150,7 @@ export function PlanVersionsPanel({
     setDraftVersion(openId);
     if (draftVersion === undefined) {
       setIsFinishing(false);
+      setLeftForm(goTo?.count ?? 0);
       setOvertaken(
         [nextId, nextTitle]
           .map((one) => one.trim())
