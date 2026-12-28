@@ -101,6 +101,8 @@ export function Inspector({
   blocked,
   fieldsBlocked,
   past,
+  began,
+  onAnswer,
   offers,
   revisions,
   onEdit: openForm,
@@ -131,6 +133,11 @@ export function Inspector({
   fieldsBlocked: boolean;
   /** An earlier version of the plan: changed by the form alone. */
   past: boolean;
+  /** When the read began that found this to be the current version of it; 0
+   * where none did. */
+  began: number;
+  /** An answer to a save has come: it is to be read again. */
+  onAnswer: () => void;
   offers: { owners: string[]; groups: string[] };
   /** The saved versions of the design, the newest first. */
   revisions: readonly SavedVersion[];
@@ -230,6 +237,11 @@ export function Inspector({
     place,
     top,
     past || detail.revision !== revision,
+    { record: began, place: read.began },
+    () => {
+      setAgain((n) => n + 1);
+      onAnswer();
+    },
   );
   const onEdit = () => whenSaved(openForm);
   const design = functionDesignOf(data);

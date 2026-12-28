@@ -646,6 +646,20 @@ try {
   await page.getByRole("button", { name: /^Undo/ }).click();
   await expect(page.getByText(/^Not taken back: /)).toBeVisible();
   await expect(groupHere).toContainText("theirs");
+  // Also where somebody puts back just what stood there before one's own.
+  await groupHere.getByRole("button", { name: "Change group" }).click();
+  await itsPage.getByLabel("group", { exact: true }).fill("mine");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Changed the group of /)).toBeVisible();
+  for (const group of ["others", "theirs"]) {
+    await changePlanVersion({
+      root,
+      source: "Test",
+      action: "plan",
+      items: [{ item: inFullId, group }],
+    });
+    await expect(groupHere).toContainText(group);
+  }
   // A new record in the form: its draft holds what an earlier release knows,
   // which refuses any other. Where it goes is there again all the same.
   const draftSent = (title) =>
