@@ -3991,16 +3991,18 @@ test("the overview lists the newest revisions and pages older ones from the stor
       for (const [typed, found] of [
         [
           "shop-1",
-          [["plan:K1", "SHOP-1"], ["plan:K2", "SHOP-14"], ["plan:K3"]],
+          [["plan:K1", "SHOP-1", "whole"], ["plan:K2", "SHOP-14"], ["plan:K3"]],
         ],
-        ["SHOP-14", [["plan:K2", "SHOP-14"]]],
-        ["#7", [["plan:K1", "#7"]]],
+        ["SHOP-14", [["plan:K2", "SHOP-14", "whole"]]],
+        ["#7", [["plan:K1", "#7", "whole"]]],
         ["K1", [["plan:K1"]]],
       ])
         assert.deepEqual(
-          (await search(typed)).items.map(({ id, ticket }) =>
-            ticket ? [id, ticket] : [id],
-          ),
+          (await search(typed)).items.map(({ id, ticket, exact }) => [
+            id,
+            ...(ticket ? [ticket] : []),
+            ...(exact ? ["whole"] : []),
+          ]),
           found,
           typed,
         );

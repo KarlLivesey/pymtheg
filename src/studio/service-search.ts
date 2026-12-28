@@ -296,18 +296,24 @@ async function searchRows(
       `SELECT ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? AND position = ?`,
     );
     return {
-      items: best.slice(0, foundLimit).map(({ document, position, ticket }) => {
-        const item = JSON.parse(
-          String(body.get(document, position)!.body),
-        ) as PlanItem;
-        const { id, name, kind, status, summary } = planListing(
-          item,
-          document,
-          position,
-        );
-        const text = matchPassage(summary, words);
-        return { id, name, kind, status, text, ...(ticket ? { ticket } : {}) };
-      }),
+      items: best
+        .slice(0, foundLimit)
+        .map(({ document, position, ticket, rank }) => {
+          const item = JSON.parse(
+            String(body.get(document, position)!.body),
+          ) as PlanItem;
+          const { id, name, kind, status, summary } = planListing(
+            item,
+            document,
+            position,
+          );
+          const text = matchPassage(summary, words);
+          const found = { id, name, kind, status, text };
+          if (!ticket) return found;
+          return rank === matchRanks.exact
+            ? { ...found, ticket, exact: true as const }
+            : { ...found, ticket };
+        }),
       more: best.length > foundLimit,
     };
   });
