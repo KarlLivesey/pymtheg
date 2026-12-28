@@ -135,7 +135,7 @@ export async function planHere(
   const open = store && openVersion(store.db)?.id,
     // Versions are paged; their total numbers the next one.
     next = `v${(store ? versionCount(store.db) : 0) + 1}`;
-  const { record } = await studio.savePlanItem(
+  const { record, place } = await studio.savePlanItem(
     service,
     (store && storeActiveRevisionId(store)) ?? "",
     {
@@ -159,7 +159,7 @@ export async function planHere(
       ...(open ? { version: open } : { start: next }),
     },
   );
-  return { item: record, version: open ?? next };
+  return { item: record, version: place!.version };
 }
 
 /** A planned item's note, its acceptance, or one more planned connection. */

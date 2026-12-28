@@ -15,7 +15,11 @@ import {
   type RecordWriteInput,
 } from "./plan-versions-store.js";
 import { staleAttempts } from "./import-merge.js";
-import { PlanVersionError, staleConflict } from "./plan-versions.js";
+import {
+  entryDigest,
+  PlanVersionError,
+  staleConflict,
+} from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { readStoreView } from "./store.js";
 import { activeCodeLinkCount } from "./store-records.js";
@@ -26,6 +30,10 @@ export type RemovePlanRecordInput = CodeLinkOptions &
     /** The record's content hash as the caller showed it: the removal is
      * refused, deleting nothing, when the record has changed since. */
     expectedHash?: string;
+    /** Its entry in the open version as the caller knows it (`entryDigest`),
+     * null for none: refused likewise when it was moved, dropped or planned
+     * since. */
+    expectedEntry?: string | null;
   };
 
 /** A removal read from a plan another write then moved (another writer, or
@@ -110,6 +118,16 @@ async function removeOnce(
           `${item} has ${links} code link${links === 1 ? "" : "s"}. Remove ${links === 1 ? "it" : "them"} first, or mark ${item} superseded.`,
           [item],
         );
+      if (input.expectedEntry !== undefined) {
+        const open = table.openVersion(db),
+          entry = open && table.versionEntry(db, open.id, item);
+        if ((entry ? entryDigest(entry) : null) !== input.expectedEntry)
+          throw new PlanVersionError(
+            "entry-changed",
+            `${item} changed its place in the plan since; nothing was deleted.`,
+            [item],
+          );
+      }
       table.removeItemIn({ db, recorded }, item);
     },
   );
