@@ -5,12 +5,14 @@
 import { useMemo } from "react";
 import { GraphViewport } from "./GraphViewport";
 import { layout, NODE_HEIGHT, NODE_WIDTH } from "./code-graph-layout";
+import { phoneLines, straightLine } from "./code-graph-lines";
 import {
   addTie,
   keepStrongest,
   weightOf,
   type WeightedTie,
 } from "./code-graph-ties";
+import { usePhone } from "./useCompactArchitecture";
 
 export interface DrawnNode {
   id: string;
@@ -88,6 +90,7 @@ export function CodeGraphCanvas({
   onOpen: (id: string) => void;
 }) {
   const { strong, heaviest } = useMemo(() => canvasTies(edges), [edges]);
+  const onPhone = usePhone();
   const placed = useMemo(
     () =>
       layout(
@@ -97,8 +100,9 @@ export function CodeGraphCanvas({
           to: edge.to,
           weight,
         })),
+        onPhone,
       ),
-    [nodes, strong],
+    [nodes, strong, onPhone],
   );
   // The panel can show a declaration folded into another node. Only dim
   // unrelated nodes and links when the selection has a place on this canvas.
@@ -119,6 +123,20 @@ export function CodeGraphCanvas({
     return { drawn, near };
   }, [edges, selected, strong]);
   const position = (id: string) => placed.positions.get(id)!;
+  const lines = useMemo(() => {
+    const ends = drawn.flatMap(({ edge }) => {
+      const a = placed.positions.get(edge.from),
+        b = placed.positions.get(edge.to);
+      return a && b ? [{ edge, ends: [a, b] as const }] : [];
+    });
+    const paths = onPhone
+      ? phoneLines(
+          placed.positions.values(),
+          ends.map((one) => one.ends),
+        )
+      : ends.map(({ ends: [a, b] }) => straightLine(a, b));
+    return new Map(ends.map(({ edge }, i) => [edge, paths[i]!]));
+  }, [drawn, placed, onPhone]);
   return (
     <div className="code-graph-stage">
       {edges.length > strong.length && (
@@ -134,15 +152,8 @@ export function CodeGraphCanvas({
         onClear={() => onSelect(null)}
       >
         {drawn.map(({ edge, weight: count }) => {
-          const a = position(edge.from),
-            b = position(edge.to);
-          if (!a || !b) return null;
-          const x1 = a.x + NODE_WIDTH / 2,
-            x2 = b.x + NODE_WIDTH / 2;
-          const down = b.y > a.y;
-          const y1 = down ? a.y + NODE_HEIGHT : a.y,
-            y2 = down ? b.y : b.y + NODE_HEIGHT;
-          const bend = b.y === a.y ? -60 : (y2 - y1) / 2;
+          const line = lines.get(edge);
+          if (!line) return null;
           const kinds = Object.entries(edge.kinds).sort((p, q) => q[1] - p[1]);
           const dim =
             selected && edge.from !== selected && edge.to !== selected;
@@ -155,8 +166,8 @@ export function CodeGraphCanvas({
                 edge.to
               }
               className={`code-graph-edge ${edge.planned ? "planned" : `kind-${groupOf(kinds[0]![0])}`} ${edge.allOf ? "all-of" : ""} ${dim ? "dim" : ""}`}
-              d={`M ${x1} ${y1} C ${x1} ${y1 + bend}, ${x2} ${y2 - bend}, ${x2} ${y2}`}
-              strokeWidth={1 + 5 * Math.sqrt(count / heaviest)}
+              d={line}
+              strokeWidth={1 + (onPhone ? 2 : 5) * Math.sqrt(count / heaviest)}
               markerEnd="url(#code-graph-arrow)"
             >
               <title>

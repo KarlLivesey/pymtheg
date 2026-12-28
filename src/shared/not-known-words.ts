@@ -86,6 +86,7 @@ const meanings: readonly Meaning[] = [
       "lexical-binding-unverified",
       "name-binding-unverified",
       "namespace-binding-unverified",
+      "qualifier-package-unproven",
       "several-possible-targets",
     ],
   },

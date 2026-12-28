@@ -223,6 +223,19 @@ export function foldDeclarations<
   }
   return { owner, folded, visible };
 }
+/** What a file's drawing has for a declaration: a field or a local is folded
+ * into the one that holds it. Null where it is no longer there. */
+export function drawnIn(
+  store: SqliteGraphStore,
+  id: string,
+): { id: string | null } {
+  const symbol = graphStore.getSymbol(store, id);
+  if (!symbol) return { id: null };
+  const { owner } = foldDeclarations(
+    graphStore.fileDeclarations(store, symbol.file).sort(byPlace),
+  );
+  return { id: owner.get(id) ?? null };
+}
 /** The order that folding needs. */
 export const byPlace = (
   a: { start: number; end: number },
