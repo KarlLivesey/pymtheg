@@ -79,8 +79,8 @@ export const useBackFrom = () =>
   useState(() => (left?.entry === entryKey() ? left : undefined))[0];
 
 export interface SaidListActions {
-  /** Puts the focus on a thread's title. */
-  goTo: (question: string) => void;
+  /** Shows the titles of these threads, with the focus on the first. */
+  goTo: (questions: readonly string[]) => void;
 }
 /** Some of them, with the others one press away. */
 export function SaidList({
@@ -115,10 +115,10 @@ export function SaidList({
     focusOn(back.question);
   }, [back, at]);
   useImperativeHandle(actions, () => ({
-    goTo(question) {
-      if (rows.findIndex((row) => row.question === question) >= atFirst)
+    goTo(questions) {
+      if (rows.slice(atFirst).some((row) => questions.includes(row.question)))
         flushSync(() => setAll(true));
-      focusOn(question);
+      focusOn(questions[0]!);
     },
   }));
   if (!rows.length) return null;

@@ -74,7 +74,7 @@ export function DeclarationSource({
       <SaidFlag
         key={line}
         rows={here.flatMap((one) => (one.line === line ? [one.row] : []))}
-        onSeveral={(first) => titles.current?.goTo(first)}
+        onSeveral={(questions) => titles.current?.goTo(questions)}
       />,
     ]),
   );

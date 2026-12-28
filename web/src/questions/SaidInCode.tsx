@@ -82,7 +82,7 @@ export function SaidFlag({
   onSeveral,
 }: {
   rows: readonly SaidRow[];
-  onSeveral: (first: string) => void;
+  onSeveral: (questions: readonly string[]) => void;
 }) {
   const [first] = rows as [SaidRow],
     shown = {
@@ -103,7 +103,7 @@ export function SaidFlag({
     <button
       {...shown}
       type="button"
-      onClick={() => onSeveral(first.question)}
+      onClick={() => onSeveral(rows.map(({ question }) => question))}
     />
   );
 }
