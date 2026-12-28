@@ -143,6 +143,8 @@ export function PlanRecords({
   const leave = toMap ?? onClose;
   useLayoutEffect(() => {
     const list = back.current?.parentElement?.querySelector(".plan-list");
+    // It may be in the record already, where one goes on writing.
+    if (document.activeElement?.closest(".architecture-detail")) return;
     if (isOpen && !list?.getClientRects().length) back.current?.focus();
   }, [isOpen]);
   // From one record to another, forwards or back, the focus goes along where

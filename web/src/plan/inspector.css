@@ -277,6 +277,9 @@
 .next-step.waits strong {
   display: block;
 }
+.next-step .text-link code {
+  color: var(--ink-2);
+}
 .next-step .text-link {
   display: inline;
   text-align: left;
@@ -304,4 +307,93 @@
 }
 .architecture-detail [data-field="tickets"] > .in-place > div {
   text-decoration: none;
+}
+/* What it is, chosen where it is told. */
+.in-place-choice {
+  min-height: 24px;
+  margin-left: calc(-1 * var(--space-1));
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--corner);
+  background: none;
+  color: inherit;
+  font: inherit;
+  field-sizing: content;
+}
+.in-place-choice:is(:hover, :focus):not(:disabled) {
+  border-color: var(--line-control);
+  color: var(--ink);
+}
+/* It can be long: nothing beside it moves when it comes. */
+.architecture-detail dl.inspector-facts > .part-of {
+  flex: 1 0 100%;
+}
+.part-of-open,
+.part-of > dd:has(> .part-of-open) {
+  flex: 1;
+  min-width: 0;
+}
+.architecture-detail .part-of-open p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  margin: var(--space-1) 0 0;
+}
+.architecture-detail dl.planned-place {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+}
+.planned-place > dt {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.planned-place > dd {
+  margin: 0;
+}
+.planned-place code {
+  overflow-wrap: anywhere;
+}
+.architecture-detail
+  > .inspector-top
+  ~ [data-field="acceptance"]:has(> .invite) {
+  margin-top: var(--space-1);
+}
+.needs-parts {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--ink-2);
+}
+.record-add {
+  margin-top: var(--space-4);
+}
+.record-add .in-place-menu {
+  margin-left: calc(-1 * var(--space-1));
+  font-weight: 600;
+}
+/* What one seldom wants, on one line below all else. */
+.record-folds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  margin-top: var(--space-6);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.record-folds > details[open] {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+/* Its slate stands in the line of its name. */
+.part-of .in-place > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: center;
+}
+.architecture-detail .record-picker-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }

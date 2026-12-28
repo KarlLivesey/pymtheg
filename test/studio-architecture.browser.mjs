@@ -8,6 +8,7 @@ import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import { architectureHead } from "../dist/architecture/access.js";
+import { addAndGoOn, newRecordInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -48,10 +49,7 @@ try {
     page.getByText("Saved a new architecture revision."),
   ).toBeVisible();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByRole("button", { name: "New record", exact: true }).click();
-  await page.getByRole("button", { name: "All fields" }).click();
-  const form = page.getByRole("region", { name: "Planning record" });
-  await form.getByLabel("Short title").fill("Keep accepted writes");
+  const form = await newRecordInForm(page, "Keep accepted writes");
   await form.getByLabel("Owner or team").fill("storage");
   await form
     .getByLabel("What and why")
@@ -180,22 +178,49 @@ try {
   ).toBeVisible();
   // A record's place in the design: part of another, a planned location and
   // a code connection kind; the stored record shows them and its parent lists it.
-  await page.getByRole("button", { name: "New record", exact: true }).click();
-  await page.getByRole("button", { name: "All fields" }).click();
+  // All of it is said on its own page, each where it will stand.
+  const onPage = page.locator(".architecture-detail"),
+    addTo = async (what) => {
+      await onPage.getByRole("button", { name: "Add to this record" }).click();
+      await onPage.getByRole("menuitem", { name: what }).click();
+    },
+    kindOf = onPage.getByLabel("Kind", { exact: true });
+  await (await addAndGoOn(page, "Cart store")).press("Escape");
   // A code kind keeps only design statuses; built comes from code links.
-  await form.getByLabel("Kind").selectOption("function");
+  await kindOf.selectOption("function");
+  await expect(page.getByText(/^Changed the kind of /)).toBeVisible();
+  const statuses = onPage.getByRole("menuitem");
+  await onPage.getByRole("button", { name: "Change status" }).click();
+  await expect(statuses).toHaveText(["✓ proposed", "accepted", "superseded"]);
+  await page.keyboard.press("Escape");
+  await kindOf.selectOption("data-store");
+  await expect(kindOf).toHaveValue("data-store");
+  await onPage.getByRole("button", { name: "Change status" }).click();
+  await expect(statuses).not.toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await expect(statuses).toHaveCount(0);
+  await addTo("What it is part of");
+  const partOf = onPage.getByLabel("What it is part of", { exact: true });
+  await expect(partOf).toBeFocused();
+  await partOf.press("Escape");
   await expect(
-    form.getByLabel("Status", { exact: true }).locator("option"),
-  ).toHaveText(["proposed", "accepted", "superseded"]);
-  await form.getByLabel("Kind").selectOption("data-store");
-  await form.getByLabel("Short title").fill("Cart store");
-  await form.getByLabel("Owner or team").fill("storage");
-  await form.getByLabel("Part of").fill("accepted writes");
-  await form
+    onPage.getByRole("button", { name: "Add to this record" }),
+  ).toBeFocused();
+  await addTo("What it is part of");
+  await partOf.fill("accepted writes");
+  await onPage
     .getByRole("button", { name: /Keep accepted writes \(requirement\)/ })
     .click();
-  await form.getByLabel("Location path").fill("src/cart.ts");
-  await form.getByLabel("Built only when all its parts are").check();
+  await addTo("Where its code will be");
+  await onPage.getByLabel("its file or folder").fill("src/cart.ts");
+  await onPage.getByLabel("its file or folder").press("Enter");
+  await addTo("Who does it");
+  await onPage.getByLabel("owner", { exact: true }).fill("storage");
+  await onPage.getByLabel("owner", { exact: true }).press("Enter");
+  await expect(page.getByText(/^Changed the owner of /)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Edit planning record", exact: true })
+    .click();
   await form.getByLabel("Relationship").selectOption("calls");
   await form
     .getByLabel("Planning record or document")
@@ -225,14 +250,28 @@ try {
   await openCartStore();
   const placed = page.locator(".inspector-facts");
   await expect(placed).toContainText(/Part of.*Keep accepted writes/);
-  await expect(placed).toContainText("src/cart.ts");
+  await expect(
+    page.getByRole("region", { name: "Code", exact: true }),
+  ).toContainText("src/cart.ts");
   await expect(page.locator(".architecture-detail")).toContainText("calls");
-  // Saved and read back: the form shows it still requires its parts.
+  // How its parts count is said where they stand, and taken back there.
+  await onPage
+    .locator("[data-field=parent]")
+    .getByRole("button", { name: /Keep accepted writes/ })
+    .click();
+  const countsParts = onPage.getByLabel("Built only when all its parts are");
+  await countsParts.check();
+  await expect(countsParts).toBeChecked();
+  await expect(page.getByText(/^Changed the rule of R1/)).toBeVisible();
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(countsParts).not.toBeChecked();
+  await openCartStore();
+  // Saved and read back: the form shows what the page kept.
   const editRecord = () =>
       page
         .getByRole("button", { name: "Edit planning record", exact: true })
         .click(),
-    requiresParts = form.getByLabel("Built only when all its parts are"),
+    owner = form.getByLabel("Owner or team"),
     addRecord = page.getByRole("button", {
       name: "New record",
       exact: true,
@@ -242,7 +281,7 @@ try {
       exact: true,
     });
   await editRecord();
-  await expect(requiresParts).toBeChecked();
+  await expect(owner).toHaveValue("storage");
   // A change that leaves the record as saved is no edit: a refresh with no
   // source links leaves nothing to save and no draft after a reload, and
   // nothing blocks starting another record or naming a version.
@@ -255,16 +294,16 @@ try {
   await page.reload();
   await expect(addRecord).toBeEnabled();
   await expect(restore).toHaveCount(0);
-  // A real change (a field cleared) is saved for recovery across a reload,
+  // A real change is saved for recovery across a reload,
   // and the recovered record saves.
   await openCartStore();
   await editRecord();
-  await requiresParts.uncheck();
+  await owner.fill("stock");
   await expect(save).toBeEnabled();
-  await expect(page.getByText("Draft saved for recovery")).toBeVisible();
+  await expect(page.getByText("Draft kept")).toBeVisible();
   await page.reload();
   await restore.click();
-  await expect(requiresParts).not.toBeChecked();
+  await expect(owner).toHaveValue("stock");
   // From the save until the saved record is shown, the one before it is not
   // offered for an edit, however long its draft takes to clear and the new
   // version to be read. Chosen in the list meanwhile, it opens as saved.
@@ -303,7 +342,7 @@ try {
     [...versions],
     [await architectureHead(app.service.architecture)],
   );
-  await expect(requiresParts).not.toBeChecked();
+  await expect(owner).toHaveValue("stock");
   await form.getByLabel("Short title").fill("Cart stores");
   await expect(save).toBeEnabled();
   await form.getByLabel("Short title").fill("Cart store");

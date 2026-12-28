@@ -5,6 +5,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { openList, openMap } from "./studio-places.ts";
 import assert from "node:assert/strict";
 import { withDesignLock } from "../dist/architecture/design-lock.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
@@ -34,8 +35,8 @@ try {
   // Each tab keeps its own recovery draft: two tabs editing at once never
   // block each other, and the server keeps both drafts.
   const draft = async (page, title) => {
-    await page.getByRole("button", { name: "New record", exact: true }).click();
-    await page.getByRole("button", { name: "All fields" }).click();
+    await openMap(page);
+    await page.getByRole("button", { name: "Add module" }).click();
     const saved = page.waitForResponse(
       (r) =>
         r.url().endsWith("/api/architecture/draft") &&
@@ -74,6 +75,7 @@ try {
     .getByRole("region", { name: "Planning record" })
     .getByRole("button", { name: "Cancel", exact: true })
     .click();
+  await openList(second);
   const downloaded = second.waitForEvent("download");
   await second
     .getByRole("button", { name: "Download local draft", exact: true })

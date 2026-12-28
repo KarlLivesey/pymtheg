@@ -760,9 +760,10 @@ what it is called and press Enter. It goes into the open version, in the group o
 the record that was open, and the line is free for the next one. Kind, group and
 version can be changed below the words. **Looks like** names records that are
 there already and may be the same. What you began and did not add stands under
-**Begun before**. **All fields** takes what you wrote to the form, which captures a
-requirement, decision, risk, component, milestone, test or evidence note. Give it
-an owner, say how completion will be recognised, and link the parts it affects.
+**Begun before**. **Add and go on** adds it and opens its page: say what it is and
+when it is done, and choose **Add…** for who does it, what it is part of, where its
+code will be, its code, a ticket or why it is so. Each is changed where it stands.
+**Edit** links it to other records and to parts of a design.
 Its status is a recorded claim; it is not automatically a checker proof.
 Open a planning record and choose **Copy record ID** to use its full ID
 with `pymtheg plan item`. If clipboard access is unavailable, Studio selects
@@ -884,7 +885,7 @@ how far each is; the records that are not in the version come last. In a record,
 what is not said yet can be written in its place (**Say when it is done**), and
 the ID copies itself.
 
-A planning record's **Linked code** lists its requirement links (made with
+**Code** on the page of a planning record lists its requirement links (made with
 `pymtheg link add` or MCP `requirement_links`) and each link's state from the
 last code index. If a read fails, choose **Reload linked code** or **Retry
 suggestions**. Neither repeats an edit or clears your search.

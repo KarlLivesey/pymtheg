@@ -73,7 +73,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.in-place-menu:hover:not(:disabled) {
+.in-place-menu:hover:not([aria-disabled="true"]) {
   background: var(--selection);
 }
 /* The text stands where it stood: the frame is drawn round it. */

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { addAndGoOn } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -146,11 +147,14 @@ try {
     path: browserEvidence("product-audit/planning-needs-attention.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "New record", exact: true }).click();
-  await page.getByRole("button", { name: "All fields" }).click();
+  await (await addAndGoOn(page, "Track requirement")).press("Escape");
+  // What kind of record it is is chosen on its page.
+  await page.getByLabel("Kind", { exact: true }).selectOption("decision");
+  await expect(page.getByText(/^Changed the kind of /)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Edit planning record", exact: true })
+    .click();
   const form = page.getByRole("region", { name: "Planning record" });
-  await form.getByLabel("Short title").fill("Track requirement");
-  await form.getByLabel("Kind", { exact: true }).selectOption("decision");
   const relationship = form.getByLabel("Relationship", { exact: true });
   await relationship.selectOption("satisfies");
   await expect(relationship).toHaveAccessibleDescription(

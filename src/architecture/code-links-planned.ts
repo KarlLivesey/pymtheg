@@ -322,13 +322,21 @@ function followPlannedSymbol(
   return null;
 }
 
-/** The link one record's planned location proposes, read from the last
- * code index (`noSync`) or after a sync; null when the record has no link-free
- * planned location to read (it has no location, or the plan rows are behind
- * the active revision). */
-export async function recordLinkProposal(
+type ReadPlanned<T> = (
+  graph: SqliteGraphStore,
+  /** Reads every indexed file: made for who needs it. */
+  view: () => GraphView,
+  item: NonNullable<ReturnType<typeof planRecord>> & {
+    location: PlanLocation;
+  },
+) => T;
+/** Reads the code for one record with a planned location, from the last code
+ * index (`noSync`) or after a sync; null when it has none to read (it has no
+ * location, or the plan rows are behind the active revision). */
+async function readPlanned<T>(
   input: CodeLinkOptions & { record: string },
-): Promise<LinkProposal | null> {
+  read: ReadPlanned<T>,
+): Promise<T | null> {
   const root = await projectRoot(input.root);
   return withStore(
     root,
@@ -340,12 +348,16 @@ export async function recordLinkProposal(
         ? planRecord(rows, input.record.replace(/^plan:/, ""))
         : null;
       if (!item?.location) return null;
+      const { location } = item;
       const { summary } = await syncGraph(root, input);
       const graph = openGraph(root);
       if (!graph) return null;
       try {
         return graphStore.readCommandSnapshot(graph, () =>
-          proposeLink(graph, graphView(graph, summary.failedFiles), item),
+          read(graph, () => graphView(graph, summary.failedFiles), {
+            ...item,
+            location,
+          }),
         );
       } finally {
         graphStore.close(graph);
@@ -354,4 +366,35 @@ export async function recordLinkProposal(
     false,
     input.designLoaded,
   );
+}
+
+/** The link one record's planned location proposes. */
+export const recordLinkProposal = (
+  input: CodeLinkOptions & { record: string },
+): Promise<LinkProposal | null> =>
+  readPlanned(input, (graph, view, item) => proposeLink(graph, view(), item));
+
+/** Whether one of these symbols is what the record's planned location names:
+ * the only one of that name there, or with no name planned, one in that file
+ * or folder. Two that the name fits are not told apart. */
+export async function isLinkedWherePlanned(
+  input: CodeLinkOptions & { record: string; refs: readonly string[] },
+): Promise<boolean> {
+  const answer = await readPlanned(input, (graph, _view, item) => {
+    const { path, symbol } = item.location;
+    if (symbol !== undefined) {
+      const found = locationCandidates(graph, item, 21);
+      return found.length === 1 && input.refs.includes(found[0]!.id);
+    }
+    if (path === undefined) return false;
+    const key = planPathKey(path);
+    return input.refs.some((ref) => {
+      const file = graphStore.getSymbol(graph, ref)?.file;
+      return (
+        file !== undefined &&
+        (!key || file === key || file.startsWith(key + "/"))
+      );
+    });
+  });
+  return answer ?? false;
 }
