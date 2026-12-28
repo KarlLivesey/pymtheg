@@ -66,6 +66,16 @@ import {
   type Fault,
   type OpenMessage,
 } from "./fault-marks";
+import {
+  saidField,
+  saidLines,
+  saidMarks,
+  showSaid,
+  type SaidLine,
+  type SaidLines,
+  type SaidOn,
+} from "./said-marks";
+import { placed } from "./useScrollMemory";
 import { useFaults, type Found } from "./useFaults";
 import * as completionPositions from "../../src/studio/completion-position";
 const selected = StateEffect.define<{ from: number; to: number } | null>();
@@ -118,7 +128,11 @@ const language = StreamLanguage.define({
 });
 
 // Serialized editor state with its history, keyed by document.
-type SavedEditor = { doc: string } & Record<string, unknown>;
+type SavedEditor = { doc: string; isCaretKept: boolean } & Record<
+  string,
+  unknown
+>;
+const savedFields = { history: historyField, said: saidField };
 const historyCache = new Map<string, SavedEditor>();
 export type EditorActions = {
   find: () => void;
@@ -126,6 +140,9 @@ export type EditorActions = {
   finding: (backwards: boolean) => void;
   undo: () => void;
   redo: () => void;
+  saidLines: () => SaidLines;
+  /** Puts the caret there: one comes back to it. */
+  toLine: (line: number) => void;
 };
 
 /** Where the page scrolls (a phone), the editor scrolls itself and then the
@@ -169,6 +186,10 @@ export function Editor(props: {
   onCheck: () => void;
   onSave: () => void;
   onNavigate: (offset: number, references: boolean) => void;
+  /** The lines that something was said about, null while that is not read, and
+   * who goes to it. */
+  said: SaidOn | null;
+  onSaid: (said: readonly SaidLine[]) => void;
   /** With the start of the caret's line. */
   onFinding:
     | ((offset: number, backwards: boolean, line: number) => void)
@@ -230,6 +251,7 @@ export function Editor(props: {
           if (latest.current.found) latest.current.onGoTo(fault.finding);
           else goToMark(editor, fault);
         }, messages),
+        saidMarks((said) => latest.current.onSaid(said)),
         EditorView.lineWrapping,
         EditorView.scrollHandler.of(clearOfPageEdge),
         EditorView.contentAttributes.of({
@@ -474,7 +496,7 @@ export function Editor(props: {
     const saved = historyCache.get(documentId);
     const state =
       saved && saved.doc === value
-        ? EditorState.fromJSON(saved, config, { history: historyField })
+        ? EditorState.fromJSON(saved, config, savedFields)
         : EditorState.create(config);
     const editor = new EditorView({ parent: parent.current, state });
     editor.scrollDOM.tabIndex = 0;
@@ -490,7 +512,10 @@ export function Editor(props: {
     // comes in steps.
     const scroller = editor.scrollDOM;
     let isScrolled = false,
-      size = "";
+      size = "",
+      // Who comes back sees the line they went from, unless they had scrolled
+      // away from it.
+      isBack = !!saved?.isCaretKept;
     const sizeNow = () => `${scroller.clientWidth} ${scroller.clientHeight}`;
     const isSeen = () => {
       const caret = editor.coordsAtPos(editor.state.selection.main.head),
@@ -498,15 +523,24 @@ export function Editor(props: {
       return !!caret && caret.bottom <= view.bottom && caret.top >= view.top;
     };
     const keepInSight = () => {
-      if (isCaretKept.current && editor.hasFocus && !isSeen())
-        editor.dispatch({
-          effects: EditorView.scrollIntoView(editor.state.selection.main.head),
-        });
+      if (!(isBack || (isCaretKept.current && editor.hasFocus)) || isSeen())
+        return;
+      if (isBack) window.dispatchEvent(new Event(placed));
+      editor.dispatch({
+        effects: EditorView.scrollIntoView(editor.state.selection.main.head, {
+          y: isBack ? "center" : "nearest",
+        }),
+      });
     };
     for (const how of ["wheel", "touchmove", "pointerdown", "keydown"])
-      scroller.addEventListener(how, () => (isScrolled = true), {
-        passive: true,
-      });
+      scroller.addEventListener(
+        how,
+        () => {
+          isScrolled = true;
+          isBack = false;
+        },
+        { passive: true },
+      );
     scroller.addEventListener("scroll", () => {
       if (isScrolled && size === sizeNow()) isCaretKept.current = isSeen();
     });
@@ -527,6 +561,12 @@ export function Editor(props: {
       goToLine: () => {
         gotoLine(editor);
       },
+      saidLines: () => saidLines(editor),
+      toLine: (line) =>
+        editor.dispatch({
+          selection: { anchor: editor.state.doc.line(line).from },
+          scrollIntoView: true,
+        }),
       undo: () => {
         undo(editor);
       },
@@ -538,10 +578,10 @@ export function Editor(props: {
       room.disconnect();
       latest.current.onActions?.(null);
       historyCache.delete(documentId);
-      historyCache.set(
-        documentId,
-        editor.state.toJSON({ history: historyField }) as SavedEditor,
-      );
+      historyCache.set(documentId, {
+        ...editor.state.toJSON(savedFields),
+        isCaretKept: isCaretKept.current || isBack,
+      } as SavedEditor);
       while (historyCache.size > 20)
         historyCache.delete(historyCache.keys().next().value!);
       editor.destroy();
@@ -578,6 +618,9 @@ export function Editor(props: {
       }
     }
   }, [props.value, messages]);
+  useEffect(() => {
+    if (view.current && props.said) showSaid(view.current, props.said);
+  }, [props.said]);
   useEffect(() => {
     view.current?.dispatch({
       effects: editable.current.reconfigure([
