@@ -302,16 +302,25 @@ export function NewLine({
         >
           {isAdding ? "Adding…" : "Add"}
         </Button>
-        {title && !isAdding && (
+        {/* It stays in its place while it is added: a second press of a double
+            click meets it, and not what would stand there. */}
+        {title && (
           <Button
-            reason={waits}
+            reason={isAdding ? "Adding…" : waits}
             title="Adds it and opens its page"
             onClick={() => add(true)}
           >
             Add and go on
           </Button>
         )}
-        <Button onClick={onClose}>Close</Button>
+        <Button
+          onClick={(event) => {
+            // The second press of a double click was not meant for this.
+            if (event.detail < 2) onClose();
+          }}
+        >
+          Close
+        </Button>
       </div>
     </section>
   );

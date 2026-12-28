@@ -303,7 +303,8 @@ try {
         }),
       );
   const widths = Array.from({ length: 57 }, (_, i) => 320 + i * 20);
-  for (const width of widths) {
+  /** With records in the plan the tools may take a second line. */
+  const holds = async (width: number, hasRecords = false) => {
     await resize(page, { width, height: 844 });
     const layout = await page.evaluate(() => {
       const box = (name: string) =>
@@ -342,26 +343,17 @@ try {
     assert.ok(layout.whereHolds && layout.toolsHold && layout.inOrder, said);
     // All five places can be pressed at every width.
     assert.ok(layout.places, said);
-    if (width > 900) assert.ok(layout.rows <= 96, said);
+    if (width > 900 && !hasRecords) assert.ok(layout.rows <= 96, said);
     if (width <= 700) assert.ok(layout.railBottom <= 844 + 1, said);
     assert.deepEqual(await covered(), [], said);
-  }
+  };
+  for (const width of widths) await holds(width);
   // The form lists the project's code, a long file name included.
   await resize(page, { width: 1440, height: 844 });
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await newRecordInForm(page, "Keep one customer record");
   await expect(page.locator(".source-link-choice code").first()).toBeVisible();
-  for (const width of [320, 390, 700, 920, 1440]) {
-    await resize(page, { width, height: 844 });
-    assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > innerWidth,
-      ),
-      false,
-      `The form at ${width}`,
-    );
-    assert.deepEqual(await covered(), [], `The form at ${width}`);
-  }
+  for (const width of widths) await holds(width, true);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   // The list with nothing open: an open record lies over it on a narrow page.
   await expect(page).not.toHaveURL(/edit=1/);

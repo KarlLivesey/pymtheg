@@ -13,7 +13,7 @@ export function PartOf({
   parent,
   revision,
   notNow,
-  isOpen,
+  was,
   onOpen,
   onKeep,
   children,
@@ -25,7 +25,8 @@ export function PartOf({
   revision: string;
   /** Why nothing can be kept here now. */
   notNow: string | undefined;
-  isOpen: boolean;
+  /** What it was when one began to look for another; null while one does not. */
+  was: string | null;
   onOpen: (isOpen: boolean) => void;
   onKeep: (parent: string, was: string) => void;
   /** How the parent reads. */
@@ -47,10 +48,11 @@ export function PartOf({
   };
   const keep = (next: string) => {
     if (waits) return;
-    if (next !== parent) onKeep(next, parent);
+    // Against what one saw: another one since then is not written over.
+    if (next !== parent && was !== null) onKeep(next, was);
     close();
   };
-  if (!isOpen)
+  if (was === null)
     return (
       <div className="in-place" data-blocked={waits ? "" : undefined}>
         <div>{children}</div>

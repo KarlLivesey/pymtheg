@@ -55,19 +55,3 @@ export function PlannedPlace({
     </dl>
   );
 }
-
-/** Whether linked code is where the plan has it: then the plan's place says
- * nothing more. */
-export function isWhereItWasPlanned(
-  { path, symbol }: Partial<Record<PlaceField, string>>,
-  links: readonly { path: string; name: string }[],
-) {
-  return links.some(
-    (link) =>
-      (!path || link.path === path || link.path.startsWith(`${path}/`)) &&
-      (!symbol ||
-        link.name === symbol ||
-        link.name.endsWith(`.${symbol}`) ||
-        symbol.endsWith(`.${link.name}`)),
-  );
-}

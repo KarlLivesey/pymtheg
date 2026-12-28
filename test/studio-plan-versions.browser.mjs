@@ -616,6 +616,55 @@ try {
     /Say it in full[^]*Group\s*later[^]*All that is to say of it\./,
   );
   others.push(await idOf("Say it in full"));
+  // A new record in the form: its draft holds what an earlier release knows,
+  // which refuses any other. Where it goes is there again all the same.
+  const draftSent = (title) =>
+    page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/architecture/draft") &&
+        r.request().postDataJSON()?.draft?.item?.title === title,
+    );
+  const shapeOf = async (sent) =>
+    Object.keys((await sent).request().postDataJSON().draft).sort();
+  await page.getByRole("button", { name: "Map", exact: true }).click();
+  await page.getByRole("button", { name: "Add module" }).click();
+  const inFull = page.getByRole("region", { name: "Planning record" }),
+    titleInFull = inFull.getByLabel("Short title"),
+    restore = page.getByRole("button", { name: "Restore architecture draft" });
+  let sent = draftSent("Say it in the form");
+  await titleInFull.fill("Say it in the form");
+  assert.deepEqual(await shapeOf(sent), ["baseRevision", "item", "kind"]);
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.goto(app.url + "&view=plan");
+  await page.reload();
+  await restore.click();
+  await expect(inFull.getByLabel("Version")).toHaveValue("open");
+  sent = draftSent("Say it in the form, all");
+  await inFull.getByLabel("Group").fill("last");
+  await titleInFull.fill("Say it in the form, all");
+  assert.deepEqual(await shapeOf(sent), ["baseRevision", "item", "kind"]);
+  await page.reload();
+  await restore.click();
+  await expect(inFull.getByLabel("Group")).toHaveValue("last");
+  await inFull.getByRole("button", { name: "Save planning record" }).click();
+  await expect(page.locator(".architecture-detail")).toContainText(
+    /Say it in the form, all[^]*Group\s*last/,
+  );
+  others.push(await idOf("Say it in the form"));
+  // The second press of a double click meets nothing else on a phone.
+  await page.goto(app.url + "&view=plan");
+  await page.getByRole("button", { name: "New record", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await calledIt.fill("Pressed twice");
+  await interceptFirst(page, "**/api/architecture/plan", (route) =>
+    route.fulfill({ status: 400, json: { error: "Not now" } }),
+  );
+  await newLine.getByRole("button", { name: "Add and go on" }).dblclick();
+  await expect(newLine.getByRole("alert")).toContainText("Not now");
+  await expect(calledIt).toHaveValue("Pressed twice");
+  await calledIt.fill("");
+  await newLine.getByRole("button", { name: "Close" }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
   for (const item of others) await removePlanRecord({ ...options, item });
   await expect(rowOf("thought on")).toHaveCount(0);
   await page.getByRole("button", { name: "Versions", exact: true }).click();

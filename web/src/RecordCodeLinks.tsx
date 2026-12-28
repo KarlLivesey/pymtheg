@@ -27,7 +27,6 @@ import { tellDone } from "./ui/undo";
 import { shownState } from "./ui/state";
 import { WhyOfLink } from "./questions/WhyOfCode";
 import { SaveButton, useSavingWaits } from "./SaveButton";
-import { isWhereItWasPlanned, type PlaceField } from "./plan/PlannedPlace";
 
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : String(e);
@@ -60,7 +59,7 @@ export function RecordCodeLinks({
   /** Where the plan has it: shown until code is linked there. */
   planned?:
     | {
-        place: Partial<Record<PlaceField, string>>;
+        /** Something of it is being written: it stays, whatever is read. */
         isWritten: boolean;
         shown: ReactNode;
       }
@@ -336,8 +335,7 @@ export function RecordCodeLinks({
   const linked = shownLinks?.links ?? [];
   const isPlannedShown =
     !!planned &&
-    (planned.isWritten ||
-      (shownLinks !== null && !isWhereItWasPlanned(planned.place, linked)));
+    (planned.isWritten || (shownLinks !== null && !shownLinks.isWherePlanned));
   // Of a record that only has its name nothing is told here either.
   const isEmpty =
     !linked.length &&
@@ -365,15 +363,13 @@ export function RecordCodeLinks({
           />
         </div>
       )}
+      {/* In one place, whatever is read: one may be writing in it. */}
+      {isPlannedShown && planned.shown}
       {!links ? (
         !current?.error && <p role="status">Reading linked code…</p>
       ) : !links.links.length ? (
         <>
-          {isPlannedShown ? (
-            planned.shown
-          ) : (
-            <p className="muted">None is linked yet.</p>
-          )}
+          {!isPlannedShown && <p className="muted">None is linked yet.</p>}
           {proposal && proposedId ? (
             <div>
               Proposed from the planned location: the {proposal.kind}{" "}
@@ -510,7 +506,6 @@ export function RecordCodeLinks({
           )}
         </>
       )}
-      {isPlannedShown && linked.length > 0 && planned.shown}
       <MoreCode
         key={record}
         needed={isAsked || linked.some(lost)}

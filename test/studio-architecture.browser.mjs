@@ -186,8 +186,18 @@ try {
     },
     kindOf = onPage.getByLabel("Kind", { exact: true });
   await (await addAndGoOn(page, "Cart store")).press("Escape");
-  await kindOf.selectOption("data-store");
+  // A code kind keeps only design statuses; built comes from code links.
+  await kindOf.selectOption("function");
   await expect(page.getByText(/^Changed the kind of /)).toBeVisible();
+  const statuses = onPage.getByRole("menuitem");
+  await onPage.getByRole("button", { name: "Change status" }).click();
+  await expect(statuses).toHaveText(["✓ proposed", "accepted", "superseded"]);
+  await page.keyboard.press("Escape");
+  await kindOf.selectOption("data-store");
+  await expect(kindOf).toHaveValue("data-store");
+  await onPage.getByRole("button", { name: "Change status" }).click();
+  await expect(statuses).not.toHaveCount(3);
+  await page.keyboard.press("Escape");
   await addTo("What it is part of");
   const partOf = onPage.getByLabel("What it is part of", { exact: true });
   await expect(partOf).toBeFocused();

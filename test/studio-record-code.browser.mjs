@@ -196,6 +196,76 @@ try {
   await expect(
     page.locator(".plan-row").filter({ hasText: "Report" }),
   ).toHaveCount(0);
+  // Of two of one name only the planned one takes the place of the plan's.
+  await writeFile(
+    join(root, "worker.ts"),
+    "export function run() {}\nexport class Worker {\n  run() {}\n}\n",
+  );
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [
+      {
+        item: "R8",
+        title: "Work",
+        kind: "requirement",
+        location: { path: "worker.ts", symbol: "Worker.run" },
+      },
+    ],
+  });
+  const planned = linked.getByLabel("Where its code will be");
+  const { link: wrong } = await createCodeLink({
+    ...options,
+    record: "R8",
+    selector: "worker.ts:1:17",
+  });
+  await rowOf("Work").click();
+  await expect(codeOf("run")).toBeVisible();
+  await expect(planned).toContainText("Worker.run");
+  await removeCodeLink({ ...options, link: wrong.id });
+  await createCodeLink({ ...options, record: "R8", selector: "Worker.run" });
+  await expect(planned).toHaveCount(0);
+  await expect(codeOf("run")).toBeVisible();
+  // What one writes there stays, and the focus in it, while others add
+  // records; refused, it is there again.
+  await createRequirement({ ...options, id: "R7", title: "Placed" });
+  await rowOf("Placed").click();
+  const add = async (what) => {
+    await detail.getByRole("button", { name: "Add to this record" }).click();
+    await detail.getByRole("menuitem", { name: what, exact: true }).click();
+  };
+  await add("Where its code will be");
+  const itsFile = detail.getByLabel("its file or folder", { exact: true });
+  await itsFile.fill("../else");
+  await createRequirement({ ...options, id: "R77", title: "In between" });
+  await expect(rowOf("In between")).toBeVisible();
+  await expect(itsFile).toBeFocused();
+  await itsFile.press("Enter");
+  await expect(planned.getByRole("alert")).toContainText("was not kept");
+  await add("Where its code will be");
+  await expect(itsFile).toHaveValue("../else");
+  await itsFile.press("Escape");
+  // Another parent that came while one looked for one is not written over.
+  await add("What it is part of");
+  const itsParent = detail.getByRole("textbox", { name: "What it is part of" });
+  await itsParent.fill("In between");
+  const found = detail.getByRole("button", { name: /R77 In between/ });
+  await expect(found).toBeVisible();
+  const readAgain = page.waitForResponse(/\/api\/architecture\/record\?.*R7/);
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [{ item: "R7", parent: "R1" }],
+  });
+  await (await readAgain).finished();
+  // Until it is drawn: only then it could be taken for what one saw.
+  for (let frame = 0; frame < 3; frame++)
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  await found.click();
+  await expect(detail.getByRole("alert")).toContainText(
+    "changed elsewhere since",
+  );
+  await expect(detail.locator("[data-field=parent]")).toContainText("Start");
   // Candidate code is suggested with its reason, and linked only when chosen.
   await createRequirement({ ...options, id: "R5", title: "Start counting" });
   await page.locator(".plan-row").filter({ hasText: "Start counting" }).click();

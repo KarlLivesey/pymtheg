@@ -48,7 +48,7 @@ import { AddToRecord } from "./AddToRecord";
 import { InPlace } from "./InPlace";
 import { PartOf } from "./PartOf";
 import { placeFields, PlannedPlace } from "./PlannedPlace";
-import { beginEdit, editOf, useEdit, type Edit } from "./edit-drafts";
+import { beginEdit, editNow, editOf, useEdit, type Edit } from "./edit-drafts";
 import { Tickets } from "./Tickets";
 import { mostTickets, ticketsOf } from "../../../src/shared/ticket-names";
 import {
@@ -125,7 +125,12 @@ export function Inspector({
   const needs = edges.filter((edge) => edge.kind !== "part-of");
   const question = entity.kind === "question";
   /** What one asked for in the menu, where it is not written but chosen. */
-  const [asked, setAsked] = useState({ parent: false, code: false, why: 0 });
+  const [asked, setAsked] = useState<{
+    /** What it was part of when one began to look for another. */
+    parent: string | null;
+    code: boolean;
+    why: number;
+  }>({ parent: null, code: false, why: 0 });
   // All of it from one reading, so that nothing on the page denies another.
   // The plan as it is has no revision here: right after a save the one shown
   // is an earlier one.
@@ -263,7 +268,19 @@ export function Inspector({
   const isPlaceWritten = placeFields.some((name) => written[name]),
     isPlaced = placeFields.some((name) => valueOf(name, own[name]));
   const canChange = !past && editable;
-  const begin = (name: Added) => beginEdit(editOf(entity.id, name), "");
+  // What the kind was when one opened the choices: another can come while they
+  // are open.
+  const kindSeen = useRef<{ kind: string; isOpen: boolean }>(null);
+  const seeKind = (isOpen: boolean) => {
+    if (!kindSeen.current?.isOpen) kindSeen.current = { kind, isOpen };
+  };
+  /** What was begun, or refused, goes on where it was. */
+  const begin = (name: Added) => {
+    const of = editOf(entity.id, name),
+      now = editNow(of);
+    if (now && !now.isSent) beginEdit(of, now.was, now.words);
+    else beginEdit(of, "");
+  };
   /** Nothing is said there yet: one can, in its place. */
   const add = (name: Added, words: string) => {
     if (!canChange) return null;
@@ -326,9 +343,6 @@ export function Inspector({
       planned={
         isPlaced || isPlaceWritten
           ? {
-              place: Object.fromEntries(
-                placeFields.map((name) => [name, valueOf(name, own[name])]),
-              ),
               isWritten: isPlaceWritten,
               shown: (
                 <PlannedPlace
@@ -389,7 +403,14 @@ export function Inspector({
             title={savingWaits ?? notNow}
             disabled={!!(savingWaits ?? notNow)}
             value={kind}
-            onChange={({ target }) => keep("kind", target.value, kind)}
+            onPointerDown={() => seeKind(true)}
+            onFocus={() => seeKind(false)}
+            onKeyDown={() => seeKind(false)}
+            onBlur={() => (kindSeen.current = null)}
+            onChange={({ target }) => {
+              keep("kind", target.value, kindSeen.current?.kind ?? kind);
+              kindSeen.current = null;
+            }}
           >
             {planKinds.map((one) => (
               <option key={one} value={one}>
@@ -510,7 +531,7 @@ export function Inspector({
             </dd>
           </div>
         )}
-        {(parent || asked.parent) && (
+        {(parent || asked.parent !== null) && (
           <div className="part-of">
             <dt>Part of</dt>
             <dd data-field="parent">
@@ -520,9 +541,12 @@ export function Inspector({
                   parent={parent}
                   revision={revision}
                   notNow={notNow}
-                  isOpen={asked.parent}
+                  was={asked.parent}
                   onOpen={(isOpen) =>
-                    setAsked((now) => ({ ...now, parent: isOpen }))
+                    setAsked((now) => ({
+                      ...now,
+                      parent: isOpen ? parent : null,
+                    }))
                   }
                   onKeep={(value, before) => keep("parent", value, before)}
                 >
@@ -600,7 +624,7 @@ export function Inspector({
           </InPlace>
         )}
       </div>
-      {!past && !question && !isAllTold(why, answer) && (
+      {!past && !question && (asked.why > 0 || !isAllTold(why, answer)) && (
         <WhyPart
           key={`why ${id}`}
           read={withoutAnswer(why, answer && shownRecordId(answer.id))}
@@ -739,7 +763,7 @@ export function Inspector({
               },
             !parent && {
               label: "What it is part of",
-              onSelect: () => setAsked((now) => ({ ...now, parent: true })),
+              onSelect: () => setAsked((now) => ({ ...now, parent: "" })),
             },
             !question &&
               !statusSettled.has(entity.kind) &&
