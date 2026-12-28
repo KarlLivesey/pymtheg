@@ -64,7 +64,7 @@ export function AddConnection({
     [trouble, setTrouble] = useState("");
   // What was found before a refusal may be another by now.
   const [round, setRound] = useState(0);
-  const parts = usePartsOfDesigns(query, round);
+  const { parts, total, trouble: unread } = usePartsOfDesigns(query, round);
   const root = useRef<HTMLElement>(null);
   const has = (target: string) =>
     item.links.some((link) => link.kind === kind && link.target === target);
@@ -135,6 +135,7 @@ export function AddConnection({
         label="What it is connected with"
         scope="targets"
         hasOthers={parts.length > 0}
+        staysOpen
         revision={revision}
         exclude={[`plan:${item.id}`]}
         value={query}
@@ -166,8 +167,14 @@ export function AddConnection({
               </li>
             ))}
           </ul>
+          {total > parts.length && (
+            <small>
+              {parts.length} of {total}: write more of the name.
+            </small>
+          )}
         </div>
       )}
+      {unread && <p role="status">{unread}</p>}
       {kind === "satisfies" && (
         <small>
           Once this is settled or built, what it satisfies counts as done.
@@ -185,15 +192,19 @@ export function AddConnection({
   );
 }
 
-/** Flows, types and the like of the designs whose names fit. None is told
- * where the designs cannot be read: the records are found all the same. */
-function usePartsOfDesigns(query: string, round: number): readonly Part[] {
+interface Found {
+  parts: readonly Part[];
+  total: number;
+  /** Why some may be missing. */
+  trouble?: string;
+}
+const nothing: Found = { parts: [], total: 0 };
+/** Flows, types and the like of the designs whose names fit. */
+function usePartsOfDesigns(query: string, round: number): Found {
   const words = query.trim();
-  const [found, setFound] = useState<{
-    words: string;
-    round: number;
-    parts: Part[];
-  }>();
+  const [found, setFound] = useState<
+    { words: string; round: number } & Found
+  >();
   useEffect(() => {
     if (words.length < enough) return;
     const request = new AbortController();
@@ -206,11 +217,26 @@ function usePartsOfDesigns(query: string, round: number): readonly Part[] {
       )
         .then((value) => {
           if (request.signal.aborted) return;
-          const { items } = sourceContractPageSchema.parse(value);
-          setFound({ words, round, parts: items });
+          const page = sourceContractPageSchema.parse(value);
+          setFound({
+            words,
+            round,
+            parts: page.items,
+            total: page.total,
+            ...(page.incompleteFileCount && {
+              trouble: `Not all of ${page.incompleteFiles[0]}${page.incompleteFileCount > 1 ? ` and ${page.incompleteFileCount - 1} more` : ""} can be read: some of its parts may be missing here.`,
+            }),
+          });
         })
         .catch(() => {
-          if (!request.signal.aborted) setFound({ words, round, parts: [] });
+          if (!request.signal.aborted)
+            setFound({
+              words,
+              round,
+              ...nothing,
+              trouble:
+                "The designs could not be read: only records and documents are found.",
+            });
         });
     }, 200);
     return () => {
@@ -218,5 +244,5 @@ function usePartsOfDesigns(query: string, round: number): readonly Part[] {
       request.abort();
     };
   }, [words, round]);
-  return found?.words === words && found.round === round ? found.parts : [];
+  return found?.words === words && found.round === round ? found : nothing;
 }

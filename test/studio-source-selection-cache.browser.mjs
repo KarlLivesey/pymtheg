@@ -33,15 +33,14 @@ try {
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Short title").fill("Keep my selected component");
   await form.getByRole("button", { name: "Link charge", exact: true }).click();
-  await expect(
-    form
-      .getByRole("region", {
-        name: "Source link source:source.pym#charge",
-        exact: true,
-      })
-      .locator("pre")
-      .first(),
-  ).toContainText("flow charge");
+  const chosen = form
+    .getByRole("region", {
+      name: "Source link source:source.pym#charge",
+      exact: true,
+    })
+    .locator("pre")
+    .first();
+  await expect(chosen).toContainText("flow charge");
   for (let i = 1; i <= 4; i++) {
     await writeFile(file, source.replace("return 0", "return " + i));
     await sourceCatalogues.page(
@@ -59,6 +58,28 @@ try {
     path: browserEvidence("product-audit/source-selection-survives-cache.png"),
     fullPage: true,
   });
+  // Of one that changed since it was chosen the draft stays, and it is saved
+  // once what was chosen is read again.
+  await openMap(page);
+  await page.getByRole("button", { name: "Add module" }).click();
+  await form.getByLabel("Short title").fill("Keep the newer one");
+  await form.getByRole("button", { name: "Link charge", exact: true }).click();
+  await expect(chosen).toContainText("flow charge");
+  await writeFile(file, source.replace("return true", "return false"));
+  const save = form.getByRole("button", { name: "Save module", exact: true });
+  await save.click();
+  await expect(form.getByRole("alert")).toContainText(
+    "selected component or a dependency changed",
+  );
+  await expect(
+    form.getByRole("region", { name: "Review conflicting edit" }),
+  ).toHaveCount(0);
+  await form
+    .getByRole("button", { name: "Refresh checked components", exact: true })
+    .click();
+  await expect(chosen).toContainText("return false");
+  await save.click();
+  await expect(form).toHaveCount(0);
   console.log(
     "A source selection survives four unrelated captures and saves without a review acknowledgement or false source-change conflict.",
   );

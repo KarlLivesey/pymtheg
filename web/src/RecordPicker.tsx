@@ -36,6 +36,7 @@ export function RecordPicker({
   planningChanges,
   action = null,
   hasOthers = false,
+  staysOpen = false,
 }: {
   label: string;
   scope: PickerScope;
@@ -54,6 +55,8 @@ export function RecordPicker({
   /** Something else is found by the same words, below: that no record is, is
    * not said then. */
   hasOthers?: boolean;
+  /** What was chosen may be refused, and be chosen again. */
+  staysOpen?: boolean;
 }) {
   const [own, setOwn] = useState("");
   const text = value ?? own;
@@ -104,7 +107,7 @@ export function RecordPicker({
           hasOthers={hasOthers}
           onPick={(record) => {
             onPick(record);
-            setState("closed");
+            if (!staysOpen) setState("closed");
           }}
         />
       )}

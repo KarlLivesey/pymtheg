@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { addAndGoOn, connectWith } from "./browser-new-record.ts";
+import { interceptFirst } from "./browser-intercept.ts";
+import { openMap } from "./studio-places.ts";
 import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -158,12 +160,41 @@ try {
   await adding.getByRole("textbox").fill("R10");
   await adding.getByRole("button", { name: /^R10 Keep orders/ }).click();
   await told(/^Now .* satisfies “Keep orders”/);
-  // It is taken off where it stands, and another put there.
-  await page.getByRole("button", { name: "Take off: satisfies R10" }).click();
+  // It is taken off where it stands, and another put there. No answer comes to
+  // that, nor to what became of it: that is said, until one looks again.
+  const takeOff = page.getByRole("button", { name: "Take off: satisfies R10" }),
+    lose = (url: string, isDone: boolean) =>
+      interceptFirst(page, url, async (route) => {
+        if (isDone) await route.fetch();
+        await route.abort();
+      });
+  await lose("**/api/architecture/plan", true);
+  let isAway = true;
+  await page.route("**/api/architecture?summary=1", (route) =>
+    isAway ? route.abort() : route.fallback(),
+  );
+  await takeOff.press("Enter");
+  await expect(
+    page.getByText("It is not known whether that was kept"),
+  ).toBeVisible();
+  isAway = false;
+  await page.getByRole("button", { name: "Look again" }).click();
   await told(/^Took off what .* satisfies: Keep orders/);
-  await (await connectWith(page, "R10", "supports"))
-    .getByRole("button", { name: /^R10 Keep orders/ })
-    .click();
+  await expect(page.getByText(/not kept/i)).toHaveCount(0);
+  // The keyboard goes on from the record, which has no other connection.
+  await expect(takeOff).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Track requirement" }),
+  ).toBeFocused();
+  // What did not arrive is told as not kept.
+  await lose("**/api/architecture/plan", false);
+  const supporting = await connectWith(page, "R10", "supports"),
+    keepOrders = supporting.getByRole("button", { name: /^R10 Keep orders/ });
+  await keepOrders.click();
+  await expect(supporting.getByRole("alert")).toContainText(
+    "Not kept: Studio did not answer.",
+  );
+  await keepOrders.click();
   await told(/^Now .* supports “Keep orders”/);
   // Twice the same is no second connection.
   const twice = await connectWith(page, "R10", "supports");
@@ -173,6 +204,55 @@ try {
   await page.getByRole("button", { name: "Change status" }).click();
   await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
   await told(/^Changed the status of /);
+  // A new one of the Map says what it settles before it is saved. Save is
+  // pressed before the server has said which record is meant: it waits for the
+  // connection, and saves the record with it.
+  await openMap(page);
+  await page.getByRole("button", { name: "Add module" }).click();
+  const form = page.getByRole("region", { name: "Planning record" }),
+    other = form.getByLabel("Planning record or document"),
+    addLink = form.getByRole("button", { name: "Add link", exact: true }),
+    impact = form.getByRole("region", { name: "Decision impact" });
+  await form.getByLabel("Short title").fill("Keep them for a year");
+  await form.getByLabel("Kind", { exact: true }).selectOption("decision");
+  await form
+    .getByLabel("Relationship", { exact: true })
+    .selectOption("satisfies");
+  await other.fill("No such record");
+  await addLink.click();
+  await expect(form.getByRole("alert")).toContainText("No record called");
+  await other.fill("R10");
+  await form
+    .getByRole("button", { name: "R10 Keep orders (requirement)" })
+    .click();
+  await addLink.click();
+  await expect(impact.getByRole("listitem")).toContainText("Keep orders R10");
+  await expect(impact).toContainText("without marking it built");
+  await form.getByRole("button", { name: "Remove link 1" }).click();
+  await expect(impact).toHaveCount(0);
+  let sayWhich = () => {};
+  const saidWhich = new Promise<void>((done) => (sayWhich = done));
+  await interceptFirst(page, "**/api/architecture/resolve?*", async (route) => {
+    await saidWhich;
+    await route.continue();
+  });
+  await form.getByLabel("Relationship", { exact: true }).selectOption("calls");
+  await other.fill("Keep orders");
+  await addLink.click();
+  await form.getByRole("button", { name: /^Save / }).click();
+  await expect(
+    form.getByRole("button", { name: "Saving record…", exact: true }),
+  ).toBeDisabled();
+  sayWhich();
+  await expect(form).toHaveCount(0);
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page
+    .locator(".plan-row")
+    .filter({ hasText: "Keep them for a year" })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Take off: calls R10" }),
+  ).toBeVisible();
   // Follow the direct link back to the decision behind the requirement.
   await page.getByRole("button", { name: "All", exact: true }).click();
   await page.locator(".plan-row").filter({ hasText: "Keep orders" }).click();

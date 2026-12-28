@@ -14,6 +14,8 @@ export interface Edit {
     reason: string;
     /** Someone else changed the record: their text stands now. */
     elsewhere: boolean;
+    /** Nobody could say whether it was kept. */
+    isUnknown?: boolean;
   };
   /** Opened by a press: the field takes the focus. */
   isAsked?: boolean;

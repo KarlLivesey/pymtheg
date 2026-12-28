@@ -82,9 +82,24 @@ try {
     path: browserEvidence("product-audit/crlf-review.png"),
     fullPage: true,
   });
+  // It has evidence too, of before the change: what changed is told all the
+  // same.
+  const { data, entity } = await queries.architectureRecord(
+      app.service.architecture,
+      updated.id,
+      "plan:D1",
+    ),
+    withEvidence = await studio.savePlanItem(
+      app.service,
+      updated.id,
+      { ...data, evidence: "Restored one", evidenceRevision: updated.id },
+      "Evidence",
+      signal,
+      { document: entity.document, originalId: "D1" },
+    );
   await edits.editArchitectureDocument(
     app.service.architecture,
-    updated.id,
+    withEvidence.id,
     "design.md",
     text.replace("enabled: true", "enabled: false").replaceAll("\n", "\r\n"),
     "Change backup policy",

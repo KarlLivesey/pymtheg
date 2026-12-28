@@ -173,6 +173,12 @@ export class NoAnswer extends SaidError {
     super("Studio did not answer. Check that it is still running.");
   }
 }
+/** Nor could it be found out since. */
+export class NotKnown extends SaidError {
+  constructor() {
+    super("It is not known whether that was kept: Studio did not answer.");
+  }
+}
 async function reach(path: string, options: RequestInit) {
   try {
     const response = await fetch(path, options);

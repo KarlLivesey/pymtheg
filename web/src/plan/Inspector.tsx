@@ -19,7 +19,7 @@ import { functionDesignOf } from "../../../src/architecture/function-design";
 import type { SourceSelection } from "../../../src/shared/source-contracts";
 import type { PlanItemDetail } from "../../../src/architecture/plan-item-reads";
 import { object, planEdit, type Detail } from "../ArchitectureViewData";
-import { readUntilAnswered } from "../api";
+import { NotKnown, readUntilAnswered } from "../api";
 import type { OpenCode } from "../CodeLinkActions";
 import { CopyId } from "../CopyId";
 import { shownRecordId } from "../display";
@@ -190,7 +190,7 @@ export function Inspector({
   // A connection removed elsewhere takes its button with it.
   const heading = useRef<HTMLHeadingElement>(null);
   const leaving = useFocusOnRemoval(heading);
-  const { valueOf, keep, change, refused, whenSaved } = useRecordEdit(
+  const { valueOf, keep, change, refused, unsure, whenSaved } = useRecordEdit(
     detail,
     place,
     top,
@@ -597,6 +597,20 @@ export function Inspector({
           </a>
         </p>
       )}
+      {unsure && (
+        <p role="alert" className="message error-message">
+          {unsure.isKept
+            ? "That was kept, but the record could not be read again."
+            : new NotKnown().message}{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={unsure.lookAgain}
+          >
+            Look again
+          </button>
+        </p>
+      )}
       {!answer && next && stands && (
         <NextStep
           next={next}
@@ -672,15 +686,21 @@ export function Inspector({
         />
       )}
       <Connections
-        edges={needs.filter(({ to }) => to !== answer?.id)}
+        edges={needs}
         all={edges}
         issues={issues}
         revision={revision}
-        edit={planEdit(detail)}
+        item={planEdit(detail).item}
         onRemove={(gone) =>
           change((item) => withoutLink(item, gone), {
             label: `Take off a connection: ${own.title}`,
             done: `Took off what ${id} ${verbOf(gone.kind)}: ${nameOf(gone.target)}`,
+          })
+        }
+        onFits={() =>
+          change((item) => ({ ...item, linkReviewRevision: revision }), {
+            label: `Its connections still fit: ${own.title}`,
+            done: `Said that what ${id} is connected with still fits`,
           })
         }
         editable={!blocked && !past && !entity.conflictOf}

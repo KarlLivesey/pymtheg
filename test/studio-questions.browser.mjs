@@ -636,6 +636,12 @@ try {
   await askWhy();
   await expect(asksWhy).toBeFocused();
   await why.getByRole("button", { name: "Cancel" }).click();
+  // That it waits can be taken off like any other connection.
+  const toDo = page.getByRole("group", { name: "What to do next" });
+  await page.getByRole("button", { name: /^Take off: needs / }).click();
+  await expect(toDo).not.toContainText("Waits for your answer");
+  await done.getByRole("button", { name: /^Undo/ }).click();
+  await expect(toDo).toContainText("Waits for your answer");
   await answerQuestion({
     root,
     source,

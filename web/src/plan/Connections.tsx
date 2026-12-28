@@ -2,7 +2,7 @@
 // What a record is connected with: what it needs, then the rest, each with
 // its direction said. Where the other has changed since, that stands beside
 // it, with the way to look at it and to say that it still fits.
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { waitsForTarget } from "../../../src/architecture/waiting-kinds";
 import {
   linkComparisonBase,
@@ -10,14 +10,12 @@ import {
   type PlanItem,
 } from "../../../src/architecture/schema";
 import type { WorkIssue } from "../../../src/architecture/work";
-import type { Detail, PlanTarget } from "../ArchitectureViewData";
-import { api } from "../api";
+import type { Detail } from "../ArchitectureViewData";
 import { shownRecordId } from "../display";
 import { IconButton } from "../ui/IconButton";
 import { verbOf } from "./AddConnection";
 import { LinkedTargetComparison } from "../LinkedTargetComparison";
 import { useSavingWaits } from "../SaveButton";
-import { tellDone } from "../ui/undo";
 
 /** Its ID, or what a part of a design is called there. */
 const shortName = (target: string) =>
@@ -43,8 +41,9 @@ export function Connections({
   all,
   issues,
   revision,
-  edit,
+  item,
   editable,
+  onFits,
   onRemove,
   link,
   few,
@@ -54,9 +53,10 @@ export function Connections({
   all: Detail["edges"];
   issues: readonly WorkIssue[];
   revision: string;
-  edit: { item: PlanItem; target: PlanTarget };
+  item: PlanItem;
   editable: boolean;
-  /** Fails where it was not kept. */
+  /** Each fails where it was not kept. */
+  onFits: () => Promise<void>;
   onRemove: (link: PlanItem["links"][number]) => Promise<void>;
   link: (target: string, note?: string) => ReactNode;
   few: (label: string, rows: ReactNode[]) => ReactNode;
@@ -67,8 +67,30 @@ export function Connections({
   const place = useRef<HTMLSpanElement>(null);
   const changed = issues.filter((issue) => besideLink(issue, all));
   const savingWaits = useSavingWaits();
-  const { item, target: document } = edit;
-  async function remove(edge: Detail["edges"][number]) {
+  /** The button that took a line off, while it has the focus, and which it was:
+   * the next one gets it, once that is gone. */
+  const taken = useRef<{ at: number; button: HTMLElement }>(undefined);
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!taken.current || taken.current.button.isConnected) return;
+    const { at } = taken.current;
+    taken.current = undefined;
+    if (document.activeElement !== document.body) return;
+    const left = root.current?.querySelectorAll<HTMLElement>(".connection-off");
+    (
+      left?.[Math.min(at, left.length - 1)] ??
+      root.current?.closest(".architecture-detail")?.querySelector("h2")
+    )?.focus({ preventScroll: true });
+  });
+  async function remove(
+    edge: Detail["edges"][number],
+    button: HTMLButtonElement,
+  ) {
+    const lines = root.current?.querySelectorAll(".connection-off") ?? [];
+    taken.current =
+      button === document.activeElement
+        ? { at: [...lines].indexOf(button), button }
+        : undefined;
     setSaving(true);
     setError("");
     try {
@@ -77,6 +99,7 @@ export function Connections({
         target: edge.to,
       });
     } catch (e) {
+      taken.current = undefined;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
@@ -88,32 +111,11 @@ export function Connections({
     setError("");
     try {
       const record = place.current?.closest(".architecture-detail");
-      const saved = (await api("architecture/plan", {
-        revision,
-        target: document,
-        item: { ...item, linkReviewRevision: revision },
-        label: `Its connections still fit: ${item.title}`.slice(0, 150),
-        answer: "saved",
-      })) as { id: string };
+      await onFits();
       setLooking("");
-      const focus = () =>
-        record?.querySelector("h2")?.focus({ preventScroll: true });
-      tellDone({
-        text: `Said that what ${item.id} is connected with still fits`,
-        undo: async () => {
-          await api("architecture/plan", {
-            revision: saved.id,
-            target: { ...document, backTo: revision },
-            item,
-            label: `Undo: ${item.title}`.slice(0, 150),
-            answer: "saved",
-          });
-        },
-        here: () => !!record?.getClientRects().length,
-        focus,
-      });
       // The button goes with what it was about.
-      if (place.current?.contains(window.document.activeElement)) focus();
+      if (place.current?.contains(document.activeElement))
+        record?.querySelector("h2")?.focus({ preventScroll: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -150,8 +152,8 @@ export function Connections({
         label={`Take off: ${verbOf(edge.kind)} ${shortName(edge.to)}`}
         title={savingWaits ?? "Take this connection off"}
         aria-disabled={saving || !!savingWaits || undefined}
-        onClick={() => {
-          if (!saving && !savingWaits) void remove(edge);
+        onClick={({ currentTarget }) => {
+          if (!saving && !savingWaits) void remove(edge, currentTarget);
         }}
       >
         ×
@@ -241,7 +243,7 @@ export function Connections({
   const waiting = ordered.filter(({ kind }) => waitsForTarget.has(kind)),
     others = ordered.filter(({ kind }) => !waitsForTarget.has(kind));
   return (
-    <>
+    <div ref={root}>
       {waiting.length > 0 &&
         few(
           "Needs",
@@ -254,6 +256,6 @@ export function Connections({
         )}
       {changed.length > 1 && editable && fits}
       {error && <p role="alert">Not saved: {error}</p>}
-    </>
+    </div>
   );
 }

@@ -341,9 +341,11 @@ export async function savePlanItem(
         .map((link) => link.target) ?? [],
     );
     const sourceTargets = sourceLinks.map((link) => link.target);
-    const newTargets = sourceTargets.filter(
-      (target) => !oldSourceTargets.has(target),
-    );
+    // Put back, it keeps what was stored of its designs: they are not read,
+    // so that what changed since is told still, and one that is gone is too.
+    const newTargets = former
+      ? []
+      : sourceTargets.filter((target) => !oldSourceTargets.has(target));
     const retainedTargets = sourceTargets.filter((target) =>
       oldSourceTargets.has(target),
     );
@@ -450,11 +452,12 @@ export async function savePlanItem(
       }
     }
     if (
-      sourceTargets.length ||
-      oldSourceTargets.size ||
-      item.sourceRoots ||
-      item.sourceExpectations ||
-      item.sourceHashes
+      !former &&
+      (sourceTargets.length ||
+        oldSourceTargets.size ||
+        item.sourceRoots ||
+        item.sourceExpectations ||
+        item.sourceHashes)
     )
       Object.assign(
         item,
@@ -474,6 +477,7 @@ export async function savePlanItem(
         (old) => old.kind === link.kind && old.target === link.target,
       );
       if (
+        !former &&
         !unchanged &&
         link.target !== "plan:" + item.id &&
         !head?.entity(link.target) &&

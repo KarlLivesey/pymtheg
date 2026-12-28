@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { addAndGoOn, connectWith } from "./browser-new-record.ts";
+import { interceptFirst } from "./browser-intercept.ts";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -13,6 +14,13 @@ let app, browser;
 try {
   const file = join(root, "source.pym");
   await writeFile(file, "flow decide() -> Bool { return true; }");
+  await writeFile(
+    join(root, "many.pym"),
+    Array.from(
+      { length: 10 },
+      (_, i) => `flow many_${i}() -> Bool { return true; }`,
+    ).join("\n"),
+  );
   app = await startStudio({ path: root });
   browser = await browserType().launch({
     headless: true,
@@ -26,10 +34,22 @@ try {
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await (await addAndGoOn(page, "Keep my reviewed source")).press("Escape");
-  const adding = await connectWith(page, "decide"),
-    part = adding
-      .getByRole("group", { name: "Parts of designs" })
-      .getByRole("button", { name: "decide", exact: true });
+  // Where the designs cannot be read that is said; and how many there are of
+  // those that are not all shown.
+  await interceptFirst(
+    page,
+    "**/api/architecture/source-contracts?*",
+    (route) => route.fulfill({ status: 500, json: { error: "Busy." } }),
+  );
+  const adding = await connectWith(page, "many");
+  await expect(adding).toContainText("The designs could not be read");
+  await adding.getByRole("textbox").fill("many_");
+  await expect(adding).toContainText("8 of 10: write more of the name.");
+  await expect(adding).not.toContainText("could not be read");
+  await adding.getByRole("textbox").fill("decide");
+  const part = adding
+    .getByRole("group", { name: "Parts of designs" })
+    .getByRole("button", { name: "decide", exact: true });
   await expect(part).toBeVisible();
   // It is another by the time it is chosen: that is said, nothing is kept, and
   // what is found then can be.

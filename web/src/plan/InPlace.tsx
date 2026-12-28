@@ -198,7 +198,8 @@ export function InPlace({
       </div>
       {refused && (
         <span role="alert" className="in-place-refused">
-          “{edit.words || "nothing"}” was not kept. {refused.reason}{" "}
+          “{edit.words || "nothing"}”
+          {refused.isUnknown ? ":" : " was not kept."} {refused.reason}{" "}
           <button
             type="button"
             className="text-link"

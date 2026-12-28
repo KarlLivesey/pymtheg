@@ -2,7 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { initializeWorkspace } from "../dist/project/workspace.js";
@@ -78,6 +78,37 @@ try {
   const work = page.getByRole("region", { name: "What needs attention" });
   await expect(work).toContainText("pay.pym#Order changed");
   console.log("Found source drift in Attention");
+  // Taken off and put back, it is as it was: what changed since is told still,
+  // also where the design is gone by then.
+  const needsCharge = page.getByRole("button", {
+      name: "Take off: needs charge",
+    }),
+    undo = page.getByRole("button", { name: /^Undo/ }),
+    stored = async () => {
+      const { index } = await queries.architectureOverview(
+        app.service.architecture,
+      );
+      return (
+        await queries.architectureRecord(
+          app.service.architecture,
+          index.id,
+          entity.id,
+        )
+      ).data;
+    },
+    linked = await stored();
+  for (const isGone of [false, true]) {
+    await needsCharge.click();
+    await expect(needsCharge).toHaveCount(0);
+    if (isGone) await rename(join(root, "pay.pym"), join(root, "pay.away"));
+    await undo.click();
+    await expect(page.getByRole("button", { name: /charge$/ })).not.toHaveCount(
+      0,
+    );
+    assert.deepEqual(await stored(), linked);
+    if (isGone) await rename(join(root, "pay.away"), join(root, "pay.pym"));
+    else await expect(work).toContainText("pay.pym#Order changed");
+  }
   // The planning overview's categories are on the records view.
   await page.getByRole("button", { name: "All", exact: true }).click();
   await page.getByRole("button", { name: /^Filters/ }).click();

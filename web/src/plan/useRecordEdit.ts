@@ -11,11 +11,12 @@ import {
   ticketsOf,
   wrongTickets,
 } from "../../../src/shared/ticket-names";
-import { api, ApiError } from "../api";
+import { api, ApiError, NotKnown } from "../api";
 import { planEdit, readRecord, type Detail } from "../ArchitectureViewData";
 import { tellDone } from "../ui/undo";
 import { placeFields, type PlaceField } from "./PlannedPlace";
 import { toAdd } from "./to-add";
+import { whatStands } from "./what-stands";
 import { dropEdit, editNow, editOf, keepEdit, type Edit } from "./edit-drafts";
 
 export type RecordField =
@@ -106,6 +107,9 @@ const never = new AbortController().signal;
 class ChangedElsewhere extends Error {}
 const changedSince = (field: EditedField) =>
   new ChangedElsewhere(`The ${words[field]} was changed elsewhere since.`);
+/** It says what became of what was asked. */
+const isAnswer = (error: unknown) =>
+  error instanceof ApiError && error.status < 500;
 const byAnother = (error: unknown) =>
   error instanceof ChangedElsewhere ||
   (error instanceof ApiError && error.conflictKind === "architecture");
@@ -138,8 +142,51 @@ export function useRecordEdit(
     shown.current = true;
     return () => {
       shown.current = false;
+      giveUp.current?.();
     };
   }, []);
+  /** Set while no answer says what became of a save: it and all after it wait
+   * until one has looked again. */
+  const [unsure, setUnsure] = useState<{
+    /** It was kept, and only the record could not be read since. */
+    isKept: boolean;
+    lookAgain: () => void;
+  }>();
+  const giveUp = useRef<(() => void) | undefined>(undefined);
+  const untilAsked = (isKept: boolean) =>
+    new Promise<void>((resolve, reject) => {
+      const end = () => (giveUp.current = undefined);
+      giveUp.current = () => {
+        end();
+        reject(new NotKnown());
+      };
+      // Whoever has gone on is told where they are.
+      if (!shown.current) return giveUp.current();
+      setUnsure({
+        isKept,
+        lookAgain: () => {
+          end();
+          setUnsure(undefined);
+          resolve();
+        },
+      });
+    });
+  /** Reads the record until that is answered. */
+  async function readSurely(revision: string | undefined): Promise<Detail> {
+    for (;;)
+      try {
+        const at =
+          revision ??
+          ((await api("architecture?summary=1")) as { activeRevision: string })
+            .activeRevision;
+        return await readRecord(at, id, never, (path, signal) =>
+          api(path, undefined, signal),
+        );
+      } catch (error) {
+        if (isAnswer(error)) throw error;
+        await untilAsked(revision !== undefined);
+      }
+  }
   const waiting = useRef<Promise<unknown>>(Promise.resolve());
   /** After what is under way, which never fails here. */
   function next<T>(save: () => Promise<T>): Promise<T> {
@@ -174,20 +221,31 @@ export function useRecordEdit(
     /** Puts the record back as this revision has it. */
     backTo?: string,
   ) {
-    const { id: revision } = (await api("architecture/plan", {
-      revision: at.revision,
-      target: { ...at.target, backTo },
-      item,
-      label: label.slice(0, 150),
-      answer: "saved",
-    })) as { id: string };
+    let revision: string | undefined, lost: unknown;
+    try {
+      ({ id: revision } = (await api("architecture/plan", {
+        revision: at.revision,
+        target: { ...at.target, backTo },
+        item,
+        label: label.slice(0, 150),
+        answer: "saved",
+      })) as { id: string });
+    } catch (error) {
+      if (isAnswer(error)) throw error;
+      lost = error;
+    }
     // As it is stored: a save can change more than it was given.
-    const stored = await readRecord(revision, id, never, (path, signal) =>
-      api(path, undefined, signal),
-    );
+    const stored = await readSurely(revision),
+      edit = planEdit(stored);
+    if (revision === undefined) {
+      const stands = whatStands(at.item, item, edit.item);
+      if (stands === "not kept") throw lost;
+      if (stands === "another")
+        throw new ChangedElsewhere("The record was changed elsewhere since.");
+    }
     return (left.current = {
-      ...planEdit(stored),
-      revision,
+      ...edit,
+      revision: stored.revision,
       from: now.current.detail.revision,
     });
   }
@@ -281,12 +339,19 @@ export function useRecordEdit(
           keepEdit(of, {
             words: value,
             was,
-            refused: { reason, elsewhere: byAnother(error) },
+            refused: {
+              reason,
+              elsewhere: byAnother(error),
+              isUnknown: error instanceof NotKnown,
+            },
           });
         // Someone who has gone on hears of it where they are.
         if (!shown.current)
           tellDone({
-            text: `The ${words[field]} of ${name} was not saved: ${reason}`,
+            text:
+              error instanceof NotKnown
+                ? `${name}, the ${words[field]}: ${reason}`
+                : `The ${words[field]} of ${name} was not saved: ${reason}`,
             here: () => false,
           });
       },
@@ -309,7 +374,16 @@ export function useRecordEdit(
           before.revision,
         );
     }).catch((error: unknown) => {
-      throw Error(reasonOf(error));
+      const reason = reasonOf(error);
+      if (!shown.current)
+        tellDone({
+          text:
+            error instanceof NotKnown
+              ? `${name}: ${reason}`
+              : `Not kept of ${name}: ${reason}`,
+          here: () => false,
+        });
+      throw Error(reason);
     });
     tellDone({
       text: done,
@@ -335,6 +409,7 @@ export function useRecordEdit(
     keep,
     change,
     refused,
+    unsure,
     whenSaved,
   };
 }
