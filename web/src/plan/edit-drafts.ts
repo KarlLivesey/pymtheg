@@ -43,6 +43,14 @@ export function dropEdit(of: string, edit: Edit | undefined) {
   edits.drop(of, edit);
   guard();
 }
+/** A record has another ID: what is written on its page goes along. Its new ID
+ * itself is on its way already, and stays with the save. */
+export function moveEdits(from: string, to: string) {
+  const before = editOf(from, "");
+  for (const of of edits.names())
+    if (of.startsWith(before) && of !== editOf(from, "id"))
+      edits.move(of, editOf(to, of.slice(before.length)));
+}
 /** Lets go of what was left behind and is what stands there now: it was kept
  * after all. What one is writing stays, whatever stands there. */
 export function dropIfKept(of: string, isKept: (words: string) => boolean) {

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { startStudio } from "../dist/studio/server.js";
 import { connectWith, newRecordInForm } from "./browser-new-record.ts";
+import { interceptFirst } from "./browser-intercept.ts";
 import assert from "node:assert/strict";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 const root = await mkdtemp(join(tmpdir(), "pym-source-plan-ui-")),
@@ -133,6 +134,14 @@ try {
   await expect(page.locator(".cm-editor")).toBeVisible();
   await page.goBack();
   const fits = designs.getByRole("button", { name: "It still fits" });
+  // What did not arrive is not told as kept: nothing of it is stored to tell
+  // it by but what is expected of the designs.
+  await interceptFirst(page, "**/api/architecture/plan", (route) =>
+    route.abort(),
+  );
+  await fits.click();
+  await expect(designs.getByRole("alert")).toContainText("Not kept:");
+  assert.deepEqual(await stored(), linked);
   await fits.click();
   await expect(designs).toHaveCount(0);
   await page.getByRole("button", { name: /^Undo/ }).click();

@@ -34,11 +34,22 @@ export const isJustAsSent = (sent: PlanItem, now: PlanItem) =>
       sameSortedJson(sent[key], now[key]),
   );
 
+/** What a save says it saw of designs, by which the server keeps what is
+ * expected of them. */
+const seenOf = (sent: PlanItem): Record<string, string> =>
+  Object.assign(
+    {},
+    ...[
+      sent.sourceReviewSelection,
+      ...Object.values(sent.sourceSelections ?? {}),
+    ].map((selection) => selection?.expectations),
+  ) as Record<string, string>;
+
 export function whatStands(
   before: PlanItem,
   sent: PlanItem,
   now: PlanItem,
-): "kept" | "not kept" | "another" {
+): "kept" | "not kept" | "another" | "not known" {
   const changed = [
     ...new Set([...Object.keys(before), ...Object.keys(sent)]),
   ].filter(
@@ -46,5 +57,17 @@ export function whatStands(
   );
   const isAs = (item: PlanItem) =>
     changed.every((key) => sameSortedJson(now[key], item[key]));
-  return isAs(sent) ? "kept" : isAs(before) ? "not kept" : "another";
+  const expected = (item: PlanItem, id: string) =>
+    item.sourceExpectations?.[id];
+  const seen = Object.entries(seenOf(sent)).filter(
+    ([id, hash]) => expected(before, id) !== hash,
+  );
+  // Nothing would tell a record that was saved from one that was not.
+  if (!changed.length && !seen.length) return "not known";
+  if (isAs(sent) && seen.every(([id, hash]) => expected(now, id) === hash))
+    return "kept";
+  return isAs(before) &&
+    seen.every(([id]) => expected(now, id) === expected(before, id))
+    ? "not kept"
+    : "another";
 }

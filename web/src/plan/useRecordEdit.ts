@@ -24,6 +24,7 @@ import { isJustAsSent, whatStands } from "./what-stands";
 import {
   dropEdit,
   dropIfKept,
+  moveEdits,
   editNow,
   editOf,
   holdUntilKnown,
@@ -275,6 +276,9 @@ export function useRecordEdit(
   /** What the last save left, until the record itself is read again. */
   const left = useRef<(Base & { from: string }) | undefined>(undefined);
   const id = detail.entity.id;
+  /** What it is called by now: with another ID its page is another, and this one
+   * still ends what it began. */
+  const nowAs = useRef(id);
   const name = id.replace(/^plan:/, "");
 
   // An answer can be lost with the page it was for: what came back with the
@@ -340,6 +344,7 @@ export function useRecordEdit(
     if (!saved) {
       const stands = whatStands(at.item, item, edit.item);
       if (stands === "not kept") throw lost;
+      if (stands === "not known") throw new NotKnown();
       if (stands === "another")
         throw new ChangedElsewhere("The record was changed elsewhere since.");
     }
@@ -347,8 +352,12 @@ export function useRecordEdit(
     // along.
     const record = stored.entity.id,
       here = readAddress(location.hash);
-    if (record !== at.shown && here?.record === at.shown)
-      location.hash = writeAddress({ ...here, record });
+    if (record !== at.shown) {
+      moveEdits(at.shown, record);
+      nowAs.current = record;
+      if (here?.record === at.shown)
+        location.hash = writeAddress({ ...here, record });
+    }
     left.current = {
       ...edit,
       shown: record,
@@ -426,12 +435,13 @@ export function useRecordEdit(
           `[data-field="${field}"] :is(button, select, input)`,
         )
         ?.focus();
+    const ofNow = () => (field === "id" ? of : editOf(nowAs.current, field));
     void next<(() => Promise<void>) | undefined>(() =>
       field === "group" ? saveGroup(value, was) : saveField(field, value, was),
     ).then(
       (undo) => {
         settle(value);
-        dropEdit(of, sent);
+        dropEdit(ofNow(), sent);
         if (isFocusFree()) toField();
         const text = `Changed the ${words[field]} of ${name}`;
         tellDone({
@@ -452,13 +462,13 @@ export function useRecordEdit(
         const reason = reasonOf(error);
         if (isFocusFree()) toField();
         setTold((old) => ({ ...old, [field]: undefined }));
-        const newer = editNow(of);
+        const newer = editNow(ofNow());
         if (isChosen(field)) setRefused({ field, value, reason });
         else if (newer && newer !== sent) {
           // One writes on already: against what stands there after all.
-          if (!newer.isSent) keepEdit(of, { ...newer, was });
+          if (!newer.isSent) keepEdit(ofNow(), { ...newer, was });
         } else
-          keepEdit(of, {
+          keepEdit(ofNow(), {
             words: value,
             was,
             refused: {

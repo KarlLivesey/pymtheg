@@ -310,6 +310,56 @@ try {
   assert.deepEqual(questions, ["beforeunload"]);
   await write("Change title", "title", "Track requirement");
   await told(/^Changed the title of /);
+  // What is written and not kept goes along with a record that gets another ID,
+  // and back with it.
+  const detail = page.locator(".architecture-detail"),
+    unkept = detail.getByText("“It counts all of them” was not kept.");
+  await interceptFirst(page, "**/api/architecture/plan", (route) =>
+    route.fulfill({ status: 400, json: { error: "Not now." } }),
+  );
+  await write("Say what it is", "what it is", "It counts all of them");
+  await expect(unkept).toBeVisible();
+  const asR1 = await stored();
+  await detail.getByText("More about this record", { exact: true }).click();
+  // An ID that is another's: whose it is, is said.
+  await write("Change its ID", "its ID", "R10");
+  await expect(detail).toContainText("R10 is the ID of “Keep orders” already");
+  await detail
+    .locator('[data-field="id"]')
+    .getByRole("button", { name: "Throw it away" })
+    .click();
+  // That was all of it.
+  await write("Change its ID", "its ID", "TRACK");
+  await expect(page).toHaveURL(/record=plan:TRACK/);
+  await expect(unkept).toBeVisible();
+  // The way back of one record is not that of another.
+  const head = (await architectureHead(app.service.architecture))!,
+    payments = await queries.architectureRecord(
+      app.service.architecture,
+      head,
+      "plan:R11",
+    );
+  await assert.rejects(
+    studio.savePlanItem(
+      app.service,
+      head,
+      asR1.item,
+      "Undo",
+      signal,
+      {
+        document: payments.entity.document,
+        originalId: "R11",
+        backTo: asR1.revision,
+      },
+      "another",
+    ),
+    /changed elsewhere since/,
+  );
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(page).toHaveURL(new RegExp(`record=plan:${id}(&|$)`));
+  await expect(unkept).toBeVisible();
+  await detail.getByRole("button", { name: "Throw it away" }).click();
+  await expect(unkept).toHaveCount(0);
   // Twice the same is no second connection.
   const twice = await connectWith(page, "R10", "supports");
   await twice.getByRole("button", { name: /^R10 Keep orders/ }).click();
