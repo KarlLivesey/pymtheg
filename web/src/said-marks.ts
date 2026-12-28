@@ -60,7 +60,7 @@ function found({ doc }: EditorState, said: readonly SaidLine[]) {
   return RangeSet.of(ranges, true);
 }
 const field = StateField.define<RangeSet<Said>>({
-  create: (): RangeSet<Said> => RangeSet.empty,
+  create: () => RangeSet.of<Said>([]),
   update(value, tr) {
     let next = tr.docChanged ? value.map(tr.changes) : value;
     for (const effect of tr.effects)
