@@ -162,10 +162,13 @@ function Large({
     photo = (heard?.of === read && heard.now) || read,
     { url, error } = usePhoto(question, photo.file);
   const modal = useModal(true, onClose),
-    [asked, setAsked] = useState<{ file: string; asks: Asks }>();
-  // Asked of this photo and no other.
-  const asks = asked?.file === photo.file ? asked.asks : null,
-    setAsks = (next: Asks) => setAsked({ file: photo.file, asks: next });
+    [asked, setAsked] = useState<{ of: string; asks: Asks }>();
+  // Asked of this photo where it is: what is so now ends what was asked before.
+  const place = `${photo.file} ${isUnknown ? "" : photo.where} ${photo.designOf ?? ""}`,
+    asks = asked?.of === place ? asked.asks : null,
+    setAsks = (next: Asks) => setAsked({ of: place, asks: next });
+  // Over is over, also where it comes back to the same place.
+  if (asked && asked.of !== place) setAsked(undefined);
   useBackCloses(onClose);
   const go = (by: number) => {
     setAsks(null);
@@ -181,7 +184,7 @@ function Large({
       node.querySelector<HTMLElement>(".photo-deeds button") ??
       node.querySelector<HTMLElement>("header button");
     next?.focus();
-  }, [dialog, photo, asks]);
+  }, [dialog, photo, place, asks]);
   // The next is read already when one goes on to it.
   const next = photos[(at + 1) % photos.length]!.file;
   useEffect(
@@ -191,16 +194,16 @@ function Large({
   return (
     <dialog
       {...modal}
-      onCancel={(event) => {
-        if (!asks) return onClose();
-        event.preventDefault();
-        setAsks(null);
-      }}
       className="photo-large"
       aria-label={`Photo. ${inWords}`}
       onKeyDown={(event) => {
         // Held down, Enter presses once.
         if (event.key === "Enter" && event.repeat) event.preventDefault();
+        // At the key: the dialog's own `cancel` cannot always be prevented.
+        if (event.key === "Escape" && asks) {
+          event.preventDefault();
+          setAsks(null);
+        }
         if (photos.length < 2) return;
         if (event.key === "ArrowRight") go(1);
         else if (event.key === "ArrowLeft") go(-1);
@@ -256,9 +259,10 @@ function Large({
           </IconButton>
         )}
         <PhotoDeeds
-          key={photo.file}
+          key={place}
           question={question}
           photo={photo}
+          isUnknown={isUnknown}
           asks={asks}
           onAsk={setAsks}
           onRemoved={onRemoved}

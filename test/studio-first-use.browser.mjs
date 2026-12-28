@@ -444,6 +444,14 @@ try {
   await removes.dblclick();
   await expect(large).toContainText("It goes from this machine, for good");
   await large.getByRole("button", { name: "Keep it" }).click();
+  // Escape leaves what was asked, however often: the photo stays large.
+  for (const press of [takes, removes, takes]) {
+    await press.press("Enter");
+    await expect(large.locator(".photo-asks")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(large.locator(".photo-asks")).toHaveCount(0);
+  }
+  await expect(large).toBeVisible();
   await takes.click();
   await large
     .locator(".photo-asks")
