@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -116,6 +117,18 @@ try {
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await page.locator(".home-none button").press("Enter");
   await expect(page.getByLabel("What it is called")).toBeFocused();
+  // The first thing after a start: Home leads to the form that finishes a
+  // version, which was not read before.
+  await changePlanVersion({
+    root,
+    action: "plan",
+    items: [{ item: "R1", title: "Left out" }],
+  });
+  await changePlanVersion({ root, action: "drop", item: "R1", reason: "No" });
+  await page.goto("about:blank");
+  await page.goto(`${app.url}&view=home`);
+  await page.getByRole("button", { name: "Finish the version" }).press("Enter");
+  await expect(page.getByLabel("Next version name")).toBeFocused();
   console.log(
     "A held architecture response cannot move the primary action or swallow a click started during loading.",
   );

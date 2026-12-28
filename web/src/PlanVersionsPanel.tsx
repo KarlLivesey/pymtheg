@@ -142,13 +142,16 @@ export function PlanVersionsPanel({
   const [addGroup, setAddGroup] = useState("");
   // Looking at a record or an older version keeps the open version's
   // drafts. A new open version must not inherit them.
-  const [draftVersion, setDraftVersion] = useState<string>();
-  const openId = status?.versions.find((v) => v.status === "open")?.id;
+  // Undefined until the versions are read, null where none is open.
+  const [draftVersion, setDraftVersion] = useState<string | null>();
+  const openId = status
+    ? (status.versions.find((v) => v.status === "open")?.id ?? null)
+    : undefined;
   /** What was written for the first version when another was begun elsewhere. */
   const [overtaken, setOvertaken] = useState("");
   if (draftVersion !== openId) {
     setDraftVersion(openId);
-    if (draftVersion === undefined) {
+    if (draftVersion === null) {
       setIsFinishing(false);
       setLeftForm(goTo?.count ?? 0);
       setOvertaken(
