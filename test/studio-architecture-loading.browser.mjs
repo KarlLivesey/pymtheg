@@ -131,6 +131,7 @@ try {
   await expect(page.getByLabel("Next version name")).toBeFocused();
   // Studio is ended: a place that was not read yet says so, also one whose part
   // of the page was never shown. Nobody is told to load the page again.
+  const port = Number(new URL(app.url).port);
   await app.close();
   app = undefined;
   await expect(page.locator(".connection")).toHaveText("Offline");
@@ -144,6 +145,14 @@ try {
     page.getByRole("heading", { name: "No designs yet" }),
   ).toBeVisible();
   await expect(page.getByText(/then reload/)).toHaveCount(0);
+  // Started again, it has another key: nothing here can reach it, so nothing
+  // is offered but what one can do.
+  app = await startStudio({ path: root, port });
+  await page.getByRole("link", { name: "Code", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Studio was started again" }),
+  ).toBeVisible();
+  await expect(page.locator(".main-workspace button:visible")).toHaveCount(0);
   console.log(
     "A held architecture response cannot move the primary action or swallow a click started during loading.",
   );

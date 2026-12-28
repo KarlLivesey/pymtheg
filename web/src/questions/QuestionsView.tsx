@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The questions of the plan: the list, and one of them beside it; where there
 // is no room for both, one after the other. The open one is in the address.
-import { StudioAway, WhileUnread } from "../StudioAway";
 import { useContext, useState } from "react";
 import type {
   FeedbackPage,
@@ -17,6 +16,7 @@ import { QuestionDetail } from "./QuestionDetail";
 import { QuestionList } from "./QuestionList";
 import { asYou, useYourName } from "./your-name";
 import "./questions.css";
+import { StudioAway, WhileUnread } from "../StudioAway";
 
 const pageSize = 20;
 

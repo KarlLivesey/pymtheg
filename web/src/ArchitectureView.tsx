@@ -5,6 +5,7 @@ import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { PlanItem } from "../../src/architecture/schema";
 import { useGraphEditor, type RecordRequest } from "./useGraphEditor";
 import {
+  useContext,
   Activity,
   useEffect,
   useEffectEvent,
@@ -62,6 +63,7 @@ import { PlanViews } from "./PlanViews";
 import type { QuestionsWaiting } from "./questions/useQuestionsWaiting";
 import { QuestionsView } from "./questions/QuestionsView";
 import { Slot } from "./Slots";
+import { StudioAway } from "./StudioAway";
 
 /**
  * The architecture workspace. This component owns the edit, filter and view
@@ -707,7 +709,9 @@ export function ArchitectureView({
   const graphFocus =
     graphRequest?.action === "edit" ? graphRequest.focus : undefined;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
-  const isEmpty = !index && !overviewPending;
+  /** What was not read yet says so itself. */
+  const isAway = !!useContext(StudioAway);
+  const isUnread = overviewPending || !!error || !!draft.restored;
   const newLine = isNew &&
     view === "records" &&
     !editOpen &&
@@ -863,7 +867,7 @@ export function ArchitectureView({
           onClose={() => finishSelection(false)}
         />
       )}
-      {error && (
+      {error && (index || !isAway) && (
         <Notice
           level="danger"
           role="alert"
@@ -936,7 +940,7 @@ export function ArchitectureView({
           shown; references to those identities are unresolved.
         </Notice>
       )}
-      {draft.error && (
+      {draft.error && (draft.ready || !isAway) && (
         <Notice
           level="danger"
           role="alert"
@@ -1125,7 +1129,9 @@ export function ArchitectureView({
       {/* Keep drafts and page positions while inspecting a record. The
               panel's read effects stop while hidden and restart on return. */}
       <Activity
-        mode={view === "versions" && (index || isEmpty) ? "visible" : "hidden"}
+        mode={
+          view === "versions" && (index || !isUnread) ? "visible" : "hidden"
+        }
       >
         <PlanVersionsPanel
           onOpenRecord={onOpenPlanRecord}
@@ -1145,9 +1151,7 @@ export function ArchitectureView({
         />
       </Activity>
       {!index ? (
-        view === "questions" || !offers ? null : overviewPending ||
-          error ||
-          draft.restored ? (
+        view === "questions" || !offers ? null : isUnread ? (
           <ArchitectureViewUnread
             overviewPending={overviewPending}
             error={error}

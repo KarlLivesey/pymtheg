@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: MIT
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
-import { WhileUnread } from "./StudioAway";
 import { Empty } from "./ui/Empty";
 import type { ViewPart } from "./usePlaces";
-import { Activity, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  Activity,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import {
   versionItemsPath,
   type VersionPage,
@@ -41,6 +47,7 @@ import {
   VersionRoof,
 } from "./plan/VersionStanding";
 import "./plan/versions.css";
+import { StudioAway, WhileUnread } from "./StudioAway";
 
 const bare = (id: string) => id.replace(/^plan:/, "");
 
@@ -365,6 +372,7 @@ export function PlanVersionsPanel({
     requestAnimationFrame(() => find()?.focus());
   const canStart = status && !status.versions.some((x) => x.status === "open");
   const open = v?.status === "open";
+  const isAway = !!useContext(StudioAway);
   const isNone = !!status && !status.versions.length;
   const filtering = status?.toBuildOnly !== toBuildOnly;
   const stale = status?.graph?.staleFiles ?? [];
@@ -762,7 +770,7 @@ export function PlanVersionsPanel({
         Plan versions
       </h2>
       {error && <p role="alert">{error}</p>}
-      {readError && (
+      {readError && (loaded || !isAway) && (
         <p role="alert">
           {readError}{" "}
           <button
@@ -778,11 +786,11 @@ export function PlanVersionsPanel({
           </button>
         </p>
       )}
-      {!loaded && !readError ? (
+      {!loaded && (
         <WhileUnread>
-          <p role="status">Reading plan versions…</p>
+          {!readError && <p role="status">Reading plan versions…</p>}
         </WhileUnread>
-      ) : null}
+      )}
       {content}
     </section>
   );

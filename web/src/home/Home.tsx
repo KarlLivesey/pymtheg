@@ -2,7 +2,6 @@
 // Studio's first screen: how the project stands, what waits for whoever is
 // here, what to build next, what is wrong and what happened. Each part is read
 // by itself; one that cannot be read says why, and the others stay.
-import { StudioAway, WhileUnread } from "../StudioAway";
 import { useContext, useState } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { DesignKnown } from "../../../src/studio/protocol";
@@ -25,6 +24,7 @@ import { builtLast, useElsewhere } from "../plan/useElsewhere";
 import { useRead } from "./useRead";
 import { useOpenQuestion, WaitsForYou, withAnswers } from "./WaitsForYou";
 import "./home.css";
+import { StudioAway, WhileUnread } from "../StudioAway";
 
 /** The first, and as many after it as are taken in at once; fewer below a
  * question. */

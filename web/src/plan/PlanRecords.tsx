@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 // The plan's list with its tools, beside the record that is open.
-import { WhileUnread } from "../StudioAway";
 import {
   useLayoutEffect,
   useRef,
@@ -27,6 +26,7 @@ import { PlanTools } from "./PlanTools";
 import { versionName } from "../../../src/shared/project-sentence";
 import type { IsYours, SaidWaits } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
+import { WhileUnread } from "../StudioAway";
 
 const noFilters = {
   query: "",

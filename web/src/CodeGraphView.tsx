@@ -3,7 +3,6 @@
 // Folders and files first; open a folder to go down, open a file to see its
 // declarations. Links between nodes are counted per pair, never drawn one
 // by one, so a large project stays responsive.
-import { StudioAway, WhileUnread } from "./StudioAway";
 import {
   useContext,
   useEffect,
@@ -39,6 +38,7 @@ import type { Address } from "./address";
 import type { Ask } from "./useAddress";
 import { usePhone } from "./useCompactArchitecture";
 import { usePanelRead } from "./usePanelRead";
+import { StudioAway, WhileUnread } from "./StudioAway";
 
 export function CodeGraphView({
   start,

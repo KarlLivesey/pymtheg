@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Plan > Map: the whole plan, with the declarations of the design files, and
 // the chosen record beside it.
-import { WhileUnread } from "../StudioAway";
 import {
+  useContext,
   useEffectEvent,
   useLayoutEffect,
   useMemo,
@@ -41,6 +41,7 @@ import { Empty } from "../ui/Empty";
 import { StateMark } from "../ui/StateMark";
 import "../design-graph.css";
 import "./plan-map.css";
+import { StudioAway, WhileUnread } from "../StudioAway";
 
 export function MapView({
   start,
@@ -167,6 +168,7 @@ export function MapView({
       ).focus({ preventScroll: true });
   }, [chosen, shownRecord]);
 
+  const isAway = !!useContext(StudioAway);
   const views = (
     <PlanViews
       current="map"
@@ -260,7 +262,7 @@ export function MapView({
         <DesignSearch follow={follow} planningChanges={recordChanges} />
       </Slot>
       <Slot name="actions">{addModule}</Slot>
-      {read.error && (
+      {read.error && (plan || !isAway) && (
         <p role="alert" className="message">
           {plan
             ? "The plan could not be read again; this is how it was before."
@@ -290,11 +292,9 @@ export function MapView({
             />
           </div>
         ) : (
-          !read.error && (
-            <WhileUnread>
-              <p role="status">Reading the plan…</p>
-            </WhileUnread>
-          )
+          <WhileUnread>
+            {!read.error && <p role="status">Reading the plan…</p>}
+          </WhileUnread>
         )}
         {stop && (
           <DesignFocusView

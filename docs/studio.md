@@ -23,7 +23,7 @@ The colour theme is in **Settings** and follows your system by default. Choose
 the same Studio address and port when local storage is available.
 
 If Studio does not answer, what was not sent is only in this tab: keep it
-open. It tries again by itself. Choose **Retry now** to try sooner. If
+open. It tries again by itself. Choose **Try again** to try sooner. If
 Studio was started again, copy what you have not sent from this tab, then
 open the address that Studio printed.
 

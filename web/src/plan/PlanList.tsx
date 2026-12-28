@@ -2,6 +2,7 @@
 // The records of the plan, one line each. Only the lines near what is in
 // view are drawn. The arrow keys go from line to line; Enter opens one.
 import {
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -31,6 +32,7 @@ import {
 } from "./usePlanList";
 import { useRowHeight, useRowsInView } from "./useRowsInView";
 import "./plan-list.css";
+import { StudioAway } from "../StudioAway";
 
 /** A line, and the record on it: when the plan changes, the record counts. */
 interface Spot {
@@ -85,6 +87,7 @@ export function PlanList({
 }) {
   const list = useRef<HTMLUListElement>(null);
   const { listing: shown, own, error, retry } = listing;
+  const isAway = !!useContext(StudioAway);
   const row = (index: number) => rowAt(shown, index);
   const total = shown?.head.total ?? 0,
     sections = shown?.head.sections;
@@ -324,7 +327,7 @@ export function PlanList({
   }
   return (
     <div className="plan-list" aria-busy={!own && !error}>
-      {error && (
+      {error && (shown || !isAway) && (
         <ReadStatus
           label={
             own

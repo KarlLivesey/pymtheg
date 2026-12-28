@@ -542,6 +542,7 @@ function App() {
     connected,
     message: connectionMessage,
     detail: connectionDetail,
+    away,
     retry: retryConnection,
     enter: startAnew,
     recordChanges,
@@ -869,7 +870,7 @@ function App() {
         onGo={places.go}
         onKeys={() => setKeysOpen(true)}
         onSay={say}
-        onAskAgain={retryConnection}
+        away={away}
         foot={[
           {
             label: "Say something",
@@ -1045,7 +1046,7 @@ function App() {
               <>
                 {retryConnection && (
                   <Button bar onClick={retryConnection}>
-                    Retry now
+                    Try again
                   </Button>
                 )}
                 {startAnew && (

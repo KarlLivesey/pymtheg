@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ProjectView, StudioEvent } from "../../src/studio/protocol";
 import { api, ApiError, events, project } from "./api";
 import { onNewSession } from "./session";
+import type { Away } from "./StudioAway";
 
 const newAddress =
   "Studio is open under a new address. This tab still holds what was not saved in it. Open the new address in another tab, or start here again without it.";
@@ -21,6 +22,7 @@ export function useWorkspaceConnection(
   /** What the browser or Studio said to the last try. */
   const [detail, setDetail] = useState("");
   const [canRetry, setCanRetry] = useState(false);
+  const [isStartedAgain, setStartedAgain] = useState(false);
   const [enter, setEnter] = useState<(() => void) | null>(null);
   useEffect(() => onNewSession((enter) => setEnter(() => enter)), []);
   const restore = useEffectEvent(open);
@@ -60,6 +62,7 @@ export function useWorkspaceConnection(
       controller.abort();
       if (error instanceof ApiError && error.status === 401) {
         setCanRetry(false);
+        setStartedAgain(true);
         setMessage(
           "Studio was started again. Copy what you have not sent from this tab, then open the address that Studio printed.",
         );
@@ -81,7 +84,15 @@ export function useWorkspaceConnection(
       window.clearTimeout(timer);
     };
   }, [attempt]);
+  /** Null while it answers, or was not reached for the first time yet. */
+  const away: Away | null =
+    isStartedAgain || enter
+      ? { is: "started again" }
+      : canRetry
+        ? { is: "silent", askAgain: retry }
+        : null;
   return {
+    away,
     connected: !message && !enter,
     // Whatever becomes of this tab's own connection meanwhile.
     message: enter ? newAddress : message,

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { WhileUnread } from "./StudioAway";
 import type { ComponentProps } from "react";
 import { SaveButton } from "./SaveButton";
 import { Empty } from "./ui/Empty";
@@ -8,6 +7,7 @@ import type {
   ArchitectureIndex,
   OverviewSummary,
 } from "../../src/architecture/schema";
+import { WhileUnread } from "./StudioAway";
 
 /** The list these lead to is another view: the focus goes on in its filter. */
 function focusList() {
