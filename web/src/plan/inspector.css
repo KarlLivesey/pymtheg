@@ -75,6 +75,9 @@
 .architecture-detail dl.inspector-facts > div:first-child {
   flex: 1 0 100%;
 }
+.architecture-detail dl.inspector-facts + [data-field="detail"] {
+  margin-top: var(--space-3);
+}
 .inspector-facts dt {
   min-width: 0;
   color: var(--ink-2);

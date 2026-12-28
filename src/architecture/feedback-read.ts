@@ -231,7 +231,7 @@ export type AboutNow =
   /** A later release knows what that is. */
   | { of: string; isUnknown: true };
 const filesOf = new WeakMap<Reading, ReturnType<typeof filesByWords>>();
-function aboutNow(now: Reading, about: About = []): AboutNow[] {
+export function aboutNow(now: Reading, about: About = []): AboutNow[] {
   const fileAt = filesOf.get(now) ?? filesByWords(now.root);
   filesOf.set(now, fileAt);
   return about.map((one): AboutNow => {

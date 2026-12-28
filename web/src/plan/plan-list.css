@@ -281,6 +281,17 @@
 .plan-row-trouble code {
   color: var(--ink-2);
 }
+/* Beside its state, before all else there. */
+.plan-row-said {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: baseline;
+  margin-right: var(--space-3);
+}
+.plan-row-said > .question-sign {
+  align-self: center;
+  margin: 0;
+}
 .plan-row-group {
   width: 7.5rem;
 }
@@ -313,11 +324,12 @@
   }
 }
 @container plan-list (max-width: 36rem) {
-  .plan-list > ul .plan-row-trouble:not(:has(code)) {
+  .plan-list > ul .plan-row-trouble:is(:not(:has(code)), :has(.plan-row-said)) {
     flex: 0 1 auto;
     max-width: 10.5rem;
   }
-  .plan-row-trouble:has(code) {
+  .plan-row-trouble:has(code):not(:has(.plan-row-said)),
+  .plan-row-said + code {
     display: none;
   }
 }

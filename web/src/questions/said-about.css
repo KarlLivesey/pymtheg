@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: MIT */
+.said-about ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.said-about li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 0 var(--space-2);
+}
+.said-about a {
+  overflow-wrap: anywhere;
+}
+.said-about small {
+  display: block;
+  color: var(--ink-2);
+}
+.said-about small[data-yours] {
+  color: var(--lichen);
+  font-weight: 600;
+}
+.said-about > button {
+  display: block;
+  margin-top: var(--space-2);
+}
+.said-about > button + ul {
+  margin-top: var(--space-2);
+}

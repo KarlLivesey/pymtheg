@@ -5,7 +5,10 @@ import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { startStudio } from "../dist/studio/server.js";
-import { writeToFeedback } from "../dist/architecture/feedback-change.js";
+import {
+  sayFeedback,
+  writeToFeedback,
+} from "../dist/architecture/feedback-change.js";
 import { askQuestion } from "../dist/architecture/questions-change.js";
 import { removePhoto } from "../dist/architecture/photos.js";
 import { execFileSync } from "node:child_process";
@@ -467,6 +470,37 @@ try {
   await expect(large).toHaveCount(0);
   await expect(thread).toContainText("The photo is removed.");
   await expect(small).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  // Said about a record, it is seen there, and in the list where it waits for
+  // whoever looks; the thread is one press away, and Back is the record.
+  const about = [{ of: "record", id: "R1" }];
+  for (const words of ["The name is too short", "It is slow"])
+    await sayFeedback({
+      root,
+      by: { name: "Claude", is: "agent" },
+      words,
+      about,
+    });
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  const row = page.locator(".plan-row").filter({ hasText: "R1" });
+  await expect(row).toContainText(/planned.*waits for you/);
+  await row.click();
+  const saidHere = page.getByRole("region", { name: "Said about it" });
+  await expect(saidHere.getByRole("link")).toHaveText([
+    "The name is too short",
+    "It is slow",
+  ]);
+  await saidHere.getByRole("link", { name: "It is slow" }).press("Enter");
+  await thread.getByRole("button", { name: "It is resolved" }).click();
+  await expect(thread).toContainText("You resolved it");
+  await page.goBack();
+  await expect(saidHere.getByRole("link")).toHaveCount(1);
+  await saidHere.getByRole("link").press("Enter");
+  await expect(thread).toContainText("The name is too short");
+  await page.goBack();
+  await expect(saidHere.getByRole("link")).toBeFocused();
+  await saidHere.getByRole("button", { name: "1 resolved" }).press("Enter");
+  await expect(saidHere).toContainText("You resolved it");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",

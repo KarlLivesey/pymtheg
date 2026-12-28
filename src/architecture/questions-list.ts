@@ -5,13 +5,13 @@ import { linkedWorktree } from "../shared/linked-worktree.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import {
   allFeedback,
-  type About,
   feedbackRow,
   type Feedback,
   type FeedbackRow,
 } from "./feedback-read.js";
 import { photoPlaces, placesWith } from "./photo-files.js";
 import { draftsIn } from "./question-drafts.js";
+import { recordsOf } from "./said-about.js";
 import { isFeedback } from "./question-talk-files.js";
 import type { TalkStands } from "./question-talk.js";
 import {
@@ -76,6 +76,8 @@ export interface Waiting {
   question: string;
   /** Something said of the project, and no question. */
   isFeedback?: true;
+  /** The records that feedback is about, by their IDs in the plan. */
+  records?: string[];
   /** Another text whenever somebody has said something, and the same when Git
    * brings it here under another ID. */
   said: string;
@@ -218,8 +220,6 @@ export async function listQuestions(
     you: You;
     /** Only one of them; both by default. */
     only?: "questions" | "feedback";
-    /** Only the feedback that is about this record, or a place in this file. */
-    place?: { record: string } | { file: string };
     offset?: number;
     limit?: number;
     withYours?: boolean;
@@ -258,11 +258,13 @@ export async function listQuestions(
       question: string,
       said: string,
       by: Who | undefined,
-      isFeedback = false,
+      feedback?: Feedback,
     ) =>
       yours.push({
         question,
-        ...(isFeedback ? { isFeedback } : {}),
+        ...(feedback
+          ? { isFeedback: true as const, records: recordsOf(feedback) }
+          : {}),
         said,
         ...(you.name !== undefined &&
         sameWho(by, { is: you.is, name: you.name })
@@ -327,7 +329,6 @@ export async function listQuestions(
         unreadable.push(folder),
       )) {
         const { id, start, said, waitsFor, speaker, last } = one;
-        if (input.place && !isAbout(start.about, input.place)) continue;
         const group =
           waitsFor === null
             ? "resolved"
@@ -336,7 +337,7 @@ export async function listQuestions(
               : "others";
         counts[group]++;
         if (group === "yours")
-          wait(id, `${one.folder} ${said.length} ${last.at}`, last.by, true);
+          wait(id, `${one.folder} ${said.length} ${last.at}`, last.by, one);
         for (const { by } of [start, ...said]) names.add(by.name);
         const { at } = waitsFor === null ? last : start;
         places.push({ id, feedback: one, group, holdsUp: 0, at });
@@ -388,16 +389,6 @@ export async function listQuestions(
     ...onlyIn(page.goingWith),
   };
 }
-
-const isAbout = (
-  places: About = [],
-  about: { record: string } | { file: string },
-) =>
-  places.some((place) =>
-    "record" in about
-      ? place.of === "record" && place.id === about.record
-      : place.of === "file" && place.path === about.file,
-  );
 
 /** Whether the last draft waits for a reply of this side. */
 function isDraftFor(now: Reading, { talk }: Question, { is }: You): boolean {

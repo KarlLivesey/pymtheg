@@ -47,6 +47,7 @@ import {
 import { withPhotosUnder } from "../architecture/photos-under.js";
 import { readQuestion } from "../architecture/questions-read.js";
 import { whyOf } from "../architecture/questions-why.js";
+import { saidAbout } from "../architecture/said-about.js";
 import { personInStudio } from "../architecture/recent-saves.js";
 import { mostPhotos } from "../shared/photo-limits.js";
 import { nameInGit } from "../project/git-name.js";
@@ -149,6 +150,8 @@ const pageSchema = z.object({
   /** The record, or the file, that feedback is asked for. */
   record: z.string().max(120).default(""),
   file: z.string().max(2000).default(""),
+  /** With those that are resolved. */
+  resolved: z.literal("1").optional(),
   offset: z.coerce.number().int().min(0).default(0),
   /** Where the page of its talk begins. */
   talkOffset: z.coerce.number().int().min(0).default(0),
@@ -244,18 +247,17 @@ export async function questionsRoute({
       return send({ ...list, ...(first ? { first } : {}), ...forYou });
     }
     if (page && url.pathname === "/api/questions/said") {
-      const { record, file, offset, limit } = page;
+      const { record, file, limit } = page;
       if (!record === !file)
         throw new StudioError(400, "Name a record or a file.");
-      const list = await listQuestions({
+      const said = await saidAbout({
         ...input,
-        offset,
-        limit,
         you,
-        only: "feedback",
-        place: record ? { record } : { file },
+        of: record ? { record } : { file },
+        limit,
+        withResolved: !!page.resolved,
       });
-      return send({ ...list, ...forYou });
+      return send({ ...said, ...forYou });
     }
     if (page && url.pathname === "/api/questions/one") {
       const detail = await readOne({
