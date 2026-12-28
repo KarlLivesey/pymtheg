@@ -198,6 +198,7 @@ try {
   await onPage.getByRole("button", { name: "Change status" }).click();
   await expect(statuses).not.toHaveCount(3);
   await page.keyboard.press("Escape");
+  await expect(statuses).toHaveCount(0);
   await addTo("What it is part of");
   const partOf = onPage.getByLabel("What it is part of", { exact: true });
   await expect(partOf).toBeFocused();

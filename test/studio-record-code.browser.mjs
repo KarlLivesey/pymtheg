@@ -245,6 +245,23 @@ try {
   await add("Where its code will be");
   await expect(itsFile).toHaveValue("../else");
   await itsFile.press("Escape");
+  // An open menu keeps its focus and its keys while what is behind it is read
+  // again.
+  const status = detail.getByRole("button", { name: "Change status" });
+  await status.press("Enter");
+  const second = detail.getByRole("menuitem").nth(1);
+  await page.keyboard.press("ArrowDown");
+  await expect(second).toBeFocused();
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [{ item: "R7", note: "Said by somebody else." }],
+  });
+  await expect(detail).toContainText("Said by somebody else.");
+  await expect(second).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(status).toBeFocused();
+  await expect(second).toHaveCount(0);
   // Another parent that came while one looked for one is not written over.
   await add("What it is part of");
   const itsParent = detail.getByRole("textbox", { name: "What it is part of" });
