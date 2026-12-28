@@ -2,32 +2,36 @@
 
 ## 0.9.29
 
-What was said about your project now stands where it was said: on the record, in the plan's list, at the line of a design or of code. A record is changed on its own page, with what it needs and what it is part of. Questions and answers take photos, and a photo can go into the design.
+Feedback now stands where it was given: on the record, in the plan's list, at the line of a design or of code. You change most of a record on its own page, also what it needs and what it is part of. Questions and answers take photos.
 
 Upgrading from 0.9.27 or 0.9.28 does not change your planning database, and your code is not indexed again.
 
 ### Studio
 
-- What was said about a record stands on its page, under "Said about it", one press from the conversation. In the plan's list an amber flag and "waits for you" stand beside the record's state (#2915).
-- What was said about a line of a design or of code stands at that line as a flag. In a design it goes along while you type. Where the line cannot be told for certain there is no flag (#2916, #2917).
-- At the bottom of a design, "3 said here" lists all that is open in it, also what was said about a line that is gone (#2916).
-- On a record's page, what was said about the lines of its linked code stands under the link (#2917).
-- A record is changed on its own page: its kind in the top line, what it is part of and where its code will be in their place, each with Undo. What it does not have yet is behind one "Add…", so a record with only a name shows only that (#2911).
-- What a record needs is added and taken off on its page. Records, documents and parts of designs are found by the same words, and both can be undone (#2918).
-- If something a record is connected with has changed since, its line there says so, with "Look at the change" and one press to say that it still fits. This holds now for a record with evidence too (#2918).
-- For a record that is there, the form behind "Edit" no longer has its kind, what it is part of, its place in the code and its connections. They are on its page (#2911, #2918).
+- Feedback about a record stands on its page, under "Said about it", one press from the conversation. In the plan's list an amber flag shows when feedback about a record waits for you, beside the record's state (#2915).
+- Feedback about a line of a design or of code shows as a flag at that line. In a design the flag follows the line while you type. When Studio looks for the line again, it goes by the line's original words: if they are gone, there twice or too long, there is no flag (#2916, #2917).
+- At the bottom of a design, "3 said here" counts the open feedback in it and lists it, up to 500, also feedback whose line is gone (#2916).
+- On a record's page, feedback about lines of its linked code stands under the link (#2917).
+- On a record's page you change its kind, what it is part of and where its code will be, each with Undo. "Add…" offers what the record does not have yet, such as an owner, a connection or a ticket (#2911, #2918).
+- What a record needs is added and taken off on its page, too. One search finds records, documents and parts of designs. You can undo both adding and taking off (#2918).
+- A record with evidence now also shows when a linked record or document has changed in a way that the evidence does not cover yet, with "Look at the change" (#2918).
+- For a record that is there, "Edit" no longer has its kind, what it is part of, where its code will be and its connections to records and documents. If it is connected with a part of a design, you still check and change that connection under "Edit" (#2911, #2918).
 - "Add and go on" in the line for a new record adds it and opens its page. It takes the place of "All fields" (#2911).
-- If somebody else changed the same thing while you were choosing or writing, Studio says so and keeps theirs. Undo no longer takes back what somebody else changed in the record since (#2911, #2918).
-- If Studio's answer to a save is lost, the record's page looks whether it was kept and says so. Until that is known your words stay in the tab, and the browser asks before you leave. A record's group is not looked up yet (#2918).
+- If the answer to a change you made on a record's page is lost, Studio looks whether the change was kept and says so. Until that is known your words stay in the tab, and the browser asks before you leave. If somebody else changed the record meanwhile, there is no Undo, so that theirs stays (#2918).
 - Questions and answers take photos, as feedback does: up to four with each. They stand right under the question or the answer. A photo alone decides nothing, and Undo of an answer leaves its photos (#2910).
-- A photo stays on your machine until you take it into the design, or remove it, where you see it large. Studio first says what comes of it: how much it weighs, and that Git keeps it for good (#2913).
-- A question you send again because no answer came is asked once, also if somebody has answered it meanwhile (#2914).
+- Open a photo large to remove it, or to take it into the design, up to 1 MB. Until then the picture stays out of Git; the message says only how large it is. Agents that work on the project can read it. Studio warns you that Git keeps a photo for good once it is committed (#2913).
+- If you send the same question again because no answer came, it is asked once, even if somebody has answered it meanwhile (#2914).
 - An open menu keeps its focus and its keys while Studio reads the page again (#2912).
+
+### For scripts
+
+- `POST /api/questions/photo/with-design` in Studio now only says what it would do. Send `isSure: true` to take the photo into the design (#2913).
 
 ### Known limits
 
-- If two worktrees gave the same ID to two records and one of them got another, what was said about that one before can show on the other. Nothing that is stored tells them apart (#2915).
-- 0.9.28 and earlier keep the photos of an answer, but take them for a remark: after Undo they can name the wrong one whose turn it is (#2910).
+- Changing a record's group works as before: a lost answer is not looked up, and Undo can take back a change of the group that somebody else made in the same moment (#2918).
+- If two worktrees gave two records the same ID and one was renamed, earlier feedback can show on the wrong one of them (#2915).
+- 0.9.28 and earlier can take the photos of an answer for a new reply. They may then refuse Undo, or name the wrong person as the next to reply (#2910).
 
 ## 0.9.28
 
