@@ -2,6 +2,7 @@
 import type { ComponentProps } from "react";
 import { SaveButton } from "./SaveButton";
 import { Empty } from "./ui/Empty";
+import { EmptyThen, type Offers } from "./ui/EmptyThen";
 import type {
   ArchitectureIndex,
   OverviewSummary,
@@ -131,17 +132,23 @@ export function ArchitectureViewOverview({
 }
 
 /** Documents without one. */
-export const NoDocuments = (button: ComponentProps<typeof SaveButton>) => (
-  <Empty title="No documents yet">
-    <p>
-      Texts that say what the software should do are kept here. Their headings
-      can become records.
-    </p>
-    <SaveButton look="primary" {...button}>
-      Import documents
-    </SaveButton>
-  </Empty>
-);
+export const NoDocuments = ({
+  past,
+  ...button
+}: ComponentProps<typeof SaveButton> & Offers) =>
+  past ? (
+    <EmptyThen of="documents" onNow={past} />
+  ) : (
+    <Empty title="No documents yet">
+      <p>
+        Texts that say what the software should do are kept here. Their headings
+        can become records.
+      </p>
+      <SaveButton look="primary" {...button}>
+        Import documents
+      </SaveButton>
+    </Empty>
+  );
 
 /** Shown while the plan is read, and where that failed or waits. */
 export function ArchitectureViewUnread({

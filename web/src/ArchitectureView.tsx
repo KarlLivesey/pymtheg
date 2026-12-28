@@ -122,9 +122,10 @@ export function ArchitectureView({
   onShown: (address: Address, more?: unknown, how?: How) => void;
   onOpenMap: () => void;
 }) {
+  /** What was opened by the button of an empty place was closed again here:
+   * the focus goes back to it. */
+  const [isBack, setIsBack] = useState(false);
   /** A new record is written, in a line above the list. */
-  /** The line for a new record was closed again. */
-  const [leftLine, setLeftLine] = useState(false);
   const [isNew, setIsNew] = useState<{ beside: string | undefined } | null>(
     null,
   );
@@ -214,6 +215,7 @@ export function ArchitectureView({
   const { importing, setImporting } = imports;
   const [visibleCount, setVisibleCount] = useState(100);
   if (useChanged([query, pathsOnly, view])) setVisibleCount(100);
+  if (useChanged([view])) setIsBack(false);
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
   const [formRequest, setFormRequest] = useState<RecordRequest>();
   // A form the map asked for goes back there; one asked for from anywhere
@@ -686,7 +688,6 @@ export function ArchitectureView({
     graphRequest?.action === "edit" ? graphRequest.focus : undefined;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   const isEmpty = !index && !overviewPending;
-  const toggleImport = () => setImporting((old) => !old);
   const newLine = isNew &&
     view === "records" &&
     !editOpen &&
@@ -711,10 +712,24 @@ export function ArchitectureView({
         onClose={() => {
           cancelSelection();
           setIsNew(null);
-          setLeftLine(true);
+          setIsBack(true);
         }}
       />
     );
+  /** Where a form is open the empty place is not there: its button would do
+   * something to that, or nothing. */
+  const offers = !editOpen &&
+    !newLine && {
+      autoFocus: isBack,
+      // Nothing is added to an earlier version of the plan.
+      past: atHead
+        ? undefined
+        : () => {
+            // The button goes with what it says.
+            moreButton.current?.focus();
+            showNewest(true);
+          },
+    };
   return (
     <section
       ref={workspace}
@@ -726,7 +741,7 @@ export function ArchitectureView({
         <ArchitectureViewHeader
           index={index}
           onAsk={onAsk}
-          empty={isEmpty && !draft.restored}
+          empty={!index && !draft.restored}
           noDocuments={!index || !designDocumentCount}
           activeRevision={activeRevision}
           draft={draft}
@@ -738,6 +753,7 @@ export function ArchitectureView({
           isNew={!!newLine}
           onNew={begin}
           editDocument={editDocument}
+          importing={importing}
           setImporting={setImporting}
           setNaming={setNaming}
           setVersionName={setVersionName}
@@ -1023,6 +1039,14 @@ export function ArchitectureView({
           onLabel={setLabel}
           busy={busy}
           setError={setError}
+          onCancel={() => {
+            setImporting(false);
+            // Where there are documents, or come now, the bar has what opened
+            // it.
+            const isInBar = !!designDocumentCount || behind;
+            setIsBack(!isInBar);
+            if (isInBar) moreButton.current?.focus();
+          }}
         />
       )}
       {editing && (
@@ -1099,6 +1123,7 @@ export function ArchitectureView({
             setFilters({ ...everyRecord, group });
             setView("records");
           }}
+          isCovered={!offers}
           goTo={openView?.at && { at: openView.at, count: openView.count }}
           onChanged={() => {
             void load().catch(failed);
@@ -1106,23 +1131,25 @@ export function ArchitectureView({
         />
       </Activity>
       {!index ? (
-        view === "questions" ||
-        planning ||
-        editing ||
-        newLine ? null : overviewPending || error || draft.restored ? (
+        view === "questions" || !offers ? null : overviewPending ||
+          error ||
+          draft.restored ? (
           <ArchitectureViewUnread
             overviewPending={overviewPending}
             error={error}
           />
         ) : view === "versions" ? null : view === "documents" ? (
-          <NoDocuments disabled={busy} onClick={toggleImport} />
+          <NoDocuments
+            {...offers}
+            disabled={busy}
+            onClick={() => setImporting(true)}
+          />
         ) : (
           <NoRecords
+            {...offers}
             look="primary"
             disabled={!!planningActionHelp}
             title={planningActionHelp || undefined}
-            // Back from the line, the focus is where it began.
-            autoFocus={leftLine}
             onClick={begin}
           />
         )
@@ -1211,15 +1238,16 @@ export function ArchitectureView({
                   isYours,
                   saidWaits,
                   above: newLine,
-                  onNew: begin,
+                  offers: offers && { ...offers, onClick: begin },
                 }
               }
               documents={{
                 onBack: closeSelection,
-                onImport:
-                  busy || planning || editing || naming || draft.restored
-                    ? undefined
-                    : toggleImport,
+                offers: offers && {
+                  ...offers,
+                  disabled: busy || !!draft.restored,
+                  onClick: () => setImporting(true),
+                },
                 index,
                 query,
                 setQuery,

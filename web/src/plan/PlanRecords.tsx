@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 // The plan's list with its tools, beside the record that is open.
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import {
   pastViews,
   type PlanList as Answer,
@@ -39,6 +45,9 @@ const widths: Widths = {
 };
 const usualWidth = 460;
 
+/** The first record, for a plan without any; none where a form is open. */
+type NewRecord = ComponentProps<typeof NoRecords> | false;
+
 export function PlanRecords({
   revision,
   past,
@@ -55,7 +64,7 @@ export function PlanRecords({
   isYours,
   saidWaits,
   above,
-  onNew,
+  offers,
   children,
 }: {
   revision: string;
@@ -75,8 +84,7 @@ export function PlanRecords({
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
   saidWaits: SaidWaits;
-  /** Begins a record, in its line. */
-  onNew: () => void;
+  offers: NewRecord;
   /** What stands above the list. */
   above: ReactNode;
   /** The open record, given its line. */
@@ -256,7 +264,7 @@ export function PlanRecords({
             narrowed={narrowed}
             onClear={clear}
             onAll={() => onFilter({ ...noFilters, view: "all" })}
-            onNew={onNew}
+            offers={offers}
           />
         )}
         {own && !!head?.questions && (
@@ -337,13 +345,13 @@ function Nothing({
   narrowed,
   onClear,
   onAll,
-  onNew,
+  offers,
 }: {
   filters: PlanFilters;
   narrowed: boolean;
   onClear: () => void;
   onAll: () => void;
-  onNew: () => void;
+  offers: NewRecord;
 }) {
   if (narrowed)
     return (
@@ -352,7 +360,7 @@ function Nothing({
       </Empty>
     );
   // The bar has the full button.
-  if (view === "all") return <NoRecords onClick={onNew} />;
+  if (view === "all") return offers && <NoRecords {...offers} />;
   const says = {
     next: [
       "Nothing is left to build",

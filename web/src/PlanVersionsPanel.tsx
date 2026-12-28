@@ -100,6 +100,7 @@ export function PlanVersionsPanel({
   changedAt = 0,
   goTo,
   isYours,
+  isCovered,
   onOpenGroup,
 }: {
   onChanged: () => void;
@@ -111,6 +112,8 @@ export function PlanVersionsPanel({
   goTo?: { at: ViewPart; count: number } | undefined;
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
+  /** A form is open above it. */
+  isCovered: boolean;
   onOpenGroup: (group: string) => void;
 }) {
   const [selected, setSelected] = useState("");
@@ -141,8 +144,19 @@ export function PlanVersionsPanel({
   // drafts. A new open version must not inherit them.
   const [draftVersion, setDraftVersion] = useState<string>();
   const openId = status?.versions.find((v) => v.status === "open")?.id;
+  /** What was written for the first version when another was begun elsewhere. */
+  const [overtaken, setOvertaken] = useState("");
   if (draftVersion !== openId) {
     setDraftVersion(openId);
+    if (draftVersion === undefined) {
+      setIsFinishing(false);
+      setOvertaken(
+        [nextId, nextTitle]
+          .map((one) => one.trim())
+          .filter(Boolean)
+          .join(", "),
+      );
+    }
     setNextId("");
     setNextTitle("");
     setMarking(null);
@@ -329,6 +343,11 @@ export function PlanVersionsPanel({
     if (saves && document.activeElement === document.body)
       addForm.current?.querySelector("input")?.focus();
   }, [saves]);
+  // The form one wrote in is gone.
+  useEffect(() => {
+    if (overtaken && document.activeElement === document.body)
+      title.current?.focus();
+  }, [overtaken]);
   /** After a new version is begun: its title comes with the next read. */
   const goesToTitle = useRef(false);
   useEffect(() => {
@@ -382,20 +401,31 @@ export function PlanVersionsPanel({
           </div>
         </header>
       ) : isNone && !isFormOpen ? (
-        <Empty title="No version yet">
-          <p>
-            A version holds the records that are built together, and says how
-            far they are.
-          </p>
-          <SaveButton
-            ref={formButton}
-            look="primary"
-            onClick={() => setIsFinishing(true)}
-          >
-            Start a version
-          </SaveButton>
-        </Empty>
+        !isCovered && (
+          <Empty title="No version yet">
+            <p>
+              A version holds the records that are built together, and says how
+              far they are.
+            </p>
+            <SaveButton
+              ref={formButton}
+              look="primary"
+              onClick={() => setIsFinishing(true)}
+            >
+              Start a version
+            </SaveButton>
+          </Empty>
+        )
       ) : null}
+      {overtaken && (
+        <p role="status" className="version-overtaken">
+          This version was started meanwhile, so yours was not. You had written
+          “{overtaken}”.{" "}
+          <Button bar onClick={() => setOvertaken("")}>
+            Dismiss
+          </Button>
+        </p>
+      )}
       <div ref={codeNotice} className="version-notice">
         {!isNone && (
           <CodeIndexNotice

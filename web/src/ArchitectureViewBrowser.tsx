@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { ComponentProps } from "react";
 import { NoDocuments } from "./ArchitectureViewOverview";
 import { Button } from "./ui/Button";
 import { Empty } from "./ui/Empty";
@@ -74,11 +75,11 @@ export function ArchitectureViewBrowser({
   workspaceFileLimit,
   setWorkspaceFileLimit,
   openDocument,
-  onImport,
+  offers,
   children,
 }: {
-  /** Opens the form for an import, or closes it; none while it cannot. */
-  onImport: (() => void) | undefined;
+  /** The import, for where there is none yet; none where a form is open. */
+  offers: ComponentProps<typeof NoDocuments> | false;
   index: ArchitectureIndex;
   query: string;
   setQuery: (query: string) => void;
@@ -213,28 +214,26 @@ export function ArchitectureViewBrowser({
             </p>
           </Slot>
         )}
-        {!documents.length ? (
-          <NoDocuments disabled={!onImport} onClick={onImport} />
-        ) : (
-          hasNoMatch && (
-            <Empty title={`Nothing matches “${query.trim()}”`}>
-              <p>
-                {pathsOnly
-                  ? "Only the paths were looked through."
-                  : "Paths and texts were looked through."}
-              </p>
-              <Button
-                look="primary"
-                onClick={() => {
-                  clearFilters();
-                  search.current?.focus();
-                }}
-              >
-                Clear the filter
-              </Button>
-            </Empty>
-          )
-        )}
+        {!documents.length
+          ? offers && <NoDocuments {...offers} />
+          : hasNoMatch && (
+              <Empty title={`Nothing matches “${query.trim()}”`}>
+                <p>
+                  {pathsOnly
+                    ? "Only the paths were looked through."
+                    : "Paths and texts were looked through."}
+                </p>
+                <Button
+                  look="primary"
+                  onClick={() => {
+                    clearFilters();
+                    search.current?.focus();
+                  }}
+                >
+                  Clear the filter
+                </Button>
+              </Empty>
+            )}
         <ul
           className="architecture-rows"
           ref={results}

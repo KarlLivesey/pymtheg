@@ -82,6 +82,29 @@ try {
     path: browserEvidence("product-audit/architecture-loading-click.png"),
     fullPage: true,
   });
+  // While a form is open no empty place offers anything: its button would
+  // close that, or do nothing. Closed, the focus is back.
+  const offers = page.locator(".empty-state button").filter({ visible: true });
+  const view = (name) => page.getByRole("button", { name, exact: true });
+  await expect(offers).toHaveCount(0);
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await expect(offers).toHaveCount(0);
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await view("Cancel").press("Enter");
+  await expect(offers).toHaveText(["Import documents"]);
+  await expect(offers).toBeFocused();
+  // Home of a version without records leads to the first one.
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await view("Versions").click();
+  await offers.press("Enter");
+  await page.keyboard.type("v1");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Version 1", exact: true }),
+  ).toBeFocused();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.locator(".home-none button").press("Enter");
+  await expect(page.getByLabel("What it is called")).toBeFocused();
   console.log(
     "A held architecture response cannot move the primary action or swallow a click started during loading.",
   );
