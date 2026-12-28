@@ -182,6 +182,7 @@ export function ArchitectureView({
     impactCount,
     setImpactCount,
     load,
+    loadAndInspect,
     refreshLatest,
     inspect,
     openDocument,
@@ -697,11 +698,9 @@ export function ArchitectureView({
           const opens = !window.matchMedia("(max-width: 1100px)").matches;
           // The notice of this change reads the plan anew, and would end a
           // read begun here, and with it what opens after it.
-          if (opens && index) void inspect(id);
-          else
-            void load()
-              .then((loaded) => (opens ? inspect(id, loaded.index) : undefined))
-              .catch(failed);
+          if (!opens) void load().catch(failed);
+          else if (index) void inspect(id);
+          else void loadAndInspect(id).catch(failed);
         }}
         onOpen={(id) => void inspect(id)}
         onForm={(item, place) => {

@@ -294,6 +294,23 @@ export function useArchitectureOverview({
     clearOverviewView();
     return readOverview(request, revision, loadFolder);
   }
+  /** Opens a record of a plan of which nothing was read yet. A newer reading can
+   * take the place of this one at any time: it finds what is to be opened, and
+   * opens it (`refreshLatest`). */
+  async function loadAndInspect(id: string) {
+    const reading = load();
+    const target = { kind: "record", id, label: id, revision: "" } as const;
+    underWay.current = target;
+    try {
+      const { index } = await reading;
+      // Someone has gone on, or another reading has opened it.
+      if (underWay.current === target) await inspect(id, index);
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      if (underWay.current === target) underWay.current = null;
+      throw error;
+    }
+  }
   /** Reads the newest overview while the shown one stays on screen, with what
    * was being opened until then; null when a later load replaced this one. It
    * replaces any load under way, so it settles that load's pending overview
@@ -517,6 +534,7 @@ export function useArchitectureOverview({
     impactCount,
     setImpactCount,
     load,
+    loadAndInspect,
     refreshLatest,
     inspect,
     openDocument,
