@@ -318,6 +318,90 @@ try {
   await expect(list.getByRole("region", { name: "Resolved" })).toContainText(
     "You resolved it",
   );
+  // Photos go with the words. What is no picture is refused, and one can be
+  // taken out again; the others are there after a reload, as the words are.
+  const pictures = [];
+  for (const width of [300, 200, 100])
+    pictures.push({
+      name: `${width}.png`,
+      mimeType: "image/png",
+      buffer: await page.screenshot({
+        clip: { x: 0, y: 0, width, height: 90 },
+      }),
+    });
+  const chosen = say.getByRole("list", { name: "Photos that go along" });
+  await page.keyboard.press("f");
+  await seen.fill("The list jumps");
+  await say.locator("input[type=file]").setInputFiles([
+    ...pictures,
+    {
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("No picture"),
+    },
+  ]);
+  await expect(say.getByRole("alert")).toHaveText(
+    "“notes.txt” is no picture that this browser can read.",
+  );
+  await expect(chosen.getByRole("img")).toHaveCount(3);
+  await chosen.getByRole("button", { name: "Take photo 2 out" }).click();
+  await page.reload();
+  await expect(thread).toBeVisible();
+  await page.keyboard.press("f");
+  await expect(seen).toHaveValue("The list jumps");
+  await expect(chosen.getByRole("img")).toHaveCount(2);
+  // What is written while that is on its way is not sent, and stays, words and
+  // photos. Undo writes nothing over it.
+  const arrives = Promise.withResolvers();
+  await page.route("**/api/questions/say", async (route) => {
+    await arrives.promise;
+    await route.continue();
+  });
+  await seen.press("ControlOrMeta+Enter");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("f");
+  await seen.fill("");
+  await say.locator("input[type=file]").setInputFiles(pictures[1]);
+  await expect(chosen.getByRole("img")).toHaveCount(3);
+  arrives.resolve();
+  await expect(justDone).toContainText("Said: The list jumps");
+  await page.unroute("**/api/questions/say");
+  await expect(chosen.getByRole("img")).toHaveCount(3);
+  await justDone.getByRole("button", { name: /^Undo/ }).click();
+  await expect(justDone).toContainText("you have begun something else");
+  for (let left = 3; left; left--)
+    await chosen.getByRole("button", { name: "Take photo 1 out" }).click();
+  await page.keyboard.press("Escape");
+  await list.getByRole("button", { name: /The list jumps/ }).click();
+  const small = thread.getByRole("button", { name: /^Photo .*The list jumps/ }),
+    large = page.getByRole("dialog", { name: /^Photo/ });
+  await expect(small).toHaveCount(2);
+  await expect(small.locator("img")).toHaveCount(2);
+  // One is seen large, the other a step from it. Escape and Back close it, and
+  // one is where one was.
+  const jumps = page.url();
+  await small.first().click();
+  await expect(large).toContainText("1 of 2");
+  await expect(large.getByRole("img")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(large).toContainText("2 of 2");
+  await page.keyboard.press("Escape");
+  await expect(large).toHaveCount(0);
+  await expect(small.last()).toBeFocused();
+  await small.first().press("Enter");
+  await expect(large).toBeVisible();
+  await page.goBack();
+  await expect(large).toHaveCount(0);
+  await expect(small.first()).toBeFocused();
+  expect(page.url()).toBe(jumps);
+  // A reply can be a photo alone.
+  await thread.locator("input[type=file]").setInputFiles(pictures[1]);
+  await thread.getByRole("button", { name: "Reply" }).click();
+  await expect(
+    thread.getByRole("button", { name: /^Photo\. You/ }),
+  ).toBeVisible();
+  await expect(small).toHaveCount(2);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",
   );

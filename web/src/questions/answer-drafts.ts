@@ -2,13 +2,12 @@
 // What was written to a question and not sent yet, with what it was begun as.
 // It stays in this tab until it is: over another view, a failed save and a
 // reload.
-import { draftsIn } from "../drafts";
+import { draftsIn, type Written } from "../drafts";
 
 /** What sending it would do: settle the question, suggest an answer, reply to
  * whoever asked back, or add something that decides nothing. */
 export type BegunAs = "decision" | "suggestion" | "reply" | "remark";
-export interface Draft {
-  words: string;
+export interface Draft extends Written {
   as: BegunAs;
   /** How many answers there were when it was begun. */
   seen: number;
@@ -23,12 +22,13 @@ export interface Notes {
   before: string;
 }
 
+export const answerDrafts = draftsIn<Draft>("answers");
 export const {
   useDraft: useAnswerDraft,
   keep: keepAnswerDraft,
   drop: dropAnswerDraft,
   restore: restoreAnswerDraft,
-} = draftsIn<Draft>("answers");
+} = answerDrafts;
 
 /** A question why, by what it is about, and whom it is for. */
 export const {

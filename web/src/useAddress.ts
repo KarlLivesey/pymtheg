@@ -6,6 +6,7 @@ import { useEffect, useInsertionEffect, useRef, useState } from "react";
 import { isStep, readAddress, writeAddress, type Address } from "./address";
 import { openingHash } from "./session";
 import { keepInTab, project, readFromTab } from "./tab-store";
+import { leaveEmptySteps, overMark } from "./ui/useBackCloses";
 
 function keepLast(hash: string) {
   keepInTab("view", hash);
@@ -46,6 +47,7 @@ function openingAddress(): Address {
 }
 const opened = openingAddress();
 if (isForeign()) putInPlace(opened);
+leaveEmptySteps();
 // At once: a reload before anything is shown comes back to the same place.
 keepLast(writeAddress(opened));
 
@@ -182,7 +184,13 @@ export function useAddress() {
           if (isNew && !closed) step(url, more);
           else
             history.replaceState(
-              { project, key: key ?? crypto.randomUUID(), from, more },
+              {
+                project,
+                key: key ?? crypto.randomUUID(),
+                from,
+                more,
+                ...overMark(),
+              },
               "",
               url,
             );
