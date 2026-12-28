@@ -193,8 +193,10 @@ export function useArchitectureOverview({
   /** What the last overview that could not be read said. */
   const unread = useRef("");
   const selection = useRef<AbortController | null>(null);
-  /** What is being opened, and what is open: known at once, not first when it
-   * is drawn. A reading that ends in between would close it again. */
+  /** What is to be opened, and what is open: known at once, not first when it
+   * is drawn. A reading that ends in between would close it again. What is to
+   * be opened stands here alone: from the choice, or the adding, until it is
+   * open, someone goes on (`cancelSelection`) or no reading brings it. */
   const underWay = useRef<SelectionTarget | null>(null);
   const opened = useRef<SelectionTarget | null>(null);
   /** Closes it as part of drawing; what is noted follows with the drawing. */
@@ -296,7 +298,7 @@ export function useArchitectureOverview({
   }
   /** Opens a record of a plan of which nothing was read yet. A newer reading can
    * take the place of this one at any time: it finds what is to be opened, and
-   * opens it (`refreshLatest`). */
+   * opens it (`refreshLatest`), or lets go of it where it fails. */
   async function loadAndInspect(id: string) {
     const reading = load();
     const target = { kind: "record", id, label: id, revision: "" } as const;
@@ -321,9 +323,21 @@ export function useArchitectureOverview({
       const data = await fetchOverview(request);
       if (request.signal.aborted) return null;
       const target = underWay.current;
-      // That one could not be opened stays said.
-      if (target) cancelSelection();
+      // It is to be opened from here on, by whoever asked for this. That one
+      // could not be opened stays said.
+      if (target) {
+        selection.current?.abort();
+        setOpening(null);
+      }
       return { ...showOverview(request, data), target };
+    } catch (error) {
+      // What nothing else reads any more is not opened by a later reading.
+      if (
+        !request.signal.aborted &&
+        (selection.current?.signal.aborted ?? true)
+      )
+        underWay.current = null;
+      throw error;
     } finally {
       overviewSettled(request);
     }

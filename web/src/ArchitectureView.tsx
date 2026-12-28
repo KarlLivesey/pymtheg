@@ -22,7 +22,6 @@ import { PlanEditor } from "./PlanEditor";
 import {
   useArchitectureOverview,
   type PlanTarget,
-  type SelectionTarget,
 } from "./ArchitectureViewData";
 import { useArchitectureImport } from "./ArchitectureViewImportData";
 import { ArchitectureViewHeader } from "./ArchitectureViewHeader";
@@ -250,7 +249,6 @@ export function ArchitectureView({
     cancelSelection();
     // A refresh may still be checking whether to reopen this record.
     reloads.current++;
-    restoring.current = null;
     setRenewing(false);
     closeOpened();
   }
@@ -404,22 +402,18 @@ export function ArchitectureView({
     planningChange.revision !== activeRevision &&
     (!index || index.id === activeRevision);
   const editOpen = planning || editing || naming || importing;
-  // Each reload restores the record or document open when it starts; a
-  // newer reload supersedes one still restoring, which then does nothing.
-  // One that starts with nothing open while an older one is restoring (the
-  // view is empty only because that one has not finished) restores what the
-  // older one would have.
+  // Each reload restores the record or document that is open or to be opened
+  // when it is done; a newer one supersedes one still restoring, which then
+  // does nothing.
   const reloads = useRef(0);
   // The More menu's button: focus goes back to it when naming a version ends.
   const moreButton = useRef<HTMLButtonElement | null>(null);
-  const restoring = useRef<SelectionTarget | null>(null);
   /** The newest is being read, to be shown in place of what there is. */
   const [renewing, setRenewing] = useState<false | "again" | "back">(false);
   /** Shows the newest version, with what is open open again. */
   function showNewest(back = false) {
     const generation = ++reloads.current;
     setRenewing(back ? "back" : "again");
-    restoring.current = wanted() ?? restoring.current;
     void refreshLatest()
       .then(async (loaded) => {
         if (!loaded) return;
@@ -428,7 +422,7 @@ export function ArchitectureView({
         const before = wanted(),
           since = reloads.current;
         const goneOn = () => wanted() !== before || since !== reloads.current;
-        const again = target ?? before ?? restoring.current;
+        const again = target ?? before;
         // One that is only being opened says itself that it is gone.
         if (
           again?.kind === "document" &&
@@ -441,13 +435,12 @@ export function ArchitectureView({
           if (goneOn()) return;
           if (kept) return inspect(again.id, at, again.label, again !== target);
         }
+        if (target) cancelSelection();
         closeOpened();
       })
       .catch(failed)
       .finally(() => {
-        if (generation !== reloads.current) return;
-        restoring.current = null;
-        setRenewing(false);
+        if (generation === reloads.current) setRenewing(false);
       });
   }
   const reloadFromStore = useEffectEvent(() => showNewest());
@@ -715,7 +708,10 @@ export function ArchitectureView({
             place,
           );
         }}
-        onClose={() => setIsNew(null)}
+        onClose={() => {
+          cancelSelection();
+          setIsNew(null);
+        }}
       />
     );
   return (
