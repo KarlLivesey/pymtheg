@@ -57,6 +57,7 @@ export function recordRow({
   kind,
   status,
   text,
+  ticket,
 }: FoundRecord): FoundRow {
   const short = id.replace(/^plan:/, "");
   return {
@@ -65,8 +66,8 @@ export function recordRow({
     word: wordOf(kind),
     id: short,
     name: name || short,
-    names: [short, name, `${short} ${name}`],
-    text,
+    names: [short, name, `${short} ${name}`, ...(ticket ? [ticket] : [])],
+    text: ticket ? `Ticket ${ticket}` : text,
     ...(status ? { state: shownItemState(status, kind) } : {}),
     opens: { address: { view: "plan", record: id } },
   };

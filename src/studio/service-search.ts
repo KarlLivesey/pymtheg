@@ -19,6 +19,7 @@ import {
   plainText,
   searchWords,
 } from "../shared/search-match.js";
+import { ticketsOf } from "../shared/ticket-names.js";
 import { exactBody, readFresh } from "../architecture/plan-rows.js";
 import { planListing } from "../architecture/plan-entity.js";
 import type { PlanItem } from "../architecture/schema.js";
@@ -64,7 +65,12 @@ const byRank = (a: Ranked, b: Ranked) => a.rank - b.rank || a.length - b.length;
 const keepBest = <T extends Ranked>(best: T[], next: readonly T[]): T[] =>
   [...best, ...next].sort(byRank).slice(0, foundLimit + 1);
 
-type RankedRow = Ranked & { document: string; position: number };
+type RankedRow = Ranked & {
+  document: string;
+  position: number;
+  /** The ticket it was found by. */
+  ticket?: string;
+};
 
 const place = (row: RankedRow) => `${row.position} ${row.document}`;
 
@@ -142,37 +148,64 @@ function rankRows(
     }) as unknown as RankedRow[];
 }
 
-/** The IDs records had before, in small letters, with the record of each; read
- * once for a revision, as it looks at every record. */
-const earlierIds = new WeakMap<
+/** What else leads to a record, in small letters: the IDs it had before, and
+ * the tickets it names. Read once for a revision, as it looks at every
+ * record. */
+interface OtherNames {
+  ids: Map<string, RankedRow[]>;
+  tickets: { name: string; ticket: string; row: RankedRow }[];
+}
+const otherNames = new WeakMap<
   ArchitectureAccess,
-  { revision: string; ids: Map<string, RankedRow[]> }
+  OtherNames & { revision: string }
 >();
-function renamedFrom(
-  access: ArchitectureAccess,
-  { db }: ArchitectureStore,
-  revision: string,
-): ReadonlyMap<string, RankedRow[]> {
-  const known = earlierIds.get(access);
-  if (known?.revision === revision) return known.ids;
-  const ids = new Map<string, RankedRow[]>();
-  for (const { document, position, length, body } of db
-    .prepare(
-      `SELECT document, position, length(title) AS length, body FROM plan_records WHERE instr(body, '"previousIds"') > 0`,
-    )
-    .all())
-    for (const id of (JSON.parse(String(body)) as PlanItem).previousIds ?? [])
-      ids.set(id.toLowerCase(), [
-        ...(ids.get(id.toLowerCase()) ?? []),
-        {
-          document: String(document),
-          position: Number(position),
-          length: Number(length),
-          rank: matchRanks.prefix,
-        },
-      ]);
-  earlierIds.set(access, { revision, ids });
-  return ids;
+/** The rows of a piece of the plan that have such names, and these alone: a
+ * record can be long. */
+const namingRows = ({ db }: ArchitectureStore) => {
+  const rows = db.prepare(
+    `SELECT document, position, length(title) AS length, json_extract(body, '$.previousIds') AS ids, json_extract(body, '$.tickets') AS tickets FROM plan_records WHERE rowid > ? AND rowid <= ? AND (instr(body, '"previousIds"') > 0 OR instr(body, '"tickets"') > 0)`,
+  );
+  return (after: number) => rows.all(after, after + recordsAtOnce);
+};
+function addNames(
+  { ids, tickets }: OtherNames,
+  rows: ReturnType<ReturnType<typeof namingRows>>,
+) {
+  const listed = (value: unknown) =>
+    typeof value === "string" && value.startsWith("[")
+      ? (JSON.parse(value) as unknown)
+      : undefined;
+  for (const { document, position, length, ...names } of rows) {
+    const row = {
+      document: String(document),
+      position: Number(position),
+      length: Number(length),
+      rank: matchRanks.prefix,
+    };
+    for (const id of (listed(names.ids) as string[] | undefined) ?? [])
+      ids.set(id.toLowerCase(), [...(ids.get(id.toLowerCase()) ?? []), row]);
+    for (const ticket of ticketsOf({ tickets: listed(names.tickets) }))
+      tickets.push({ name: ticket.toLowerCase(), ticket, row });
+  }
+}
+/** The records that `query` leads to by such a name: the whole of one, or the
+ * beginning of a ticket, which comes after the names it is in. */
+function namedBy({ ids, tickets }: OtherNames, query: string): RankedRow[] {
+  const typed = query.trim().toLowerCase();
+  const found = [...(ids.get(typed) ?? [])];
+  let begun: RankedRow[] = [];
+  for (const { name, ticket, row } of tickets) {
+    if (!name.startsWith(typed)) continue;
+    if (name === typed) found.push({ ...row, rank: matchRanks.exact, ticket });
+    // Very many can begin so: a longer title than the best have is no better.
+    else if (begun.length <= foundLimit || row.length < begun.at(-1)!.length)
+      begun = keepBest(begun, [{ ...row, rank: matchRanks.name, ticket }]);
+  }
+  // Each once, by the best of its names.
+  const best = new Map<string, RankedRow>();
+  for (const row of [...found, ...begun].sort(byRank))
+    if (!best.has(place(row))) best.set(place(row), row);
+  return [...best.values()];
 }
 
 /** One search of records at a time: the next begins when the one before has
@@ -215,10 +248,20 @@ async function searchRows(
   );
   if (last === undefined) return;
   const rest = pauses(signal);
-  const had = current(() =>
-    renamedFrom(access, store, view.id).get(query.trim().toLowerCase()),
-  );
-  let best: RankedRow[] = had ?? [];
+  let names = otherNames.get(access);
+  if (names?.revision !== view.id) {
+    names = { revision: view.id, ids: new Map(), tickets: [] };
+    const naming = namingRows(store);
+    for (let after = 0; after < last; after += recordsAtOnce) {
+      const pause = rest();
+      if (pause) await pause;
+      const rows = current(() => naming(after));
+      if (!rows) return;
+      addNames(names, rows);
+    }
+    otherNames.set(access, names);
+  }
+  let best = keepBest(namedBy(names, query), []);
   const search = async (rows: ReturnType<typeof rankRows>) => {
     for (let after = 0; after < last; after += recordsAtOnce) {
       const pause = rest();
@@ -231,7 +274,10 @@ async function searchRows(
         best.filter((row) => {
           if (!known.has(place(row))) return true;
           const again = found.find((other) => place(other) === place(row))!;
-          again.rank = Math.min(again.rank, row.rank);
+          if (row.rank < again.rank) {
+            again.rank = row.rank;
+            if (row.ticket) again.ticket = row.ticket;
+          }
           return false;
         }),
         found,
@@ -250,7 +296,7 @@ async function searchRows(
       `SELECT ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? AND position = ?`,
     );
     return {
-      items: best.slice(0, foundLimit).map(({ document, position }) => {
+      items: best.slice(0, foundLimit).map(({ document, position, ticket }) => {
         const item = JSON.parse(
           String(body.get(document, position)!.body),
         ) as PlanItem;
@@ -259,7 +305,8 @@ async function searchRows(
           document,
           position,
         );
-        return { id, name, kind, status, text: matchPassage(summary, words) };
+        const text = matchPassage(summary, words);
+        return { id, name, kind, status, text, ...(ticket ? { ticket } : {}) };
       }),
       more: best.length > foundLimit,
     };

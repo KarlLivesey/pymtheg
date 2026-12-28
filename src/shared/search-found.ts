@@ -16,6 +16,8 @@ export interface FoundRecord {
   kind: string;
   status: string;
   text: string;
+  /** The ticket it was found by. */
+  ticket?: string;
 }
 /** A document, or a section of one (`fragment`, as the reader names it). */
 export interface FoundDocument {

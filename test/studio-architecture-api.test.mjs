@@ -3986,6 +3986,24 @@ test("the overview lists the newest revisions and pages older ones from the stor
         ["resume", "Résumé"],
       ])
         assert.equal((await search(typed)).items[0]?.name, name);
+      // A ticket leads to its record: the whole of it before all that only
+      // says it, and its beginning as well. It is told which one it was.
+      for (const [typed, found] of [
+        [
+          "shop-1",
+          [["plan:K1", "SHOP-1"], ["plan:K2", "SHOP-14"], ["plan:K3"]],
+        ],
+        ["SHOP-14", [["plan:K2", "SHOP-14"]]],
+        ["#7", [["plan:K1", "#7"]]],
+        ["K1", [["plan:K1"]]],
+      ])
+        assert.deepEqual(
+          (await search(typed)).items.map(({ id, ticket }) =>
+            ticket ? [id, ticket] : [id],
+          ),
+          found,
+          typed,
+        );
       // Without its accent this is two words, and this one letter four.
       for (const typed of ["a¨b", "ﷺ", "a\0b"]) await search(typed);
       const older = await ok("architecture/revisions?offset=100&limit=100");
@@ -4085,6 +4103,21 @@ test("the overview lists the newest revisions and pages older ones from the stor
                           ...newPlanItem("N" + n),
                           title,
                         })),
+                        {
+                          ...newPlanItem("K1"),
+                          title: "Give money back",
+                          tickets: ["SHOP-11", "SHOP-1", "#7"],
+                        },
+                        {
+                          ...newPlanItem("K2"),
+                          title: "Pay",
+                          tickets: ["SHOP-14"],
+                        },
+                        {
+                          ...newPlanItem("K3"),
+                          title: "Told",
+                          detail: "As shop-1 has it.",
+                        },
                         ...Array.from({ length: 14 }, (_, n) => ({
                           ...newPlanItem("T" + n),
                           title: "Note " + n,
