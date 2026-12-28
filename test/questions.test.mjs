@@ -3102,7 +3102,11 @@ test("a photo stays on this machine until a person takes it into the design", as
         ["image/png", "default-src 'none'; sandbox", "nosniff"],
       );
       const meant = { question, photo: name };
-      const { saved: went } = await sent("/photo/with-design", meant);
+      // Asked, it says what that would do; only somebody who is sure does it.
+      const { saved: would } = await sent("/photo/with-design", meant);
+      assert.deepEqual([would.isDone, would.inDesign.count], [false, 1]);
+      const sure = { ...meant, isSure: true };
+      const { saved: went } = await sent("/photo/with-design", sure);
       assert.deepEqual([went.photo.where, went.inDesign.count], ["design", 1]);
       const page = await sent(`/one?question=${question}`);
       assert.deepEqual(
