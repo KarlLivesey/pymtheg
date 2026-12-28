@@ -37,7 +37,7 @@ export function SaidInFile({
   said: SaidPage;
   isOpen: boolean;
   onOpen: (isOpen: boolean) => void;
-  /** The lines that have its words now, or where its flag is. */
+  /** The line with its flag, or all that have its words now. */
   linesOf: (question: string, words: string) => readonly number[];
   /** Somebody goes on to a thread. */
   onGo: (line: number | undefined) => void;
