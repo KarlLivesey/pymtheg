@@ -148,7 +148,7 @@ export function originOf(source: string): string {
       (rest[0]!.startsWith("@") ? rest.slice(0, 2).join("/") : rest[0])
     );
   }
-  if (/(^|\/)(web|src)\//.test(s) && !s.includes("\0")) return "ours";
+  if (/(^|\/)(web|src|assets)\//.test(s) && !s.includes("\0")) return "ours";
   return "other:" + s;
 }
 /**

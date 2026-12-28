@@ -169,7 +169,7 @@ async function addHere(
   const open = store && openVersion(store.db)?.id,
     // Versions are paged; their total numbers the next one.
     next = `v${(store ? versionCount(store.db) : 0) + 1}`;
-  const { id, record, contentHash } = await studio.savePlanItem(
+  const { id, record, place, contentHash } = await studio.savePlanItem(
     service,
     (store && storeActiveRevisionId(store)) ?? "",
     {
@@ -198,7 +198,8 @@ async function addHere(
     record,
     title: input.title,
     contentHash,
-    version: open ?? next,
+    entry: place!.entry,
+    version: place!.version,
   };
 }
 

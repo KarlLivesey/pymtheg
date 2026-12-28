@@ -25,6 +25,8 @@ export type CodeGraphRequest =
   | ({ op: "uses"; id: string } & UsesQuery)
   | { op: "lines"; path: string; line: number }
   | { op: "detail"; node: NodeRef; includeSource?: boolean }
+  /** The declaration that a drawing has in place of this one. */
+  | { op: "drawn-in"; id: string }
   | { op: "search"; text: string; scope: SearchScope; path: string }
   | { op: "focus"; id: string; direction: "out" | "in"; depth: number }
   | { op: "path"; from: string; to: string; depth: number };

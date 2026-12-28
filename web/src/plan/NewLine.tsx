@@ -2,12 +2,12 @@
 // A new record in one line: what it is called, and Enter. All else is said on
 // its own page, or by an agent that asks. The line stays for the next one.
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import type { NewPlace } from "./draft-place";
 import { newPlanItem } from "../../../src/architecture/planning";
 import {
   planItemSchema,
   type PlanItem,
 } from "../../../src/architecture/schema";
-import { versionName } from "../../../src/shared/project-sentence";
 import { api, ApiError } from "../api";
 import { recordId, shownRecordId } from "../display";
 import { useSavingWaits } from "../SaveButton";
@@ -29,7 +29,8 @@ import {
 } from "./new-draft";
 import { wasAddedAlready } from "./sent-draft";
 import { useLooksLike } from "./useLooksLike";
-import { useWhereNew } from "./useWhereNew";
+import { intoOf, useWhereNew } from "./useWhereNew";
+import { WhereNewGoes } from "./WhereNewGoes";
 import "./new-line.css";
 
 const most = 240;
@@ -39,6 +40,7 @@ interface Added {
   record: string;
   title: string;
   contentHash: string;
+  entry: string | null;
 }
 /** The records told of: two answers can come for one, where it was sent again
  * while it was being saved. */
@@ -62,11 +64,10 @@ export function NewLine({
   onAdded: (id: string) => void;
   onOpen: (id: string) => void;
   /** All that can be said of it, in the form. */
-  onForm: (item: PlanItem) => void;
+  onForm: (item: PlanItem, place: NewPlace) => void;
   onClose: () => void;
 }) {
   const where = useWhereNew(revision, beside, round);
-  const { version, groups } = where;
   const draft = useNewDraft();
   const [last, setLast] =
     useState<Pick<NewDraft, "kind" | "group" | "isPlanned">>();
@@ -79,7 +80,7 @@ export function NewLine({
     ...last,
     key,
   };
-  const group = now.group ?? where.group;
+  const into = intoOf(where, now);
   const [isSaving, setSaving] = useState(false),
     [isWaiting, setWaiting] = useState(false),
     [trouble, setTrouble] = useState("");
@@ -101,10 +102,7 @@ export function NewLine({
     });
     keepNewDraft(next);
   };
-  const isPlaceKnown =
-    !now.isPlanned ||
-    version === null ||
-    (version !== undefined && group !== undefined);
+  const isPlaceKnown = into !== undefined;
   /** Adds it, once it is known where it goes. */
   function add() {
     if (!title || isSaving || waits) return;
@@ -132,9 +130,7 @@ export function NewLine({
             .parse({ ...blank, kind: now.kind, title }),
         },
         label: `Add: ${title}`.slice(0, 150),
-        ...(now.isPlanned
-          ? { into: { version: version?.id ?? null, group: group?.trim() } }
-          : {}),
+        ...into,
         once: { key: now.key, again: !!now.wasSent },
         answer: "saved",
       })) as Added | { notKnown: true };
@@ -146,7 +142,12 @@ export function NewLine({
         return;
       }
       setKey(crypto.randomUUID());
-      const { record, title: added, contentHash: expectedHash } = answer;
+      const {
+        record,
+        title: added,
+        contentHash: expectedHash,
+        entry: expectedEntry,
+      } = answer;
       const isOther = settleNewDraft(now.key, added);
       if (isOther) setTrouble(wasAddedAlready(added, shownRecordId(record)));
       if (!isFirstToTell(now.key)) return;
@@ -157,6 +158,7 @@ export function NewLine({
           await api("plan-versions/remove-record", {
             item: recordId(record),
             expectedHash,
+            expectedEntry,
           });
         },
         here: () => !!at?.getClientRects().length,
@@ -237,50 +239,23 @@ export function NewLine({
               </option>
             ))}
           </select>
-          {version && now.isPlanned && (
-            <label>
-              in{" "}
-              <input
-                aria-label="Group"
-                list={`${id}-groups`}
-                placeholder={group === undefined ? "…" : "no group"}
-                maxLength={120}
-                value={group ?? ""}
-                onChange={({ target }) => write({ group: target.value })}
-              />
-            </label>
-          )}
-          {version && (
-            <select
-              aria-label="Version"
-              value={now.isPlanned ? "open" : ""}
-              onChange={({ target }) => write({ isPlanned: !!target.value })}
-            >
-              <option value="open">{versionName(version)}</option>
-              <option value="">No version yet</option>
-            </select>
-          )}
+          <WhereNewGoes where={where} place={now} onChange={write} />
           <button
             type="button"
             className="text-link"
             onClick={() => {
               // They go along, and are the form's from there.
               endNewDraft(now.key);
-              onForm({
-                ...newPlanItem(""),
-                kind: now.kind,
-                title: now.words,
-              });
+              const { isPlanned, group } = now;
+              onForm(
+                { ...newPlanItem(""), kind: now.kind, title: now.words },
+                { isPlanned, group, beside },
+              );
             }}
           >
             All fields
           </button>
         </div>
-        <datalist id={`${id}-groups`}>
-          {groups.map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
         {(trouble || (isWaiting && placeError)) && (
           <p role="alert">
             {trouble ||

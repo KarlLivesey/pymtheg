@@ -24,18 +24,10 @@
   font-weight: 650;
   text-decoration: none;
 }
-/* Three slates, the last one just laid. */
 .rail .brand-mark {
+  flex: none;
   width: 24px;
   height: 24px;
-  fill: var(--brand-slate);
-  stroke: none;
-}
-.brand-mark .lowest {
-  fill: var(--brand-slate-2);
-}
-.brand-mark .newest {
-  fill: var(--brand);
 }
 .rail-name {
   min-width: 0;

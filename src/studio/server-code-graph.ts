@@ -205,6 +205,8 @@ function request(url: URL): CodeGraphRequest | null {
         );
       return { op: "search", text: parameter(url, "text"), scope, path };
     }
+    case "/api/code-graph/drawn-in":
+      return { op: "drawn-in", id: parameter(url, "id") };
     case "/api/code-graph/detail": {
       const id = url.searchParams.get("id");
       return {

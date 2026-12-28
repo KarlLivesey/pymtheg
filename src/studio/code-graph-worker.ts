@@ -11,6 +11,7 @@ import type { SqliteGraphStore } from "../graph/store.js";
 import { mayUse } from "../graph/may-use.js";
 import { usesOf } from "../graph/uses.js";
 import {
+  drawnIn,
   fileView,
   linesAround,
   type FileView,
@@ -100,6 +101,8 @@ function read(
         request.includeSource,
         state.source,
       );
+    case "drawn-in":
+      return drawnIn(store, request.id);
     case "focus":
       return focusView(
         store,

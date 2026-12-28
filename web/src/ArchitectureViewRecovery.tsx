@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { draftPlace, keepDraftPlace, type NewPlace } from "./plan/draft-place";
 import type { revisionSchema, PlanItem } from "../../src/architecture/schema";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
 import type { ArchitectureDraft } from "../../src/architecture/draft";
@@ -48,6 +49,8 @@ export function ArchitectureViewRecovery({
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
     recovered: boolean,
+    request: undefined,
+    place: NewPlace | undefined,
   ) => void;
 }) {
   if (!draft.restored) {
@@ -63,9 +66,11 @@ export function ArchitectureViewRecovery({
         </p>
         <button
           className="button secondary"
-          onClick={() =>
-            void draft.takeOver().catch((e) => setError(String(e)))
-          }
+          onClick={() => {
+            // What this tab kept was chosen for another record.
+            keepDraftPlace();
+            void draft.takeOver().catch((e) => setError(String(e)));
+          }}
         >
           Take over that draft
         </button>{" "}
@@ -153,7 +158,14 @@ export function ArchitectureViewRecovery({
         onClick={() => {
           const saved = draft.restored!;
           if (saved.kind === "plan")
-            openPlanEditor(saved.baseRevision, saved.item, saved.target, true);
+            openPlanEditor(
+              saved.baseRevision,
+              saved.item,
+              saved.target,
+              true,
+              undefined,
+              saved.target ? undefined : draftPlace(),
+            );
           else
             openDocumentEditor(
               saved.document.path,
@@ -169,7 +181,10 @@ export function ArchitectureViewRecovery({
       </button>
       <button
         className="button secondary"
-        onClick={() => void draft.clear().catch((e) => setError(String(e)))}
+        onClick={() => {
+          keepDraftPlace();
+          void draft.clear().catch((e) => setError(String(e)));
+        }}
       >
         Discard recovered draft
       </button>

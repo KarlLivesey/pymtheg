@@ -44,6 +44,11 @@ jobs:
 
       - name: Pack
         run: |
+          # npm's page is white and does not resolve srcset, so a dark system
+          # would see no logo there: its README has the light one alone.
+          lines="$(wc -l < README.md)"
+          sed -i '/<source media="(prefers-color-scheme: dark)"/d' README.md
+          [ "$((lines - $(wc -l < README.md)))" = 1 ] || { echo "README.md: expected to take out exactly one line, the dark logo"; exit 1; }
           mkdir -p "$RUNNER_TEMP/pack"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pack"
 

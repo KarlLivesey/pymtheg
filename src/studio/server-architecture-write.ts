@@ -430,13 +430,14 @@ export async function architectureWriteRoutes({
       if (once.data) {
         const added = await addedOnce(service, once.data, async () => {
           // It goes on when the page is left: its answer is asked for again.
-          const { id, entity, contentHash } = await save(
+          const { id, entity, contentHash, place } = await save(
             new AbortController().signal,
           );
           if (!entity)
             throw Error("Saved record is not present in the returned revision");
           const { title } = data.item as { title: string };
-          return { id, record: entity, title, contentHash };
+          const entry = place?.entry ?? null;
+          return { id, record: entity, title, contentHash, entry };
         });
         return send(
           added === notKnown

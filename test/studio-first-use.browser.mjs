@@ -28,6 +28,18 @@ try {
     }),
     page = await context.newPage();
   await page.goto(app.url + "&view=editor");
+  // The mark is drawn in the rail, and the browser's tab can read it too.
+  await page.waitForFunction(
+    () => document.querySelector(".brand-mark")?.naturalWidth > 0,
+  );
+  const icon = await page.request.get(
+    new URL(
+      await page.locator('link[rel="icon"]').getAttribute("href"),
+      page.url(),
+    ).href,
+  );
+  if (!icon.ok() || icon.headers()["content-type"] !== "image/svg+xml")
+    throw new Error(`The tab's icon was answered with ${icon.status()}`);
   // The line that tells of a draft is there before any design, once.
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 1000 });

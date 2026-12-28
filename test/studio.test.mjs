@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Studio: the local API, file saves, checks with guided inputs, scenarios,
 // recovery and draft saving.
+import { randomUUID } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -34,6 +35,7 @@ import {
   createRequirement,
 } from "../dist/architecture/code-links.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 
 const source =
@@ -576,7 +578,7 @@ test("draft saving keeps the latest local text, and a failed save or clear never
 
 test("the code graph shows a folder's children with their links counted, a file's declarations, and what a declaration touches", async () => {
   const dir = await mkdtemp(join(tmpdir(), "pym-studio-graph-"));
-  let app;
+  let app, fresh;
   try {
     await cp(
       new URL("fixtures/acceptance/sample/service", import.meta.url),
@@ -1000,8 +1002,68 @@ test("the code graph shows a folder's children with their links counted, a file'
     assert.equal(listed.find((i) => i.item === "R2").state, "built");
     assert.deepEqual(carried.inVersion, { state: "built" });
     assert.equal(carried.versions.at(-1).version, "v21");
+    // Also the very first two: the second goes into the version that the first
+    // began.
+    await app.close();
+    fresh = await mkdtemp(join(tmpdir(), "pym-first-"));
+    app = await startStudio({ path: fresh });
+    const ask = async (path, body) => {
+      const answer = await fetch(new URL(`/api/${path}`, app.url), {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${app.token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      return [answer.status, await answer.json()];
+    };
+    const first = await Promise.all(
+      ["One", "Two"].map((title) =>
+        ask("code-graph/plan-here", { title, kind: "module", group: "a" }),
+      ),
+    );
+    assert.deepEqual(
+      first.map(([status, { version }]) => [status, version]),
+      [
+        [200, "v1"],
+        [200, "v1"],
+      ],
+      JSON.stringify(first),
+    );
+    // A new record is not taken back once it was moved to another group.
+    const { id: noId, ...blank } = newPlanItem("");
+    const [, added] = await ask("architecture/plan", {
+      revision: "",
+      item: { id: noId, ...blank, title: "Three" },
+      label: "Add: Three",
+      into: { version: "v1", group: "a" },
+      once: { key: randomUUID(), again: false },
+      answer: "saved",
+    });
+    assert.equal(added.record, "plan:R3");
+    const undo = (expectedEntry) =>
+      ask("plan-versions/remove-record", {
+        item: "R3",
+        expectedHash: added.contentHash,
+        expectedEntry,
+      });
+    const move = (group) =>
+      changePlanVersion({
+        root: fresh,
+        action: "plan",
+        items: [{ item: "R3", group }],
+      });
+    await move("b");
+    const [refused, why] = await undo(added.entry);
+    assert.equal(refused, 409);
+    assert.match(why.error, /^R3 changed its place in the plan since; nothing/);
+    assert.equal((await undo(null))[0], 409);
+    await move("a");
+    assert.equal((await undo(added.entry))[0], 200);
   } finally {
     await app?.close();
+    if (fresh) await rm(fresh, { recursive: true, force: true });
     await rm(dir, { recursive: true, force: true });
   }
 });

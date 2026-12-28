@@ -62,6 +62,12 @@ try {
     'import { readValue as get } from "./sample";\n' +
       "export function renamed(readValues: number) { return get() + readValues; }\n",
   );
+  // The first calls the third past the second.
+  await writeFile(
+    join(root, "rules.ts"),
+    "export function save() { validate(); log(); }\n" +
+      "export function validate() { log(); }\nexport function log() {}\n",
+  );
   // More calls of a name than are looked at.
   await writeFile(
     join(root, "loud.ts"),
@@ -161,6 +167,54 @@ try {
   await toFile.press("Enter");
   await expect(readRow).toBeFocused();
   await expect(graph.getByRole("button", { name: "Draw it" })).toHaveCount(0);
+  // A line that passes a box goes beside it.
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  phone.setDefaultTimeout(0);
+  const drawFound = async (words, path) => {
+    await phone.goto("about:blank");
+    await phone.goto(app.url + "&view=code");
+    await phone
+      .getByRole("combobox", { name: "Search the code graph" })
+      .fill(words);
+    await phone
+      .getByRole("listbox", { name: "Search results" })
+      .getByRole("option", { name: new RegExp(`${words}.*${path}`, "is") })
+      .first()
+      .click();
+    await phone.getByRole("button", { name: "Draw it" }).click();
+  };
+  await drawFound("validate", "rules");
+  await expect(phone.locator(".code-graph-edge")).toHaveCount(3);
+  const behind = () =>
+    phone.getByRole("button", { name: /^validate, / }).evaluate((node) => {
+      const box = node.querySelector("rect").getBoundingClientRect();
+      return [...document.querySelectorAll(".code-graph-edge")].filter(
+        (line) => {
+          const at = line.getScreenCTM();
+          return Array.from({ length: 101 }, (_, i) =>
+            line
+              .getPointAtLength((line.getTotalLength() * i) / 100)
+              .matrixTransform(at),
+          ).some(
+            ({ x, y }) =>
+              x > box.left &&
+              x < box.right &&
+              y > box.top + 2 &&
+              y < box.bottom - 2,
+          );
+        },
+      ).length;
+    });
+  assert.equal(await behind(), 0);
+  // A field has no box: the declaration that holds it is drawn.
+  await drawFound("items", "cart");
+  await expect(phone.getByRole("button", { name: /^Cart, / })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await phone.close();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await inFile.filter({ hasText: "other" }).press("Space");
   // An address can outlive its file: that is said, with the way on.
