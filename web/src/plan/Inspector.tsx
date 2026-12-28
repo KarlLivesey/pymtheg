@@ -481,6 +481,7 @@ export function Inspector({
                         keptCodeStatuses.has(word),
                     )
                     .map((word) => ({
+                      id: word,
                       label: `${word === ownStatus ? "✓ " : ""}${shownState(word).word}`,
                       onSelect: () => {
                         if (word !== ownStatus) keep("status", word, ownStatus);

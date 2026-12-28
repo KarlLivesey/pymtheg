@@ -13,6 +13,9 @@ import {
 import "./menu.css";
 
 export interface MenuAction {
+  /** Which it is, where its label can change while the menu is open: the focus
+   * stays on it. */
+  id?: string | undefined;
   label: string;
   onSelect: () => void;
   /** It cannot be chosen now. It can have the focus all the same, and keeps
@@ -164,7 +167,7 @@ export function Menu({
             const isOff = !!(disabled || item.disabled || item.reason);
             return (
               <button
-                key={item.label}
+                key={item.id ?? item.label}
                 type="button"
                 role={
                   item.isChosen === undefined ? "menuitem" : "menuitemradio"
