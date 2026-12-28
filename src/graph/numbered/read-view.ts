@@ -21,8 +21,8 @@ import {
 import {
   symbolsNamed,
   idList,
-  fileKeys,
   besideSymbols,
+  fileKeys,
   fileOf,
   wordAt,
   read,
@@ -271,66 +271,6 @@ export const openLinksOfFile = (
       class: reach as view.OpenClass,
       count,
     }));
-  });
-
-/** How a link reaches its target, as SQL over `l`. */
-const linkClass = `CASE WHEN l.target IS NOT NULL THEN 'resolved' WHEN l.state=0 THEN 'unresolved'
-  WHEN l.state=2 AND EXISTS (SELECT 1 FROM candidate WHERE link=l.id) THEN 'all-of' ELSE 'library' END`;
-const fan = {
-  symbol: {
-    out: `SELECT l.kind,${linkClass} AS class,count(*) AS n FROM link l WHERE l.source=:node AND ${counted} GROUP BY 1,2`,
-    in: `SELECT l.kind,'resolved' AS class,count(*) AS n FROM link l WHERE l.target=:node AND ${counted} GROUP BY 1
-      UNION ALL SELECT l.kind,'all-of',count(*) FROM candidate c CROSS JOIN link l ON l.id=c.link WHERE c.symbol=:node AND ${counted} GROUP BY 1`,
-  },
-  file: {
-    out: `SELECT l.kind,${linkClass} AS class,count(*) AS n FROM link l
-      WHERE ${within("l.id")} AND ${counted} AND (l.target IS NULL OR NOT (${within("l.target")})) GROUP BY 1,2`,
-    in: `SELECT l.kind,'resolved' AS class,count(*) AS n FROM link l
-      WHERE ${within("l.target")} AND NOT (${within("l.id")}) AND ${counted} GROUP BY 1
-      UNION ALL SELECT l.kind,'all-of',count(DISTINCT l.id) FROM candidate c CROSS JOIN link l ON l.id=c.link
-      WHERE ${within("c.symbol")} AND NOT (${within("l.id")}) AND ${counted} GROUP BY 1`,
-  },
-};
-export const linkFan = (
-  store: NumberedStore,
-  node: view.NodeRef,
-): view.FanCount[] =>
-  read(store, (rows) => {
-    const symbol =
-      node.type === "symbol" ? symbolAt(store, rows, node.id) : undefined;
-    if (node.type === "symbol" && symbol === undefined) return [];
-    if (!rows.analysed) {
-      const total = new Map<string, view.FanCount>();
-      for (const { kind, class: reach, count } of node.type === "symbol"
-        ? countOpen(
-            store,
-            rows,
-            fileOf(store, rows, symbol!).path,
-            (source) => source === node.id,
-          )
-        : countOpen(store, rows, node.path)) {
-        const known = total.get(kind);
-        if (known) known.count += count;
-        else total.set(kind, { direction: "out", kind, class: reach, count });
-      }
-      return [...total.values()].sort((a, b) => (a.kind < b.kind ? -1 : 1));
-    }
-    return (["out", "in"] as const).flatMap((direction) =>
-      statement(
-        store,
-        `SELECT k.text AS kind,g.class,g.n FROM (${fan[node.type][direction]}) g JOIN word k ON k.id=g.kind
-         ORDER BY ${direction === "in" ? `${singleFirst},` : ""}k.text,g.class`,
-      )
-        .all(
-          node.type === "symbol" ? { node: symbol! } : bounds(store, node.path),
-        )
-        .map((row) => ({
-          direction,
-          kind: textOf(row.kind),
-          class: row.class as view.LinkClass,
-          count: Number(row.n),
-        })),
-    );
   });
 
 const linked = {

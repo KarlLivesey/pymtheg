@@ -127,15 +127,17 @@ export function Columns({
         onKeyDown={keys.onKeyDown}
         onFocus={keys.onFocus}
       >
-        <h3>{label}</h3>
-        {/* Its line stays, whatever is chosen: a row never moves by that. */}
-        {(!isNarrow || elsewhere) && (
-          <p className="inside-hint" title={elsewhere}>
-            {selected === null
-              ? "Choose one to see what goes with it."
-              : elsewhere}
+        <div className="inside-head">
+          <h3>{label}</h3>
+          {/* In the heading's line: no row moves by what stands here. */}
+          <p title={elsewhere}>
+            {selected !== null
+              ? elsewhere
+              : isNarrow
+                ? null
+                : "Choose one to see more"}
           </p>
-        )}
+        </div>
         {children}
       </section>
       <Side label="It uses" side={isKnown ? uses : undefined} />
@@ -211,7 +213,8 @@ export function Row({
         type="button"
         data-row={id}
         aria-current={id === selected || undefined}
-        title={title ?? name}
+        // The whole name first: a narrow column cuts it off.
+        title={[name, title].filter(Boolean).join("\n\n") || undefined}
         onClick={isNarrow && enter ? enter : () => onSelect(id)}
         onDoubleClick={enter}
         onKeyDown={

@@ -11,6 +11,8 @@ import { usePanelRead } from "./usePanelRead";
 import { QuestionAnswer } from "./QuestionAnswer";
 import { PlannedEdit } from "./CodeGraphPlanForms";
 import { stateWord } from "./code-graph-plan";
+import { shownItemState } from "./ui/state";
+import { StateMark } from "./ui/StateMark";
 
 export interface NoteVersion {
   id: string;
@@ -25,6 +27,8 @@ type NoteOptions = {
   /** The version viewed and the versions' titles: an item outside it says
    * which version last held it. */
   version?: NoteVersion | undefined;
+  /** Its title stands above already. */
+  isTitleSaid?: boolean;
   /** The plan revision read: a new one reads the notes again. */
   revision: string;
   /** Editing, where offered: the version's items and what to do once saved. */
@@ -90,6 +94,7 @@ function PlannedNote({
   focusTarget,
   onOpen,
   version,
+  isTitleSaid = false,
   revision,
   edit,
 }: NoteOptions & { item: string; focusTarget: RefObject<HTMLElement | null> }) {
@@ -123,25 +128,31 @@ function PlannedNote({
         Record {item} is not in version {d.absentFromVersion}.
       </p>
     );
+  // How it stands in the version one looks at, as the list beside it says;
+  // its own status is of the plan.
+  const there = d.versions.find((one) => one.version === version?.id),
+    state = shownItemState(there?.state ?? d.status, d.kind);
   return (
     <article
       ref={leaving}
       aria-busy={!read.data}
       className="code-graph-planned"
     >
-      <strong>{d.title || d.item}</strong>{" "}
-      {onOpen && (
-        <button className="text-link" onClick={() => onOpen(d.item)}>
-          Open record {d.item}
-        </button>
-      )}{" "}
-      <span className="muted">
-        {d.kind} · {d.status}
-        {outside(d, version)}
-      </span>
-      <p className={d.note ? "code-graph-note" : "muted"}>
-        {d.note || "No planned note."}
+      {!isTitleSaid && (
+        <StateMark state={state}>
+          <strong className="planned-title">{d.title || d.item}</strong>
+        </StateMark>
+      )}
+      <p className="muted">
+        {d.kind}, {state.word}
+        {outside(d, version)}{" "}
+        {onOpen && (
+          <button className="text-link" onClick={() => onOpen(d.item)}>
+            Open record {d.item}
+          </button>
+        )}
       </p>
+      {d.note && <p className="code-graph-note">{d.note}</p>}
       {d.acceptance && (
         <p className="code-graph-note">
           <em>Done when:</em> {d.acceptance}
@@ -156,13 +167,9 @@ function PlannedNote({
       )}
       {d.connections.length > 0 && (
         <p className="muted">
-          Planned connections:{" "}
           {d.connections
             .slice(0, 6)
-            .map(
-              (c) =>
-                `${c.direction === "out" ? "→" : "←"} ${c.target} (${c.kind})`,
-            )
+            .map((c) => goesWith(c))
             .join(", ")}
           {(d.connectionsTotal ?? d.connections.length) > 6
             ? ` and ${(d.connectionsTotal ?? d.connections.length) - 6} more`
@@ -182,12 +189,25 @@ function PlannedNote({
   );
 }
 
-/** Where an item outside the viewed version was last planned, e.g. " · built in v1". */
+/** `needs R3`, or `R3 needs it`. */
+function goesWith({
+  direction,
+  target,
+  kind,
+}: PlanItemDetail["connections"][number]) {
+  const how =
+    { "depends-on": "needs", "uses-type": "uses" }[kind] ??
+    kind.replaceAll("-", " ");
+  const other = target.replace(/^plan:/, "");
+  return direction === "out" ? `${how} ${other}` : `${other} ${how} it`;
+}
+
+/** Where an item outside the viewed version was last planned, e.g. ", built in v1". */
 function outside(detail: PlanItemDetail, version: NoteVersion | undefined) {
   if (!version || detail.versions.some((v) => v.version === version.id))
     return "";
   const last = detail.versions.at(-1);
   return last
-    ? ` · ${stateWord(last.state)} in ${version.titles[last.version] || last.version}`
+    ? `, ${stateWord(last.state)} in ${version.titles[last.version] || last.version}`
     : "";
 }

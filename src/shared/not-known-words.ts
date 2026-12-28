@@ -12,6 +12,16 @@ export interface NotKnownWords {
 }
 
 const install = "Install the project's packages, then read the code again.";
+/** By language, where that is one command, which runs only where it is said to
+ * be missing (`commandFor`). */
+const commands: Record<string, string> = {
+  go: "go mod download",
+  rust: "cargo fetch",
+};
+export const commandFor = (language: string | null) =>
+  language !== null && Object.hasOwn(commands, language)
+    ? commands[language]
+    : undefined;
 interface Meaning extends Omit<NotKnownWords, "terms"> {
   /** A term of one language only is written after its name. */
   of: readonly string[];
@@ -151,7 +161,10 @@ export function whyNotKnown(
     if (found)
       return {
         why: found.why,
-        ...(found.help ? { help: found.help } : {}),
+        // Where a command is named, this would help nobody.
+        ...(found.help && !(found.help === install && commandFor(language))
+          ? { help: found.help }
+          : {}),
         terms,
       };
   }

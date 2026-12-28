@@ -64,15 +64,16 @@ try {
   // Plan from the graph: a planned item appears as its own node.
   await page.getByText("Plan something here").click();
   const form = page.locator(".code-graph-plan-form form").first();
-  await form
-    .getByRole("combobox", { name: "What it is" })
-    .selectOption("component");
+  await form.getByRole("combobox", { name: "Kind" }).selectOption("component");
   await form.getByLabel("Name").fill("Refunds");
-  await form.getByLabel("Note: what it is for").fill("Refund once, in full.");
-  await form.getByLabel("Done when").fill("The balance is restored.");
-  await form.getByRole("button", { name: "Add to the plan" }).click();
+  await form.getByLabel("Name").press("Enter");
   await expect(plannedNode("Refunds")).toBeVisible();
-  await expect(panel).toContainText("component · proposed");
+  await expect(panel).toContainText("component, planned");
+  // What it is for is said on the record, which opened beside the code.
+  await panel.getByText("Edit note, criteria or connection").click();
+  await panel.getByLabel("Note: what it is for").fill("Refund once, in full.");
+  await panel.getByLabel("Done when").fill("The balance is restored.");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
   await expect(panel).toContainText("Refund once, in full.");
   await expect(panel).toContainText("Done when: The balance is restored.");
   await page.screenshot({
@@ -145,7 +146,7 @@ try {
   await panel.getByLabel("How it connects").selectOption("calls");
   await panel.getByRole("button", { name: "Save", exact: true }).click();
   await expect(panel).toContainText("Done when: Only one refund is issued.");
-  await expect(panel).toContainText("plan:R3 (calls)");
+  await expect(panel).toContainText("calls R3");
   await createCodeLink({
     root,
     writer,
@@ -288,7 +289,7 @@ try {
   ).toContainText("Compute the total");
   await page.unroute("**/api/code-graph/plan-level");
   await page.reload();
-  const planned = panel.getByRole("region", { name: "Planned" });
+  const planned = panel.getByRole("region", { name: "Built for" });
   await expect(planned).toContainText("Compute the total");
   await expect(planned).toContainText("Sum the lines, then the tax.");
   // The next version is still empty, so the plan shown is the latest one
@@ -336,7 +337,9 @@ try {
     .getByRole("button", { name: "Retry note TOTAL" })
     .press("Enter");
   await expect(planned).toContainText("Compute the total");
-  await expect(planned.getByRole("heading", { name: "Planned" })).toBeFocused();
+  await expect(
+    planned.getByRole("heading", { name: "Built for" }),
+  ).toBeFocused();
   // The planned item opens as its record in the architecture view.
   await planned.getByRole("button", { name: "Open record TOTAL" }).click();
   await expect(

@@ -51,6 +51,26 @@ export interface NotKnown {
     reasons: string[];
   }[];
 }
+/** One link that somebody can do something about, where there is one. */
+interface ShownExample {
+  name: string;
+  line: number;
+  /** Only a file selection can jump to the declaration containing this use. */
+  sourceId?: string;
+}
+export interface LinkHints {
+  /** First unresolved use with the missing-global-types reason in this selection. */
+  missingGlobalTypes?: ShownExample;
+  tsImport?: ShownExample & {
+    reason: "missing-module" | "unresolved-alias";
+  };
+  goImport?: ShownExample & {
+    reason: "qualifier-package-unproven" | "dependency-not-downloaded";
+  };
+  /** Cargo identified the crate, but its source was missing for this item. */
+  rustDependency?: ShownExample & { crate: string };
+}
+
 export interface FileTies {
   path: string;
   exists: boolean;
@@ -64,6 +84,7 @@ export interface FileTies {
   /** Links into libraries, and how many of them are calls; of the names, as
    * they are written, the most used calls first. */
   libraries: { links: number; calls: number; names: string[] };
+  hints: LinkHints;
 }
 
 /** A folder, or a file that lies beside one of the folders above. */

@@ -1,37 +1,20 @@
 // SPDX-License-Identifier: MIT
 // One actionable example from the selected node's outgoing links.
 import type { SqliteGraphStore } from "../graph/store.js";
+import type { LinkHints } from "../shared/code-ties.js";
 import * as graphStore from "../graph/store.js";
-import type { FanCount, LinkExample, NodeRef } from "../graph/store-view.js";
-
-interface ShownExample {
-  name: string;
-  line: number;
-  /** Only a file selection can jump to the declaration containing this use. */
-  sourceId?: string;
-}
-export interface LinkHints {
-  /** First unresolved use with the missing-global-types reason in this selection. */
-  missingGlobalTypes?: ShownExample;
-  tsImport?: ShownExample & {
-    reason: "missing-module" | "unresolved-alias";
-  };
-  goImport?: ShownExample & {
-    reason: "qualifier-package-unproven" | "dependency-not-downloaded";
-  };
-  /** Cargo identified the crate, but its source was missing for this item. */
-  rustDependency?: ShownExample & { crate: string };
-}
+import type { LinkExample, NodeRef } from "../graph/store-view.js";
 
 export function linkHints(
   store: SqliteGraphStore,
   node: NodeRef,
   module: string | null,
-  fan: FanCount[],
+  /** How many links it has that lead nowhere known, or into libraries. */
+  open: readonly { class: "unresolved" | "library" }[],
   lineAt: (offset: number) => number,
 ): LinkHints {
   const wanted = module === "rust" ? "library" : "unresolved";
-  if (!fan.some((f) => f.direction === "out" && f.class === wanted)) return {};
+  if (!open.some((links) => links.class === wanted)) return {};
   function example(link: LinkExample, name = link.name, own = false) {
     return {
       name,

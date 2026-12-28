@@ -155,9 +155,9 @@ export function goingWith(
     how: (id) => said(id, "both ways", "uses it", "it uses this"),
     elsewhere: said(
       OTHER_PAGES,
-      "More on other pages goes with it.",
-      "More on other pages uses it.",
-      "It uses more on other pages.",
+      "Goes with other pages, too",
+      "Other pages use it, too",
+      "It uses other pages, too",
     ),
   };
 }

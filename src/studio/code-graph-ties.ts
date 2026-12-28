@@ -23,6 +23,7 @@ import {
 } from "../graph/folder-places.js";
 import { uncertaintyReasons } from "../graph/target-lists.js";
 import { isTestPath } from "../graph/test-paths.js";
+import { linkHints } from "./code-graph-hints.js";
 import {
   byPlace,
   fileSource,
@@ -87,9 +88,10 @@ export function fileTies(
       0,
     );
   const starts = open.length ? sourceLines(fileSource(store, path, cache)) : [];
+  const state = graphStore.fileState(store, path);
   return {
     path,
-    exists: !!graphStore.fileState(store, path),
+    exists: !!state,
     early: graphStore.atSyntaxLevel(store),
     usedBy: column(
       "in",
@@ -118,6 +120,13 @@ export function fileTies(
       calls: sum("library", "calls"),
       names: libraryNames,
     },
+    hints: linkHints(
+      store,
+      { type: "file", path },
+      state?.module ?? null,
+      counts,
+      (offset) => lineOf(sourceLines(fileSource(store, path, cache)), offset),
+    ),
   };
 }
 
