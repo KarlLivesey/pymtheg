@@ -79,7 +79,8 @@ export function DeclarationEditor({
   const [contextError, setContextError] = useState("");
   const loadError = checkError || contextError;
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  /** What is under way, in words. */
+  const [busy, setBusy] = useState("");
   const generation = useRef(0),
     mounted = useRef(true);
   useEffect(() => {
@@ -97,7 +98,7 @@ export function DeclarationEditor({
     setContextError("");
     setPreview(null);
     setError("");
-    setBusy(false);
+    setBusy("");
   }
   // Loads the context; an unfinished lifecycle form keeps its own baseline.
   const load = useEffectEvent((runId: string, abort: AbortController) => {
@@ -190,7 +191,7 @@ export function DeclarationEditor({
   async function previewChanges() {
     if (!context || !declaration || !runId || resourceConflict) return;
     const request = ++generation.current;
-    setBusy(true);
+    setBusy("Reading the preview…");
     setError("");
     try {
       const next = readSourceEditPreview(
@@ -228,7 +229,7 @@ export function DeclarationEditor({
       if (mounted.current && generation.current === request)
         setError(String(error));
     } finally {
-      if (mounted.current && generation.current === request) setBusy(false);
+      if (mounted.current && generation.current === request) setBusy("");
     }
   }
   // Resolving a lifecycle conflict rebases the form on the current lifecycle.
@@ -348,7 +349,7 @@ export function DeclarationEditor({
               </p>
               <fieldset
                 ref={fields}
-                disabled={busy}
+                disabled={!!busy}
                 className="declaration-fields"
               >
                 <legend>{declarationInfo[declaration.kind].label}</legend>
@@ -456,7 +457,7 @@ export function DeclarationEditor({
                 </button>
                 <button
                   className="button secondary"
-                  disabled={busy}
+                  disabled={!!busy}
                   onClick={onRefresh}
                 >
                   Check current source
@@ -464,7 +465,7 @@ export function DeclarationEditor({
                 <button
                   className="button secondary"
                   disabled={!context?.canCreate || !!resourceConflict}
-                  aria-disabled={busy || undefined}
+                  aria-disabled={!!busy || undefined}
                   onClick={() => {
                     if (!busy) void previewChanges();
                   }}
@@ -476,15 +477,11 @@ export function DeclarationEditor({
                 <Button
                   look="primary"
                   reason={
-                    busy
-                      ? "Applying…"
-                      : preview
-                        ? undefined
-                        : "Preview the changes first"
+                    busy || (preview ? undefined : "Preview the changes first")
                   }
                   onClick={() => {
                     if (!preview) return;
-                    setBusy(true);
+                    setBusy("Applying…");
                     void onApply(preview)
                       .catch((e) => {
                         if (mounted.current) {
@@ -493,7 +490,7 @@ export function DeclarationEditor({
                         }
                       })
                       .finally(() => {
-                        if (mounted.current) setBusy(false);
+                        if (mounted.current) setBusy("");
                       });
                   }}
                 >

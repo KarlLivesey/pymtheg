@@ -55,7 +55,8 @@ export function InterfaceEditor({
   );
   const [preview, setPreview] = useState<SourceEditPreview | null>(null),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    /** What is under way, in words. */
+    [busy, setBusy] = useState("");
   const types = useMemo(
     () =>
       description.types.filter(
@@ -310,10 +311,10 @@ export function InterfaceEditor({
           </button>
           <button
             className="button secondary"
-            aria-disabled={busy || undefined}
+            aria-disabled={!!busy || undefined}
             onClick={() => {
               if (busy) return;
-              setBusy(true);
+              setBusy("Reading the preview…");
               setError("");
               void api("interface", {
                 action: "preview",
@@ -342,7 +343,7 @@ export function InterfaceEditor({
                   setPreview(value);
                 })
                 .catch((e) => setError(String(e)))
-                .finally(() => setBusy(false));
+                .finally(() => setBusy(""));
             }}
           >
             Preview interface changes
@@ -350,21 +351,20 @@ export function InterfaceEditor({
           <Button
             look="primary"
             reason={
-              busy
-                ? "Applying…"
-                : !preview
-                  ? "Preview the changes first"
-                  : preview.edits.length
-                    ? undefined
-                    : "Nothing changes"
+              busy ||
+              (!preview
+                ? "Preview the changes first"
+                : preview.edits.length
+                  ? undefined
+                  : "Nothing changes")
             }
             onClick={() => {
               if (!preview) return;
-              setBusy(true);
+              setBusy("Applying…");
               setError("");
               void Promise.resolve(onApply(preview))
                 .catch((e) => setError(String(e)))
-                .finally(() => setBusy(false));
+                .finally(() => setBusy(""));
             }}
           >
             Apply to editor and check

@@ -5,6 +5,7 @@ import { api } from "./api";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 import { SaveButton } from "./SaveButton";
 import { Button } from "./ui/Button";
+import { useStaysOpen } from "./ui/useStaysOpen";
 
 // Keep both endpoints and the revision as seen when the dialog opened.
 export interface CallChange {
@@ -40,16 +41,7 @@ export function DesignCall({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
-  // It stays until the answer is there. Escape is taken at the key, wherever
-  // the focus is: the `cancel` it sends the second time cannot be prevented.
-  useEffect(() => {
-    if (!busy) return;
-    const hold = (event: KeyboardEvent) => {
-      if (event.key === "Escape") event.preventDefault();
-    };
-    document.addEventListener("keydown", hold, true);
-    return () => document.removeEventListener("keydown", hold, true);
-  }, [busy]);
+  useStaysOpen(busy);
   async function save() {
     if (!target || busy) return;
     setBusy(true);

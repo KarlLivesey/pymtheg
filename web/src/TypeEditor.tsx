@@ -78,7 +78,8 @@ export function TypeEditor({
   );
   const [preview, setPreview] = useState<SourceEditPreview | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  /** What is under way, in words. */
+  const [busy, setBusy] = useState("");
   function change(edit: TypeDefinition | DraftEdit<TypeDefinition>) {
     const next = typeof edit === "function" ? edit(readDefinition()) : edit;
     setDefinition(next);
@@ -93,7 +94,7 @@ export function TypeEditor({
     });
   }
   async function previewChanges() {
-    setBusy(true);
+    setBusy("Reading the preview…");
     setError("");
     try {
       const result = readSourceEditPreview(
@@ -114,7 +115,7 @@ export function TypeEditor({
     } catch (error) {
       setError(String(error));
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   }
   return (
@@ -251,7 +252,7 @@ export function TypeEditor({
           <button
             className="button secondary"
             disabled={reviewing}
-            aria-disabled={busy || undefined}
+            aria-disabled={!!busy || undefined}
             onClick={() => {
               if (!busy) void previewChanges();
             }}
@@ -261,23 +262,22 @@ export function TypeEditor({
           <Button
             look="primary"
             reason={
-              busy
-                ? "Applying…"
-                : reviewing
-                  ? "Settle what changed first"
-                  : !preview
-                    ? "Preview the changes first"
-                    : preview.edits.length
-                      ? undefined
-                      : "Nothing changes"
+              busy ||
+              (reviewing
+                ? "Settle what changed first"
+                : !preview
+                  ? "Preview the changes first"
+                  : preview.edits.length
+                    ? undefined
+                    : "Nothing changes")
             }
             onClick={() => {
               if (!preview) return;
-              setBusy(true);
+              setBusy("Applying…");
               setError("");
               void onApply(preview)
                 .catch((error) => setError(String(error)))
-                .finally(() => setBusy(false));
+                .finally(() => setBusy(""));
             }}
           >
             Apply to editor and check
