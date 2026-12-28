@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** What waits for whom: the plan's questions and the feedback in one list, by
  * one order. What each is, is questions-read.ts and feedback-read.ts. */
+import { hash } from "../shared/identity.js";
 import { linkedWorktree } from "../shared/linked-worktree.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import {
@@ -96,7 +97,8 @@ export interface QuestionList {
   /** Who has asked, answered or been asked, by name, where that was asked
    * for. */
   names?: string[];
-  /** With them: another whenever something was said as feedback. */
+  /** With them: another whenever there are other threads of feedback, or one
+   * of them goes on. */
   saidMark?: string;
   /** All that wait for you, where that was asked for. */
   yours?: Waiting[];
@@ -327,15 +329,14 @@ export async function listQuestions(
       for (const question of questionsElsewhere(now)) add(question);
     }
     const unreadable: string[] = [];
-    let messages = 0,
-      latest = "";
+    const threads: string[] = [];
     if (input.only !== "questions")
       for (const one of allFeedback(now.root, (_, folder) =>
         unreadable.push(folder),
       )) {
         const { id, start, said, waitsFor, speaker, last } = one;
-        messages += 1 + said.length;
-        if (last.at > latest) latest = last.at;
+        const stands = `${one.folder} ${said.length} ${last.at}`;
+        threads.push(stands);
         const group =
           waitsFor === null
             ? "resolved"
@@ -343,8 +344,7 @@ export async function listQuestions(
               ? "yours"
               : "others";
         counts[group]++;
-        if (group === "yours")
-          wait(id, `${one.folder} ${said.length} ${last.at}`, last.by, one);
+        if (group === "yours") wait(id, stands, last.by, one);
         for (const { by } of [start, ...said]) names.add(by.name);
         const { at } = waitsFor === null ? last : start;
         places.push({ id, feedback: one, group, holdsUp: 0, at });
@@ -375,7 +375,8 @@ export async function listQuestions(
           : row;
       }),
       unreadable,
-      saidMark: `${messages} ${latest}`,
+      // The checkouts can be read in any order.
+      saidMark: hash(threads.sort().join("\n")),
       unread: now.checkouts().unread,
       goingWith: input.withDrafts ? goingWith(now, input.only) : [],
       nextOffset: offset + limit < places.length ? offset + limit : null,
