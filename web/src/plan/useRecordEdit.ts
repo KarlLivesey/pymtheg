@@ -15,6 +15,7 @@ import { api, ApiError } from "../api";
 import { planEdit, readRecord, type Detail } from "../ArchitectureViewData";
 import { tellDone } from "../ui/undo";
 import { placeFields, type PlaceField } from "./PlannedPlace";
+import { toAdd } from "./to-add";
 import { dropEdit, editNow, editOf, keepEdit, type Edit } from "./edit-drafts";
 
 export type RecordField =
@@ -291,6 +292,38 @@ export function useRecordEdit(
       },
     );
   }
+  /** Changes more than one field holds, after what is under way: fails where
+   * that is not kept, and can be undone by the line all of Studio has. */
+  async function change(
+    edit: (item: PlanItem) => PlanItem,
+    { label, done }: { label: string; done: string },
+  ) {
+    const back = await next(async () => {
+      const before = base();
+      const after = await write(before, edit(before.item), label);
+      return () =>
+        write(
+          after,
+          before.item,
+          `Undo: ${before.item.title}`,
+          before.revision,
+        );
+    }).catch((error: unknown) => {
+      throw Error(reasonOf(error));
+    });
+    tellDone({
+      text: done,
+      undo: async () => {
+        try {
+          await next(back);
+        } catch (error) {
+          throw error instanceof ApiError ? Error(reasonOf(error)) : error;
+        }
+      },
+      here: () => !!top.current?.getClientRects().length,
+      focus: () => toAdd(top.current?.parentElement),
+    });
+  }
   /** Goes on with the record as it is saved, once all saves are done, if it
    * is still on the page. */
   const whenSaved = (then: (last: Base) => void) =>
@@ -300,6 +333,7 @@ export function useRecordEdit(
   return {
     valueOf,
     keep,
+    change,
     refused,
     whenSaved,
   };

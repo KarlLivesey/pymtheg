@@ -69,23 +69,19 @@ try {
   await page.getByLabel("Record status").selectOption("accepted");
   await page.keyboard.press("Escape");
   await page.locator(".plan-row").filter({ hasText: "Keep backups" }).click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  const form = page.getByRole("region", { name: "Planning record" });
+  // Other line endings are no change of what it is connected with: nothing is
+  // told of it, and there is nothing to look at.
+  const record = page.locator(".architecture-detail"),
+    look = record.getByRole("button", { name: "Look at the change" });
   await expect(
-    form.getByText("Only prose formatting or line endings changed.", {
-      exact: false,
-    }),
+    record.getByRole("button", { name: /^Take off: / }),
   ).toBeVisible();
-  await expect(form.getByRole("region", { name: "Changed lines" })).toHaveCount(
-    0,
-  );
+  await expect(record).not.toContainText("since it was");
+  await expect(look).toHaveCount(0);
   await page.screenshot({
     path: browserEvidence("product-audit/crlf-review.png"),
     fullPage: true,
   });
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await edits.editArchitectureDocument(
     app.service.architecture,
     updated.id,
@@ -100,23 +96,21 @@ try {
   await page.getByLabel("Record status").selectOption("accepted");
   await page.keyboard.press("Escape");
   await page.locator(".plan-row").filter({ hasText: "Keep backups" }).click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  const changed = form.getByRole("region", { name: "Changed lines" });
+  await look.click();
+  const changed = record.getByRole("region", { name: "Changed lines" });
   await expect(changed.locator(".diff-removed")).toHaveCount(1);
   await expect(changed.locator(".diff-added")).toHaveCount(1);
   await expect(changed).toContainText("enabled: true");
   await expect(changed).toContainText("enabled: false");
   await expect(
-    form.getByText("Line endings are normalized below", { exact: false }),
+    record.getByText("Line endings are normalized below", { exact: false }),
   ).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/mixed-crlf-review.png"),
     fullPage: true,
   });
   console.log(
-    "Mixed Markdown CRLF changes do not create a relationship alert; the comparison explains formatting-only changes without a misleading replacement diff.",
+    "Mixed Markdown CRLF changes do not create a relationship alert; a real change beside them is shown by its own lines.",
   );
 } finally {
   await browser?.close();

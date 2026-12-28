@@ -12,9 +12,11 @@ import {
   planKinds,
   planTextLimit,
   type ArchitectureEntity,
+  type PlanItem,
 } from "../../../src/architecture/schema";
 import { statusSettled } from "../../../src/architecture/plan-progress";
 import { functionDesignOf } from "../../../src/architecture/function-design";
+import type { SourceSelection } from "../../../src/shared/source-contracts";
 import type { PlanItemDetail } from "../../../src/architecture/plan-item-reads";
 import { object, planEdit, type Detail } from "../ArchitectureViewData";
 import { readUntilAnswered } from "../api";
@@ -44,6 +46,7 @@ import { IconButton } from "../ui/IconButton";
 import { footSigns } from "../Rail";
 import { writeAddress } from "../address";
 import type { IsYours } from "./slates";
+import { AddConnection, verbOf } from "./AddConnection";
 import { AddToRecord } from "./AddToRecord";
 import { InPlace } from "./InPlace";
 import { PartOf } from "./PartOf";
@@ -129,8 +132,9 @@ export function Inspector({
     /** What it was part of when one began to look for another. */
     parent: string | null;
     code: boolean;
+    needs: boolean;
     why: number;
-  }>({ parent: null, code: false, why: 0 });
+  }>({ parent: null, code: false, needs: false, why: 0 });
   // All of it from one reading, so that nothing on the page denies another.
   // The plan as it is has no revision here: right after a save the one shown
   // is an earlier one.
@@ -186,7 +190,7 @@ export function Inspector({
   // A connection removed elsewhere takes its button with it.
   const heading = useRef<HTMLHeadingElement>(null);
   const leaving = useFocusOnRemoval(heading);
-  const { valueOf, keep, refused, whenSaved } = useRecordEdit(
+  const { valueOf, keep, change, refused, whenSaved } = useRecordEdit(
     detail,
     place,
     top,
@@ -221,6 +225,8 @@ export function Inspector({
     of: editOf(entity.id, name),
     onKeep: (value: string, was: string) => keep(name, value, was),
   });
+  const nameOf = (target: string) =>
+    byId.get(target)?.name ?? shownRecordId(target);
   const native = entity.document === "architecture/plan.json";
   // One of two definitions of an ID is changed by the form alone.
   const editable = !entity.conflictOf;
@@ -377,7 +383,7 @@ export function Inspector({
         onClick={() => void inspect(target)}
       >
         <Named id={target} record={byId.get(target)} />
-        {note && <small>{note}</small>}
+        {note && <small> {note}</small>}
       </button>
     </>
   );
@@ -671,10 +677,30 @@ export function Inspector({
         issues={issues}
         revision={revision}
         edit={planEdit(detail)}
+        onRemove={(gone) =>
+          change((item) => withoutLink(item, gone), {
+            label: `Take off a connection: ${own.title}`,
+            done: `Took off what ${id} ${verbOf(gone.kind)}: ${nameOf(gone.target)}`,
+          })
+        }
         editable={!blocked && !past && !entity.conflictOf}
         link={link}
         few={(label, rows) => <Few label={label}>{rows}</Few>}
       />
+      {canChange && asked.needs && (
+        <AddConnection
+          item={planEdit(detail).item}
+          revision={revision}
+          waits={savingWaits ?? notNow}
+          onClose={() => setAsked((now) => ({ ...now, needs: false }))}
+          onKeep={(link, name, selection) =>
+            change((item) => withLink(item, link, selection), {
+              label: `Connect: ${own.title}`,
+              done: `Now ${id} ${verbOf(link.kind)} “${name}”`,
+            })
+          }
+        />
+      )}
       {parts.length > 0 && (
         <Few label="Parts">
           {parts.map((part) => (
@@ -761,6 +787,10 @@ export function Inspector({
                 label: "Its group",
                 onSelect: () => begin("group"),
               },
+            {
+              label: "What it needs",
+              onSelect: () => setAsked((now) => ({ ...now, needs: true })),
+            },
             !parent && {
               label: "What it is part of",
               onSelect: () => setAsked((now) => ({ ...now, parent: "" })),
@@ -836,6 +866,35 @@ function isChoosing(select: HTMLSelectElement) {
   } catch {
     return false; // a browser that cannot say
   }
+}
+
+type Link = PlanItem["links"][number];
+const isLink =
+  ({ kind, target }: Link) =>
+  (other: Link) =>
+    other.kind === kind && other.target === target;
+/** Against the record as it is now: someone else may have changed it since. */
+function withLink(item: PlanItem, link: Link, selection?: SourceSelection) {
+  if (item.links.some(isLink(link)))
+    throw Error("It was connected with it elsewhere since.");
+  return {
+    ...item,
+    links: [...item.links, link],
+    ...(selection && {
+      sourceSelections: { ...item.sourceSelections, [link.target]: selection },
+    }),
+  };
+}
+/** Without a connection, and what was kept of a part of a design with it. */
+function withoutLink(item: PlanItem, gone: Link) {
+  if (!item.links.some(isLink(gone)))
+    throw Error("It was taken off elsewhere since.");
+  const links = item.links.filter((link) => !isLink(gone)(link));
+  const { [gone.target]: selection, ...sourceSelections } =
+    item.sourceSelections ?? {};
+  return selection && !links.some(({ target }) => target === gone.target)
+    ? { ...item, links, sourceSelections }
+    : { ...item, links };
 }
 
 /** Where its code stands on the page. */

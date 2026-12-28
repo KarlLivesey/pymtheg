@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { addAndGoOn } from "./browser-new-record.ts";
+import { addAndGoOn, connectWith } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -151,43 +151,28 @@ try {
   // What kind of record it is is chosen on its page.
   await page.getByLabel("Kind", { exact: true }).selectOption("decision");
   await expect(page.getByText(/^Changed the kind of /)).toBeVisible();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
+  const told = (words: RegExp) => expect(page.getByText(words)).toBeVisible();
+  const adding = await connectWith(page, "No such record", "satisfies");
+  await expect(adding).toContainText("counts as done");
+  await expect(adding.getByText("0 matches")).toBeVisible();
+  await adding.getByRole("textbox").fill("R10");
+  await adding.getByRole("button", { name: /^R10 Keep orders/ }).click();
+  await told(/^Now .* satisfies “Keep orders”/);
+  // It is taken off where it stands, and another put there.
+  await page.getByRole("button", { name: "Take off: satisfies R10" }).click();
+  await told(/^Took off what .* satisfies: Keep orders/);
+  await (await connectWith(page, "R10", "supports"))
+    .getByRole("button", { name: /^R10 Keep orders/ })
     .click();
-  const form = page.getByRole("region", { name: "Planning record" });
-  const relationship = form.getByLabel("Relationship", { exact: true });
-  await relationship.selectOption("satisfies");
-  await expect(relationship).toHaveAccessibleDescription(
-    /supports.*off the build list/,
-  );
-  await form.getByLabel("Planning record or document").fill("No such record");
-  await form.getByRole("button", { name: "Add link", exact: true }).click();
-  await expect(form.getByRole("alert")).toContainText("No record called");
-  await form.getByLabel("Planning record or document").fill("R03");
-  await form.getByRole("button", { name: "Add link", exact: true }).click();
-  await expect(form).toContainText("Stable result");
-  // The document link stays out of the preview of affected plan records.
-  const impact = form.getByRole("region", { name: "Decision impact" });
-  await expect(impact).toHaveCount(0);
-  await form.getByLabel("Planning record or document").fill("R10");
-  await form
-    .getByRole("button", { name: "R10 Keep orders (requirement)" })
-    .click();
-  await form.getByRole("button", { name: "Add link", exact: true }).click();
-  await expect(impact.getByRole("listitem")).toContainText("Keep orders R10");
-  await expect(impact).toContainText("without marking it built");
-  await form.getByRole("button", { name: "Remove link 2" }).click();
-  await expect(impact).toHaveCount(0);
-  await relationship.selectOption("supports");
-  await form.getByLabel("Planning record or document").fill("R10");
-  await form.getByRole("button", { name: "Add link", exact: true }).click();
-  await expect(form.getByLabel("Planning record or document")).toHaveValue("");
-  await expect(impact).toHaveCount(0);
-  await form.getByLabel("Status", { exact: true }).selectOption("accepted");
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  await expect(form).toHaveCount(0);
+  await told(/^Now .* supports “Keep orders”/);
+  // Twice the same is no second connection.
+  const twice = await connectWith(page, "R10", "supports");
+  await twice.getByRole("button", { name: /^R10 Keep orders/ }).click();
+  await expect(twice.getByRole("alert")).toContainText("already");
+  await twice.getByRole("button", { name: "Add nothing" }).click();
+  await page.getByRole("button", { name: "Change status" }).click();
+  await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
+  await told(/^Changed the status of /);
   // Follow the direct link back to the decision behind the requirement.
   await page.getByRole("button", { name: "All", exact: true }).click();
   await page.locator(".plan-row").filter({ hasText: "Keep orders" }).click();

@@ -758,9 +758,10 @@ the record that was open, and the line is free for the next one. Kind, group and
 version can be changed below the words. **Looks like** names records that are
 there already and may be the same. What you began and did not add stands under
 **Begun before**. **Add and go on** adds it and opens its page: say what it is and
-when it is done, and choose **Add…** for who does it, what it is part of, where its
+when it is done, and choose **Add…** for who does it, what it needs, what it is part of, where its
 code will be, its code, a ticket or why it is so. Each is changed where it stands.
-**Edit** links it to other records and to parts of a design.
+**What it needs** finds records, documents and parts of a design by the same words;
+× takes a connection off again.
 Its status is a recorded claim; it is not automatically a checker proof.
 Open a planning record and choose **Copy record ID** to use its full ID
 with `pymtheg plan item`. If clipboard access is unavailable, Studio selects

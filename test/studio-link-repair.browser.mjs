@@ -81,46 +81,33 @@ try {
   await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Attention", exact: true }).click();
   await page.locator(".plan-row").filter({ hasText: "Keep backups" }).click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  const form = page.getByRole("region", { name: "Planning record" });
+  const onPage = page.locator(".architecture-detail"),
+    needs = onPage.getByText("not found, or there twice");
+  await expect(needs).toBeVisible();
+  // What it was is there to compare with what can take its place.
+  await onPage.getByRole("button", { name: "Look at what it was" }).click();
   await expect(
-    form.getByRole("region", { name: "Previously reviewed target" }),
-  ).toContainText("nightly full backup");
-  await form
-    .getByText("Choose a different target for this link", { exact: true })
-    .click();
-  await form.getByLabel("Replacement target for link 1").fill(replacement.id);
-  // The only edit of the record: it can be saved while it is looked up.
-  const lookup = /architecture\/resolve/;
-  let answer;
-  const asked = new Promise((resolve) => (answer = resolve));
-  await page.route(lookup, async (route) => {
-    await asked;
-    await route.continue();
-  });
-  await form
-    .getByRole("button", { name: "Replace link 1", exact: true })
-    .click();
-  await expect(
-    form.getByRole("button", { name: "Save planning record", exact: true }),
-  ).toBeEnabled();
-  answer();
-  await expect(
-    form.getByRole("region", { name: "Current linked target" }),
-  ).toContainText("legacy/ops.md");
-  await expect(
-    form.getByRole("region", { name: "Previously reviewed target" }),
+    onPage.getByRole("region", { name: "Previously reviewed target" }),
   ).toContainText("nightly full backup");
   await page.screenshot({
     path: browserEvidence("product-audit/post-eighth/link-repair.png"),
     fullPage: true,
   });
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
+  await onPage.getByRole("button", { name: /^Take off: / }).click();
+  await expect(needs).toHaveCount(0);
+  await onPage.getByRole("button", { name: "Add to this record" }).click();
+  await onPage.getByRole("menuitem", { name: "What it needs" }).click();
+  await onPage
+    .getByLabel("How it is connected")
+    .selectOption(plan.links[0].kind);
+  await onPage
+    .getByRole("textbox", { name: "What it is connected with" })
+    .fill(replacement.id);
+  await onPage
+    .getByRole("group", { name: "Search results" })
+    .getByRole("button", { name: /Backups/ })
     .click();
-  await expect(form).toHaveCount(0);
+  await expect(page.getByText(/^Now D1 .*“Backups”/)).toBeVisible();
   const head = (await queries.architectureOverview(app.service.architecture))
       .index,
     saved = await queries.architectureRecord(

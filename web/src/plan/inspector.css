@@ -394,3 +394,40 @@
   padding: 0;
   list-style: none;
 }
+/* What belongs to a line stands under its name. */
+.inspector-links .link-changed {
+  flex-basis: 100%;
+  margin-left: 22px;
+}
+.link-changed .still-fits {
+  display: block;
+  margin-top: 2px;
+}
+/* A part of a design has no state: its name begins where the others do. */
+.inspector-links li:not(:has(> .state-mark, > .verb)) > .text-link:first-child {
+  margin-left: 22px;
+}
+.inspector-links .connection-off {
+  align-self: start;
+  /* In the line of the name, which it does not make higher. */
+  margin-block: calc((1.5em - var(--control-bar)) / 2);
+  margin-left: auto;
+  color: var(--ink-2);
+}
+.add-connection {
+  display: grid;
+  gap: var(--space-2);
+}
+.add-connection .in-place-choice {
+  margin-left: 0;
+}
+.architecture-detail .add-connection :is(p, ul) {
+  margin: 0;
+}
+.add-connection ul {
+  padding: 0;
+  list-style: none;
+}
+.add-connection small {
+  color: var(--ink-2);
+}

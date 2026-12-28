@@ -35,6 +35,7 @@ export function RecordPicker({
   exactFirst = false,
   planningChanges,
   action = null,
+  hasOthers = false,
 }: {
   label: string;
   scope: PickerScope;
@@ -50,6 +51,9 @@ export function RecordPicker({
   exactFirst?: boolean;
   planningChanges?: number;
   action?: MatchAction;
+  /** Something else is found by the same words, below: that no record is, is
+   * not said then. */
+  hasOthers?: boolean;
 }) {
   const [own, setOwn] = useState("");
   const text = value ?? own;
@@ -97,6 +101,7 @@ export function RecordPicker({
           list={list}
           search={search}
           action={action}
+          hasOthers={hasOthers}
           onPick={(record) => {
             onPick(record);
             setState("closed");
@@ -115,6 +120,7 @@ function Matches({
   focusTarget,
   search,
   action,
+  hasOthers,
   onPick,
 }: {
   waiting: boolean;
@@ -122,6 +128,7 @@ function Matches({
   focusTarget: React.RefObject<HTMLInputElement | null> | undefined;
   search: string;
   action: MatchAction;
+  hasOthers: boolean;
   onPick: (record: PickedRecord) => void;
 }) {
   const [page, setPage] = useState<(Page & { start: number }) | null>(null);
@@ -179,9 +186,11 @@ function Matches({
       {error && <p role="alert">{error}</p>}
       {page && (
         <>
-          <p className="muted">
-            {page.total} {page.total === 1 ? "match" : "matches"}
-          </p>
+          {(page.total > 0 || !hasOthers) && (
+            <p className="muted">
+              {page.total} {page.total === 1 ? "match" : "matches"}
+            </p>
+          )}
           <ul className="record-picker-results">
             {page.items.map((r, index) => (
               <li key={r.id}>

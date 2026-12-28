@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { startStudio } from "../dist/studio/server.js";
-import { newRecordInForm } from "./browser-new-record.ts";
+import { connectWith, newRecordInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 const root = await mkdtemp(join(tmpdir(), "pym-source-plan-ui-")),
@@ -35,19 +35,21 @@ try {
   await form
     .getByLabel("How will we know it is done?")
     .fill("One provider request per order");
-  await form.getByRole("button", { name: "Link charge", exact: true }).click();
-  await expect(
-    form.getByRole("button", { name: "Link Order", exact: true }),
-  ).toBeVisible();
   const link = form.getByRole("region", {
     name: "Source link source:pay.pym#charge",
     exact: true,
   });
-  await expect(link).toContainText("flow charge(order: Order)");
   await form
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
+  const adding = await connectWith(page, "charge");
+  await adding
+    .getByRole("group", { name: "Parts of designs" })
+    .getByRole("button", { name: "charge", exact: true })
+    .click();
+  await expect(adding).toHaveCount(0);
+  await expect(page.getByText(/^Now R1 needs “charge”/)).toBeVisible();
   console.log("Saved source-linked plan");
   const saved = await queries.architectureOverview(app.service.architecture);
   const entity = saved.index.entities.find((e) => e.kind === "requirement");

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { newRecordInForm } from "./browser-new-record.ts";
+import { openMap } from "./studio-places.ts";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -28,7 +28,10 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  const form = await newRecordInForm(page, "Keep my selected component");
+  await openMap(page);
+  await page.getByRole("button", { name: "Add module" }).click();
+  const form = page.getByRole("region", { name: "Planning record" });
+  await form.getByLabel("Short title").fill("Keep my selected component");
   await form.getByRole("button", { name: "Link charge", exact: true }).click();
   await expect(
     form
@@ -47,12 +50,10 @@ try {
       new AbortController().signal,
     );
   }
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
+  await form.getByRole("button", { name: "Save module", exact: true }).click();
   await expect(form).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Edit planning record", exact: true }),
+    page.getByRole("heading", { name: "Keep my selected component" }),
   ).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/source-selection-survives-cache.png"),

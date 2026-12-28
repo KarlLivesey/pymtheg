@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { newRecordInForm } from "./browser-new-record.ts";
+import { addAndGoOn, connectWith } from "./browser-new-record.ts";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -25,52 +25,26 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  const form = await newRecordInForm(page, "Keep my reviewed source");
-  await form.getByRole("button", { name: "Link decide", exact: true }).click();
+  await (await addAndGoOn(page, "Keep my reviewed source")).press("Escape");
+  const adding = await connectWith(page, "decide"),
+    part = adding
+      .getByRole("group", { name: "Parts of designs" })
+      .getByRole("button", { name: "decide", exact: true });
+  await expect(part).toBeVisible();
+  // It is another by the time it is chosen: that is said, nothing is kept, and
+  // what is found then can be.
   await writeFile(file, "flow decide() -> Bool {\n  return true;\n}");
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  await expect(form.getByRole("alert")).toContainText(
-    "selected component or a dependency changed",
-  );
-  await expect(
-    form.getByRole("region", { name: "Review conflicting edit" }),
-  ).toHaveCount(0);
-  const refreshed = page.waitForResponse(
-    (r) =>
-      r.url().includes("/api/architecture/source-contracts?") &&
-      r.request().method() === "GET",
-  );
-  await form
-    .getByRole("button", { name: "Refresh checked components", exact: true })
-    .click();
-  await refreshed;
-  await expect
-    .poll(async () =>
-      form
-        .getByRole("region", {
-          name: "Source link source:source.pym#decide",
-          exact: true,
-        })
-        .locator("pre")
-        .first()
-        .textContent(),
-    )
-    .toBe("flow decide() -> Bool {\n  return true;\n}");
-  await expect(
-    form.getByText("Checking saved source…", { exact: true }),
-  ).toHaveCount(0);
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  await expect(form).toHaveCount(0);
+  await part.click();
+  await expect(adding.getByRole("alert")).toContainText("Not kept:");
+  await part.click();
+  await expect(adding).toHaveCount(0);
+  await expect(page.locator(".architecture-detail")).toContainText("decide");
   await page.screenshot({
     path: browserEvidence("product-audit/stale-source-review-recovered.png"),
     fullPage: true,
   });
   console.log(
-    "A changed source choice preserves the plan draft, requests source review rather than an unrelated edit conflict, and saves after refresh without forcing a review acknowledgement.",
+    "A part of a design that changed before it was chosen is not kept as it was, and is as it is now.",
   );
 } finally {
   await browser?.close();
