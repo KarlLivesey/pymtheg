@@ -5,6 +5,7 @@ import { linkedWorktree } from "../shared/linked-worktree.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import {
   allFeedback,
+  type About,
   feedbackRow,
   type Feedback,
   type FeedbackRow,
@@ -217,6 +218,8 @@ export async function listQuestions(
     you: You;
     /** Only one of them; both by default. */
     only?: "questions" | "feedback";
+    /** Only the feedback that is about this record, or a place in this file. */
+    place?: { record: string } | { file: string };
     offset?: number;
     limit?: number;
     withYours?: boolean;
@@ -324,6 +327,7 @@ export async function listQuestions(
         unreadable.push(folder),
       )) {
         const { id, start, said, waitsFor, speaker, last } = one;
+        if (input.place && !isAbout(start.about, input.place)) continue;
         const group =
           waitsFor === null
             ? "resolved"
@@ -384,6 +388,16 @@ export async function listQuestions(
     ...onlyIn(page.goingWith),
   };
 }
+
+const isAbout = (
+  places: About = [],
+  about: { record: string } | { file: string },
+) =>
+  places.some((place) =>
+    "record" in about
+      ? place.of === "record" && place.id === about.record
+      : place.of === "file" && place.path === about.file,
+  );
 
 /** Whether the last draft waits for a reply of this side. */
 function isDraftFor(now: Reading, { talk }: Question, { is }: You): boolean {

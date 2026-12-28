@@ -146,6 +146,9 @@ const pageSchema = z.object({
   /** With the feedback among the questions. */
   feedback: z.literal("1").optional(),
   photo: z.string().max(60).default(""),
+  /** The record, or the file, that feedback is asked for. */
+  record: z.string().max(120).default(""),
+  file: z.string().max(2000).default(""),
   offset: z.coerce.number().int().min(0).default(0),
   /** Where the page of its talk begins. */
   talkOffset: z.coerce.number().int().min(0).default(0),
@@ -239,6 +242,20 @@ export async function questionsRoute({
         ...forYou,
       };
       return send({ ...list, ...(first ? { first } : {}), ...forYou });
+    }
+    if (page && url.pathname === "/api/questions/said") {
+      const { record, file, offset, limit } = page;
+      if (!record === !file)
+        throw new StudioError(400, "Name a record or a file.");
+      const list = await listQuestions({
+        ...input,
+        offset,
+        limit,
+        you,
+        only: "feedback",
+        place: record ? { record } : { file },
+      });
+      return send({ ...list, ...forYou });
     }
     if (page && url.pathname === "/api/questions/one") {
       const detail = await readOne({

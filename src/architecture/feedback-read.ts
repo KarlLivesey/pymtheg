@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { otherCheckouts } from "../shared/git-folders.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
-import { isCut, linesAround, linesWith, projectText } from "./line-by-words.js";
+import { filesByWords, isCut, linesAround } from "./line-by-words.js";
 import {
   photosInDesign,
   photosNow,
@@ -230,7 +230,10 @@ export type AboutNow =
     }
   /** A later release knows what that is. */
   | { of: string; isUnknown: true };
+const filesOf = new WeakMap<Reading, ReturnType<typeof filesByWords>>();
 function aboutNow(now: Reading, about: About = []): AboutNow[] {
+  const fileAt = filesOf.get(now) ?? filesByWords(now.root);
+  filesOf.set(now, fileAt);
   return about.map((one): AboutNow => {
     if (one.of === "record" && typeof one.id === "string") {
       const record = now.plan.records.record(bare(one.id));
@@ -243,15 +246,15 @@ function aboutNow(now: Reading, about: About = []): AboutNow[] {
     if (one.of !== "file" || typeof one.path !== "string")
       return { of: one.of, isUnknown: true };
     const { path } = one,
-      text = projectText(now.root, path),
+      found = fileAt(path),
       file = {
         of: "file" as const,
         path,
-        ...(text === undefined ? { isGone: true as const } : {}),
+        ...(found === undefined ? { isGone: true as const } : {}),
       };
     if (typeof one.line !== "number" || typeof one.text !== "string")
       return file;
-    const nowAt = text === undefined ? [] : linesWith(text, one.text),
+    const nowAt = [...(found?.linesWith(one.text) ?? [])],
       [line] = nowAt;
     return {
       ...file,
@@ -259,7 +262,7 @@ function aboutNow(now: Reading, about: About = []): AboutNow[] {
       text: one.text,
       ...(isCut(one.text) ? { isCut: true as const } : {}),
       ...(nowAt.length === 1 && !isCut(one.text)
-        ? { line: line!, lines: linesAround(text!, line!) }
+        ? { line: line!, lines: linesAround(found!.lines, line!) }
         : { nowAt }),
     };
   });

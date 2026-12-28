@@ -28,13 +28,48 @@ export const isCut = (words: string) => words.length >= kept;
 export const lineCount = (text: string) => linesOf(text).length;
 export const wordsAt = (text: string, line: number) =>
   wordsOf(linesOf(text)[line - 1] ?? "");
-/** The lines, from 1, that have these words now, or begin so. */
-export const linesWith = (text: string, words: string) =>
-  linesOf(text).flatMap((line, index) =>
-    wordsOf(line) === words ? [index + 1] : [],
-  );
+/** Files that are looked at for one answer, each read once however many
+ * places it is asked for. */
+export function filesByWords(root: string) {
+  const files = new Map<string, FileByWords | undefined>();
+  return (path: string): FileByWords | undefined => {
+    if (!files.has(path)) {
+      const text = projectText(root, path);
+      files.set(path, text === undefined ? undefined : byWords(text));
+    }
+    return files.get(path);
+  };
+}
+export interface FileByWords {
+  lines: readonly string[];
+  /** The lines, from 1, that have these words now, or begin so. */
+  linesWith: (words: string) => readonly number[];
+}
+function byWords(text: string): FileByWords {
+  const lines = linesOf(text);
+  let found: Map<string, number[]> | undefined;
+  return {
+    lines,
+    linesWith: (words) => {
+      if (!found) {
+        found = new Map();
+        for (const [index, line] of lines.entries()) {
+          const its = wordsOf(line),
+            same = found.get(its);
+          if (same) same.push(index + 1);
+          else found.set(its, [index + 1]);
+        }
+      }
+      return found.get(words) ?? [];
+    },
+  };
+}
 /** A line with those beside it. */
-export const linesAround = (text: string, line: number, beside = 1) =>
-  linesOf(text)
+export const linesAround = (
+  lines: readonly string[],
+  line: number,
+  beside = 1,
+) =>
+  lines
     .map((words, index) => ({ line: index + 1, text: words }))
     .slice(Math.max(0, line - 1 - beside), line + beside);

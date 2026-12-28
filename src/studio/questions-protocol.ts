@@ -47,6 +47,9 @@ export type QuestionsPage<Row = QuestionRow> = Omit<QuestionList, "items"> &
     /** The first that waits for them, whole, where the page asked for it. */
     first?: QuestionPage;
   };
+/** What was said about one record, or in one file. */
+export type SaidPage = Omit<QuestionList, "items"> &
+  ForYou & { items: FeedbackRow[] };
 export type TalkPage = QuestionsPage<QuestionRow | FeedbackRow>;
 /** Why something is as it is. */
 export type WhyPage = Why & ForYou;

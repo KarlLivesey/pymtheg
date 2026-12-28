@@ -2708,6 +2708,22 @@ test("what waits for whom is one list, of questions and of feedback", async () =
         jumps,
         "Q2",
       ]);
+      // What was said about one place alone, of a file with its lines.
+      await writeFile(join(twice, "here.ts"), "one\ntwo\n");
+      const ofBoth = (
+        await studio("/say", {
+          words: "Two is late",
+          about: [
+            { of: "file", path: "here.ts", line: 2 },
+            { of: "record", id: "B" },
+          ],
+        })
+      ).saved.question;
+      for (const place of ["file=here.ts", "record=B"])
+        assert.deepEqual(await kinds(`/said?by=Sam&${place}`), [ofBoth]);
+      const none = await studio("/said?by=Sam&record=A");
+      assert.deepEqual([none.items, none.waitsForOthers], [[], 0]);
+      await studio("/take-back", { question: ofBoth });
       const nowhere = [{ of: "file", path: "gone.ts" }];
       const slip = await studio("/say", { words: "Here", about: nowhere });
       assert.equal(slip.refused, "invalid-input");
