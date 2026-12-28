@@ -3183,6 +3183,14 @@ test("a photo stays on this machine until a person takes it into the design", as
         (await sent(`/one?question=${end}`)).talk.messages.length,
         1,
       );
+      const next = { photos, key: crypto.randomUUID() },
+        { saved: rim } = await asking("Which rim?", next);
+      await sent("/withdraw", { question: rim.question });
+      const { saved: same } = await asking("Which rim?", next);
+      assert.deepEqual(
+        [same.question, same.photos?.length, same.photosLeft],
+        [rim.question, 1, undefined],
+      );
       // Nor are they a reply: asked back, it waits for the same once the answer
       // is taken back. Without an answer before them they are one.
       const { saved: lamp } = await asking("Which lamp?", { photos });

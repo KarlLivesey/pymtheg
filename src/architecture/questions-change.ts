@@ -1171,6 +1171,29 @@ export async function writeToQuestion(
   const written = await reading(input, (now) => {
     const question = findQuestion(now, id);
     const { setAside, answers, isOther, resolved } = question;
+    const { name, places } = question.talk;
+    const message: Message = {
+      by,
+      at: timeOfNext(question, input.now),
+      ...(said
+        ? { words: said }
+        : photos.length
+          ? input.isOfAsking
+            ? withQuestion
+            : does
+              ? { words: "Photos" }
+              : ofPhotos(question, by)
+          : {}),
+      ...(does ? { does } : {}),
+      ...notesOf(photos),
+    };
+    const photosHere = () => photosNow(now.root, id, name, message);
+    // The question's own are shown once, whatever became of it since.
+    if (
+      input.isOfAsking &&
+      allSince(places, name, "").some((one) => sameTurn(one, message))
+    )
+      return { isNew: false, photos: photosHere() };
     if (setAside || isOther)
       throw new PlanVersionError(
         "invalid-input",
@@ -1191,34 +1214,15 @@ export async function writeToQuestion(
         `${id} is not marked as resolved.`,
         [id],
       );
-    const { name, places } = question.talk;
-    const message: Message = {
-      by,
-      at: timeOfNext(question, input.now),
-      ...(said
-        ? { words: said }
-        : photos.length
-          ? input.isOfAsking
-            ? withQuestion
-            : does
-              ? { words: "Photos" }
-              : ofPhotos(question, by)
-          : {}),
-      ...(does ? { does } : {}),
-      ...notesOf(photos),
-    };
-    // Said again, a message says nothing; after another answer it does. The
-    // question's own photos are shown once.
-    const last = input.isOfAsking
-      ? allSince(places, name, "").find((one) => sameTurn(one, message))
-      : allSince(places, name, lastAnswer(answers)?.at ?? "").at(-1);
+    // Said again, a message says nothing; after another answer it does.
+    const last = allSince(places, name, lastAnswer(answers)?.at ?? "").at(-1);
     // To another checkout's question it goes there first, and into the design
     // from there.
     const base = question.owner ? onThisMachine : inDesign;
     const isNew = withPhotosKept(now.root, name, photos, () =>
       addNext({ root: now.root, base }, name, message, last),
     );
-    return { isNew, photos: photosNow(now.root, id, name, message) };
+    return { isNew, photos: photosHere() };
   });
   const { waitsFor, askedIn } = await afterwards(input, id);
   return {
