@@ -374,6 +374,15 @@ export function useRecordEdit(
       if (!mine || mine.at < began.record || mine.value !== value)
         throw changedSince("record");
     }
+    // What was shown of one's own is part of what one saw.
+    for (const [field, { value, answered }] of Object.entries(told) as [
+      EditedField,
+      Told,
+    ][])
+      if (field !== "group" && isIn(stands, field) !== stored(field, value))
+        throw answered === undefined
+          ? Error("The change before it was not kept, so this was not either.")
+          : changedSince(words[field]);
   }
   const baseOf = (read: Detail): Base => ({
     ...planEdit(read),

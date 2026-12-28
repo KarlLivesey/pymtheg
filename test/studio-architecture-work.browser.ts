@@ -334,6 +334,21 @@ try {
   await expect(
     page.getByRole("button", { name: "Say what it is" }),
   ).toBeVisible();
+  // Nor with words of one's own that were not kept.
+  const accepted = gate();
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    await accepted.wait;
+    await route.fulfill({ status: 400, json: { error: "Not now." } });
+  });
+  await write("Change title", "title", "Words that are refused");
+  await page.getByRole("button", { name: "Change status" }).click();
+  await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
+  accepted.release();
+  await expect(
+    page.getByText("The change before it was not kept, so this was not either."),
+  ).toBeVisible();
+  assert.equal((await stored()).item.status, "proposed");
+  await page.getByRole("button", { name: "Throw it away" }).click();
   // Nor does the server go back over it.
   const theirs = await stored();
   await assert.rejects(
