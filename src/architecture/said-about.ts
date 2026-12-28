@@ -14,8 +14,9 @@ import {
 import type { Message } from "./question-talk.js";
 import { isYours, reading, type Reading, type You } from "./questions-read.js";
 
-/** Whole records or files, and what lies in them. */
-export type SaidOf = { record: string } | { file: string };
+/** A whole record, a file with its lines, or all files that a record is linked
+ * to. */
+export type SaidOf = { record: string } | { file: string } | { links: string };
 type FilePlace = Extract<AboutNow, { of: "file" }>;
 export type SaidRow = Pick<
   FeedbackRow,
@@ -29,9 +30,9 @@ export type SaidRow = Pick<
   | "became"
 > & {
   last?: Pick<Message, "by" | "at" | "does">;
-  /** In a file: where its lines are now, one for each it is about. Without a
+  /** In files: where its lines are now, one for each it is about. Without a
    * line it is of the whole file. */
-  places?: Omit<FilePlace, "of" | "path" | "lines">[];
+  places?: Omit<FilePlace, "of" | "lines">[];
 };
 export interface SaidAbout {
   /** Those that nobody has resolved, and those that are. */
@@ -49,14 +50,17 @@ export const recordsOf = (now: Reading, { start }: Feedback): string[] =>
       ? now.idsNow(place.id)
       : [],
   );
-const inFile = ({ start }: Feedback, file: string) =>
+const inFiles = ({ start }: Feedback, files: readonly string[]) =>
   (start.about ?? []).filter(
-    (place) => place.of === "file" && place.path === file,
+    ({ of, path }) =>
+      of === "file" && typeof path === "string" && files.includes(path),
   );
-const isOf = (now: Reading, one: Feedback, of: SaidOf) =>
-  "record" in of
-    ? recordsOf(now, one).includes(of.record)
-    : inFile(one, of.file).length > 0;
+const filesOf = (now: Reading, of: SaidOf) =>
+  "file" in of
+    ? [of.file]
+    : "links" in of
+      ? (now.code?.linksOf(of.links) ?? []).map(({ path }) => path)
+      : [];
 
 export const saidAbout = (
   input: CodeLinkOptions & {
@@ -68,7 +72,12 @@ export const saidAbout = (
 ): Promise<SaidAbout> =>
   reading(input, (now) => {
     const { you, of, limit } = input,
-      all = allFeedback(now.root).filter((one) => isOf(now, one, of)),
+      files = filesOf(now, of),
+      all = allFeedback(now.root).filter((one) =>
+        "record" in of
+          ? recordsOf(now, one).includes(of.record)
+          : inFiles(one, files).length > 0,
+      ),
       open = all.filter(({ waitsFor }) => waitsFor !== null),
       over = all.filter(({ waitsFor }) => waitsFor === null);
     const isMine = ({ waitsFor, speaker }: Feedback) =>
@@ -77,15 +86,12 @@ export const saidAbout = (
       (a, b) => +isMine(b) - +isMine(a) || (a.start.at < b.start.at ? -1 : 1),
     );
     over.sort((a, b) => (a.last.at < b.last.at ? 1 : -1));
-    // Its places are looked up for the file that is asked for, and no other.
+    // Its places are looked up for the files that are asked for, and no other.
     const shown = [...open, ...(input.withResolved ? over : [])]
         .slice(0, limit)
         .map((one) => ({
           ...one,
-          start: {
-            ...one.start,
-            about: "file" in of ? inFile(one, of.file) : [],
-          },
+          start: { ...one.start, about: inFiles(one, files) },
         })),
       fileAt = filesNow(now, shown);
     return {
@@ -119,7 +125,8 @@ function rowOf(row: FeedbackRow): SaidRow {
     ...(places.length
       ? {
           places: places.map(
-            ({ wasLine, text, line, nowAt, isCut, isGone }) => ({
+            ({ path, wasLine, text, line, nowAt, isCut, isGone }) => ({
+              path,
               ...(wasLine === undefined ? {} : { wasLine }),
               ...(text === undefined ? {} : { text }),
               ...(line === undefined ? {} : { line }),

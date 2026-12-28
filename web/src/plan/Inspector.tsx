@@ -346,6 +346,7 @@ export function Inspector({
       record={entity.id}
       hash={entity.contentHash}
       changes={changes}
+      saidRound={said.round}
       never={question || statusSettled.has(entity.kind)}
       isAsked={asked.code}
       planned={

@@ -13,6 +13,7 @@ import { PossibleCallers } from "./PossibleCallers";
 import { LinkedRecords, type LinkedPage } from "./LinkedRecords";
 import { GraphReadError } from "./GraphReadError";
 import { DeclarationSource } from "./DeclarationSource";
+import { SaidOfFile } from "./questions/SaidInCode";
 import { WhyOfSymbol } from "./questions/WhyOfCode";
 import { IndexProblem } from "./code/IndexProblem";
 import { MoreActions } from "./code/MoreActions";
@@ -37,6 +38,7 @@ export interface FocusTarget {
 const SUMMARY_TIES = 6;
 
 export function CodeGraphPanel({
+  saidRound,
   linksPending,
   codeChanges,
   selected,
@@ -77,6 +79,8 @@ export function CodeGraphPanel({
   pathStart: FocusTarget | null;
   onPathStart: (node: FocusTarget) => void;
   onPath: (to: string) => void;
+  /** Another number whenever something may have been said. */
+  saidRound: string;
   /** The plan version over the graph, when the overlay is on. */
   plan: PlanStatus | null;
   /** The planned items whose code is in the selected node. */
@@ -340,7 +344,10 @@ export function CodeGraphPanel({
         label="Retry details"
         retry={details.retry}
       />
-      {source && <DeclarationSource source={source} />}
+      {source && <DeclarationSource source={source} saidRound={saidRound} />}
+      {detail?.node.type === "file" && (
+        <SaidOfFile file={detail.file} round={saidRound} />
+      )}
       {onOpen && (
         <Button look="primary" onClick={onOpen}>
           Open it

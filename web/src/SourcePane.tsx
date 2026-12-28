@@ -206,7 +206,10 @@ export function SourcePane({
     [range, going],
   );
   const editorActions = useRef<EditorActions | null>(null);
-  const said = useSaidIn(saidOf.file, saidOf.round),
+  const said = useSaidIn(
+      saidOf.file ? { file: saidOf.file } : null,
+      saidOf.round,
+    ),
     /** Where each stands, for the list; null while that is not open. */
     [saidAt, setSaidAt] = useState<SaidLines | null>(null),
     openSaid = () => setSaidAt(editorActions.current?.saidLines() ?? new Map());
