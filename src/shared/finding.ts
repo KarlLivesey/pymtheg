@@ -8,6 +8,24 @@ import {
   type Span,
 } from "./identity.js";
 
+/** The input with the most values to try. */
+export interface Widest {
+  name: string;
+  values: number;
+}
+/** Why a flow or machine cannot be tried out: the operation that works outside
+ * of the design; more states, or more ways to put its inputs together, than
+ * are gone through; or that something it is made of is wrong or open. */
+export type Untried =
+  | { operation: string }
+  | { states: number; widest?: Widest }
+  | { inputs: number; widest?: Widest }
+  | { isUnsettled: true };
+interface NotTried {
+  kind: "not-tried";
+  name: string;
+  because: Untried | { reason: string };
+}
 /** What a finding is about, as data, by its code: what a person reads is made
  * of it (reporting/explain-about.ts). It holds only what the finder knows, each
  * part true wherever it is given; what is not known is left out. The message is
@@ -31,13 +49,7 @@ interface AboutByCode {
     then: { name: string; value: string | boolean }[];
   };
   B018:
-    | {
-        kind: "not-tried";
-        name: string;
-        /** The operation that works outside of the design, or the reason in
-         * words. */
-        because: { operation: string } | { reason: string };
-      }
+    | NotTried
     | {
         kind: "stops-at";
         name: string;
@@ -86,6 +98,42 @@ interface AboutByCode {
     work: string;
   };
   U001: { kind: "undecided"; what: string };
+  N002:
+    | {
+        kind: "not-declared";
+        name: string;
+        /** One that is declared and is written much like it. */
+        near?: string;
+        /** Another file that was read, which has one of that name. */
+        file?: string;
+      }
+    | { kind: "declared-often"; name: string; times: number }
+    /** It may be in a text that cannot be read. */
+    | { kind: "not-found-yet"; name: string };
+  K006: {
+    kind: "not-compared";
+    name: string;
+    metric: string;
+    allowed: string;
+    /** What the check counts, as far as it can. */
+    work: string;
+    /** Sizes in it that nothing bounds. */
+    open: string[];
+  };
+  B001: NotTried;
+  E002: {
+    kind: "effect-not-named";
+    name: string;
+    isRule: boolean;
+    effect: string;
+    /** The operation that has it, where another is called for it. */
+    from?: string;
+  };
+  L003: {
+    kind: "file-left-out";
+    file: string;
+    because: string;
+  };
   P002: {
     kind: "not-read";
     /** The first and the last line of what was left out for it. */
@@ -121,6 +169,8 @@ export type AboutFor<C extends string> = C extends keyof AboutByCode
   : never;
 export interface Finding extends PlainFinding {
   about?: FindingAbout;
+  /** It rests on something that is itself wrong, and is there only for that. */
+  follows?: true;
 }
 export function finding<C extends string>(
   code: C,

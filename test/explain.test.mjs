@@ -13,6 +13,7 @@ import {
   firstOf,
   groupFindings,
   sameFinding,
+  titlesOf,
 } from "../dist/reporting/finding-list.js";
 import { standing, standingWords } from "../dist/reporting/standing.js";
 import { linesAround } from "../dist/shared/lines.js";
@@ -291,6 +292,63 @@ const saidOf = [
     "The check counts 2ms * n, and cannot be sure that this stays within 4ms.",
   ],
   ["U001", 'flow main() -> Unit { unknown ""; }', "Still to decide"],
+  // The name as it is written, and one that is close, if there is one.
+  [
+    "N002",
+    "op price() -> Unit stable; flow quote() -> Unit { call prcie(); }",
+    "prcie is not declared here. price is",
+    "Nothing that can be used here is called prcie.",
+  ],
+  [
+    "N002",
+    "op price() -> Unit stable; flow quote() -> Unit { call warehouse(); }",
+    "warehouse is not declared here",
+    "Nothing that can be used here is called warehouse, or nearly so.",
+  ],
+  [
+    "E002",
+    "op price() -> Unit effects(remote.Prices); flow quote() -> Unit { call price(); }",
+    "quote uses remote.Prices and does not say so",
+    "It has that from price. Whoever calls it relies on what its effects say.",
+  ],
+  // A sound design in which a bound is missing.
+  [
+    "K006",
+    "op read() -> Unit cost calls exact 1; flow main(n: Nat) -> Unit budget calls <= 2 { for i in n { call read(); } }",
+    "Nothing says how large n can be, so the check cannot hold main to 2 calls",
+    "How much it does depends on n.",
+  ],
+  [
+    "K006",
+    "op read() -> Unit cost calls exact 3; flow main(n: Nat) -> Unit budget calls <= 2 { for i in n { call read(); } }",
+    "Nothing says how large n can be, so the check cannot hold main to 2 calls",
+    "It counts 3 * n, and nothing says how large that can be.",
+  ],
+  // Somebody pressed Verify: what keeps it from being tried, and what makes
+  // that so.
+  [
+    "B001",
+    "op read() -> Unit; flow main(N: Nat) -> Unit bound N <= 200 { for i in N { for j in N { call read(); } } }",
+    "main is too large to be tried out",
+    "It can be in more than 5,000 states, and the check goes through all of them or none. N alone has 201 values to try. What the check found without trying it out holds all the same.",
+  ],
+  [
+    "B001",
+    "op read() -> Unit; flow main(a: Nat, b: Nat, c: Nat) -> Unit bound a <= 9 bound b <= 29 bound c <= 99 { call read(); }",
+    "main has too many inputs to be tried out",
+    "There are more than 10,000 ways to put them together. c alone has 100 values to try. What the check found without trying it out holds all the same.",
+  ],
+  [
+    "B001",
+    "op price() -> Unit effects(remote.Prices); flow main() -> Unit effects(remote.Prices) { call price(); }",
+    "main cannot be tried out yet",
+  ],
+  [
+    "B001",
+    'flow main() -> Unit { unknown "what then?"; }',
+    "main cannot be tried out before it is settled",
+    "Something it is made of is wrong, or still to decide.",
+  ],
   // Both never come to their most in one run.
   [
     "K002",
@@ -327,7 +385,9 @@ test("what a finding is about is said as far as the check knows it", async () =>
     for (const [code, source, , why] of saidOf) {
       await writeFile(path, source);
       const { report, ir } = analyseFile(path);
-      const [entry] = ir.declarations.filter((d) => d.kind === "machine");
+      const [entry] = ir.declarations.filter(
+        (d) => d.kind === "machine" || (code === "B001" && d.name === "main"),
+      );
       if (entry) {
         const found = await runBackend(
           ir,
@@ -367,6 +427,44 @@ test("what a finding is about is said as far as the check knows it", async () =>
     assert.deepEqual(told, saidOf);
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+test("what is there only for another fault says so, and is not counted with the others", () => {
+  const read = "op read() -> Unit cost calls exact 1; ";
+  for (const [source, follows, faults, looks] of [
+    [
+      read + "flow main(n: Nat) -> Unit budget calls <= 2 { call raed(); }",
+      [true],
+      1,
+      0,
+    ],
+    // The fault is in what it calls.
+    [
+      read +
+        "flow inner() -> Unit { call raed(); } flow main() -> Unit budget calls <= 2 { call inner(); }",
+      [true],
+      1,
+      0,
+    ],
+    // Beside a fault that it does not rest on it stands by itself.
+    [
+      read +
+        "flow other() -> Unit { call raed(); } flow main(n: Nat) -> Unit budget calls <= 2 { for i in n { call read(); } }",
+      [undefined],
+      1,
+      2,
+    ],
+  ]) {
+    const { report } = analyseFile("first.pym", () => {}, {
+      buffers: { [resolve("first.pym")]: source },
+    });
+    assert.deepEqual(
+      report.diagnostics.filter((d) => d.code === "K006").map((d) => d.follows),
+      follows,
+      source,
+    );
+    const stands = standing(report, [], titlesOf(report));
+    assert.deepEqual([stands.faults, stands.looks], [faults, looks], source);
   }
 });
 test("a text that cannot be read costs the part the mistake is in, and nothing else in the file is proven", () => {
@@ -524,7 +622,7 @@ test("direct lifecycle effects name the missing declaration without inventing a 
       const explanation = findingPresenter(report)(diagnostic);
       assert.match(
         explanation.nextStep,
-        /add state.File to effects\(\.\.\.\) on main/,
+        /Add state.File to effects\(\.\.\.\) of main/,
       );
       assert.doesNotMatch(explanation.why, /indirect call/);
     },

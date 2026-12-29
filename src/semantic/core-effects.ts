@@ -117,6 +117,13 @@ export function checkEffects(ctx: CheckContext): void {
               "error",
               [],
               path,
+              {
+                kind: "effect-not-named",
+                name: d.name,
+                isRule: d.kind === "rule",
+                effect,
+                ...(path.length > 1 && { from: path.at(-1)! }),
+              },
             ),
           );
         }

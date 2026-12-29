@@ -11,7 +11,7 @@ import {
   differenceKey,
   withFloors,
   floorKey,
-  hint,
+  notDeclared,
   lookup,
   resolve,
   type CheckContext,
@@ -476,11 +476,12 @@ export function expression(
           : new Map<string, Type | null>();
         if (vs.has(e.name) && vs.get(e.name) === null) t = expected!;
         else
-          add(
+          notDeclared(
             ctx,
-            "N002",
-            `Unknown value or variant ${e.name}${hint(ctx, e.name, [...env.keys(), ...vs.keys()])}`,
+            "Unknown value or variant",
+            e.name,
             e.span,
+            [...env.keys(), ...vs.keys()],
             variantOrigins(ctx, expected),
           );
       }

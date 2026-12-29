@@ -9,6 +9,7 @@ import {
   resourceResult,
   type ProjectIR,
 } from "../semantic/core.js";
+import type { Untried } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
 import type { Value, Environment } from "./values.js";
 import { expandMachine } from "./machine-expand.js";
@@ -19,8 +20,7 @@ export type { FlowScope } from "./flow-scope.js";
 export class FlowUnsupported extends Error {
   constructor(
     message: string,
-    /** The operation it is because of, where it asks something outside. */
-    readonly operation?: string,
+    readonly why?: Untried,
   ) {
     super(message);
   }
@@ -411,7 +411,7 @@ function linkedProtocols(
     if (reachable.has(d.id))
       throw new FlowUnsupported(
         `Operation ${d.name} has external effects: declare an explicit atomic assumption or link a protocol before behavioural checking`,
-        d.name,
+        { operation: d.name },
       );
   const expansions =
     checks.expansions ?? new Map<string, Machine | FlowUnsupported>();

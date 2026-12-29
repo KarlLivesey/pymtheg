@@ -7,6 +7,7 @@ import { mapOf } from "./map-values.js";
 import { mapInputEntries } from "./map-input.js";
 import { integerDomain } from "./integer-domain.js";
 import { setOf } from "./set-values.js";
+import type { Widest } from "../shared/finding.js";
 import { valueKey } from "./value-identity.js";
 import {
   exceedsBound,
@@ -186,13 +187,31 @@ export const someImplementation = (name: string): Value => ({
   record: name,
   fields: Object.create(null) as Record<string, Value>,
 });
-export function product(parts: Value[][]): Value[][] {
+/** The one with the most values, where one has more than one. */
+export function widestOf(all: Widest[]): { widest?: Widest } {
+  const widest = all.reduce<Widest | undefined>(
+    (most, one) => (one.values > (most?.values ?? 1) ? one : most),
+    undefined,
+  );
+  return widest ? { widest } : {};
+}
+/** `names` are those of the inputs, if that is what they are. */
+export function product(parts: Value[][], names?: string[]): Value[][] {
   let count = 1;
   for (const values of parts) {
     count *= values.length;
     if (count > 10000)
       throw new FlowUnsupported(
         "Finite input product exceeds 10000 combinations",
+        {
+          inputs: 10000,
+          ...widestOf(
+            (names ?? []).map((name, i) => ({
+              name,
+              values: parts[i]!.length,
+            })),
+          ),
+        },
       );
   }
   // Build each row once. The last input varies fastest, as in nested loops.

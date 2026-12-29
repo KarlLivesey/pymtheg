@@ -20,10 +20,10 @@ import {
   initialFlowStates,
 } from "./flow-state.js";
 import { ordinarySuccessors } from "./flow-step.js";
-import { unusedScopeKeys } from "./flow-domain.js";
+import { unusedScopeKeys, widestOf } from "./flow-domain.js";
 import { callRuns } from "./flow-runs.js";
 import { cancelFrame, interruptFrame } from "./flow-protocol.js";
-import type { Span } from "../shared/identity.js";
+import { json, type Span } from "../shared/identity.js";
 import { nodeKey } from "../language/ast.js";
 import { callable } from "../semantic/core.js";
 import { NO_PROPERTY, propertyKinds } from "./flow-machine.js";
@@ -210,6 +210,13 @@ export function flowGraph(
     ids = new Map<string, number>(),
     edges: FlowGraph["edges"] = [],
     limit = flowStateLimit(plan.scope);
+  const starts = initialFlowStates(plan);
+  /** How many values each input is started with. */
+  const started = () =>
+    plan.entry.params.map(({ name }) => ({
+      name,
+      values: new Set(starts.map((s) => json(s.frames[0]!.env[name]))).size,
+    }));
   let held = 0;
   const put = (s: FlowState): number => {
     const key = valueKey(s),
@@ -218,6 +225,7 @@ export function flowGraph(
     if (states.length >= limit)
       throw new FlowUnsupported(
         `Flow graph exceeds maxStates=${limit}; no truncated check was performed`,
+        { states: limit, ...widestOf(started()) },
       );
     held += key.length * 2;
     if (held > byteBudget)
@@ -229,7 +237,7 @@ export function flowGraph(
     ids.set(key, id);
     return id;
   };
-  const initial = initialFlowStates(plan).map(put);
+  const initial = starts.map(put);
   for (let from = 0; from < states.length; from++) {
     for (const edge of flowSuccessors(plan, states[from]!)) {
       edges.push({

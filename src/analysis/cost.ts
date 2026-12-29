@@ -20,7 +20,8 @@ export type Cost =
   /** `ms`: a time as the design states one, and no count of something. */
   | { kind: "constant"; value: bigint; ms?: true }
   | { kind: "variable"; name: string }
-  | { kind: "unknown"; reason: string }
+  /** `isWrong`: for a fault in what it is of. */
+  | { kind: "unknown"; reason: string; isWrong?: true }
   | { kind: "add" | "multiply" | "maximum"; terms: Cost[] };
 export const constant = (value: bigint, isTime = false): Cost => ({
   kind: "constant",
@@ -153,6 +154,17 @@ export function evaluate(
 }
 /** The binding that counts every value sent on `channel` so far. */
 const sentSoFar = (channel: string) => `\0sent ${channel}`;
+const restsOnWrong = (c: Cost): boolean =>
+  c.kind === "unknown"
+    ? !!c.isWrong
+    : "terms" in c && c.terms.some(restsOnWrong);
+/** The names in it, each once. */
+const namesIn = (c: Cost): string[] =>
+  c.kind === "variable"
+    ? [c.name]
+    : "terms" in c
+      ? [...new Set(c.terms.flatMap(namesIn))]
+      : [];
 const containsUnknown = (c: Cost): boolean =>
   c.kind === "unknown" || ("terms" in c && c.terms.some(containsUnknown));
 /** Sizes a branch or loop body reassigns are no longer known after it. */
@@ -374,7 +386,11 @@ export function analyseCosts(
       };
     if (blocked.has(d.id))
       return {
-        cost: { kind: "unknown", reason: `incomplete ${d.name}` },
+        cost: {
+          kind: "unknown",
+          reason: `incomplete ${d.name}`,
+          isWrong: true,
+        },
         upper: true,
         assumptions: [],
         path: [d.name],
@@ -980,9 +996,19 @@ export function analyseCosts(
           if (comparison.status === "unresolved") {
             const reason = `${d.name}: ${metric} budget ${display(constraint)} remains unresolved: ${comparison.reason}`;
             pendingBudgets.push(reason);
-            diagnostics.push(
-              finding("K006", reason, b.span, "warning", [], [d.name]),
-            );
+            diagnostics.push({
+              ...finding("K006", reason, b.span, "warning", [], [d.name], {
+                kind: "not-compared",
+                name: d.name,
+                metric,
+                allowed: display(constraint),
+                work: display(s.cost),
+                open: namesIn(s.cost).filter(
+                  (name) => !Object.hasOwn(bounds, name),
+                ),
+              }),
+              ...(restsOnWrong(s.cost) && { follows: true as const }),
+            });
           }
           if (comparison.status === "exceeded")
             diagnostics.push(

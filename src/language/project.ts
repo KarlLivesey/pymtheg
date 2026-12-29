@@ -14,7 +14,14 @@ import {
   checkedFileLimit,
   sourceFileByteLimit,
 } from "../shared/source-limits.js";
-import { resolve, dirname, extname, relative, isAbsolute } from "node:path";
+import {
+  basename,
+  dirname,
+  extname,
+  isAbsolute,
+  relative,
+  resolve,
+} from "node:path";
 import { finding, type Finding } from "../shared/finding.js";
 import { hash, identity } from "../shared/identity.js";
 import { parse } from "./parser.js";
@@ -247,6 +254,9 @@ export function loadProject(
           `Skipped from caller discovery: ${reason}`,
           { file, start: 0, end: 0 },
           "warning",
+          [],
+          [],
+          { kind: "file-left-out", file: basename(file), because: reason },
         ),
       );
     const directories = [root];

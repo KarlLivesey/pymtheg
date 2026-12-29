@@ -12,6 +12,7 @@ import {
 import type { Span } from "../shared/identity.js";
 import {
   add,
+  notDeclared,
   bind,
   expect,
   lapseFloors,
@@ -107,7 +108,7 @@ export function statements(
         const local = env.get(s.name),
           at = s.nameSpan ?? s.span;
         const t = expression(ctx, s.expr, env, owner, local?.type);
-        if (!local) add(ctx, "N002", `Unknown local ${s.name}`, at);
+        if (!local) notDeclared(ctx, "Unknown local", s.name, at, env.keys());
         else if (!local.mutable)
           add(
             ctx,
@@ -462,7 +463,7 @@ export function statements(
       case "move":
       case "transition":
         if (!env.has(s.name))
-          add(ctx, "N002", `Unknown resource ${s.name}`, s.span);
+          notDeclared(ctx, "Unknown resource", s.name, s.span, env.keys());
         else {
           const type = env.get(s.name)!.type;
           ctx.ir.info.set(nodeKey(s.span), {
@@ -608,7 +609,7 @@ function channelUse(
 ): Extract<Type, { kind: "channel" }> | undefined {
   const t = env.get(name)?.type;
   if (!t) {
-    add(ctx, "N002", `Unknown channel ${name}`, span);
+    notDeclared(ctx, "Unknown channel", name, span, env.keys());
     return undefined;
   }
   if (t.kind !== "channel") {

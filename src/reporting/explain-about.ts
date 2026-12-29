@@ -62,11 +62,36 @@ function brokenRule(
 }
 
 function notTried({ name, because }: AboutOf<"not-tried">): Said {
+  // What was derived rests on none of this.
+  const holds =
+    "What the check found without trying it out holds all the same.";
+  const widest = "widest" in because ? because.widest : undefined,
+    wide = widest
+      ? `${widest.name} alone has ${widest.values.toLocaleString("en")} values to try. `
+      : "";
+  if ("states" in because)
+    return {
+      title: `${name} is too large to be tried out`,
+      why: `It can be in more than ${because.states.toLocaleString("en")} states, and the check goes through all of them or none. ${wide}${holds}`,
+      nextStep: `Choose ${widest ? `fewer or smaller values of ${widest.name}` : "fewer or smaller inputs"} to try it with.`,
+    };
+  if ("inputs" in because)
+    return {
+      title: `${name} has too many inputs to be tried out`,
+      why: `There are more than ${because.inputs.toLocaleString("en")} ways to put them together. ${wide}${holds}`,
+      nextStep: `Choose ${widest ? `fewer or smaller values of ${widest.name}` : "fewer or smaller inputs"} to try it with.`,
+    };
+  if ("isUnsettled" in because)
+    return {
+      title: `${name} cannot be tried out before it is settled`,
+      why: "Something it is made of is wrong, or still to decide.",
+      nextStep: "Settle that first. It is among the findings of a check.",
+    };
   const title = `${name} cannot be tried out yet`;
   if ("operation" in because)
     return {
       title,
-      why: `It uses ${because.operation}, which works outside of the design, and nothing says what can happen meanwhile.`,
+      why: `It uses ${because.operation}, which works outside of the design, and nothing says what can happen meanwhile. ${holds}`,
       nextStep: `If nothing can happen meanwhile, write atomic at ${because.operation}. Else describe what can, with a protocol.`,
     };
   return {
@@ -220,6 +245,65 @@ function notRead(
   };
 }
 
+const notDeclared = ({ name, near, file }: AboutOf<"not-declared">): Said => ({
+  title: `${name} is not declared here${near ? `. ${near} is` : ""}`,
+  why: near
+    ? `Nothing that can be used here is called ${name}.`
+    : `Nothing that can be used here is called ${name}, or nearly so.`,
+  nextStep: `${near ? `Write ${near} if you mean that. Else declare` : "Declare"} ${name}${file ? `, or import ${file}, which has one` : ", or import the file that has it"}.`,
+});
+const declaredOften = ({ name, times }: AboutOf<"declared-often">): Said => ({
+  title: `${name} is declared ${times} times`,
+  why: "It is not clear which of them is meant here.",
+  nextStep: "Give each a name of its own, or import only the one you mean.",
+});
+const notFoundYet = ({ name }: AboutOf<"not-found-yet">): Said => ({
+  title: `${name} is not found, and a text that it may be in cannot be read`,
+  why: "What is declared in that text is not known until it can be read.",
+  nextStep: "Put that text right first.",
+});
+const notCompared = ({
+  name,
+  metric,
+  allowed,
+  work,
+  open,
+}: AboutOf<"not-compared">): Said => {
+  const isTime = metric === "time",
+    most = `${allowed}${isTime ? "" : ` ${metric}`}`;
+  return {
+    title: open.length
+      ? `Nothing says how large ${listed(open)} can be, so the check cannot hold ${name} to ${most}`
+      : `The check cannot hold ${name} to ${most}`,
+    why: !open.length
+      ? `It counts ${work}.`
+      : open.length === 1 && work === open[0]
+        ? `How much it does depends on ${work}.`
+        : `It counts ${work}, and nothing says how large that can be.`,
+    nextStep: open.length
+      ? `Say the most that ${listed(open)} can be, with a bound.`
+      : "Write its work or its budget more simply.",
+  };
+};
+const effectNotNamed = ({
+  name,
+  isRule,
+  effect,
+  from,
+}: AboutOf<"effect-not-named">): Said => ({
+  title: `${name} uses ${effect} and does not say so`,
+  why: `${from ? `It has that from ${from}. ` : ""}${isRule ? "A rule has no effects." : "Whoever calls it relies on what its effects say."}`,
+  nextStep: isRule
+    ? "Take out what causes it, or make a flow of the rule."
+    : `Add ${effect} to effects(...) of ${name}, or take out what causes it.`,
+});
+const fileLeftOut = ({ file, because }: AboutOf<"file-left-out">): Said => ({
+  title: `${file} was not looked at for who uses this`,
+  why: `${because.replace(/\.$/, "")}. If it uses this design, that is not known.`,
+  nextStep:
+    "Put that right if the file belongs to the design. Else leave it out with sources.exclude in .pymtheg/settings.json.",
+});
+
 /** Of the finding's steps, those that lead there. */
 export function saidOfAbout(
   about: FindingAbout,
@@ -246,6 +330,18 @@ export function saidOfAbout(
       return wrongType(about);
     case "out-of-range":
       return outOfRange(about);
+    case "not-declared":
+      return notDeclared(about);
+    case "declared-often":
+      return declaredOften(about);
+    case "not-found-yet":
+      return notFoundYet(about);
+    case "not-compared":
+      return notCompared(about);
+    case "effect-not-named":
+      return effectNotNamed(about);
+    case "file-left-out":
+      return fileLeftOut(about);
     case "not-read":
       return notRead(about, message);
   }

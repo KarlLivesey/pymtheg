@@ -38,8 +38,11 @@ export function titlesOf(report: Report): (finding: Finding) => string {
   const explain = findingPresenter(report);
   return (finding) => explain({ ...finding, related: [] }).title;
 }
+/** What is a row of its own: not what is there only for another fault. */
+export const standsAlone = ({ follows }: Finding) => !follows;
 /** That somebody stopped the check is a row, and nothing that it found. */
-export const isFound = ({ code }: Finding) => code !== "B130";
+export const isFound = (one: Finding) =>
+  one.code !== "B130" && standsAlone(one);
 /** What a check found in a file, also where that is another that uses what was
  * checked; null where that one was only met on the way and nothing is known of
  * the rest of it. */

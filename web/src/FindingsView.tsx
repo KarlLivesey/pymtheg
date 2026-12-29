@@ -17,6 +17,7 @@ import {
   findingAt,
   countRows,
   groupFindings,
+  standsAlone,
   titlesOf,
   type FindingPlace,
 } from "../../src/reporting/finding-list";
@@ -106,7 +107,13 @@ export function FindingsView({
   onReviewResults: () => void;
   onCheck: () => void;
 }) {
-  const all = report?.diagnostics ?? none;
+  const [all, following] = useMemo(() => {
+    const every = report?.diagnostics ?? none;
+    return [
+      every.filter(standsAlone),
+      every.filter((one) => !standsAlone(one)),
+    ] as const;
+  }, [report]);
   const results = report?.results;
   const consumers = report?.consumers;
   const traceFor = useMemo(() => findingTraces(results), [results]);
@@ -162,7 +169,11 @@ export function FindingsView({
     () => grouped(consumers?.diagnostics ?? []),
     [grouped, consumers],
   );
-  const everyone = useMemo(() => [...own, ...ofUsers], [own, ofUsers]);
+  const thatFollow = useMemo(() => grouped(following), [grouped, following]);
+  const everyone = useMemo(
+    () => [...own, ...thatFollow, ...ofUsers],
+    [own, thatFollow, ofUsers],
+  );
   const list = useRef<HTMLDivElement>(null);
   // Asked for from the head or the text, a finding is not kept back by what one
   // had looked for before.
@@ -286,6 +297,22 @@ export function FindingsView({
           groups={own}
           detail={(place) => detail(true, place)}
         />
+      )}
+      {thatFollow.length > 0 && !filtered && (
+        <details className="findings-follow">
+          <summary data-row="">
+            {thatFollow.length === 1
+              ? "1 more follows"
+              : `${thatFollow.length.toLocaleString("en")} more follow`}{" "}
+            from what is wrong here.
+          </summary>
+          <FindingRows
+            {...rows}
+            label="Findings that follow from others"
+            groups={thatFollow}
+            detail={(place) => detail(true, place)}
+          />
+        </details>
       )}
       {findings.length === 0 && all.length > 0 && (
         <Empty title="No findings in this view">

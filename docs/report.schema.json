@@ -248,6 +248,66 @@
                 {
                   "type": "object",
                   "additionalProperties": false,
+                  "required": ["states"],
+                  "properties": {
+                    "states": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "widest": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["name", "values"],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "values": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["inputs"],
+                  "properties": {
+                    "inputs": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "widest": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["name", "values"],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "values": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["isUnsettled"],
+                  "properties": {
+                    "isUnsettled": {
+                      "const": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
                   "required": ["reason"],
                   "properties": {
                     "reason": {
@@ -456,6 +516,118 @@
               "const": true
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name"],
+          "properties": {
+            "kind": {
+              "const": "not-declared"
+            },
+            "name": {
+              "type": "string"
+            },
+            "near": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "times"],
+          "properties": {
+            "kind": {
+              "const": "declared-often"
+            },
+            "name": {
+              "type": "string"
+            },
+            "times": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name"],
+          "properties": {
+            "kind": {
+              "const": "not-found-yet"
+            },
+            "name": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "metric", "allowed", "work", "open"],
+          "properties": {
+            "kind": {
+              "const": "not-compared"
+            },
+            "name": {
+              "type": "string"
+            },
+            "metric": {
+              "type": "string"
+            },
+            "allowed": {
+              "type": "string"
+            },
+            "work": {
+              "type": "string"
+            },
+            "open": {
+              "$ref": "#/definitions/strings"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "isRule", "effect"],
+          "properties": {
+            "kind": {
+              "const": "effect-not-named"
+            },
+            "name": {
+              "type": "string"
+            },
+            "isRule": {
+              "type": "boolean"
+            },
+            "effect": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "file", "because"],
+          "properties": {
+            "kind": {
+              "const": "file-left-out"
+            },
+            "file": {
+              "type": "string"
+            },
+            "because": {
+              "type": "string"
+            }
+          }
         }
       ]
     },
@@ -489,6 +661,9 @@
         },
         "about": {
           "$ref": "#/definitions/about"
+        },
+        "follows": {
+          "const": true
         }
       }
     },

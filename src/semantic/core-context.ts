@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Shared state of one typecheck run and the name, type and diagnostic
 // helpers every checking phase uses.
+import { basename } from "node:path";
 import { nearbyName } from "../shared/names.js";
 import type { Decl, Expr, TypeDecl, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
@@ -181,16 +182,36 @@ export function add<C extends string>(
     finding(code, msg, span, severity, related, [], about),
   );
 }
-export function hint(
+/** Nothing is called so there. One that is close is named, and where another
+ * file that was read declares it. */
+export function notDeclared(
   ctx: CheckContext,
+  what: string,
   name: string,
-  candidates: Iterable<string>,
+  span: Span,
+  candidates: Iterable<string> = [],
+  related: Span[] = [],
 ) {
-  if (ctx.nameHintBudget <= 0) return "";
-  const limit = Math.min(128, ctx.nameHintBudget);
+  const limit = Math.max(0, Math.min(128, ctx.nameHintBudget));
   ctx.nameHintBudget -= limit;
-  const match = nearbyName(name, candidates, limit);
-  return match ? `; did you mean ${match}?` : "";
+  const near = limit ? nearbyName(name, candidates, limit) : null;
+  const other = ctx.ir.declarations.find(
+    (d) => d.name === name && d.span.file !== span.file,
+  );
+  add(
+    ctx,
+    "N002",
+    `${what} ${name}${near ? `; did you mean ${near}?` : ""}`,
+    span,
+    related,
+    "error",
+    {
+      kind: "not-declared",
+      name,
+      ...(near && { near }),
+      ...(other && { file: basename(other.span.file) }),
+    },
+  );
 }
 export function lookup(
   ctx: CheckContext,
@@ -207,20 +228,29 @@ export function lookup(
   }
   const ds = ctx.visible.get(span.file)?.get(name) ?? [];
   if (ds.length !== 1) {
-    if (!quiet)
+    const unread = ctx.visibleSyntax.get(span.file) ?? [];
+    if (quiet) return undefined;
+    if (ds.length)
       add(
         ctx,
         "N002",
-        ds.length
-          ? `Ambiguous name ${name}`
-          : ctx.visibleSyntax.get(span.file)?.length
-            ? `Cannot resolve ${name} while visible source has syntax errors. Fix the related syntax error first, then check this name again.`
-            : `Unknown name ${name}${hint(ctx, name, candidates())}`,
+        `Ambiguous name ${name}`,
         span,
-        ds.length
-          ? ds.map((d) => d.span)
-          : (ctx.visibleSyntax.get(span.file) ?? []),
+        ds.map((d) => d.span),
+        "error",
+        { kind: "declared-often", name, times: ds.length },
       );
+    else if (unread.length)
+      add(
+        ctx,
+        "N002",
+        `Cannot resolve ${name} while visible source has syntax errors. Fix the related syntax error first, then check this name again.`,
+        span,
+        unread,
+        "error",
+        { kind: "not-found-yet", name },
+      );
+    else notDeclared(ctx, "Unknown name", name, span, candidates());
     return undefined;
   }
   const d = ds[0]!;

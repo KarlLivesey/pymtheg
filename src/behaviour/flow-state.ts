@@ -24,6 +24,7 @@ export function initialFlowStates(plan: FlowProgram): FlowState[] {
         "inputs",
       ),
     ),
+    entry.params.map((param) => param.name),
   );
   const states: FlowState[] = rows.map((values) => ({
     protocols: Object.fromEntries(
