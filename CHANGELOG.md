@@ -1,10 +1,10 @@
 # Changes
 
-## 0.9.33
+## 0.9.34
 
 On a phone, Plan, Designs and Code begin with what you came for. If you leave a document without saving, or somebody else changes it while you write, Studio says so in one place.
 
-Upgrading from 0.9.31 does not change your planning database, and your code is not indexed again. There is no 0.9.32: its release stopped at a check, and nothing of it was published.
+Upgrading from 0.9.31 does not change your planning database, and your code is not indexed again. There is no 0.9.32 and no 0.9.33: their releases stopped at the last checks, and nothing of them was published.
 
 ### What's new
 
@@ -24,6 +24,7 @@ Upgrading from 0.9.31 does not change your planning database, and your code is n
 - If saving a document is refused for another reason, such as an ID that is used twice, you see that reason, and you can correct it and save (#2940).
 - In a window up to 1100 px wide, an open document has one way back, and the filter of the list goes away with the list (#2936).
 - On a phone, an open record fills the page in the dark too. A long name under "Needs" keeps its mark and its × on the first line (#2936).
+- One Ctrl-C ends `pymtheg studio`, also while a page is open. Before, it could go on running until you pressed Ctrl-C again (#2943).
 - The tick beside what you have chosen is drawn. Before, some fonts showed an empty box (#2937).
 
 ## 0.9.31
