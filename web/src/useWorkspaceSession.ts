@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The workspace session: load the project with its recovered drafts and
 // context once, then follow run, recovery and disk events until unmount.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type React from "react";
 import type { ProjectView, StudioRun } from "../../src/studio/protocol";
 import { mergeRun } from "../../src/studio/state";
@@ -26,6 +26,7 @@ export function useWorkspaceSession({
   observeExternal,
   observePlanning,
   observeCode,
+  observeDesigns,
 }: {
   source: SourceFiles;
   workspaceViewChosen: React.RefObject<boolean>;
@@ -43,6 +44,8 @@ export function useWorkspaceSession({
   observePlanning: (revision: string | null) => void;
   // The code index changed (auto-sync, or an index anywhere).
   observeCode: (completedRevision?: number) => void;
+  // A design that the plan is connected with changed, in whatever program.
+  observeDesigns: () => void;
 }) {
   const {
     bufferBases,
@@ -58,6 +61,8 @@ export function useWorkspaceSession({
   // Code indexing changes graph links, but not the records a search can
   // match. A reconnect may have missed a planning event.
   const [recordChanges, setRecordChanges] = useState(0);
+  /** How the designs were that the plan is connected with. */
+  const linked = useRef("");
   const connection = useWorkspaceConnection(
     (data) => {
       const files = [...data.files];
@@ -102,6 +107,7 @@ export function useWorkspaceSession({
         bufferBase.loaded(bufferBases, draft.path, draft.baseHash);
       sourceFilesRef.current = files;
       setProject({ ...data, files });
+      linked.current = data.known.linked;
       if (
         !workspaceViewChosen.current &&
         !files.length &&
@@ -144,6 +150,7 @@ export function useWorkspaceSession({
       // file or replacing the base of a different, unsaved buffer.
       learn(data.files);
       setProject((old) => (old ? { ...old, known: data.known } : old));
+      linked.current = data.known.linked;
       setRuns((old) => data.runs.reduceRight(mergeRun, old));
       observeExternal({ revision: data.recovery.revision });
       setRecordChanges((count) => count + 1);
@@ -157,9 +164,11 @@ export function useWorkspaceSession({
         observePlanning(event.revision);
       } else if (event.kind === "code")
         observeCode(event.unfinished ? undefined : event.revision);
-      else if (event.kind === "designs")
+      else if (event.kind === "designs") {
         setProject((old) => (old ? { ...old, known: event.known } : old));
-      else {
+        if (linked.current !== event.known.linked) observeDesigns();
+        linked.current = event.known.linked;
+      } else {
         const pending = pendingSaves.current.get(event.file.path);
         learn(
           [event.file],

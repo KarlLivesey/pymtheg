@@ -62,6 +62,7 @@ import {
   toldAnew,
   type Differences,
 } from "./code-attention.js";
+import type { DesignsRead } from "./service-source-attention.js";
 
 /** What the states were judged from. */
 interface Judged {
@@ -102,7 +103,15 @@ export interface PlanStanding {
   /** What needs attention, in `temp.wrong` (service-plan-list.ts): what it was
    * found from, a key of it, and how many records do not say when they are
    * done. */
-  wrong: { from: string; key: string; withoutCheck: number } | undefined;
+  wrong:
+    | {
+        from: string;
+        key: string;
+        withoutCheck: number;
+        /** The designs it was found by. */
+        designs: DesignsRead | undefined;
+      }
+    | undefined;
   /** What the code checks were made from, and what they found. */
   checked:
     | {

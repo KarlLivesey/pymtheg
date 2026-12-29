@@ -35,6 +35,7 @@ import {
   type DesignResults,
 } from "./design-results.js";
 import type { DesignsKnown, StudioRun } from "./protocol.js";
+import { designsMark, type DesignsRead } from "./service-source-attention.js";
 
 /** Several notices of one save are one; those that do not end are told of
  * all the same. */
@@ -43,7 +44,12 @@ const settleMs = 100,
 /** Files looked at before others have their turn. */
 const atOnce = 100;
 
-const nothing: DesignsKnown = { designs: [], clean: [], changed: {} };
+const nothing: DesignsKnown = {
+  designs: [],
+  clean: [],
+  changed: {},
+  linked: designsMark({}),
+};
 
 export interface DesignKnowledge {
   readonly root: string;
@@ -52,6 +58,8 @@ export interface DesignKnowledge {
   readonly told: (designs: DesignsKnown) => void;
   readonly db: () => ReturnType<typeof openDatabase> | null;
   results: DesignResults | undefined;
+  /** The files that the plan's connections rest on: they count as well. */
+  linked: ReadonlySet<string>;
   /** The files that count, by the kept runs they were taken from. */
   files: { runs: string; names: ReadonlySet<string> } | undefined;
   /** The digest of each file that counts as it was last read, and what it was
@@ -85,6 +93,7 @@ export function createDesignKnowledge(
     told,
     db,
     results: undefined,
+    linked: new Set(),
     files: undefined,
     digests: new Map(),
     noticed: null,
@@ -113,8 +122,7 @@ export function lookAtDesigns(
   knowledge: DesignKnowledge,
   again?: StudioRun | string,
 ): Promise<DesignsKnown> {
-  const next = knowledge.looking.then(async () => {
-    if (knowledge.closed) return knowledge.known;
+  return inTurn(knowledge, () => {
     const named = nameIn(knowledge.root);
     if (again === "all") knowledge.noticed = null;
     else if (typeof again === "string") knowledge.noticed?.add(named(again));
@@ -124,8 +132,40 @@ export function lookAtDesigns(
         ...again.report.diagnostics.map(({ span }) => named(span.file)),
       ])
         knowledge.noticed?.add(file);
+  });
+}
+
+/** How the designs are that the plan's connections rest on, each looked at. */
+export async function linkedDesigns(
+  knowledge: DesignKnowledge,
+): Promise<string> {
+  await inTurn(knowledge, () => {
+    for (const file of knowledge.linked) knowledge.noticed?.add(file);
+  });
+  return knowledge.known.linked;
+}
+/** The plan was judged by these: they are watched from here on. That others
+ * are is not told, only that one is not as it was read. */
+export function watchLinked(knowledge: DesignKnowledge, read: DesignsRead) {
+  void inTurn(
+    knowledge,
+    () => {
+      knowledge.linked = new Set(Object.keys(read));
+    },
+    designsMark(read),
+  );
+}
+/** One look after the other, each with what is to be looked at first. */
+function inTurn(
+  knowledge: DesignKnowledge,
+  begin: () => void,
+  linkedAs?: string,
+): Promise<DesignsKnown> {
+  const next = knowledge.looking.then(async () => {
+    if (knowledge.closed) return knowledge.known;
+    begin();
     try {
-      return await look(knowledge);
+      return await look(knowledge, linkedAs);
     } catch {
       return knowledge.known;
     }
@@ -138,7 +178,11 @@ export function lookAtDesigns(
 const nameIn = (root: string) => (file: string) =>
   relative(root, resolve(root, file)).split(sep).join("/");
 
-async function look(knowledge: DesignKnowledge): Promise<DesignsKnown> {
+async function look(
+  knowledge: DesignKnowledge,
+  /** Expected of the files that the plan's connections rest on: no news. */
+  linkedAs?: string,
+): Promise<DesignsKnown> {
   const { root, digests } = knowledge;
   const results = (knowledge.results ??= readResults(knowledge.db()));
   const named = nameIn(root);
@@ -148,7 +192,7 @@ async function look(knowledge: DesignKnowledge): Promise<DesignsKnown> {
   const reached = new Map(
     runs.map((run) => [run, new Set(reachedBy(run, named))]),
   );
-  await digestAll(knowledge, filesThatCount(knowledge, results, reached));
+  await digestAll(knowledge, withLinked(knowledge, results, reached));
   const digestOf = (file: string) => digests.get(file)?.digest ?? null;
   const changed: DesignsKnown["changed"] = {};
   // The newest of each kind: an older one says nothing any more.
@@ -174,13 +218,23 @@ async function look(knowledge: DesignKnowledge): Promise<DesignsKnown> {
   }
   for (const [key, { file }] of results)
     if (digestOf(file) === null) forget(knowledge, key);
-  const known = { ...designsKnown(results.values(), digestOf), changed };
-  watchFolders(knowledge, filesThatCount(knowledge, results, reached));
+  const known = {
+    ...designsKnown(results.values(), digestOf),
+    changed,
+    linked: designsMark(
+      Object.fromEntries([...knowledge.linked].map((f) => [f, digestOf(f)])),
+    ),
+  };
+  watchFolders(knowledge, withLinked(knowledge, results, reached));
   const said = JSON.stringify(known);
   if (said !== knowledge.said && !knowledge.closed) {
+    const isExpected =
+      known.linked === linkedAs &&
+      JSON.stringify({ ...known, linked: knowledge.known.linked }) ===
+        knowledge.said;
     knowledge.known = known;
     knowledge.said = said;
-    knowledge.told(known);
+    if (!isExpected) knowledge.told(known);
   }
   return knowledge.known;
 }
@@ -222,6 +276,9 @@ function filesThatCount(
   knowledge.files = { runs, names };
   return names;
 }
+
+const withLinked = (...of: Parameters<typeof filesThatCount>) =>
+  new Set([...filesThatCount(...of), ...of[0].linked]);
 
 /** What is kept is a convenience: without room for it, it holds until Studio
  * ends. */
