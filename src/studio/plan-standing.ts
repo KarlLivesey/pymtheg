@@ -62,6 +62,7 @@ import {
   toldAnew,
   type Differences,
 } from "./code-attention.js";
+import { keepDesignIssues, type KeptDesignIssues } from "./design-issues.js";
 import type { DesignsRead } from "./service-source-attention.js";
 
 /** What the states were judged from. */
@@ -112,6 +113,8 @@ export interface PlanStanding {
         designs: DesignsRead | undefined;
       }
     | undefined;
+  /** What is wrong with connections and designs, kept from save to save. */
+  readonly designs: KeptDesignIssues;
   /** What the code checks were made from, and what they found. */
   checked:
     | {
@@ -161,6 +164,7 @@ export function createPlanStanding(
     laid: undefined,
     progress: emptyCounts(),
     wrong: undefined,
+    designs: keepDesignIssues(store.db),
     checked: undefined,
     comparison: undefined,
   };

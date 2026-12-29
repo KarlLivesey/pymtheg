@@ -14,6 +14,7 @@ import type {
   RecordInVersion,
 } from "../shared/plan-list.js";
 import { hash } from "../shared/identity.js";
+import { designIssues } from "./design-issues.js";
 import { designsMark, type DesignsRead } from "./service-source-attention.js";
 import { ticketPatterns } from "../project/ticket-addresses.js";
 import {
@@ -741,6 +742,13 @@ async function findWrong(
     view.id,
     signal,
     true,
+    undefined,
+    undefined,
+    undefined,
+    current
+      ? (of, plans, stop) =>
+          designIssues(standing.designs, of, plans, ask.designs, stop)
+      : undefined,
   );
   const found = key + String(!!ask.withoutCheck);
   if (standing.wrong?.key !== found) {

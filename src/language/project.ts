@@ -9,7 +9,11 @@ import {
 import { compareText } from "../shared/order.js";
 import { statSync, realpathSync, readdirSync } from "node:fs";
 import { readSourceBytes, readSourceBytesSync } from "../shared/source-read.js";
-import { sourceFileByteLimit } from "../shared/source-limits.js";
+import {
+  checkedByteLimit,
+  checkedFileLimit,
+  sourceFileByteLimit,
+} from "../shared/source-limits.js";
 import { resolve, dirname, extname, relative, isAbsolute } from "node:path";
 import { hash, finding, identity, type Finding } from "../shared/identity.js";
 import { parse } from "./parser.js";
@@ -25,6 +29,9 @@ export interface Source {
   imports: string[];
   /** Where nothing was found for an import. */
   absent?: string[];
+  /** An import of it led through a symbolic link: only the file it leads to
+   * is among the sources, and nothing tells when it leads elsewhere. */
+  followsLink?: boolean;
   recovered: boolean;
 }
 export interface Snapshot {
@@ -125,7 +132,7 @@ export function loadProject(
       return file;
     }
     if (sources.has(file)) return file;
-    if (sources.size >= 2048)
+    if (sources.size >= checkedFileLimit)
       throw Error(
         "Selected analysis exceeds 2,048 source files; narrow sources.include/exclude or use entry scope",
       );
@@ -178,7 +185,7 @@ export function loadProject(
     }
     if (!stable) throw Error(`Unstable source while reading: ${file}`);
     bytes += Buffer.byteLength(text);
-    if (bytes > 8 * 1024 * 1024)
+    if (bytes > checkedByteLimit)
       throw Error("Project size limit (8 MiB) exceeded");
     const result = cached?.text === text ? cached.result : parse(file, text);
     parsedCache.set(file, { text, result });
@@ -201,7 +208,9 @@ export function loadProject(
     for (const imp of result.imports) {
       const path = resolve(dirname(file), imp.path);
       try {
-        source.imports.push(visit(path));
+        const found = visit(path);
+        source.imports.push(found);
+        if (found !== path) source.followsLink = true;
       } catch (e) {
         const { code } = ((e as Error).cause ?? e) as NodeJS.ErrnoException;
         if (code === "ENOENT") (source.absent ??= []).push(path);
