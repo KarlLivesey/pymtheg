@@ -18,6 +18,7 @@ import { shownItemState } from "../ui/state";
 import { tellDone } from "../ui/undo";
 import {
   keepNewDraft,
+  leaveNewDraft,
   newKinds,
   refusedNewDraft,
   renewNewDraft,
@@ -49,7 +50,8 @@ const isFirstToTell = (key: string) => !toldOf.has(key) && !!toldOf.add(key);
 
 export function NewLine({
   revision,
-  beside,
+  beside: besideIt,
+  asked,
   round,
   onAdded,
   onOpen,
@@ -59,14 +61,17 @@ export function NewLine({
   revision: string;
   /** The record that was open as it was begun: it goes to its group. */
   beside: string | undefined;
+  /** Another each time it is asked for, also while it is open. */
+  asked: object;
   round: number;
   /** `goesOn`: one goes on writing on its own page. */
   onAdded: (id: string, goesOn: boolean) => void;
   onOpen: (id: string) => void;
   onClose: () => void;
 }) {
-  const where = useWhereNew(revision, beside, round);
   const draft = useNewDraft();
+  const beside = draft?.isBack ? draft.beside : besideIt;
+  const where = useWhereNew(revision, beside, round);
   const [last, setLast] =
     useState<Pick<NewDraft, "kind" | "group" | "isPlanned">>();
   // A new one until it has words.
@@ -84,7 +89,7 @@ export function NewLine({
     [trouble, setTrouble] = useState("");
   const waits = useSavingWaits();
   const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => field.current?.focus(), []);
+  useEffect(() => field.current?.focus(), [asked]);
   const id = useId();
   const goOn = useRef(false);
   const alike = useLooksLike(now.words);
@@ -93,7 +98,7 @@ export function NewLine({
     setTrouble("");
     setWaiting(false);
     // Without words there is no draft: what was chosen holds all the same.
-    const next = { ...now, ...change };
+    const next = { ...now, beside, ...change };
     setLast({
       kind: next.kind,
       group: next.group,
@@ -101,6 +106,10 @@ export function NewLine({
     });
     keepNewDraft(next);
   };
+  function close() {
+    leaveNewDraft();
+    onClose();
+  }
   const isPlaceKnown = into !== undefined;
   /** Adds it, once it is known where it goes. */
   function add(goesOn = false) {
@@ -212,7 +221,7 @@ export function NewLine({
         if (event.key !== "Escape" || isSaving) return;
         // What was written stays for when it is opened again.
         event.stopPropagation();
-        onClose();
+        close();
       }}
     >
       <StateMark state={shownItemState("planned", now.kind)}>{""}</StateMark>
@@ -339,7 +348,7 @@ export function NewLine({
         <Button
           onClick={(event) => {
             // The second press of a double click was not meant for this.
-            if (event.detail < 2) onClose();
+            if (event.detail < 2) close();
           }}
         >
           Close

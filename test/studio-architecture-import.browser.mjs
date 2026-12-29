@@ -490,9 +490,8 @@ try {
   await openHistory(page);
   await expect(page.getByLabel("Stored revision")).toHaveValue(await headNow());
   await page.getByRole("button", { name: "List", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Change status", exact: true }),
-  ).toBeDisabled();
+  // It stays there while it is looked up.
+  await expect(openRecord).toBeVisible();
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page
     .locator(".architecture-rows .architecture-row")

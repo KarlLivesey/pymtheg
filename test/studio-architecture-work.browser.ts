@@ -362,7 +362,14 @@ try {
     ),
   ).toBeVisible();
   assert.equal((await stored()).item.status, "proposed");
-  await page.getByRole("button", { name: "Throw it away" }).click();
+  // What was refused goes on where it was, from "change it" as well.
+  await page
+    .getByRole("group", { name: "What to do next" })
+    .getByRole("button", { name: "change it" })
+    .click();
+  const wordsAgain = page.getByLabel("title", { exact: true });
+  await expect(wordsAgain).toHaveValue("Words that are refused");
+  await wordsAgain.press("Escape");
   // Nor does the server go back over it.
   const theirs = await stored();
   await assert.rejects(

@@ -54,7 +54,7 @@ import { Notice } from "./ui/Notice";
 import { useArchitectureAddress } from "./useArchitectureAddress";
 import { NewLine } from "./plan/NewLine";
 import { NoRecords } from "./plan/NoRecords";
-import { beginNewDraft } from "./plan/new-draft";
+import { beginNewDraft, leaveNewDraft } from "./plan/new-draft";
 import { showOf, viewOf, type ViewRequest } from "./usePlaces";
 import { readAddress, type Address } from "./address";
 import { nextMoment } from "./moments";
@@ -516,8 +516,9 @@ export function ArchitectureView({
   // A graph save returns to the graph before this view finishes refreshing.
   // The next edit waits for that revision. Only an existing edit takes priority.
   const blockedByEdit = editOpen || !!draft.restored;
+  const graphDue = !!openRecord?.action && openRecord.count !== graphAsk;
   const shownNotice =
-    openRecord?.action && busy && !blockedByEdit
+    graphDue && (busy || hasMoved || overviewPending) && !blockedByEdit
       ? "The line for it opens once the plan is read again…"
       : isHeld
         ? planningActionHelp
@@ -614,8 +615,9 @@ export function ArchitectureView({
     (ask?.address.view === "plan" && ask.address.show !== "map");
   // Back to the map from the line it opened: what was written waits there.
   const leaveGraphEditor = useEffectEvent(() => {
-    if (readAddress(location.hash)?.show === "map" && isNew?.ofMap)
-      setIsNew(null);
+    if (readAddress(location.hash)?.show !== "map" || !isNew?.ofMap) return;
+    leaveNewDraft();
+    setIsNew(null);
   });
   useEffect(() => {
     const went = () => leaveGraphEditor();
@@ -658,7 +660,6 @@ export function ArchitectureView({
     if (next === "changes" && to.with && to.with !== baseline)
       compareWith(at.id, to.with);
   }
-  const graphDue = !!openRecord?.action && openRecord.count !== graphAsk;
   const recordDue =
     !!openRecord && !openRecord.action && openRecord.count !== recordAsk;
   // What is open is only read again: it is here, and its address with it.
@@ -724,13 +725,15 @@ export function ArchitectureView({
       <NewLine
         revision={index?.id ?? ""}
         beside={isNew.beside}
+        asked={isNew}
         round={planningChange.count}
         onAdded={(id, goesOn) => {
           if (isNew.ofMap && !goesOn) {
             setIsNew(null);
             // Who has gone on by the time of the answer stays where they are.
             onGraphEditorClosed(isNew.ofMap, id, moves() !== isNew.at);
-            void load().catch(failed);
+            // And keep what they opened there.
+            showNewest();
             return;
           }
           // Beside the list it opens; in its place it would take the line away
@@ -830,7 +833,7 @@ export function ArchitectureView({
           }
         >
           {visible
-            ? "This is an earlier version of the plan. An edit here goes into the current one, if the record has not changed since."
+            ? "This is an earlier version of the plan. Go back to the current one to change something."
             : "The list and the documents show an earlier version of the plan. This is the current one."}
         </Notice>
       )}
@@ -1329,11 +1332,11 @@ export function ArchitectureView({
                   planBlocked={planBlocked}
                   editBlocked={planBlocked || naming}
                   startPlanning={startPlanning}
-                  onPropose={({ id, key, name, owner }) => {
+                  onPropose={({ id, key, owner }) => {
                     // Refused, it leaves no words for the next one.
                     if (planningActionHelp) return begin();
                     beginNewDraft(`Change ${key}`, "decision", {
-                      changes: { id, name, owner, revision: index.id },
+                      changes: { id, name: key, owner, revision: index.id },
                     });
                     begin();
                   }}

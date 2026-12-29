@@ -17,14 +17,23 @@ export interface NewDraft extends SentDraft {
   changes?:
     | { id: string; name: string; owner: string; revision: string }
     | undefined;
+  /** Asked for as this kind, before it has words. */
+  isAsked?: boolean | undefined;
+  /** The record that was open as it was written. */
+  beside?: string | undefined;
+  /** It was behind another one: it goes on where it was begun. */
+  isBack?: boolean | undefined;
   /** Begun before this one and not added. */
   others?: readonly NewDraft[];
 }
 const drafts = draftsIn<NewDraft>("new-record", {
-  isGone: ({ words, parent, changes, others }) =>
-    !words && !parent && !changes && !others?.length,
+  isGone: ({ words, isAsked, parent, changes, others }) =>
+    !words && !isAsked && !parent && !changes && !others?.length,
   // Without a key it is of a Studio before there were keys.
-  asLeft: (draft) => ({ ...draft, key: draft.key ?? crypto.randomUUID() }),
+  asLeft: (draft) =>
+    draft.words || draft.others?.length
+      ? { ...draft, key: draft.key ?? crypto.randomUUID() }
+      : undefined,
 });
 const of = "";
 export const useNewDraft = () => drafts.useDraft(of);
@@ -50,6 +59,7 @@ export function beginNewDraft(
     words,
     kind,
     ...belongs,
+    isAsked: !words,
     isPlanned: true,
     key: crypto.randomUUID(),
     others: "key" in now && now.words ? [now, ...others] : others,
@@ -61,7 +71,7 @@ export function turnNewDrafts() {
   const [next, ...rest] = others;
   if (!next) return;
   const last = "words" in now && now.words ? [now] : [];
-  keepNewDraft({ ...next, others: [...rest, ...last] });
+  keepNewDraft({ ...next, isBack: true, others: [...rest, ...last] });
 }
 /** Takes the one with this key out of the line; what was begun before it comes
  * back. */
@@ -76,8 +86,13 @@ export function endNewDraft(key: string) {
     return;
   }
   const [next, ...rest] = draft.others ?? [];
-  if (next) keepNewDraft({ ...next, others: rest });
+  if (next) keepNewDraft({ ...next, isBack: true, others: rest });
   else drafts.drop(of, draft);
+}
+/** The line is closed: without words nothing was begun. */
+export function leaveNewDraft() {
+  const draft = drafts.now(of);
+  if (draft && !draft.words.trim()) endNewDraft(draft.key);
 }
 /** What was sent as `title` with this key is settled. Words that are others by
  * now are of another record: they stay, with a key of their own. True where

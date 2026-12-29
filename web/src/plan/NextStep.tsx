@@ -46,7 +46,6 @@ export function NextStep({
   stands: { waitsFor, waits },
   accept,
   blocked,
-  onReword,
   inspect,
   goTo,
   pressAt,
@@ -58,8 +57,6 @@ export function NextStep({
   accept: () => void;
   /** Nothing can be kept on this page now. */
   blocked: boolean;
-  /** Opens its title where it stands. */
-  onReword: () => void;
   inspect: (id: string) => Promise<void>;
   /** Leads to a part further down. */
   goTo: (what: string, or?: string) => void;
@@ -85,6 +82,12 @@ export function NextStep({
    * everything. */
   const saves = (words: string, onPress: () => void) =>
     savingWaits ? words : press(words, onPress, blocked);
+  /** As its pencil does; or, open already, leads there. */
+  const reword = () =>
+    pressAt(
+      '[data-field="title"] [aria-label="Change title"]',
+      '[data-field="title"] textarea',
+    );
   const heading = "#record-code-links";
   const toCode = (words: string, link: string) =>
     press(words, () => goTo(`[data-link="${CSS.escape(link)}"]`, heading));
@@ -220,13 +223,12 @@ export function NextStep({
         return next.again ? (
           <>
             Its wording changed since it was accepted:{" "}
-            {saves("accept it again", accept)}, or{" "}
-            {saves("change it", onReword)}.
+            {saves("accept it again", accept)}, or {saves("change it", reword)}.
           </>
         ) : (
           <>
             To be decided: {saves("accept it", accept)}, or{" "}
-            {saves("change it", onReword)} first.
+            {saves("change it", reword)} first.
           </>
         );
       case "settle":

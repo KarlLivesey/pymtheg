@@ -727,7 +727,6 @@ export function Inspector({
             stands={stands}
             accept={() => keep("status", "accepted", ownStatus)}
             blocked={!!notNow}
-            onReword={() => beginEdit(editOf(entity.id, "title"), own.title)}
             inspect={inspect}
             goTo={goTo}
             pressAt={pressAt}
@@ -968,6 +967,12 @@ export function Inspector({
               label: "What it needs",
               onSelect: () => setAsked((now) => ({ ...now, needs: true })),
             },
+            // Else that stands on the page, as something to say.
+            question &&
+              !acceptance && {
+                label: "When it is done",
+                onSelect: () => begin("acceptance"),
+              },
             !parent && {
               label: "What it is part of",
               onSelect: () => beginEdit(parentOf, ""),

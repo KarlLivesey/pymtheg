@@ -32,8 +32,7 @@ try {
   await page.clock.install();
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await openMap(page);
-  await page.getByRole("button", { name: "Add module", exact: true }).click();
+  await draftInForm(page, app.service, "", { title: "Begun before" });
   let started;
   const ready = new Promise((r) => (started = r)),
     gate = new Promise((r) => (release = r));
@@ -483,9 +482,13 @@ try {
   );
   await link("Plan").click();
   await expect(page).toHaveURL(/#view=plan$/);
+  // Nor does it close what was opened meanwhile.
+  await row("First record").click();
+  await expect(opened("First record")).toBeVisible();
   saving.answer();
   await expect(row("Added from the map")).toHaveCount(1);
-  await expect(page).toHaveURL(/#view=plan$/);
+  await expect(opened("First record")).toBeVisible();
+  await expect(page).toHaveURL(/#view=plan&record=plan:R1$/);
   await expect(
     page.getByRole("region", { name: "Map of the plan", exact: true }),
   ).toHaveCount(0);
@@ -496,7 +499,6 @@ try {
     id: "v1",
     items: [{ item: "R2" }],
   });
-  await row("First record").click();
   await draftInForm(page, app.service, "R1");
   await expect(form).toHaveValue("First record");
   await expect(page).toHaveURL(/#view=plan&record=plan:R1&edit=1$/);

@@ -242,6 +242,7 @@ try {
     .locator(".architecture-detail")
     .getByLabel("title", { exact: true });
   await expect(itsTitle).toBeFocused();
+  await expect(page.getByLabel("Kind", { exact: true })).toHaveValue("module");
   await itsTitle.fill("Pricing rules");
   await itsTitle.press("Enter");
   await expect(page.getByText(/^Changed the title of /)).toBeVisible();

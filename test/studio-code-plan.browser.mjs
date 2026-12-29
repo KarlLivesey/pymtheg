@@ -649,11 +649,13 @@ try {
   await expect(called).toBeFocused();
   await expect(called).toBeInViewport({ ratio: 1 });
   await called.fill("Round the total");
-  // Hold Architecture's background read while adding the next function.
-  const refresh = Promise.withResolvers();
-  await interceptFirst(page, "**/api/architecture/record?*", async (route) => {
+  // Hold the reading of the plan while adding the next function.
+  const refresh = Promise.withResolvers(),
+    plan = /\/api\/architecture\?summary=1/;
+  await page.route(plan, async (route) => {
     await refresh.promise;
-    await route.continue();
+    // One that a later reading ended is gone by now.
+    await route.continue().catch(() => {});
   });
   await called.press("Enter");
   await expect(
@@ -667,6 +669,7 @@ try {
     page.getByText("The line for it opens once the plan is read again…"),
   ).toBeVisible();
   refresh.resolve();
+  await page.unroute(plan);
   await expect(called).toBeFocused();
   await expect(called).toHaveValue("");
   await newLine.getByRole("button", { name: "Close", exact: true }).click();

@@ -521,6 +521,13 @@
   flex-basis: 100%;
   margin-left: 22px;
 }
+/* What records and documents say is prose, and no code. */
+.architecture-detail .target-change pre {
+  font: inherit;
+}
+.target-change + .link-changed {
+  margin-top: var(--space-2);
+}
 .architecture-detail .target-change p {
   margin: var(--space-1) 0 0;
 }
