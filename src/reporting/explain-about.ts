@@ -25,30 +25,14 @@ const inWords = ["two", "three", "four", "five"];
 function repeatedCall({
   calls,
   places,
-  loop,
-  atMost,
   isSame,
 }: AboutOf<"repeated-call">): Said {
-  const one = places === 1;
-  const most =
-    atMost === undefined
-      ? ""
-      : `, up to ${many(atMost, "time", "times")}${one ? "" : " in all"}`;
-  const where = !one
-    ? `in ${inWords[places - 2] ?? places.toLocaleString("en")} places in the same words`
-    : loop?.eachRound
-      ? "again each time round"
-      : "in a loop";
   return {
-    title: `${calls} is asked for ${where}${most}`,
+    title: `${calls} is asked for ${places === 1 ? "in a loop" : `in ${inWords[places - 2] ?? places.toLocaleString("en")} places in the same words`}`,
     why: isSame
-      ? "It is given the same each time, and the design says that the answer to the same stays the same."
+      ? "It is given the same each time, and the design says that the same input always gets the same answer."
       : "The check does not know whether its answers can differ.",
-    nextStep: isSame
-      ? one
-        ? "Ask once, outside of the loop, and keep the answer."
-        : "Where more than one of them is reached, ask once and keep the answer."
-      : "Look whether one answer would do.",
+    nextStep: "Look whether one answer would do.",
   };
 }
 

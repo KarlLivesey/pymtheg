@@ -43,13 +43,9 @@ interface AboutByCode {
   W001: {
     kind: "repeated-call";
     calls: string;
-    /** In how many places the flow writes it in the same words. */
+    /** In how many places the flow writes it in the same words; where it is
+     * one, that stands in a loop. */
     places: number;
-    /** One of them stands in a loop, and is reached in every round of it. */
-    loop?: { eachRound: boolean };
-    /** The most times that all the places together can ask in one run, where
-     * loops make it more than one for each. */
-    atMost?: number;
     /** It is given the same and answers the same, each time. */
     isSame: boolean;
   };

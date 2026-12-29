@@ -180,20 +180,6 @@
             },
             "isSame": {
               "type": "boolean"
-            },
-            "loop": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["eachRound"],
-              "properties": {
-                "eachRound": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "atMost": {
-              "type": "integer",
-              "minimum": 1
             }
           }
         },

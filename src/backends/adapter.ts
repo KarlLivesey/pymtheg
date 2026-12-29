@@ -369,7 +369,7 @@ export async function runBackend(
           ...(violation
             ? {
                 events: validation!.events,
-                states: displayTrace(model, verdict.trace!, declared),
+                states: displayTrace(model, verdict.trace!),
                 sourceReplay: true,
                 ...(isDeadlockCheck ? { stops: true } : {}),
                 ...(domain
@@ -492,7 +492,7 @@ export async function runBackend(
         ...(violation
           ? {
               events: validation!.events,
-              states: displayTrace(model, verdict.trace!, declared),
+              states: displayTrace(model, verdict.trace!),
               ...(verdict.loopsTo === undefined
                 ? { stops: true }
                 : { loopsTo: verdict.loopsTo }),

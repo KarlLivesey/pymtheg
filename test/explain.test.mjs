@@ -107,7 +107,7 @@ const saidOf = [
   [
     "W001",
     "op price() -> Unit effects(remote.Prices) cost calls exact 1; flow quote(N: Nat) -> Unit bound N <= 200 effects(remote.Prices) { for i in N { for j in 3 { call price(); } } }",
-    "price is asked for again each time round, up to 600 times",
+    "price is asked for in a loop",
     "The check does not know whether its answers can differ.",
   ],
   // The same words, and not the same input.
@@ -123,35 +123,40 @@ const saidOf = [
     `${price} flow quote(ok: Bool) -> Unit { if ok { call price(); } else { call price(); } }`,
     written,
   ],
-  // The most is of all its loops, and nothing is said where one is not known.
+  // How often is not said: a round can end early, and a cancel can add some.
   [
     "W001",
     `${price} flow quote() -> Unit { for i in 2 { call price(); } for j in 5 { call price(); } }`,
-    `${written}, up to 7 times in all`,
+    written,
+  ],
+  // What only looks alike to the check is not written the same.
+  [
+    "W001",
+    'op show<T>(value: T) -> Unit stable; flow main() -> Unit { call show(1); call show("1"); call show("1"); }',
+    "show is asked for in two places in the same words",
   ],
   [
     "W001",
-    `${price} flow quote(n: Nat) -> Unit { for i in 2 { call price(); } for j in n { call price(); } }`,
-    written,
+    "op show(xs: List<Nat>) -> Unit stable; flow main(xs: List<Nat>) -> Unit requires xs.count > 1 { call show(xs[..1]); call show(xs[1..]); call show(xs[1..]); }",
+    "show is asked for in two places in the same words",
   ],
-  // Not in every round.
   [
     "W001",
     `${price} flow quote(ok: Bool) -> Unit { for i in 3 { if ok { call price(); } } }`,
-    "price is asked for in a loop, up to 3 times",
+    "price is asked for in a loop",
   ],
   // It is given the same each time, which the check does not see.
   [
     "W001",
     `${priceOf} flow main() -> Unit { let key = 1; for i in 3 { call price(key); } }`,
-    "price is asked for again each time round, up to 3 times",
+    "price is asked for in a loop",
     "The check does not know whether its answers can differ.",
   ],
   [
     "W001",
     `${priceOf} flow main(key: Nat) -> Unit { for i in 3 { call price(key); } }`,
-    "price is asked for again each time round, up to 3 times",
-    "It is given the same each time, and the design says that the answer to the same stays the same.",
+    "price is asked for in a loop",
+    "It is given the same each time, and the design says that the same input always gets the same answer.",
   ],
   [
     "B018",
@@ -187,8 +192,9 @@ test("what a finding is about is said as far as the check knows it", async () =>
   );
   const root = await mkdtemp(join(tmpdir(), "pym-said-"));
   try {
-    const path = join(root, "main.pym");
-    for (const [code, source, title, why] of saidOf) {
+    const path = join(root, "main.pym"),
+      told = [];
+    for (const [code, source, , why] of saidOf) {
       await writeFile(path, source);
       const { report, ir } = analyseFile(path);
       const [entry] = ir.declarations.filter((d) => d.kind === "machine");
@@ -211,17 +217,24 @@ test("what a finding is about is said as far as the check knows it", async () =>
         said = report.diagnostics
           .filter((one) => one.code === code)
           .map((one) => present(one));
-      assert.deepEqual(
-        said.map((one) => one.title),
-        [title],
+      told.push([
+        code,
         source,
-      );
-      if (why) assert.equal(said[0].why, why);
+        said.map((one) => one.title).join(),
+        ...(why ? [said[0]?.why] : []),
+      ]);
       const sent = JSON.parse(json(report));
       assert.equal(valid(sent), true, JSON.stringify(valid.errors));
-      sent.diagnostics.find((one) => one.about).about = { kind: "broken-rule" };
-      assert.equal(valid(sent), false);
+      const some = sent.diagnostics.find((one) => one.about);
+      if (some) some.about = { kind: "broken-rule" };
+      assert.equal(valid(sent), !some);
+      // The report keeps the states as they were tried: two steps of 5min.
+      const [state] =
+        report.results.find((r) => r.outcome === "counterexample")
+          ?.witnessOrDerivation.states ?? [];
+      if (state?.values.delay) assert.equal(state.values.delay, 2n);
     }
+    assert.deepEqual(told, saidOf);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
