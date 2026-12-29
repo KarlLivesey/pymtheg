@@ -1,0 +1,210 @@
+/* SPDX-License-Identifier: MIT */
+/* The steps of a design: sentences, one under the other, and no boxes. */
+.steps-of {
+  max-width: 62rem;
+  margin-bottom: var(--space-6);
+}
+.steps-of:not(.is-flow) {
+  margin-bottom: var(--space-1);
+}
+.steps-of > h3 {
+  margin: 0 0 var(--space-1);
+  font: 500 var(--text-title) / 1.25 var(--title);
+}
+.steps-of p {
+  margin: 0 0 var(--space-2);
+}
+.step-part ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Within another step: set in, under its words. */
+.step > .step-part {
+  padding-left: calc(1.6rem + var(--space-3));
+}
+/* What happens in each case, beside the case where there is room. */
+@media (min-width: 701px) {
+  .step-part:has(> .step-when) {
+    display: grid;
+    grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
+    border-bottom: 1px solid var(--line);
+  }
+  .step-part:has(> .step-when) > :not(.step-when) {
+    grid-column: 2;
+  }
+  .steps-of .step-part > .step-when {
+    margin: 0;
+    padding: var(--space-1) 0;
+  }
+}
+.step-when {
+  padding: var(--space-1) 0;
+  color: var(--ink-2);
+}
+/* It belongs to what comes after it. */
+.steps-of .step-when {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+.step-when strong {
+  color: var(--ink);
+}
+.step-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+  text-align: left;
+}
+.step-row > i {
+  flex: none;
+  width: 1.6rem;
+  color: var(--ink-2);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.step-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.step-row strong,
+.step-row b {
+  font-weight: 600;
+}
+.step-row:hover {
+  background: var(--surface-2);
+}
+.step-row code,
+.step-when code {
+  font-size: var(--text-caption);
+}
+.step-row code.is-long {
+  display: block;
+  padding: var(--space-1) 0;
+}
+.step-row mark {
+  background: none;
+  color: inherit;
+}
+.step.is-chosen {
+  border-radius: var(--corner);
+  background: var(--selection);
+}
+.step.is-chosen > .step-part {
+  background: var(--surface);
+}
+.step.is-chosen > .step-row:hover {
+  background: none;
+}
+.step.is-open-question {
+  margin: var(--space-1) 0;
+  padding: var(--space-1) 0;
+  border-radius: var(--corner);
+  background: var(--lichen-bg);
+}
+.step.is-open-question > .step-row,
+.step.is-chosen > .step-row {
+  padding-right: var(--space-3);
+}
+.step-decide {
+  margin: var(--space-1) 0 var(--space-2) calc(1.6rem + var(--space-3));
+}
+.step-detail,
+.step > .finding-rows,
+.step > .visual-note {
+  margin-left: calc(1.6rem + var(--space-3));
+}
+.step-detail {
+  padding: 0 var(--space-3) var(--space-3) 0;
+}
+.step-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+.step-fields > div {
+  flex: 0 1 14rem;
+  min-width: 0;
+}
+.step-change {
+  color: var(--ink-2);
+}
+.step-change > summary {
+  cursor: pointer;
+}
+.is-open-question .step-fields > div {
+  flex-basis: 100%;
+}
+.step-links,
+.step-answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-2) 0;
+}
+.step-add {
+  padding: var(--space-1) 0 var(--space-2) calc(1.6rem + var(--space-3));
+  color: var(--ink-2);
+}
+.step-add > details {
+  display: inline-block;
+  vertical-align: top;
+}
+.step-add summary::marker {
+  content: "";
+}
+.step-stands:not(:empty) {
+  max-width: 62rem;
+  margin-bottom: var(--space-4);
+}
+.step-stands .results-head {
+  padding: 0;
+  border: 0;
+}
+.step-add summary {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  list-style: none;
+  color: var(--action);
+  cursor: pointer;
+}
+.visual-note {
+  margin: var(--space-1) 0;
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  white-space: pre-wrap;
+}
+.step-status:not(:empty),
+.step-changed {
+  margin: 0 0 var(--space-3);
+  color: var(--ink-2);
+}
+@media (max-width: 700px) {
+  .step-row {
+    padding-block: var(--space-2);
+  }
+  /* The name of an operation or a rule begins the line. */
+  .steps-of > .step-row {
+    display: block;
+  }
+  .steps-of > .step-row > b {
+    margin-right: var(--space-2);
+  }
+  .step > .step-part {
+    padding-left: var(--space-4);
+  }
+  .step-fields > div {
+    flex-basis: 100%;
+  }
+  .step-links .text-link {
+    min-height: 40px;
+  }
+}

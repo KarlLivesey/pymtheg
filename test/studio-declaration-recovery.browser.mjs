@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs, finding, showSide } from "./studio-places.ts";
+import { editAs, finding, showSide, stepsOf } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-declaration-restart-"));
 const original =
@@ -32,8 +32,8 @@ try {
   console.log("Loaded Studio");
   await expect(page.locator(".statusbar")).toContainText("completed");
   console.log("Initial check completed");
-  await editAs(page, "Blocks");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
+  await editAs(page, "Steps");
+  const blocks = stepsOf(page);
   const dialog = page.getByRole("dialog", {
     name: "Add to this design",
     exact: true,
@@ -98,8 +98,8 @@ try {
     .click();
   await expect(dialog).toHaveCount(0);
   console.log("Resource added");
-  const steps = blocks.getByRole("region", { name: "Steps", exact: true });
-  await steps.getByText("Add a step", { exact: true }).click();
+  const steps = blocks.getByRole("group", { name: "Steps", exact: true });
+  await steps.getByText("Add a step at the end", { exact: true }).click();
   await steps
     .getByLabel("Resource to create", { exact: true })
     .selectOption("Connection");

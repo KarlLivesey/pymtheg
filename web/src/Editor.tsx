@@ -162,11 +162,13 @@ function clearOfPageEdge(view: EditorView, { head }: { head: number }) {
   // The editor's own scrolling goes on.
   return false;
 }
+export interface EditHistory {
+  canUndo: boolean;
+  canRedo: boolean;
+}
 export interface CaretPlace {
   line: number;
   column: number;
-  canUndo: boolean;
-  canRedo: boolean;
   /** Something was found in a line that is as it was checked. */
   hasMark: boolean;
 }
@@ -200,6 +202,7 @@ export function Editor(props: {
   onGoTo: (finding: Finding) => void;
   faultMessage: (message: OpenMessage, close: () => void) => ReactNode;
   onCursor: (offset: number, place: CaretPlace) => void;
+  onHistory: (history: EditHistory) => void;
   hover: (offset: number) => string | null;
   onActions?: (actions: EditorActions | null) => void;
 }) {
@@ -241,6 +244,11 @@ export function Editor(props: {
       move(from, backwards, editor.state.doc.lineAt(from).from);
       return true;
     }
+    const tellHistory = (state: EditorState) =>
+      latest.current.onHistory({
+        canUndo: undoDepth(state) > 0,
+        canRedo: redoDepth(state) > 0,
+      });
     const config = {
       doc,
       selection: {
@@ -404,14 +412,13 @@ export function Editor(props: {
             )
           )
             isCaretKept.current = true;
+          if (update.docChanged) tellHistory(update.state);
           if (update.selectionSet || update.docChanged) {
             const { from } = update.state.selection.main;
             const line = update.state.doc.lineAt(from);
             latest.current.onCursor(from, {
               line: line.number,
               column: from - line.from + 1,
-              canUndo: undoDepth(update.state) > 0,
-              canRedo: redoDepth(update.state) > 0,
               hasMark: !!faultFrom(update.state, from, false),
             });
           }
@@ -553,6 +560,8 @@ export function Editor(props: {
       requestAnimationFrame(keepInSight);
     });
     room.observe(scroller);
+    // A file one comes back to has what was done in it before.
+    tellHistory(editor.state);
     latest.current.onActions?.({
       find: () => {
         openSearchPanel(editor);

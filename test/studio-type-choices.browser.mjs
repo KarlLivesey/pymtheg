@@ -28,7 +28,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await editAs(page, "Blocks");
+  await editAs(page, "Steps");
   await page
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();

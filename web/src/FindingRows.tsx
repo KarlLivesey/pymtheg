@@ -8,6 +8,7 @@ import {
   type FindingPlace,
 } from "../../src/reporting/finding-list";
 import { basename } from "./app-helpers";
+import "./finding-rows.css";
 
 const firstGroups = 5,
   firstPlaces = 4,

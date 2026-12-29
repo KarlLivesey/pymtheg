@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { evaluateScalar } from "../shared/scalar-expression.js";
 import { hash } from "../shared/identity.js";
-import { describeShape } from "./shape-description.js";
-import { valueShape, guidedShapeLimits } from "./shapes.js";
 import type { ProjectIR, Type } from "../semantic/core.js";
 import { callable, variants, compatible } from "../semantic/core.js";
 import { nodeKey, wildcard, type Stmt } from "../language/ast.js";
+import { sentencesOf, type Sentence } from "../reporting/step-sentence.js";
 import type { Span } from "../shared/identity.js";
 import type {
   BlockDocument,
@@ -19,9 +18,9 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
   if (!source) throw Error("Check this file before opening its blocks.");
   const text = source.text;
   let ownerResult: Type | undefined;
-  const shapeBudget = { remaining: guidedShapeLimits.perRun };
   let remaining = 1200,
     truncated = false;
+  const says = sentencesOf(ir);
   const slice = (s: Span) => text.slice(s.start, s.end);
   const field = (
     id: string,
@@ -79,8 +78,10 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
     label: string,
     span: Span,
     statements: Stmt[],
+    when?: Sentence,
   ): BlockSection {
     const blocks: DesignBlock[] = [];
+    let branches = 0;
     // One reverse pass per scope; nested scopes are considered independently.
     const handledCalls = new Set<Stmt>();
     const consumed = new Set<string>();
@@ -106,6 +107,8 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         break;
       }
       const projected = project(statement, `${id}/${index}`);
+      if (statement.kind === "branch")
+        projected.says = [{ kind: "word", text: `Branch ${++branches}` }];
       if (projected.callResult)
         projected.callResult.hasOutcomeStep = handledCalls.has(statement);
       blocks.push(projected);
@@ -117,6 +120,12 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         ? [
             {
               name: binding.name,
+              // Those of the block around it are there from the first step on.
+              from:
+                binding.span.file === file && binding.span.start >= span.start
+                  ? statements.filter((s) => s.span.start <= binding.span.start)
+                      .length
+                  : 0,
               resource: resource.name,
               states: resource.states.slice(0, 100),
               stateCount: resource.states.length,
@@ -127,6 +136,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
     return {
       id,
       label,
+      ...(when && { says: when }),
       span,
       blocks,
       resources,
@@ -142,6 +152,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
       fields: [],
       sections: [],
       summary: "",
+      says: says.ofStatement(s),
     };
     const f = (
       label: string,
@@ -154,7 +165,6 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
       );
     switch (s.kind) {
       case "for":
-        b.title = `Repeat · ${s.name}`;
         f(
           "Number of repetitions",
           s.count.span,
@@ -166,7 +176,6 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
           );
         break;
       case "parallel":
-        b.title = s.each ? `Run for each · ${s.each.name}` : "Run together";
         if (s.each) f("Elements", s.each.count.span);
         if (s.bodySpan)
           b.sections.push(
@@ -181,7 +190,6 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
           );
         break;
       case "branch":
-        b.title = "Branch";
         if (s.bodySpan)
           b.sections.push(
             section(
@@ -193,17 +201,13 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
           );
         break;
       case "send":
-        b.title = `Send on ${s.channel}`;
         f("Value", s.value.span, "Waits while the channel is full.");
         break;
       case "close":
-        b.title = `Close ${s.channel}`;
         break;
       case "recv":
-        b.title = `Receive ${s.name} from ${s.channel}`;
         break;
       case "select":
-        b.title = "Select";
         for (const [i, arm] of s.arms.entries())
           if (arm.bodySpan)
             b.sections.push(
@@ -214,11 +218,11 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
                   : `Send on ${arm.channel}`,
                 arm.bodySpan,
                 arm.body,
+                says.ofSelectArm(arm),
               ),
             );
         break;
       case "retry":
-        b.title = `Retry on ${s.outcome}`;
         f("Maximum attempts", s.count.span);
         if (s.bodySpan)
           b.sections.push(
@@ -226,7 +230,6 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
           );
         break;
       case "if":
-        b.title = "Decide";
         f(
           "When this is true",
           s.test.span,
@@ -235,10 +238,13 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         if (s.yesSpan)
           b.sections.push(section(id + "/yes", "Then", s.yesSpan, s.yes));
         if (s.noSpan)
-          b.sections.push(section(id + "/no", "Otherwise", s.noSpan, s.no));
+          b.sections.push(
+            section(id + "/no", "Otherwise", s.noSpan, s.no, [
+              { kind: "word", text: "Otherwise" },
+            ]),
+          );
         break;
       case "match":
-        b.title = "Handle each outcome";
         f("Outcome to inspect", s.expr.span);
         for (const [i, a] of s.arms.entries())
           if (a.bodySpan)
@@ -250,12 +256,11 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
                   : a.tag + (a.binding ? ` · ${a.binding}` : ""),
                 a.bodySpan,
                 a.body,
+                says.ofOutcome(a),
               ),
             );
         break;
       case "invoke": {
-        b.title = `Call ${s.name}`;
-        b.summary = s.binding ? `Keep the result as ${s.binding}` : "";
         const target = ir.symbols.get(
           ir.info.get(nodeKey(s.span))?.target ?? "",
         );
@@ -312,49 +317,39 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         break;
       }
       case "let":
-        b.title = `Keep a value · ${s.name}`;
         f("Value", s.expr.span);
         break;
       case "while":
-        b.title = "Repeat while this holds";
         f("Condition", s.test.span);
         if (s.bound) f("At most", s.bound.span);
         if (s.bodySpan)
           b.sections.push(section(id + "/body", "Repeat", s.bodySpan, s.body));
         break;
       case "assign":
-        b.title = `Change a value · ${s.name}`;
         f("New value", s.expr.span);
         break;
       case "try":
-        b.title = `Keep the success value or pass on the error · ${s.name}`;
         f("Outcome", s.expr.span);
         break;
       case "return":
-        b.title = "Return a result";
         f("Result", s.expr.span);
         break;
       case "propagate":
-        b.title = "Pass on the outcome";
         f("Outcome", s.expr.span);
         break;
       case "assert":
-        b.title = "Require this to hold";
         f("Condition", s.expr.span);
         break;
       case "unknown":
-        b.title = "Open question";
         if (s.reasonSpan)
           f(
             "What still needs deciding?",
             s.reasonSpan,
-            "This remains an explicit gap in the design until resolved.",
+            "It stays open until a step takes its place.",
             "text",
           );
         break;
       case "own":
-        b.title = `Create ${s.resource} · ${s.name}`;
-        b.summary = "This creates a cleanup obligation.";
         if (s.nameSpan)
           f(
             "Resource name",
@@ -369,14 +364,10 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
           );
         break;
       case "move":
-        b.title = `Transfer ownership · ${s.name}`;
-        b.summary =
-          "The receiver and its cleanup responsibility still need to be specified; a bare transfer stays unresolved.";
         if (s.nameSpan)
           f("Resource name", s.nameSpan, "The owned resource to transfer.");
         break;
       case "transition": {
-        b.title = `Change ${s.name} to ${s.state}`;
         if (s.nameSpan)
           f(
             "Resource name",
@@ -424,12 +415,14 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
     if (callable(d)) {
       b.canAddCancellation = d.kind === "flow" && !d.cancel;
       ownerResult = ir.types.get(nodeKey(d.result.span));
-      b.summary = `${d.params.map((p) => `${p.name}: ${describeShape(valueShape(ir, ir.types.get(nodeKey(p.type.span)), shapeBudget))}`).join(" · ") || "No inputs"} → ${describeShape(valueShape(ir, ir.types.get(nodeKey(d.result.span)), shapeBudget))}`;
+      b.says = says.ofCallable(d);
       if (d.bodySpan && d.body)
         b.sections.push(section(id + "/body", "Steps", d.bodySpan, d.body));
       if (d.cancelSpan && d.cancel)
         b.sections.push(
-          section(id + "/cancel", "If cancelled", d.cancelSpan, d.cancel),
+          section(id + "/cancel", "If cancelled", d.cancelSpan, d.cancel, [
+            { kind: "word", text: "If it is cancelled" },
+          ]),
         );
       if (d.expr)
         b.fields.push(
@@ -442,9 +435,17 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         );
     } else {
       b.summary = {
-        type: "Data shape",
-        resource: "Resource lifecycle",
-        machine: "Finite event model",
+        type:
+          d.kind === "type" && d.fields
+            ? `Holds ${d.fields.map(({ name }) => name).join(", ")}`
+            : d.kind === "type" && d.variants.length
+              ? `Can be ${d.variants.map(({ name }) => name).join(" or ")}`
+              : "Data shape",
+        resource:
+          d.kind === "resource"
+            ? `Begins ${d.initial}, ends ${d.terminal.join(" or ")}`
+            : "",
+        machine: "Machine",
         interface: "Required operations",
         impl: "Implementation",
       }[d.kind];

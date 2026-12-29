@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs } from "./studio-places.ts";
+import { editAs, openStep, stepsOf } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-save-basics-"));
 let app, browser;
@@ -37,8 +37,9 @@ try {
   }
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await editAs(page, "Blocks");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
+  await editAs(page, "Steps");
+  const blocks = stepsOf(page);
+  await openStep(blocks, "Give back");
   await blocks.getByLabel("Result", { exact: true }).fill("2");
   const save = page.waitForResponse((r) => r.url().endsWith("/api/save"));
   await page.keyboard.press("ControlOrMeta+s");
@@ -84,12 +85,7 @@ try {
   await expect(page.locator(".statusbar")).toContainText("No unsaved draft");
   await expect
     .poll(() =>
-      page.evaluate(
-        () =>
-          !!document.activeElement?.closest(
-            '[aria-label="Visual block editor"]',
-          ),
-      ),
+      page.evaluate(() => !!document.activeElement?.closest(".block-editor")),
     )
     .toBe(true);
   assert.match(await readFile(join(root, "main.pym"), "utf8"), /return 2;/);
@@ -109,7 +105,7 @@ try {
     .click();
   await expect(editor).toContainText("return 2;");
   await expect(editor).toBeFocused();
-  await editAs(page, "Blocks");
+  await editAs(page, "Steps");
   await blocks
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();
@@ -170,7 +166,7 @@ try {
     dialog.getByText(/Resumed your unfinished declaration/),
   ).toBeVisible();
   console.log(
-    "PASS: Blocks shortcut saves current source but never through a declaration modal; clean status matches recovery, new/resumed forms are distinguished, and narrow discard remains reachable.",
+    "PASS: Steps shortcut saves current source but never through a declaration modal; clean status matches recovery, new/resumed forms are distinguished, and narrow discard remains reachable.",
   );
 } finally {
   await browser?.close();

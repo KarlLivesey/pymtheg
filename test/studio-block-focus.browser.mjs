@@ -7,7 +7,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
-import { editAs } from "./studio-places.ts";
+import { editAs, stepsOf } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-focus-"));
 let app, browser;
@@ -27,41 +27,49 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("second");
-  await editAs(page, "Blocks");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
-  const move = blocks
-    .getByRole("button", { name: "Move Open question up", exact: true })
-    .nth(1);
-  await move.focus();
-  await move.press("Enter");
-  await expect(
-    blocks.getByLabel("What still needs deciding?", { exact: true }).nth(0),
-  ).toHaveValue("second");
+  await editAs(page, "Steps");
+  const blocks = stepsOf(page);
+  const second = blocks.locator(".step-row").filter({ hasText: "second" });
+  await second.focus();
+  await second.press("Alt+ArrowUp");
+  await expect(blocks.locator(".step-row").first()).toContainText("second");
   await expect
-    .poll(() => page.locator(":focus").getAttribute("data-block-id"), {
-      message: "Moving a block must keep keyboard focus in that block",
-    })
+    .poll(
+      () =>
+        page
+          .locator(":focus")
+          .evaluate((e) => e.closest("[data-block-id]")?.dataset.blockId),
+      { message: "Moving a step must keep keyboard focus on that step" },
+    )
     .toBe("declaration/0/body/0");
-  const remove = blocks
-    .getByRole("button", { name: "Remove Open question", exact: true })
-    .nth(0);
+  await page.locator(":focus").press("Enter");
+  // From the second place to the first, one stays on the step.
+  await blocks.getByRole("button", { name: "Move down", exact: true }).click();
+  await expect(blocks.locator(".step-row").nth(1)).toContainText("second");
+  await blocks.getByRole("button", { name: "Move up", exact: true }).click();
+  await expect(blocks.locator(".step-row").first()).toContainText("second");
+  await expect(
+    blocks.getByRole("button", { name: "Move down", exact: true }),
+  ).toBeFocused();
+  // A choice has the key for itself.
+  await blocks.getByLabel("What still needs deciding?").press("Alt+ArrowDown");
+  await expect(blocks.locator(".step-row").first()).toContainText("second");
+  const remove = blocks.getByRole("button", { name: "Remove", exact: true });
   await remove.focus();
   await remove.press("Enter");
-  const first = blocks
-    .getByLabel("What still needs deciding?", { exact: true })
-    .first();
-  await expect(first).toHaveValue("first");
-  await expect(first).toBeFocused();
-  await blocks.getByText("Add a step", { exact: true }).click();
+  const next = blocks.locator(".step-row").first();
+  await expect(next).toContainText("first");
+  await expect(next).toBeFocused();
+  await blocks.getByText("Add a step at the end", { exact: true }).click();
   const add = blocks.getByRole("button", {
     name: "Open question",
     exact: true,
   });
   await add.focus();
   await add.press("Enter");
-  const inserted = blocks
-    .getByLabel("What still needs deciding?", { exact: true })
-    .last();
+  const inserted = blocks.getByLabel("What still needs deciding?", {
+    exact: true,
+  });
   await expect(inserted).toHaveValue("What should happen here?");
   await expect(inserted).toBeFocused();
   const saved = page.waitForResponse(
@@ -99,10 +107,10 @@ try {
   await formattedResponse;
   await page.unroute("**/api/format");
   await expect(editor).toContainText("// newer manual edit");
-  await editAs(page, "Blocks");
+  await editAs(page, "Steps");
   await expect(editor).toContainText("// newer manual edit");
   console.log(
-    "Keyboard move retains the moved card; removal focuses a remaining field; insertion focuses the new question. Focus never returns to the page logo.",
+    "Moving by keyboard stays on the moved step; removal goes to the one in its place; insertion focuses the new question. Focus never returns to the page logo.",
   );
 } finally {
   await browser?.close();

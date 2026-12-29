@@ -8,7 +8,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding, editAs } from "./studio-places.ts";
+import { editAs, finding, stepsAreRead, stepsOf } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-resource-editor-"));
 const source =
@@ -28,8 +28,8 @@ try {
   page.on("pageerror", (e) => console.error(e));
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await editAs(page, "Blocks");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
+  await editAs(page, "Steps");
+  const blocks = stepsOf(page);
   await blocks
     .locator(".visual-definition")
     .filter({ hasText: "File" })
@@ -96,17 +96,10 @@ try {
     .click();
   await expect(dialog).toHaveCount(0);
   await expect(finding(page, "R002")).toBeVisible();
-  await expect(blocks.getByRole("status")).toContainText(
-    "Blocks match the current source",
-  );
+  await stepsAreRead(blocks);
   await expect
     .poll(() =>
-      page.evaluate(
-        () =>
-          !!document.activeElement?.closest(
-            '[aria-label="Visual block editor"]',
-          ),
-      ),
+      page.evaluate(() => !!document.activeElement?.closest(".block-editor")),
     )
     .toBe(true);
   await open.click();
@@ -130,17 +123,10 @@ try {
     .click();
   await expect(dialog).toHaveCount(0);
   await expect(finding(page, "R002")).toHaveCount(0);
-  await expect(blocks.getByRole("status")).toContainText(
-    "Blocks match the current source",
-  );
+  await stepsAreRead(blocks);
   await expect
     .poll(() =>
-      page.evaluate(
-        () =>
-          !!document.activeElement?.closest(
-            '[aria-label="Visual block editor"]',
-          ),
-      ),
+      page.evaluate(() => !!document.activeElement?.closest(".block-editor")),
     )
     .toBe(true);
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);

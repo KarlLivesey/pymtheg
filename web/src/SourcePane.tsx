@@ -10,13 +10,19 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { Span } from "../../src/shared/identity";
 import type { Form, Side } from "../../src/studio/designs-layout";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import type { EditorOffsets } from "../../src/studio/editor-offsets";
 import type { RangeDraft } from "../../src/studio/range-data";
 import { BlockEditor } from "./BlockEditor";
 import { blocks } from "./blocks";
-import { Editor, type CaretPlace, type EditorActions } from "./Editor";
+import {
+  Editor,
+  type CaretPlace,
+  type EditHistory,
+  type EditorActions,
+} from "./Editor";
 import { editorCompletions } from "./editor-completions";
 import { useFindingNavigation } from "./finding-navigation";
 import type { SourceRange } from "./run-navigation";
@@ -39,7 +45,7 @@ type Range = SourceRange | null;
 
 const editorModes = [
   ["text", "Text"],
-  ["blocks", "Blocks"],
+  ["blocks", "Steps"],
 ] as const;
 /** Where they take turns the results are one more way to see it. */
 const oneSided = [["results", "Results"], ...editorModes] as const;
@@ -53,6 +59,8 @@ function lineCount(value: string) {
 
 export function SourcePane({
   side,
+  isOneSided,
+  standsAt,
   onPlace,
   over,
   onOver,
@@ -84,6 +92,7 @@ export function SourcePane({
   asked,
   onSave,
   onNavigate,
+  onJump,
   onTrace,
   onFormat,
   onReviewDeleted,
@@ -103,6 +112,9 @@ export function SourcePane({
 }: {
   /** What is seen of the design. The tools of the text are there with it. */
   side: Side | "both";
+  /** There is no room for both sides. */
+  isOneSided: boolean;
+  standsAt: (place: HTMLElement | null) => void;
   onPlace: (asked: "results" | Form) => void;
   /** What lies over the design. */
   over: Over | null;
@@ -151,6 +163,8 @@ export function SourcePane({
   asked: string | undefined;
   onSave: () => void;
   onNavigate: (offset: number, references: boolean) => void;
+  /** To a place in this file or another. */
+  onJump: (span: Span) => void;
   onTrace: (propertyId: string) => void;
   onFormat: () => void;
   onReviewDeleted: () => void;
@@ -236,6 +250,8 @@ export function SourcePane({
     editorMode === "text" && caret?.documentId === documentId
       ? caret.place
       : undefined;
+  /** What the editor of the open text can take back. */
+  const [history, setHistory] = useState<EditHistory>();
   const goToFinding =
     findings?.total || place?.hasMark
       ? (backwards: boolean) => editorActions.current?.finding(backwards)
@@ -266,7 +282,7 @@ export function SourcePane({
       isGrouped={isPhone}
       over={over}
       onOver={onOver}
-      history={place}
+      history={history}
     />
   );
   return (
@@ -313,7 +329,7 @@ export function SourcePane({
           </div>
         </div>
       </dialog>
-      {side !== "both" && (
+      {isOneSided && (
         <Slot name="views">
           <Segmented
             label="What is seen of the design"
@@ -328,7 +344,7 @@ export function SourcePane({
       )}
       {side !== "results" && (
         <Slot name="filter">
-          {side === "both" && (
+          {!isOneSided && (
             <Segmented
               label="Editor mode"
               options={editorModes}
@@ -413,6 +429,7 @@ export function SourcePane({
             setCursor(offset);
             setCaret({ documentId, place });
           }}
+          onHistory={setHistory}
           hover={hover}
           onActions={(actions) => {
             editorActions.current = actions;
@@ -428,12 +445,20 @@ export function SourcePane({
       {editorMode === "blocks" && (
         <BlockEditor
           key={documentId}
+          standsAt={standsAt}
           file={file}
           runId={
             current?.status === "completed" && ownCheck ? current.id : undefined
           }
           value={value}
           readonly={frozen}
+          report={(ownCheck && checkedCurrent && report) || undefined}
+          onTrace={onTrace}
+          onJump={(span) => {
+            onPlace("text");
+            onJump(span);
+          }}
+          history={history}
           rangeDrafts={rangeDrafts}
           askedRange={askedRange}
           onRangeShown={onRangeShown}
@@ -484,7 +509,7 @@ export function SourcePane({
           typing={
             isTypingNow
               ? {
-                  onUndo: place?.canUndo
+                  onUndo: history?.canUndo
                     ? () => editorActions.current?.undo()
                     : undefined,
                   onCheck: onCheckNow,

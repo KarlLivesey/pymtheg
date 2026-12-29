@@ -989,7 +989,7 @@ links are not part of a checkpoint and are left as they are.
   comments, and survive restart as drafts. Forms take at most 20 inputs,
   effects, fields or rules, 128 type nodes and five levels, 40 resource states
   and 80 transitions; larger declarations stay editable in Text, never
-  truncated. Blocks edits the same buffer as Text, with shared undo; adding or
+  truncated. Steps edits the same buffer as Text, with shared undo; adding or
   removing event members still needs Text.
 - **Output.** `stubs` (default, fail-fast) and `contracts` modes for
   TypeScript, Go and Rust; plugins must confirm contracts mode. Output

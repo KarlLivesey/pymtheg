@@ -17,6 +17,7 @@ import {
   replaceBlockField,
 } from "../dist/studio/block-document.js";
 import { callableSnippet } from "../dist/studio/completion.js";
+import { sentencesOf, sentenceText } from "../dist/reporting/step-sentence.js";
 
 const file = "/tmp/blocks.pym";
 const checked = (text) =>
@@ -36,6 +37,179 @@ flow main(n: Nat) -> Unit bound n <= 10 {
 // independent
 rule other() -> Bool = true;
 `;
+
+test("every kind of statement has a sentence, in parts", () => {
+  const declared = `type E = Busy | Declined | Failed(Nat);
+type Page = { count: Nat, items: List<Nat> };
+resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; }
+op read(key: Nat) -> Result<Nat, E>;
+op ask() -> Bool;
+op close(take f: File) -> Unit;
+op look(borrow f: File, key: Nat) -> Unit;
+rule fits(n: Nat) -> Bool = n < 3;
+`;
+  const rows = [
+    [
+      "invoke",
+      "call read(n) as r;",
+      "Call *read* with *n*, and keep what comes back as *r*",
+    ],
+    ["invoke", "call ask();", "Call *ask*"],
+    [
+      "invoke",
+      "call ask() as yes;",
+      "Call *ask* and keep what comes back as *yes*",
+    ],
+    ["invoke", "call read(p.count);", "Call *read* with *p.count*"],
+    ["invoke", 'call read(unknown "Which?");', "Call *read* with ?Which??"],
+    ["own", "own f: File;", "Create a *File* as *f*"],
+    [
+      "transition",
+      "own f: File; transition f -> Closed;",
+      "*f* becomes *Closed*",
+    ],
+    ["move", "own f: File; move f;", "Give *f* away"],
+    [
+      "invoke",
+      "own f: File; call close(take f);",
+      "Call *close* with *f* (handed over)",
+    ],
+    [
+      "invoke",
+      "own f: File; call look(borrow f, 2);",
+      "Call *look* with *f* (lent), *2*",
+    ],
+    ["let", "let x = n;", "Keep *n* as *x*"],
+    ["let", "let mut x = n + 1;", "Keep `n + 1` as *x*, which can change"],
+    ["assign", "let mut x = 0; x = 4;", "*x* becomes *4*"],
+    [
+      "try",
+      "call read(n) as r; let x = r?;",
+      "Keep what *r* holds as *x*; if it is an error, give that back and end",
+    ],
+    ["if", "if n > 0 && !ok { }", "If *n* is more than *0* and not *ok*"],
+    [
+      "if",
+      "if n >= 1 || n <= 3 { }",
+      "If *n* is at least *1* or *n* is at most *3*",
+    ],
+    // Never half in words, half as it is written.
+    ["if", "if fits(n) && ok { }", "If `fits(n) && ok`"],
+    ["if", "if n > 0 && (ok || n < 3) { }", "If `n > 0 && (ok || n < 3)`"],
+    [
+      "match",
+      "call read(n) as r; match r { Ok(v) => { } _ => { } }",
+      "Depending on *r*:",
+    ],
+    ["for", "for x in p.items { }", "For each *x* of *p.items*"],
+    ["for", "for i in 3 { }", "*3* times, counted as *i*"],
+    [
+      "while",
+      "while n > 3 bound 5 { }",
+      "As long as *n* is more than *3*, at most *5* times",
+    ],
+    [
+      "retry",
+      "retry 3 on Busy backoff 1s..30s within 15min { call read(n) as r; }",
+      "Try up to *3* times, again after *Busy*, with *1s* to *30s* between, and none begins after *15min*",
+    ],
+    ["return", "return Declined;", "Say *Declined*"],
+    ["return", "return Failed(n);", "Say *Failed* with *n*"],
+    ["return", "return Ok(n);", "Give back *n*"],
+    [
+      "propagate",
+      "call read(n) as r; propagate r;",
+      "Give back *r* as it came",
+    ],
+    ["assert", "assert n == 3;", "Here it must hold: *n* is *3*"],
+    ["parallel", "parallel { call ask(); call ask(); }", "At the same time:"],
+    [
+      "parallel",
+      "parallel for i in 3 { call read(i); }",
+      "*3* times, counted as *i*, all at the same time",
+    ],
+    ["branch", "parallel { branch { } }", "Branch"],
+    [
+      "for",
+      "let q: Channel<Nat> = channel(2); parallel { branch { for x in q { } } }",
+      "For each *x* that comes from *q*",
+    ],
+    [
+      "send",
+      "let q: Channel<Nat> = channel(2); parallel { branch { send q(n); } }",
+      "Send *n* on *q*",
+    ],
+    [
+      "recv",
+      "let q: Channel<Nat> = channel(2); parallel { branch { recv q as x; } }",
+      "Take the next from *q* as *x*",
+    ],
+    [
+      "close",
+      "let q: Channel<Nat> = channel(2); parallel { branch { close q; } }",
+      "Close *q*",
+    ],
+    [
+      "select",
+      "let q: Channel<Nat> = channel(2); parallel { branch { select { recv q as x => { } } } }",
+      "Wait for the first that can go on:",
+    ],
+    ["unknown", 'unknown "What now?";', "?What now??"],
+  ];
+  const marks = { word: "", name: "*", code: "`", open: "?" };
+  let said;
+  for (const [kind, body, wanted] of rows) {
+    const ir = checked(
+      `${declared}flow main(n: Nat, ok: Bool, p: Page) -> Result<Nat, E> { ${body} }`,
+    );
+    said = sentencesOf(ir);
+    const found = [];
+    const visit = (statements) => {
+      for (const s of statements) {
+        if (s.kind === kind) found.push(s);
+        visit([...(s.body ?? []), ...(s.arms ?? []).flatMap((a) => a.body)]);
+      }
+    };
+    const flow = ir.declarations.find((d) => d.kind === "flow");
+    assert.ok(flow?.body, body);
+    visit(flow.body);
+    const parts = said.ofStatement(found.at(-1));
+    assert.equal(
+      parts.map(({ kind, text }) => marks[kind] + text + marks[kind]).join(""),
+      wanted,
+      body,
+    );
+  }
+  assert.deepEqual(new Set(rows.map(([kind]) => kind)), new Set(said.kinds));
+  // Only the Ok of a Result is taken off, and what is written stays so.
+  for (const [text, wanted] of [
+    ["type S = Ok | Busy; flow main() -> S { return Ok; }", "Say Ok"],
+    [
+      "type S = Ok(Nat) | Busy; flow main() -> S { return Ok(42); }",
+      "Say Ok with 42",
+    ],
+    ['flow main() -> String { return "a  b"; }', 'Give back "a  b"'],
+    ["flow main(n: Nat) -> Nat { return n *\n    2; }", "Give back n * 2"],
+    [
+      "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; } op both(take a: File, borrow mut b: File, count: Nat) -> Unit; flow main(take theFirstOfTheTwoFiles: File, borrow mut theSecondOfTheTwoFiles: File) -> Unit { call both(take theFirstOfTheTwoFiles, borrow mut theSecondOfTheTwoFiles, 3); }",
+      "Call both with take theFirstOfTheTwoFiles, borrow mut theSecondOfTheTwoFiles, 3",
+    ],
+  ]) {
+    const ir = checked(text),
+      flow = ir.declarations.find((d) => d.kind === "flow");
+    assert.equal(
+      sentenceText(sentencesOf(ir).ofStatement(flow.body[0])),
+      wanted,
+    );
+  }
+  assert.equal(
+    sentenceText([
+      { kind: "word", text: "Call " },
+      { kind: "name", text: "read" },
+    ]),
+    "Call read",
+  );
+});
 
 test("field edits replace only their exact text, even after another edit", () => {
   const doc = blockDocumentSchema.parse(model(source));

@@ -72,14 +72,14 @@ shows the others.
    press Enter to open it.
    If opening or reloading a file takes time, choose **Cancel file load**
    to keep editing the current buffer. Choosing another file also stops the read.
-2. Use **Blocks** to edit inputs, outputs and steps, or switch to **Text**.
+2. Use **Steps** to read and edit inputs, outputs and steps, or switch to **Text**.
    **Add to this design** creates components, external operations, data shapes
    and resource lifecycles. Check with Ctrl/⌘ Enter. Declared network/filesystem
    effects are never executed against production services.
 3. The findings are rows, faults first: what it is, its line and the words
    there. The same finding at several places is said once. Press a row, or move
-   to it with the arrow keys and press Enter, to open what it means, **What to do
-   next & evidence** and, for a single recorded counterexample, **Open trace**.
+   to it with the arrow keys and press Enter, to open why it is so, what to do
+   and, for a single recorded counterexample, **Open trace**.
    With a row open the arrow keys open the next one, and the text goes along.
    Escape closes it. The row stays open when another check finds the same again.
    From ten findings on there is a filter: search, **Faults** or **Worth a
@@ -90,7 +90,7 @@ shows the others.
    Drag the line between the text and the results, or move it with the arrow
    keys, to give either more room.
    In a narrow window the two take turns: choose **Results**, **Text** or
-   **Blocks**. **Go to line** in an open row leads to the text, and the browser's
+   **Steps**. **Go to line** in an open row leads to the text, and the browser's
    Back to where you were. On a phone, press the name of the design for the list
    of files; those with something to look at are first. **More**, the last sign
    of the first line, holds the rest there: the flow or machine and what you can ask of it, what one does with
@@ -195,11 +195,15 @@ preserves a conflicting buffer under a new path. Disk comparison and atomic repl
 calls; concurrent writers should coordinate rather than treat this as a filesystem
 transaction lock.
 
-## Edit with blocks
+## Read and edit the steps
 
-Choose **Blocks** beside Text to edit the same source as structured cards.
-Inputs/output open the guided interface editor. Calls show their actual outcomes:
-choose **Handle each outcome**, **Decide from this result** for a yes/no value, or
+Choose **Steps** beside Text to read the same source as numbered sentences. A
+finding stands at its step. Press a step, or go to it with the arrow keys and
+press Enter, to change it: its fields, **Move up**, **Move down** and **Remove**
+are there. Alt with an arrow key moves it as well. **Decide it** at an open
+question puts a step in its place, in one edit.
+**Change its inputs, output and rules** under a flow opens the guided editors.
+A call offers what can follow its answer: choose **Handle each outcome**, **Decide from this result** for a yes/no value, or
 **Return this result** when its type fits. New branches contain open questions
 until you decide their behaviour.
 
@@ -210,8 +214,8 @@ steps** creates an unanswered cleanup question, then you can add the required
 resource actions. New steps go before a final return. Open menus and lifecycle
 cards stay open while checking.
 
-Undo works across Text and Blocks. Edits stay unsaved until Save, and the same
-draft recovery applies. Exact source remains accessible on each card. Rich data
+Undo works across Text and Steps. Edits stay unsaved until Save, and the same
+draft recovery applies. **View text** leads to the exact source. Rich data
 type/event-machine cards now edit existing field/payload types, state values,
 event conditions/updates and invariants. Structural additions/removals and finite
 state bounds still use Text.
@@ -994,7 +998,7 @@ Unsupported languages still need an observation provider.
 
 ### Edit a data shape
 
-In Blocks, expand a data-shape card and choose **Add or remove fields and
+In Steps, open a data shape and choose **Add or remove fields and
 outcomes**. Preview the changes and affected declarations before applying them
 to the unsaved source. Closing preserves the unfinished form; restart and
 independent current edits are handled through the same reviewed merge policy as
@@ -1003,7 +1007,7 @@ resource lifecycle. Advanced definitions remain available in Text.
 
 ### Add a part of the design
 
-In Blocks, choose **Add to this design**. Choose a component, external operation,
+In Steps, choose **Add to this design**. Choose a component, external operation,
 data shape or resource lifecycle. Complete the labelled inputs, fields or states,
 preview the new source, then choose **Add to editor and check**. Save is separate.
 

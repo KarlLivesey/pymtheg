@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { browserLaunchOptions, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
+import { stepsOf } from "./studio-places.ts";
 const engine = process.env.PYM_TEST_ENGINE ?? "chromium";
 // esbuild is Go-based; respect the helper's single-core process/thread budget.
 process.env.GOMAXPROCS ??= "1";
@@ -176,10 +177,8 @@ try {
     true,
     "Applying returns keyboard focus to the source editor",
   );
-  await act("Blocks");
-  await expect(
-    page.getByLabel("Visual block editor", { exact: true }),
-  ).toBeVisible();
+  await act("Steps");
+  await expect(stepsOf(page)).toBeVisible();
   // The block editor opens before its projection of the new source can be
   // edited; the reader acts once "Add to this design" is enabled.
   await expect(

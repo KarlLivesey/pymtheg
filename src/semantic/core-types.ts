@@ -11,6 +11,7 @@ import type {
 import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
 import type { Finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 export type Type =
   | {
       kind: "primitive";
@@ -90,6 +91,12 @@ export interface Edge {
   to: string;
   kind: "call" | "type" | "rule" | "import" | "assumption";
 }
+/** A resource that a block has at its end, and where it was declared. */
+export interface ResourceInScope {
+  name: string;
+  resourceId: string;
+  span: Span;
+}
 export interface ProjectIR {
   schemaVersion: "1";
   snapshot: Snapshot;
@@ -99,10 +106,7 @@ export interface ProjectIR {
   symbols: Map<string, Decl>;
   visibleSymbols: Map<string, Map<string, string[]>>;
   info: Map<string, ExprInfo>;
-  blockResources: Map<
-    string,
-    { bindings: { name: string; resourceId: string }[]; total: number }
-  >;
+  blockResources: Map<string, { bindings: ResourceInScope[]; total: number }>;
   types: Map<string, Type>;
   edges: Edge[];
   diagnostics: Finding[];

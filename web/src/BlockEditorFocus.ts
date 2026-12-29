@@ -3,6 +3,7 @@ import { useEffectEvent, useLayoutEffect } from "react";
 import type {
   BlockDocument,
   BlockSection,
+  DesignBlock,
 } from "../../src/studio/block-document";
 
 export type FocusTarget = {
@@ -35,23 +36,32 @@ export function useBlockEditorFocus({
   file,
   value,
   document,
+  blocks,
   visible,
   structuring,
   appliedFocus,
   onAppliedFocus,
+  chosen,
+  onGoTo,
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>;
   pendingFocusRef: React.RefObject<PendingFocus | null>;
   file: string;
   value: string;
   document: BlockDocument | null;
+  /** Its flows and the others, as the page has them. */
+  blocks: readonly DesignBlock[];
   visible: number;
   structuring: boolean;
   appliedFocus:
     | { file: string; text: string; name?: string | undefined }
     | undefined;
   onAppliedFocus: (() => void) | undefined;
+  chosen: string | null;
+  /** The step that an edit names, once it is there; null for none. */
+  onGoTo: (id: string | null) => void;
 }) {
+  const goTo = useEffectEvent(onGoTo);
   const appliedFocusHandled = useEffectEvent(() => onAppliedFocus?.());
   useLayoutEffect(() => {
     const request = appliedFocus;
@@ -62,15 +72,13 @@ export function useBlockEditorFocus({
       !rootRef.current
     )
       return;
-    const index = document.blocks.findIndex(
-      (block) => block.title === request.name,
-    );
+    const index = blocks.findIndex((block) => block.title === request.name);
     if (index >= visible) return;
     const target =
       index >= 0
         ? [
             ...rootRef.current.querySelectorAll<HTMLElement>("[data-block-id]"),
-          ].find((node) => node.dataset.blockId === document.blocks[index]!.id)
+          ].find((node) => node.dataset.blockId === blocks[index]!.id)
         : null;
     // What was applied is seen, also by someone who has gone on meanwhile.
     let parent = target?.parentElement;
@@ -95,7 +103,7 @@ export function useBlockEditorFocus({
         .querySelector<HTMLElement>("button:not(:disabled)")
         ?.focus();
     appliedFocusHandled();
-  }, [appliedFocus, file, document, visible, rootRef]);
+  }, [appliedFocus, file, document, blocks, visible, rootRef]);
   useLayoutEffect(() => {
     const pending = pendingFocusRef.current;
     if (!pending) return;
@@ -123,13 +131,20 @@ export function useBlockEditorFocus({
           active === pending.trigger)
       ) {
         const status =
-          rootRef.current.querySelector<HTMLElement>(".visual-status");
+          rootRef.current.querySelector<HTMLElement>(".step-status");
         status?.focus();
         pending.trigger = status;
       }
       return;
     }
     if (structuring) return;
+    const { blockId, action } = pending.target;
+    // What it shows to be changed is drawn first, then the focus goes there.
+    const shown = action === "row" ? null : blockId;
+    if (shown !== undefined && shown !== chosen) {
+      goTo(shown);
+      return;
+    }
     pendingFocusRef.current = null;
     const active = window.document.activeElement;
     if (active && active !== window.document.body && active !== pending.trigger)
@@ -143,17 +158,22 @@ export function useBlockEditorFocus({
         ].find(
           (element) => element.dataset.sectionId === pending.target.sectionId,
         );
-    const control = pending.target.action
-      ? node?.querySelector<HTMLElement>(
-          `[data-block-action="${pending.target.action}"]:not(:disabled)`,
-        )
+    const control = action
+      ? // First or last, it can go on only the other way.
+        [action, "up", "down", "row"]
+          .map((one) =>
+            node?.querySelector<HTMLElement>(
+              `[data-block-action="${one}"]:not(:disabled)`,
+            ),
+          )
+          .find((one) => !!one)
       : node?.querySelector<HTMLElement>(
           "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), .visual-add > summary",
         );
     (
       control ??
       node ??
-      rootRef.current.querySelector<HTMLElement>(".visual-status button")
+      rootRef.current.querySelector<HTMLElement>("[data-row]")
     )?.focus();
-  }, [document, file, value, structuring, rootRef, pendingFocusRef]);
+  }, [document, file, value, structuring, chosen, rootRef, pendingFocusRef]);
 }
