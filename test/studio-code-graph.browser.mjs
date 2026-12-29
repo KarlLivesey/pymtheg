@@ -31,16 +31,19 @@ try {
   // Choosing one never moves a row: a second click hits the same one.
   const tops = () =>
     graph
-      .locator(".file-inside [data-row]")
+      .locator(":is(.file-inside, .folder-rows) [data-row]")
       .evaluateAll((rows) =>
         rows.map((row) => row.getBoundingClientRect().top),
       );
   const staysWhenChosen = async (id, neighbour) => {
     await expect(node(neighbour)).toBeVisible();
-    await expect(graph).toContainText("Choose one to see more");
     const before = await tops();
     await node(id).click();
-    await expect(node(neighbour)).toContainText("uses it");
+    await expect(
+      graph
+        .getByRole("listitem")
+        .filter({ has: page.locator(`[data-row="${neighbour}"]`) }),
+    ).toContainText("uses it");
     assert.deepEqual(await tops(), before);
     await page.keyboard.press("Escape");
   };
@@ -52,13 +55,17 @@ try {
       .locator(".file-inside [data-row]")
       .filter({ hasText: new RegExp(`^${name} `) })
       .getAttribute("data-row");
+  // Once what goes with it is read, no line comes or goes above the rows.
+  await expect(graph).toContainText("Choose one to see more");
   await staysWhenChosen(await idOf("base"), await idOf("last"));
   await page.goBack();
   // What one chooses is shown beside the list, first what it says of itself.
   await node("sample.ts").press("Space");
-  await expect(panel.getByRole("heading", { level: 2 })).toHaveText(
-    "sample.ts",
-  );
+  await expect(
+    graph
+      .getByRole("complementary", { name: "About sample.ts" })
+      .getByRole("heading", { level: 2 }),
+  ).toHaveText("sample.ts");
   await open("sample.ts");
   // The file reads as a list: who uses it, what is in it, what it uses, and
   // where that is not known.

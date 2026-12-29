@@ -35,9 +35,12 @@ try {
   // Levels: the project, a folder, a file; the path above goes back out.
   await open("service");
   // What goes with the chosen one inside the folder says so in its own line.
-  await expect(graph).toContainText("Choose one to see more");
   await node("main.go").press("Space");
-  await expect(node("pricing")).toContainText("it uses this");
+  await expect(
+    graph
+      .getByRole("listitem")
+      .filter({ has: page.locator('[data-row="pricing"]') }),
+  ).toContainText("it uses this");
   await open("pricing");
   await expect(
     page.getByRole("navigation", { name: "Graph level" }),
@@ -49,7 +52,7 @@ try {
   await expect(total).toHaveAttribute("title", /^ComputeTotal\n+Comp\w+ sums/);
   await back.click();
   await expect(node("total.go")).toHaveAttribute("aria-current", "true");
-  await graph.getByRole("button", { name: "Open it" }).click();
+  await graph.getByRole("button", { name: "Open the file" }).click();
   await total.focus();
   await page.keyboard.press(" ");
   await expect(panel.locator(".code-graph-source")).toContainText(

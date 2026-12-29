@@ -1,0 +1,426 @@
+/* SPDX-License-Identifier: MIT */
+.folder-page {
+  display: grid;
+  align-content: stretch;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.folder-page[data-beside] {
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
+}
+.code-graph-view:has(> .folder-page) > .folder-page {
+  flex: 1;
+}
+.folder-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  /* Room for the ground of a chosen row, which begins before the names. */
+  margin-left: calc(-1 * var(--space-3));
+  padding: 2px var(--space-3) 0;
+  overflow: auto;
+}
+.folder-main > header {
+  display: flex;
+  gap: var(--space-4) var(--space-6);
+  align-items: flex-start;
+  margin-bottom: var(--space-6);
+}
+.folder-says {
+  flex: 1;
+  min-width: 0;
+}
+.folder-says h2 {
+  margin: 0;
+  font-size: var(--text-display);
+  font-weight: 620;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.folder-says p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.35em;
+  align-items: center;
+  margin: var(--space-1) 0 0;
+  color: var(--ink-2);
+}
+.folder-says .folder-look,
+.folder-in .folder-look {
+  color: var(--lichen);
+}
+.folder-tools {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding-top: 2px;
+}
+/* To plan something: a button until it is pressed, then its line. */
+.folder-tools .code-graph-plan-form {
+  margin: 0;
+}
+.folder-tools .code-graph-plan-form > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-bar, 28px);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+  background: var(--surface);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.folder-tools .code-graph-plan-form > summary::-webkit-details-marker {
+  display: none;
+}
+.folder-tools .code-graph-plan-form > summary:hover {
+  background: var(--surface-2);
+}
+.folder-tools .code-graph-plan-form {
+  position: relative;
+}
+/* Below its button, over the rows: neither they nor the title move. */
+.folder-tools .plan-here {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  width: min(420px, 100vw - 2 * var(--space-4));
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--corner-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.folder-rows {
+  min-width: 0;
+}
+.folder-rows > ul {
+  display: grid;
+  grid-template-columns:
+    fit-content(17rem) max-content
+    /* As wide as its slates need, so that who uses it stands near. */
+    minmax(0, max(var(--words), var(--longest) * 52px + 16px))
+    minmax(15.5rem, 1fr);
+  gap: 0 var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Nobody uses any of it: the rows have the whole width. */
+.folder-rows[data-unused] > ul {
+  grid-template-columns: fit-content(17rem) max-content minmax(0, 1fr) 0;
+  column-gap: var(--space-4);
+}
+.folder-rows > ul > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+  height: 42px;
+  margin: 0 calc(-1 * var(--space-3));
+  padding: 0 var(--space-3);
+  border-radius: var(--corner);
+}
+/* The whole row is pressed, but for its slates. */
+.folder-rows > ul > li > button {
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-weight: 700;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-rows > ul > li > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--corner);
+}
+.folder-rows > ul > li > button:focus-visible {
+  outline: none;
+}
+.folder-rows > ul > li > button:focus-visible::after {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+.folder-rows > ul > li:has(> button:hover) {
+  background: var(--surface-2);
+}
+.folder-rows > ul > li:has(> button[aria-current]) {
+  background: var(--selection);
+}
+.folder-rows small {
+  color: var(--ink-2);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+.folder-in p,
+.folder-used {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-in p {
+  color: var(--ink-2);
+}
+.folder-in code {
+  color: var(--ink);
+  font-size: var(--text-caption);
+}
+.folder-in .roof-slate {
+  z-index: 1;
+}
+.folder-used[data-goes] {
+  color: var(--action);
+  font-weight: 600;
+}
+.folder-rows > ul > li.folder-no-code {
+  height: 58px;
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+.folder-no-code > span {
+  font-weight: 600;
+}
+.folder-no-code > span:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+.folder-planned {
+  margin-top: var(--space-6);
+  background: none;
+  padding: 0;
+}
+.folder-planned:empty {
+  display: none;
+}
+.folder-foot {
+  margin-top: auto;
+  padding: var(--space-6) 0 var(--space-1);
+}
+.folder-more {
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+}
+
+/* What is chosen, on a sheet of its own to the edge of the window. */
+.folder-page > aside {
+  position: relative;
+  overflow: auto;
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4))
+    calc(-1 * var(--space-4)) var(--space-3);
+  padding: var(--space-6);
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+.folder-page > aside:focus {
+  outline: none;
+}
+.folder-page > aside h2 {
+  margin: 0 var(--space-8) var(--space-2) 0;
+  font-size: var(--text-title);
+  overflow-wrap: anywhere;
+}
+.folder-page > aside .folder-called {
+  font-family: var(--mono);
+  font-weight: 700;
+}
+.folder-page > aside p {
+  margin: 0 0 var(--space-2);
+}
+.folder-page > aside .folder-what {
+  margin-right: var(--space-8);
+  color: var(--ink-2);
+}
+.folder-page > aside .folder-look {
+  color: var(--lichen);
+}
+.folder-page > aside h3 {
+  margin: var(--space-6) 0 var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.folder-into {
+  margin-top: var(--space-6);
+}
+.folder-records {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.folder-records li {
+  margin-bottom: var(--space-3);
+}
+.folder-record {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.folder-record:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.folder-records small {
+  display: block;
+  overflow: hidden;
+  padding-left: 22px;
+  color: var(--ink-2);
+  font-size: var(--text-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-page > aside .code-graph-panel p {
+  margin: var(--space-2) 0;
+}
+.folder-page > aside .code-graph-panel {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+.folder-close {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+}
+.entry-place {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+.entry-place a {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-weight: 600;
+  text-decoration: none;
+}
+.entry-place a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.entry-place small {
+  color: var(--ink-2);
+}
+.folder-differs {
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+.folder-differs li {
+  margin-bottom: var(--space-2);
+}
+/* Beside something chosen the rows have less room: who uses them stands there. */
+@media (max-width: 1380px) {
+  .folder-page[data-beside] .folder-rows > ul {
+    grid-template-columns:
+      fit-content(14rem) max-content minmax(0, 1fr)
+      max-content;
+  }
+  .folder-page[data-beside] .folder-used:not([data-goes]) {
+    display: none;
+  }
+}
+/* No room beside the rows: it stands in their place, with the way back. */
+.folder-back {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .folder-page[data-beside] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .folder-page[data-beside] > .folder-main {
+    display: none;
+  }
+  .folder-page > aside {
+    margin: 0;
+    padding: 0 0 var(--space-6);
+    border: 0;
+    background: none;
+    overflow: visible;
+  }
+  .folder-back {
+    display: inline-block;
+    margin-bottom: var(--space-4);
+  }
+  .folder-close {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .folder-main {
+    margin: 0;
+    padding: 0 0 var(--space-4);
+    overflow: visible;
+  }
+  .folder-main > header {
+    position: relative;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+  /* The menu has it: its form stands over the rows, as wide as they are. */
+  .folder-tools .code-graph-plan-form {
+    position: static;
+  }
+  .folder-tools .code-graph-plan-form > summary {
+    display: none;
+  }
+  .folder-tools .plan-here {
+    right: 0;
+    left: 0;
+    width: auto;
+  }
+  .folder-says h2 {
+    font-size: 1.625rem;
+  }
+  .folder-rows > ul {
+    display: block;
+  }
+  .folder-rows > ul > li,
+  .folder-rows > ul > li.folder-no-code {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: var(--space-1) var(--space-3);
+    height: auto;
+    min-height: 44px;
+    margin-inline: calc(-1 * var(--space-2));
+    padding: 10px var(--space-2);
+  }
+  .folder-in {
+    grid-column: 1 / -1;
+  }
+  .folder-in:empty,
+  .folder-used {
+    display: none;
+  }
+  .folder-no-code .folder-used {
+    display: block;
+    grid-column: 1 / -1;
+  }
+}
+/* A name in a sentence is on its line; the room for a finger is around it. */
+.folder-page > aside li .text-link {
+  position: relative;
+  min-height: 0;
+  padding-block: 0;
+  vertical-align: baseline;
+}
+.folder-page > aside li .text-link::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}

@@ -654,6 +654,11 @@ function App() {
         at: performance.now(),
       })),
   );
+  /** Whether whoever looks is the one to answer a question. */
+  const isYours = (one: string) =>
+    !!waitingQuestions.list.value?.yours?.some(
+      ({ question }) => question === one,
+    );
   const waitingQuestions = useQuestionsWaiting(
     planningChange.count,
     shown === "home",
@@ -1139,6 +1144,7 @@ function App() {
             onShown={places.onShown}
             codeChanges={codeChanges}
             saidRound={waitingQuestions.saidRound}
+            isYours={isYours}
             onIndexed={observeCode}
             planningChanges={planningChange.count}
             onOpenRecord={(item) =>
@@ -1154,11 +1160,7 @@ function App() {
             onShown={places.onShown}
             onOpenView={places.openRecords}
             waits={waitingQuestions.count}
-            isYours={(one) =>
-              !!waitingQuestions.list.value?.yours?.some(
-                ({ question }) => question === one,
-              )
-            }
+            isYours={isYours}
             recordChanges={recordChanges}
             planningChanges={planningChange.count}
             symbols={symbols}
