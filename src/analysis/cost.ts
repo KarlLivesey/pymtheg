@@ -11,6 +11,7 @@ import {
 import { formatDuration } from "../language/lexer.js";
 import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import { implementationsOf } from "../semantic/core-interfaces.js";
+import { fieldPathType } from "../semantic/core-types.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
@@ -35,6 +36,8 @@ import {
 import {
   held,
   inputsOf,
+  isBoundable,
+  isNumber,
   nothing,
   pathOf,
   sized,
@@ -211,7 +214,7 @@ export function analyseCosts(
     let upper = false;
     const assumptions = new Set<string>(),
       path = [d.name],
-      bounds = inputBounds(d);
+      bounds = inputBounds(ir, d);
     /** How much `e` is at most, in terms of the inputs. */
     const size = (e: Expr, scope: Scope = inputsOf(d)) =>
       sizeOf(valueOf(ir, e, scope));
@@ -357,8 +360,21 @@ export function analyseCosts(
       // is called so.
       const back = { name: "result", span: callee.result.span },
         own = inputsOf(callee).set("result", held(back));
-      const isKnown = (path: readonly string[]) =>
-        sizes.some((one) => one.path.join(".") === path.join("."));
+      /** Of two numbers the smaller one holds, whichever is written first. */
+      const learn = (path: readonly string[], cost: Cost, from: string) => {
+        const known = sizes.find((x) => x.path.join(".") === path.join("."));
+        if (!known) sizes.push({ path, cost });
+        else if (
+          known.cost.kind === "constant" &&
+          cost.kind === "constant" &&
+          cost.value < known.cost.value
+        )
+          known.cost = cost;
+        else return;
+        assumptions.add(
+          `Result size of ${callee.id} assumes its declared ${from}`,
+        );
+      };
       // Comparisons, also inside `&&`.
       const clauses = (e: Expr, names: Scope): void => {
         if (e.kind !== "binary") return;
@@ -381,13 +397,10 @@ export function analyseCosts(
           const what = size(part!, names);
           if (what.kind !== "variable" || !samePlace(what.size.of, back))
             continue;
-          const { path } = what.size,
-            cost = asCalled(size(limit!, names), callee, given);
-          if (containsUnknown(cost) || isKnown(path)) continue;
-          assumptions.add(
-            `Result size of ${callee.id} assumes its declared postcondition`,
-          );
-          sizes.push({ path, cost });
+          if (e.op !== "==" && !isNumber(typeOf(ir, part!))) continue;
+          const cost = asCalled(size(limit!, names), callee, given);
+          if (!containsUnknown(cost))
+            learn(what.size.path, cost, "postcondition");
         }
       };
       // An impossible contract sizes nothing: no result satisfies it.
@@ -409,12 +422,7 @@ export function analyseCosts(
               clauses(arm.value, inArm(e.expr, arm, own));
       }
       const stated = declaredResultBound(callee);
-      if (stated !== undefined && !isKnown([])) {
-        assumptions.add(
-          `Result size of ${callee.id} assumes its declared bound`,
-        );
-        sizes.push({ path: [], cost: constant(stated) });
-      }
+      if (stated !== undefined) learn([], constant(stated), "bound");
       return withSizes(sizes, held(binding));
     }
     function walk(body: Stmt[], scope: Scope = inputsOf(d)): Paths {
@@ -802,7 +810,7 @@ export function analyseCosts(
         // The time metric counts milliseconds and is shown as durations.
         const display = (c: Cost) =>
           metric === "time" ? show(c, formatDuration) : show(c);
-        const bounds = inputBounds(d),
+        const bounds = inputBounds(ir, d),
           s = infer(d, metric),
           unknown = containsUnknown(s.cost),
           maximumValue = evaluate(s.cost, bounds),
@@ -1021,7 +1029,7 @@ function statedOverTimeout(ir: ProjectIR, d: Callable): Finding | null {
 /** The largest value of each input a budget may assume: `bound p <= N`, and
  * `requires p <= N` (or `p < N`, or the mirrored form, also inside `&&`) on a
  * Nat or Duration parameter, a precondition every caller must establish. */
-function inputBounds(d: Callable): Bounds {
+function inputBounds(ir: ProjectIR, d: Callable): Bounds {
   const bounds = new Map<string, { size: Size; most: bigint }>();
   const atMost = (size: Size, most: bigint) => {
     const key = sizeKey(size),
@@ -1032,7 +1040,9 @@ function inputBounds(d: Callable): Bounds {
   for (const [name, most] of Object.entries(d.meta.bounds)) {
     const [root, ...path] = name.split("."),
       of = input(root!);
-    if (of) atMost({ of, path }, most);
+    if (!of) continue;
+    const type = fieldPathType(ir, ir.types.get(nodeKey(of.type.span)), path);
+    if (isBoundable(type)) atMost({ of, path }, most);
   }
   const limit = (e: Expr): void => {
     if (e.kind !== "binary") return;

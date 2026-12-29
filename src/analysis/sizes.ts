@@ -4,6 +4,7 @@ import type { Callable, Expr } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import {
   fieldPathType,
+  primitive,
   type ProjectIR,
   type Type,
 } from "../semantic/core-types.js";
@@ -91,14 +92,6 @@ export function withSizes(
   };
 }
 
-/** Worked out field by field: in `p.items.count` the fields share one place in
- * the text, and what is recorded there is only the type of the whole. */
-export function typeOf(ir: ProjectIR, e: Expr): Type | undefined {
-  return e.kind === "field"
-    ? fieldPathType(ir, typeOf(ir, e.base), [e.name])
-    : ir.info.get(nodeKey(e.span))?.type;
-}
-
 /** By which word a value of this type says how much is in it. */
 const sizeWord = (type: Type | undefined) =>
   type?.kind === "list"
@@ -108,6 +101,23 @@ const sizeWord = (type: Type | undefined) =>
       : type?.kind === "primitive" && type.name === "String"
         ? "length"
         : undefined;
+
+/** Worked out field by field: in `p.items.count` the fields share one place in
+ * the text, and what is recorded there is only the type of the whole. */
+export function typeOf(ir: ProjectIR, e: Expr): Type | undefined {
+  if (e.kind !== "field") return ir.info.get(nodeKey(e.span))?.type;
+  const base = typeOf(ir, e.base);
+  return e.name === sizeWord(base)
+    ? primitive("Nat")
+    : fieldPathType(ir, base, [e.name]);
+}
+/** Of two texts the smaller one, by their order, can be the longer one. */
+export const isNumber = (type: Type | undefined) =>
+  type?.kind === "primitive" && ["Nat", "Int", "Duration"].includes(type.name);
+/** Whether `bound` on such a value says how large it is, as a run takes it: a
+ * number, or how much is in a list, a map or a set. Not how long a text is. */
+export const isBoundable = (type: Type | undefined): boolean =>
+  type?.kind === "result" ? isBoundable(type.ok) : sizeWord(type) !== "length";
 
 export function valueOf(ir: ProjectIR, e: Expr, scope: Scope): Known {
   const value = (part: Expr) => valueOf(ir, part, scope);

@@ -98,6 +98,22 @@ test("an unconstrained work variable cannot establish a constant budget", () => 
       "flow main(p: Pile) -> Unit bound p.items <= 4 budget calls <= 4 { for i in p.items { call read(); } }",
       true,
     ],
+    [
+      "op least(limit: String) -> String ensures result <= limit cost calls exact 0; flow main(s: String) -> Unit budget calls <= s.length { call least(s) as x; for i in x.length { call read(); } }",
+      false,
+    ],
+    [
+      "op like(limit: String) -> String ensures result.length <= limit.length cost calls exact 0; flow main(s: String) -> Unit budget calls <= s.length { call like(s) as x; for i in x.length { call read(); } }",
+      true,
+    ],
+    [
+      "flow main(s: String) -> Unit bound s <= 1 budget calls <= 1 { for i in s.length { call read(); } }",
+      false,
+    ],
+    [
+      "op few(n: Nat) -> Nat bound result <= 1 ensures result <= n cost calls exact 0; flow main() -> Unit budget calls <= 1 { call few(3) as n; for i in n { call read(); } }",
+      true,
+    ],
   ])
     assert.equal(
       main(check(page + source)).outcome === "established",
