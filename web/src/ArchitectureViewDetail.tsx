@@ -114,12 +114,7 @@ export function ArchitectureViewDetail({
     /** What it was read from, where that is not the revision shown. */
     revision?: string,
   ) => void;
-  editDocument: (
-    path: string,
-    text: string,
-    label: string,
-    createOnly: boolean,
-  ) => void;
+  editDocument: (path: string, text: string, isNew: boolean) => void;
 }) {
   const state = useShownState(
     past ? index.id : "",
@@ -440,12 +435,7 @@ export function ArchitectureViewDetail({
           past={past}
           changes={planningChanges}
           onEdit={() =>
-            editDocument(
-              openedDocument.path,
-              openedDocument.text,
-              "Update " + openedDocument.path,
-              false,
-            )
+            editDocument(openedDocument.path, openedDocument.text, false)
           }
           onOpen={(path, fragment) => void openDocument(path, fragment)}
         />
