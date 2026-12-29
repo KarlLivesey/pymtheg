@@ -1,5 +1,26 @@
 # Changes
 
+## 0.9.35
+
+After a save, Studio can show what needs attention much sooner, also in a project with many designs. "Undo" says more about what it takes back.
+
+Upgrading from 0.9.34 does not change your planning database, and your code is not indexed again.
+
+### What's new
+
+- After a save, Studio reuses what it found before about designs that have not changed. In one trial with 1,000 records and 300 designs, "Attention" was there 0.06 seconds after a save. Before, it took 8.6 seconds (#2948).
+- For changes such as a title, an owner or a ticket, "Undo" names the new value. For example: "Changed the tickets of D1 to BO-7" (#2945).
+- On a phone, all buttons that take you back to a list look the same. On Home and in a version, all groups begin at the same edge (#2945).
+
+### Fixes
+
+- While a change is being saved, "Undo" is not offered for the one before. Before, you could press it and it was refused (#2945).
+- If you take off a connection, "What to do next" no longer names it for a moment (#2947).
+- "Accept it again" and "Put the old words back" stay in place while Studio reads the old words (#2945).
+- In a design's record, "Can fail with" and "Tests" are left out if the design lists none (#2945).
+- In the history of the plan, the version you choose says when it was saved as the rest of Studio does, for example "today, 03:13" (#2945).
+- If you start "Read it again" while Studio closes, nothing is left running (#2949).
+
 ## 0.9.34
 
 On a phone, Plan, Designs and Code begin with what you came for. If you leave a document without saving, or somebody else changes it while you write, Studio says so in one place.
