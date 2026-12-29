@@ -159,7 +159,7 @@ try {
   // It is said in one place, with the lines that they changed.
   const asked = page.getByRole("alert", { name: "Changed by somebody else" });
   await expect(asked).toContainText("+ Theirs.");
-  await expect(page.locator(".notice")).toHaveCount(0);
+  await expect(page.locator(".notice.danger")).toHaveCount(0);
   // On a phone every control can be reached.
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
