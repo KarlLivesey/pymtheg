@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // A document that was open and is no longer there: said in its place.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRead } from "../home/useRead";
 import { Button } from "../ui/Button";
 import { Empty } from "../ui/Empty";
@@ -12,10 +12,13 @@ const isLost = () => document.activeElement === document.body;
 
 export function GoneDocument({
   gone: { path, revision },
+  kept,
   onShow,
   onList,
 }: {
   gone: Gone;
+  /** What was written on it and is not saved. */
+  kept: ReactNode;
   onShow: () => void;
   onList: () => void;
 }) {
@@ -71,6 +74,7 @@ export function GoneDocument({
             )}
           </Empty>
         )}
+        {kept}
       </div>
     </>
   );

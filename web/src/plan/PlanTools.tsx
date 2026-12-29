@@ -14,6 +14,7 @@ import { IconButton } from "../ui/IconButton";
 import { Popover } from "../ui/Popover";
 import { oneForEachWord, sameWord, shownState } from "../ui/state";
 import type { PlanFilters, PlanListing } from "./usePlanList";
+import { usePhone } from "../useCompactArchitecture";
 
 const views: readonly (readonly [id: PlanListView, title: string])[] = [
   ["all", "All"],
@@ -51,6 +52,7 @@ export function PlanTools({
   past: boolean;
   onClear: () => void;
 }) {
+  const phone = usePhone();
   const { view, query, kind, state, group, owner, conflicts } = filters;
   const { listing: shown, own, pending, error } = listing;
   const total = own ? shown?.head.total : undefined;
@@ -59,6 +61,37 @@ export function PlanTools({
   // One entry for each word: it stands for all the states that are said so.
   const statuses = oneForEachWord(
     state ? [...offer.statuses, state] : offer.statuses,
+  );
+  const asked = chosen + (query ? 1 : 0);
+  const found =
+    total === undefined
+      ? pending && !error && !shown
+        ? "Reading the plan…"
+        : ""
+      : view === "next" && total > 0
+        ? `${shown!.head.ready} of ${total} can start`
+        : total === 0
+          ? "No records"
+          : `${total.toLocaleString()} ${what}`;
+  const field = (
+    <input
+      className="search"
+      data-filter
+      title="Filter (/)"
+      ref={search}
+      enterKeyHint="search"
+      aria-keyshortcuts="ArrowDown Enter"
+      aria-label="Search architecture"
+      placeholder={phone ? "Filter" : "Filter  /"}
+      value={query}
+      onKeyDown={onSearchKey}
+      onChange={(event) => onFilter({ query: event.target.value })}
+    />
+  );
+  const clear = (query || chosen > 0) && (
+    <IconButton label="Clear filters" onClick={onClear}>
+      <span aria-hidden="true">×</span>
+    </IconButton>
   );
   return (
     <Slot name="filter">
@@ -92,23 +125,27 @@ export function PlanTools({
           </button>
         ))}
       </div>
-      <input
-        className="search"
-        data-filter
-        title="Filter (/)"
-        ref={search}
-        enterKeyHint="search"
-        aria-keyshortcuts="ArrowDown Enter"
-        aria-label="Search architecture"
-        placeholder="Filter  /"
-        value={query}
-        onKeyDown={onSearchKey}
-        onChange={(event) => onFilter({ query: event.target.value })}
-      />
+      {!phone && field}
+      {/* On a phone the text is in it too: one sign beside the four views. */}
       <Popover
         name="Filters"
-        label={chosen ? `Filters (${chosen})` : "Filters"}
+        isWide={phone}
+        {...(phone
+          ? {
+              ariaLabel: asked ? `Filter, ${asked} chosen` : "Filter",
+              label: (
+                <span className="filter-sign">
+                  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+                    <path d="M1.8 2.5h12.4L9.6 8v5.2l-3.2-1.7V8z" />
+                  </svg>
+                  {asked > 0 && <span aria-hidden="true">{asked}</span>}
+                </span>
+              ),
+            }
+          : { label: chosen ? `Filters (${chosen})` : "Filters" })}
       >
+        {phone && field}
+        {phone && clear}
         <select
           aria-label="Record type"
           value={kind}
@@ -163,22 +200,15 @@ export function PlanTools({
           </select>
         )}
         {ownerPicker}
+        {phone && (
+          <p className="muted" aria-hidden="true">
+            {found}
+          </p>
+        )}
       </Popover>
-      {(query || chosen > 0) && (
-        <IconButton label="Clear filters" onClick={onClear}>
-          <span aria-hidden="true">×</span>
-        </IconButton>
-      )}
+      {!phone && clear}
       <p className="muted count" role="status">
-        {total === undefined
-          ? pending && !error && !shown
-            ? "Reading the plan…"
-            : ""
-          : view === "next" && total > 0
-            ? `${shown!.head.ready} of ${total} can start`
-            : total === 0
-              ? "No records"
-              : `${total.toLocaleString()} ${what}`}
+        <span>{found}</span>
       </p>
     </Slot>
   );

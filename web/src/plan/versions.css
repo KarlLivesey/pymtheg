@@ -71,12 +71,16 @@
   display: grid;
   gap: var(--space-1);
 }
-.version-form > :not(p, label, .button) {
+.version-form > :not(p, label, .version-form-end) {
   flex: 1 1 20rem;
   max-width: 32rem;
 }
-.version-form > .button.primary {
-  order: 1;
+/* Both at the end, side by side. */
+.version-form-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
 }
 .version-now {
   display: grid;

@@ -53,6 +53,20 @@
   flex: 0 1 320px;
   min-width: 0;
 }
+/* The menu of a phone, the last sign of its first row. */
+.where-more:empty {
+  display: none;
+}
+.where-more > .menu {
+  display: grid;
+}
+.where-more .icon-button {
+  width: 44px;
+  height: 44px;
+}
+.where-more svg {
+  fill: currentColor;
+}
 .where-end {
   display: flex;
   flex: none;
@@ -89,7 +103,9 @@
 .app-shell:not(.architecture-mode) .tools-filter {
   flex: none;
 }
-.tools-actions {
+.tools-actions,
+.tools-end:first-child,
+.tools > :empty + .tools-end {
   margin-left: auto;
 }
 .tools-views:not(:empty) + .tools-filter:not(:empty) {
@@ -107,12 +123,42 @@
 .tools .text-link {
   white-space: nowrap;
 }
-/* One width, whatever comes beside it: nothing one can press moves while
-   the view is still being read. */
+/* One width as long as there is room: nothing one can press moves while the
+   view is still being read. */
 .tools .search {
-  flex: none;
-  width: clamp(9rem, 14vw, 12.5rem);
-  max-width: 100%;
+  flex: 0 1 clamp(9rem, 14vw, 12.5rem);
+  width: 0;
+  min-width: 4.5rem;
+}
+@media (min-width: 701px) {
+  .tools-filter:has(> .search) {
+    flex-wrap: nowrap;
+  }
+  .tools-filter:has(> .search) > :not(.search, .count) {
+    flex: none;
+  }
+  /* A line of its own for the filter (tools-room.ts); what can be done stays
+     with the views. */
+  .tools:not([data-in-two]),
+  .tools:not([data-in-two]) > div {
+    flex-wrap: nowrap;
+  }
+  /* The names of the views are never what gives way. */
+  .tools > .tools-views,
+  .tools > .tools-views > .segmented,
+  .tools .plan-which {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+  .tools[data-in-two] {
+    padding-block: var(--space-1);
+  }
+  .tools[data-in-two] > .tools-filter:not(:empty) {
+    flex: 1 0 100%;
+    order: 1;
+    padding-left: 0;
+    border-left: 0;
+  }
 }
 .tools .design-search {
   flex: 0 1 15rem;
@@ -225,7 +271,20 @@
   text-align: right;
   text-overflow: ellipsis;
 }
-/* It takes what room is left, and none of its own. */
+/* It takes what room is left, and none of its own. What is not there whole is
+   not there: it would begin a second line, out of sight. */
+.tools .count:has(> span) {
+  height: 1lh;
+  white-space: normal;
+}
+.tools .count:has(> span)::before {
+  content: "";
+  display: inline-block;
+}
+.tools .count > span {
+  display: inline-block;
+  white-space: nowrap;
+}
 .tools .count {
   flex: 1 1 0;
   contain: inline-size;
@@ -312,12 +371,79 @@
     top: 0;
     z-index: 10;
     padding-inline: var(--space-3);
-    gap: var(--space-2);
+    gap: var(--space-1);
   }
   /* The views of a place stay in one line. The bar below names the place. */
   .where-slot:has(.segmented) {
-    flex: 1 0 auto;
-    max-width: 100%;
+    flex: 1 1 auto;
+    min-width: min-content;
+  }
+  .where:has(.where-slot .segmented) {
+    flex-wrap: nowrap;
+  }
+  .where:has(.where-slot .segmented) > .where-end:not(:has(button)) {
+    position: absolute;
+  }
+  /* Signs come closer before a name is cut. */
+  .where:has(.where-slot .segmented)
+    > :is(.where-search, .where-say, .where-more) {
+    flex: 0 1 44px;
+    min-width: 32px;
+  }
+  .where:has(.where-slot .segmented) .search-open,
+  .where:has(.where-slot .segmented) .where-more .icon-button {
+    width: 100%;
+  }
+  .tools-said {
+    margin: 0;
+    padding-left: var(--space-1);
+    color: var(--ink-2);
+    font-weight: 600;
+  }
+  /* A word that does not fit goes out of sight whole. */
+  .short-label {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 var(--space-1);
+    height: 1lh;
+    overflow: hidden;
+  }
+  .tools .button:has(.short-label) {
+    width: 100%;
+    min-width: 44px;
+  }
+  .button:has(> .filter-sign) {
+    position: relative;
+    width: 44px;
+    padding: 0;
+  }
+  .tools .button.quiet:has(> .filter-sign > span) {
+    background: var(--selection);
+  }
+  .filter-sign {
+    display: grid;
+    place-items: center;
+  }
+  .filter-sign svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+  .filter-sign > span {
+    position: absolute;
+    top: -4px;
+    right: -2px;
+    min-width: 16px;
+    padding: 0 3px;
+    border-radius: 8px;
+    background: var(--action);
+    color: var(--surface);
+    font-size: var(--text-caption);
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
   }
   .where-slot .segmented {
     flex-wrap: nowrap;
@@ -329,15 +455,7 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  /* Who reads a record has the record; the list's tools come back with it.
-     So it is with a document. */
-  .stage:has(
-      .main-workspace
-        > div:not([hidden])
-        > *
-        > .documents-mode:not([data-alone])
-    )
-    > .tools,
+  /* Who reads a record has the record; the list's tools come back with it. */
   .stage:has(
       .main-workspace > div:not([hidden]) > * > .record-reader.plan-records
     )
@@ -418,20 +536,13 @@
     flex: none;
     min-width: 0;
   }
+  /* The search, what one says, the menu: in this order on every page. */
+  .where:has(.current-file-name) > :is(.where-say, .where-more) {
+    order: 2;
+  }
   /* Room for the outcome alone; the button's name says the file. */
   .run-mark-file {
     display: none;
-  }
-  /* Beside the views its sign alone, or it would make a second line as it
-     comes and move the page; its menu and its name say the rest. */
-  .where:has(.where-slot .segmented) > .where-end {
-    --run-mark: 48px;
-  }
-  .where:has(.where-slot .segmented) .run-mark-said {
-    position: absolute;
-    overflow: hidden;
-    width: 1px;
-    clip-path: inset(50%);
   }
   .tools-end {
     margin-left: auto;
@@ -519,6 +630,11 @@
   .app-shell:has(.work-area[data-side="results"], .as-screen) {
     background: var(--surface-2);
   }
+  /* The results are as long as they are and the page scrolls: a menu can be
+     longer than they. */
+  .work-area[data-side="results"] > .analysis-pane {
+    overflow: clip visible;
+  }
   /* The text has the whole screen and scrolls in itself. */
   .app-shell:has(main:not([hidden]) .work-area[data-side="text"]) {
     display: flex;
@@ -541,11 +657,25 @@
       gap: 0;
     }
     .app-shell:has(.work-area) .tools-views button,
-    .app-shell:has(.work-area) :is(.tools-actions, .tools-sheet) .button {
+    .app-shell:has(.work-area) .tools-actions .button {
       padding-inline: 6px;
     }
     .app-shell:has(.work-area) .tools-views + .tools-filter:not(:empty) {
       padding-left: var(--space-1);
+    }
+    /* So are the signs of the first line, and no place is kept for Cancel:
+       beside "Save" there is still room for a name. */
+    .where:has(.current-file-name)
+      > .where-end:has(> .run-slot:empty:only-child) {
+      display: none;
+    }
+    .where:has(.current-file-name)
+      > :is(.where-search, .where-say, .where-more) {
+      flex: none;
+      width: 36px;
+    }
+    .where:has(.current-file-name) :is(.search-open, .where-more .icon-button) {
+      width: 100%;
     }
   }
   .main-workspace:has(> .work-area[data-side="text"]) {
@@ -562,18 +692,6 @@
 }
 .architecture-overview {
   order: 1;
-}
-/* The narrowest phones: four views, search and the mark in one line. */
-@media (max-width: 359px) {
-  .where:has(.where-slot .segmented) {
-    gap: 0;
-  }
-  .where .where-slot .segmented {
-    gap: 0;
-  }
-  .where .where-slot .segmented button {
-    padding-inline: var(--space-1);
-  }
 }
 /* While one types on a phone the keyboard has the room of the places, and in
    a text that of the tools too (useTyping.ts). */

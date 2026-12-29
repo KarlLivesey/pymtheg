@@ -5,6 +5,7 @@
 import { useEffect, useEffectEvent } from "react";
 import type { Place } from "./address";
 import { isApple } from "./ui/keys";
+import { toFilter } from "./plan/to-filter";
 
 export const placeKeys: Record<Place, string> = {
   home: "H",
@@ -92,13 +93,9 @@ export function useStudioKeys({
         event.preventDefault();
         say(key === "A" ? "question" : "feedback");
       } else if (key === "/") {
-        const filter = [
-          ...document.querySelectorAll<HTMLInputElement>("[data-filter]"),
-        ].find((input) => input.getClientRects().length);
-        if (!filter) return;
+        if (!toFilter()) return;
         event.preventDefault();
-        filter.focus();
-        filter.select();
+        (document.activeElement as HTMLInputElement).select();
       }
     };
     document.addEventListener("keydown", press);

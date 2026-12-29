@@ -410,8 +410,13 @@ try {
   await list.getByText("Where do copies go?").click();
   const inWords = page.getByPlaceholder("Or say it in your own words…"),
     decide = page.getByRole("button", { name: "Decide" });
+  // A finger has no tooltip: a press says why it does nothing yet.
+  await decide.click({ force: true });
+  const reason = page.getByRole("status").filter({ hasText: "Write first" });
+  await expect(reason).toBeInViewport({ ratio: 1 });
   await inWords.focus();
   await inWords.fill("Into the cellar.\n".repeat(5));
+  await expect(reason).toHaveCount(0);
   await expect(decide).toBeEnabled();
   assert.ok(
     await decide.evaluate((button) => {

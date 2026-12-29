@@ -250,7 +250,8 @@ try {
     inLine = (name) =>
       page.locator(".source-line").getByRole("button", { name });
   await source.focus();
-  await expect(page.getByRole("button", { name: "Actions" })).toHaveCount(0);
+  const tools = page.locator(".tools");
+  await expect(tools).toBeHidden();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("// a wrong touch");
   await inLine("Next finding").click();
@@ -274,7 +275,7 @@ try {
   await inLine("Check").click();
   await expect(source).toBeFocused();
   await inLine("Done").click();
-  await expect(page.getByRole("button", { name: "Actions" })).toBeVisible();
+  await expect(tools).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   // On a phone it opens in the results; the text is there once both fit.
   const opened = places.and(page.locator("[aria-expanded=true]"));

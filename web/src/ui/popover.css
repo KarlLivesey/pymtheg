@@ -28,3 +28,27 @@
   gap: var(--space-2);
   min-height: 24px;
 }
+/* A phone's: from side to side, a field, and the choices two by two. */
+.popover-panel.wide {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  width: calc(100vw - 16px);
+  max-width: none;
+}
+.popover-panel.wide > * {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+.popover-panel.wide > :is(.search, p) {
+  grid-column: 1 / -1;
+}
+.popover-panel.wide > .search {
+  grid-row: 1;
+  width: 100%;
+  padding-right: 44px;
+}
+.popover-panel.wide > .icon-button {
+  grid-area: 1 / 2;
+  justify-self: end;
+  width: 40px;
+}

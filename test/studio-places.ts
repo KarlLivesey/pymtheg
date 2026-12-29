@@ -49,9 +49,9 @@ export async function showSide(
 }
 /** One of the actions of a phone's sheet. */
 export async function act(page: Page, action: string) {
-  await press(page, "button", "Actions");
+  await press(page, "button", "More");
   await page
-    .getByRole("dialog", { name: "Actions" })
+    .getByRole("dialog", { name: "More" })
     .getByRole("button", { name: action, exact: true })
     .press("Enter");
 }
@@ -74,12 +74,12 @@ export async function askBehaviour(
 export function finding(page: Page, code: string) {
   return page.locator(`.finding-rows [data-code="${code}"]`);
 }
-/** One of the views of a run that are in More. */
+/** One of the views of a run by the menu of them all. */
 export async function openView(
   page: Page,
   view: "Structure" | "Start the code" | "History" | "Compare",
 ) {
-  await page.getByRole("button", { name: /^More views/ }).click();
+  await page.getByRole("button", { name: /^All results/ }).click();
   await press(page, "menuitemradio", view);
 }
 export async function openSetup(page: Page) {

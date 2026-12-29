@@ -6,6 +6,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
   type RefObject,
@@ -16,6 +17,7 @@ import { footSigns, placeNames, Rail } from "./Rail";
 import { SlotsContext, type SlotElements } from "./Slots";
 import { NoticeLine } from "./ui/Notice";
 import { Sheet } from "./ui/Sheet";
+import { useToolsRoom } from "./tools-room";
 import { useStudioKeys } from "./useStudioKeys";
 import "./shell.css";
 import { StudioAway, type Away } from "./StudioAway";
@@ -36,6 +38,7 @@ export function Shell({
   side,
   children,
   waits,
+  runInDesigns,
   onGo,
   onKeys,
   onSay,
@@ -45,6 +48,8 @@ export function Shell({
   place: Place;
   /** How many questions wait for whoever is here. */
   waits: number;
+  /** How the last check went, where the header has no room to say it. */
+  runInDesigns: Parameters<typeof Rail>[0]["run"];
   connected: boolean;
   away: Away | null;
   /** A dialog is open above all of this. */
@@ -71,6 +76,9 @@ export function Shell({
   const [filter, setFilter] = useState<HTMLElement | null>(null);
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const [last, setLast] = useState<HTMLElement | null>(null);
+  const [more, setMore] = useState<HTMLElement | null>(null);
+  const tools = useRef<HTMLElement>(null);
+  useToolsRoom(tools);
   const [group, setGroup] = useState<HTMLElement | null>(null);
   const [run, setRun] = useState<HTMLElement | null>(null);
   const [notices, setNotices] = useState<HTMLElement | null>(null);
@@ -81,11 +89,12 @@ export function Shell({
       filter,
       actions,
       end: last,
+      more,
       sheet: group,
       run,
       notices,
     }),
-    [where, views, filter, actions, last, group, run, notices],
+    [where, views, filter, actions, last, more, group, run, notices],
   );
   // What lies over the view begins where the view does: the tools above it take
   // as many lines as they need, and the view gives up the room for them.
@@ -125,6 +134,7 @@ export function Shell({
         title={projectTitle}
         current={place}
         waits={waits}
+        run={runInDesigns}
         inert={blocked}
         onGo={onGo}
         foot={foot}
@@ -157,8 +167,15 @@ export function Shell({
             <div className="run-slot" ref={setRun} />
             {end}
           </div>
+          <div className="where-more" ref={setMore} />
+          {sheet && (
+            <div className="where-more">
+              <Sheet {...sheet} onElement={setGroup} />
+            </div>
+          )}
         </header>
         <section
+          ref={tools}
           className="tools"
           aria-label={`${placeNames[place]} tools`}
           inert={blocked || isCovered}
@@ -168,11 +185,6 @@ export function Shell({
           <div className="tools-filter" ref={setFilter} />
           <div className="tools-actions" ref={setActions} />
           <div className="tools-end" ref={setLast} />
-          {sheet && (
-            <div className="tools-sheet">
-              <Sheet {...sheet} onElement={setGroup} />
-            </div>
-          )}
         </section>
         {side}
         <main

@@ -130,8 +130,8 @@ try {
   await expect(finding(page, "N002")).toHaveCount(0);
   // The sheet opens from the keyboard on whom one asks. Escape and Back close
   // it and stay here, with the focus on its button.
-  const actions = page.getByRole("button", { name: "Actions", exact: true });
-  const sheet = page.getByRole("dialog", { name: "Actions" });
+  const actions = page.getByRole("button", { name: "More", exact: true });
+  const sheet = page.getByRole("dialog", { name: "More" });
   for (const close of [
     () => page.keyboard.press("Escape"),
     () => page.goBack(),

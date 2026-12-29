@@ -569,8 +569,7 @@ export function AnalysisTabs({
       evidence: { n: unproven, said: `${unproven} not proven`, look: "look" },
     };
   }, [report, stands]);
-  const more = analysisViews.slice(4);
-  const inMore = more.find(([id]) => id === tab);
+  const inMore = analysisViews.slice(4).find(([id]) => id === tab);
   return (
     <div className="analysis-views">
       <Tabs
@@ -583,10 +582,16 @@ export function AnalysisTabs({
         onChoose={(id) => selectTab(id)}
       />
       <Menu
-        label={inMore?.[1] ?? "More"}
-        ariaLabel={inMore ? `More views, now ${inMore[1]}` : "More views"}
+        label={
+          inMore?.[1] ?? (
+            <>
+              All<span className="views-word"> results</span>
+            </>
+          )
+        }
+        ariaLabel={inMore ? `All results, now ${inMore[1]}` : "All results"}
         className={`tab ${inMore ? "chosen" : ""}`}
-        items={more.map(([id, title]) => ({
+        items={analysisViews.map(([id, title]) => ({
           label: title,
           isChosen: id === tab,
           onSelect: () =>

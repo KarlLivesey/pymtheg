@@ -6,6 +6,7 @@ import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { StateMark } from "./ui/StateMark";
 import { shownState, waitsForYou } from "./ui/state";
+import { usePhone } from "./useCompactArchitecture";
 import "./guide-dialog.css";
 
 const isFor: Record<Place, string> = {
@@ -29,6 +30,8 @@ export function GuideDialog({
   onKeys: () => void;
   onClose: () => void;
 }) {
+  // Which has none.
+  const onPhone = usePhone();
   return (
     <Dialog
       title="How Studio works"
@@ -58,9 +61,11 @@ export function GuideDialog({
           </li>
         ))}
       </ul>
-      <button type="button" className="text-link" onClick={onKeys}>
-        All keys
-      </button>
+      {!onPhone && (
+        <button type="button" className="text-link" onClick={onKeys}>
+          All keys
+        </button>
+      )}
     </Dialog>
   );
 }

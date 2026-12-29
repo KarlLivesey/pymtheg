@@ -1,5 +1,57 @@
 # Changes
 
+## 0.9.32
+
+On a phone, Plan, Designs and Code begin with what you came for. If you leave a document without saving, or somebody else changes it while you write, Studio says so in one place.
+
+Upgrading from 0.9.31 does not change your planning database, and your code is not indexed again.
+
+### What's new
+
+- On a phone, the first record in Plan begins after two lines, also when a filter is on. The filter is one sign that shows how many you have chosen (#2934).
+- On a phone, "More" replaces "Actions" in Designs, and "All results" (or "All", where there is little room) lists every view of a check. If you leave Designs while a check runs, a sign on Designs shows how it is going and how it ended (#2934).
+- In Code, one line gives the plan's version and how much of it is built. Where the code and the plan differ, a line says how, such as "1 link in the code is not in the plan", and opens the details (#2935).
+- In Code, in a window up to 1100 px wide, one click opens a folder or a file. What it uses and what uses it are folded below (#2935).
+- If you leave a document without saving, one line at that document says "What you wrote is kept", with "Go on with it" and "Discard". You can undo "Discard" for a short time (#2939).
+- If somebody else changes the document you are writing, a line above your text says so. When you save, you see the lines they changed and choose "Go on with mine" or "Take theirs". You can undo "Take theirs" for a short time, until you type again (#2940).
+- Many buttons that you cannot use yet now say why when you press them. For example, "Decide" says "Write first" while your answer is empty. Before, a phone did not show the reason (#2937).
+- When a question needs your answer, the records it holds up say "waits for you", as they do in the list (#2937).
+
+### Fixes
+
+- Code counts all the links that differ from the plan. Before, it counted at most 100 of each kind (#2935).
+- After "Read it again", Code is compared with the plan again (#2935).
+- If saving a document is refused for another reason, such as an ID that is used twice, you see that reason, and you can correct it and save (#2940).
+- In a window up to 1100 px wide, an open document has one way back, and the filter of the list goes away with the list (#2936).
+- On a phone, an open record fills the page in the dark too. A long name under "Needs" keeps its mark and its × on the first line (#2936).
+- The tick beside what you have chosen is drawn. Before, some fonts showed an empty box (#2937).
+
+## 0.9.31
+
+You write a document in the place where you read it. Records that come from a design speak in plain words, and "Built" lists only what your plan has done.
+
+Upgrading from 0.9.30 does not change your planning database, and your code is not indexed again.
+
+### What's new
+
+- "Edit" and "Add document" open the text in the place where the document is read. Ctrl+S saves, and you read on in it. You no longer name each revision: it is called after the document (#2931).
+- If you keep typing while Studio saves, the editor stays open with your words. Save again to keep them. If you go to another document meanwhile, you stay there (#2931).
+- If a document already has the path you chose, "Add document" asks for another one. It no longer offers to replace the document; to change it, open it and press "Edit" (#2931).
+- The page of a record from a design has the headings of any other record's page, such as "Connected with" and "Needed by". Lists of connections that are empty are left out. "Everything in the design" shows the full record (#2930).
+- In the list, "from a design" stands for "unspecified", "imported contract" and "imported unverified" (#2930).
+- Where a design calls its own function accepted, the list and the search say "accepted, it says", with a half-filled mark (#2932).
+- The filter by status has each label once. For example, "under-review" and "under_review" both appear as "under review" (#2930, #2932).
+- The Guide says what each place in Studio is for and explains the four most common marks. The keys are under "All keys". What a check does not prove now stands where you read its result (#2930).
+- On the map, "Say what it is" opens a module or a function that has no description yet, ready for you to write one (#2930).
+
+### Fixes
+
+- "Built" lists what your plan has done. Before, a function that an imported design calls accepted, implemented or reviewed was listed there too, and the list lost its groups (#2932).
+- If you open a record by an ID that several records have, Studio says so, and "Show them" lists them. Before, it said that the record was not found, or closed its page if it was open (#2930).
+- "Edit module" and "Edit function" on the map go on with a title that was refused or not finished. Before, they replaced your words with the saved title (#2930).
+- If you go on with a draft before the plan has loaded, the form stays in view and keeps the focus (#2932).
+- On a phone, a long message at the bottom no longer covers the buttons at the end of the page, and the open filter stays inside the window (#2931, #2930).
+
 ## 0.9.30
 
 Everything about a record is changed on its own page now. Documents are listed by their titles, empty pages say what comes there and offer a first step, and "Attention" notices when a design changes.

@@ -535,6 +535,8 @@ export function mergeArchitectureImport(
  * makes its text again from the current document (`saveRecords`) may treat
  * it as a stale revision. */
 export class DocumentChanged extends ArchitectureConflict {}
+/** The document is there no more, though the edit began from one. */
+export class DocumentRemoved extends ArchitectureConflict {}
 /** Attempts before a save that keeps losing the race to other writers
  * reports its conflict: a backstop against a hang, not a limit on ordinary
  * concurrency. */

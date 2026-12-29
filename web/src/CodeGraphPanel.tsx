@@ -58,6 +58,7 @@ export function CodeGraphPanel({
   plan,
   planItems,
   planning,
+  onVersions,
 }: {
   linksPending: boolean;
   codeChanges: number;
@@ -83,6 +84,8 @@ export function CodeGraphPanel({
   saidRound: string;
   /** The plan version over the graph, when the overlay is on. */
   plan: PlanStatus | null;
+  /** Goes to the versions of the plan. */
+  onVersions: () => void;
   /** The planned items whose code is in the selected node. */
   planItems: PlanVersionItem[];
   /** Planning here: the group a new item joins, the version's items, and a refresh. */
@@ -189,9 +192,18 @@ export function CodeGraphPanel({
       ? []
       : ranked.filter((n) => !degree.get(n.id));
     return (
-      <section className="code-graph-panel" aria-label="Level summary">
-        {plan?.version && <PlanProgress plan={plan} onSelect={onSelect} />}
-        {plan?.version && <PlanDrift plan={plan} onSelect={onSelect} />}
+      <section
+        className={`code-graph-panel ${isDrawn ? "" : "plain"}`.trim()}
+        aria-label="Level summary"
+      >
+        {plan?.version && (
+          <PlanDrift
+            plan={plan}
+            codeChanges={codeChanges}
+            onSelect={onSelect}
+          />
+        )}
+        {plan?.version && <PlanProgress plan={plan} onVersions={onVersions} />}
         <PlanHere
           key={planning.parent?.item ?? planning.group}
           group={planning.group}

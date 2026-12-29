@@ -15,6 +15,7 @@ import type { PlanListRow } from "../../../src/shared/plan-list";
 import { readAddress } from "../address";
 import { recordId } from "../display";
 import { isPlainKey, pageStep } from "../search-keys";
+import { toFilter } from "./to-filter";
 import { QuestionSign } from "../questions/QuestionSign";
 import { drifted, shownRecordState, waitsForYou } from "../ui/state";
 import { listLines, type NamedGroup } from "./list-lines";
@@ -33,6 +34,7 @@ import {
 import { useRowHeight, useRowsInView } from "./useRowsInView";
 import "./plan-list.css";
 import { StudioAway } from "../StudioAway";
+import { isPhone } from "../useCompactArchitecture";
 
 /** A line, and the record on it: when the plan changes, the record counts. */
 interface Spot {
@@ -127,8 +129,10 @@ export function PlanList({
     total,
     places,
     (from, to, top) => {
-      if (!own || !settled.current) return;
+      if (!own) return;
       listing.see(from, to);
+      // Its old place is still to be taken: no other is kept over it.
+      if (!settled.current) return;
       keepPlace(filters, top, active);
     },
     // Forward: the address has the record already, the list is still there.
@@ -231,8 +235,11 @@ export function PlanList({
       comeBack(was?.index ?? 0, line ?? 0);
       window.dispatchEvent(new Event(placed));
     }
-    if (line === null) search.current?.focus();
-    else go(line);
+    if (line !== null) go(line);
+    // There it would open a panel, and the keyboard over the page.
+    else if (isPhone())
+      list.current?.closest("main")?.focus({ preventScroll: true });
+    else toFilter();
   });
   useLayoutEffect(() => {
     if (selected === undefined) back();
@@ -258,8 +265,7 @@ export function PlanList({
       End: total - 1,
     };
     if (event.key === "Escape" && selected !== undefined) onClose();
-    else if (event.key === "Escape" || to[event.key] === -1)
-      search.current?.focus();
+    else if (event.key === "Escape" || to[event.key] === -1) toFilter();
     else if (event.key in to) go(to[event.key]!);
     else return;
     event.preventDefault();

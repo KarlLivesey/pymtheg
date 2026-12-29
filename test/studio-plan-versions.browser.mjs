@@ -676,7 +676,7 @@ try {
       title: "Say it in the form",
     }),
     titleInFull = inFull.getByLabel("Short title"),
-    restore = page.getByRole("button", { name: "Restore architecture draft" });
+    restore = page.getByRole("button", { name: "Go on with it" });
   await expect(inFull.getByLabel("Version")).toHaveValue("open");
   const sent = draftSent("Say it in the form, all");
   await inFull.getByLabel("Group").fill("last");
