@@ -55,7 +55,12 @@ const whyRow = (query: string): FoundRow => ({
 });
 const titleOf = (kind: RowKind | "") =>
   kinds.find(([id]) => id === kind)![1].toLowerCase();
-const everywhere = "Search everything for";
+/** The line that goes on from the place one is at to all there is. */
+const everywhereRow = (query: string): FoundRow => ({
+  ...commandRow(`Search everything for “${query}”`, () => {}),
+  key: "everywhere",
+  word: "",
+});
 /** The folder or file of the code that an address shows: none at the top of
  * the project, which is everything there is of it. */
 const placeInCode = (address: Address | null) =>
@@ -255,9 +260,7 @@ function SearchPanel({
           ...commandRow(`${name} with “${query}”`, () => {}),
           opens: { address: { view, q: query } },
         });
-        // One key goes on from the place one is at to all there is.
-        if (only === "here")
-          return [commandRow(`${everywhere} “${query}”`, () => {})];
+        if (only === "here") return [everywhereRow(query)];
         const why = only ? [] : [whyRow(query)];
         return none
           ? [
@@ -275,7 +278,7 @@ function SearchPanel({
       onOpen: (row) =>
         row.key === "why"
           ? setAsks([{ about: typed.query.trim(), title: typed.query.trim() }])
-          : row.leads && row.name.startsWith(everywhere)
+          : row.key === "everywhere"
             ? narrow("")
             : row.leads && row.name.startsWith(retry)
               ? again()
@@ -397,7 +400,7 @@ function SearchPanel({
   const said = nothing
     ? `Nothing ${only ? `in ${inWords(only)} ` : ""}matches “${query.trim()}”.`
     : done && isSimilar
-      ? "No exact match. Choose a suggested declaration to open it."
+      ? `Nothing is called ${query.trim()}. ${matches === 1 ? "This comes" : "These come"} close:`
       : !rows.length
         ? words.length
           ? ""
@@ -551,7 +554,8 @@ function Line({
   onPoint: () => void;
   onPick: () => void;
 }) {
-  const { kind, state, path = "", text, keys, word } = row;
+  const { kind, state, text, keys, word } = row,
+    path = row.where ?? row.path ?? "";
   // Of a long name the part that matches is shown.
   const name =
     row.name.length > 60 ? matchPassage(row.name, words, 200) : row.name;
@@ -569,6 +573,7 @@ function Line({
       role="option"
       aria-selected={chosen}
       className="search-row"
+      data-leads={row.leads}
       // Only a pointer that moves chooses, not a list that moves under it.
       onPointerMove={onPoint}
       onClick={onPick}

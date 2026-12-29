@@ -144,6 +144,20 @@
 .search-row[aria-selected="true"] {
   background: var(--selection);
 }
+/* What leads on from the answers is none of them. */
+.search-row:not([data-leads]) + [data-leads] {
+  position: relative;
+  margin-top: var(--space-2);
+}
+.search-row:not([data-leads]) + [data-leads]::before {
+  position: absolute;
+  inset: calc(-1 * var(--space-1)) 0 auto;
+  border-top: 1px solid var(--line);
+  content: "";
+}
+.search-word:empty {
+  display: none;
+}
 .search-row:active {
   transform: translateY(1px);
 }

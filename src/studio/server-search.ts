@@ -51,13 +51,26 @@ export function searchRoutes(
     const found = Array.isArray(hits) ? (hits as SearchHit[]) : [];
     return {
       items: found.map(
-        ({ node, name, kind, file, noteExcerpt, placed, similar }) => ({
+        ({
+          node,
+          name,
+          kind,
+          file,
+          noteExcerpt,
+          placed,
+          similar,
+          at,
+          notRead,
+        }) => ({
           ...(node.type === "symbol" ? { id: node.id } : {}),
           name,
           kind: kind.replace(/, note mentions it$/, ""),
           file,
           ...(placed ? { exact: true as const } : {}),
           ...(similar ? { similar } : {}),
+          ...(notRead ? { notRead } : {}),
+          // Without the column, as "Copy location" gives it.
+          ...(placed && at ? { at: at.replace(/:\d+$/, "") } : {}),
           ...(noteExcerpt === undefined ? {} : { text: noteExcerpt }),
         }),
       ),

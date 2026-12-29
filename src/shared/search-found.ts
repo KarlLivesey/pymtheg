@@ -46,6 +46,10 @@ export interface FoundCode {
   exact?: true;
   /** Nothing is called what was typed: this is called nearly so. */
   similar?: true;
+  /** A file that could not be read whole. */
+  notRead?: true;
+  /** Its place, `path:line`, where a place or an ID was typed. */
+  at?: string;
   /** What its note says, when only that matched. */
   text?: string;
 }

@@ -39,6 +39,7 @@ export function NotReadFiles({
         {last?.files.map(({ path, isFailed, said }) => (
           <li key={path}>
             <a
+              className="text-link"
               href={writeAddress({
                 view: "code",
                 graph: "file",
@@ -50,8 +51,7 @@ export function NotReadFiles({
               {dir ? path.slice(dir.length + 1) : path}
             </a>
             <small>
-              {isFailed ? "Not read" : "Read in part"}
-              {said && `: ${said}`}
+              {isFailed ? said : `Read in part${said ? `: ${said}` : ""}`}
             </small>
           </li>
         ))}

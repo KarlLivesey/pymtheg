@@ -193,7 +193,7 @@ export function useFoundList({
         .then((value) => {
           if (signal.aborted) return;
           const found = value as FoundOf[typeof kind];
-          const rows = rowsOf(kind, found, words);
+          const rows = rowsOf(kind, found, words, isHere ? here : "");
           known.current.set(kind, rows);
           if (found.more) more.add(kind);
           if ("index" in found) setIndex(found.index);

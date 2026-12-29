@@ -91,6 +91,8 @@ export interface SearchHit {
   placed?: true;
   /** Nothing is called what was typed: this is called nearly so. */
   similar?: true;
+  /** A file that could not be read whole. */
+  notRead?: true;
   /** Set on the last hit of a limited group. */
   moreMatches?: true;
 }
@@ -292,15 +294,19 @@ function pastedHits(store: SqliteGraphStore, text: string): SearchHit[] {
     .slice(0, FILES_FOUND);
   return files.flatMap(({ path }) => {
     const there = selected(store, path + place);
-    return there.length ? there : [fileHit(path)];
+    return there.length ? there : [fileHit(store, path)];
   });
 }
-const fileHit = (path: string): SearchHit => ({
-  node: { type: "file", path },
-  name: path,
-  kind: "file",
-  file: path,
-});
+function fileHit(store: SqliteGraphStore, path: string): SearchHit {
+  const status = graphStore.fileState(store, path)?.status;
+  return {
+    node: { type: "file", path },
+    name: path,
+    kind: "file",
+    file: path,
+    ...(status === "failed" || status === "partial" ? { notRead: true } : {}),
+  };
+}
 
 /** The first of `nameTiers`, which are looked up and not searched for: the
  * whole name, the whole identity, the beginning of the name. */
@@ -364,10 +370,9 @@ function bestHits(
 ): SearchHit[] {
   const isIn = (path: string) =>
     !under || path === under || path.startsWith(under + "/");
+  // A place or an ID says itself where it is.
   if (!canSuggestSelector(typed))
-    return pastedHits(store, typed)
-      .filter(({ file }) => isIn(file))
-      .map((hit) => ({ ...hit, placed: true }));
+    return pastedHits(store, typed).map((hit) => ({ ...hit, placed: true }));
   const words = searchWords(typed);
   if (!words.length) return [];
   const longest = words.reduce((a, b) => (b.length > a.length ? b : a));
@@ -396,7 +401,7 @@ function bestHits(
     })
     .sort((a, b) => a.rank - b.rank || a.path.length - b.path.length)
     .slice(0, FILES_FOUND)
-    .map(({ path }) => fileHit(path));
+    .map(({ path }) => fileHit(store, path));
   const text = typed.replace(/\s+/g, "");
   const first = text[0]!;
   const names = matchingNames(store, text, within, [

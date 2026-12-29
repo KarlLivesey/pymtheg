@@ -2342,15 +2342,8 @@ test("a planning record shows its requirement links to code and their state afte
     assert.equal(codeAttentionHooks.made, madeBefore);
     assert.equal(codeAttentionHooks.keyed, keyedBefore);
     // Link from Studio: find the declaration in the code graph, link the hit.
-    const all = await ok("code-graph/search?text=total");
-    const declarations = await ok(
-      "code-graph/search?scope=declarations&text=total",
-    );
-    assert.ok(all.some((h) => h.node.type === "file" && h.file === "total.ts"));
-    assert.deepEqual(
-      declarations,
-      all.filter((h) => h.node.type === "symbol"),
-    );
+    const declarations = await ok("code-graph/search?text=total");
+    assert.ok(declarations.every((h) => h.node.type === "symbol"));
     const hit = declarations.find((h) => h.name === "total");
     // A name with its path, as the list shows it, in either spelling.
     for (const typed of ["total.total", "total::total", "total total"])
@@ -3574,11 +3567,6 @@ test("a planning record shows its requirement links to code and their state afte
       notes.map((hit) => hit.file),
       ["locked.ts"],
     );
-    const inFile = (text, path) =>
-      ok(`code-graph/search?scope=this-file&text=${text}&path=${path}`);
-    assert.deepEqual(await inFile("d", "locked.ts"), filtered);
-    assert.deepEqual(await inFile("example", "locked.ts"), notes);
-    assert.deepEqual(await inFile("d", "locked"), []);
     await changePlanVersion({
       root,
       action: "plan",

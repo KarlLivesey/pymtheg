@@ -854,20 +854,29 @@ test("the code graph shows a folder's children with their links counted, a file'
     );
     assert.equal(rust.symbols[1].parent, rust.symbols[0].id);
     const folder = await get("folder?dir=service");
-    const inFolder = (path) =>
-      get(`search?scope=this-folder&text=ComputeTotal&path=${path}`);
-    assert.deepEqual(
-      (await inFolder("service")).map((hit) => hit.file),
-      ["service/pricing/total.go"],
-    );
-    assert.deepEqual(await inFolder("pricing"), []);
-    const files = (text) =>
-      get(`search?scope=folder-files&path=service/pricing&text=${text}`);
-    assert.deepEqual(
-      (await files("total.go")).map((hit) => hit.file),
-      ["service/pricing/total.go"],
-    );
-    assert.deepEqual(await files("service/main.go"), []);
+    // The search over everything looks where one is: in a folder, or a file.
+    const under = async (path, q) => {
+      const answer = await fetch(
+        new URL(`/api/search?in=code&under=${path}&q=${q}`, app.url),
+        { headers: { Authorization: "Bearer " + app.token } },
+      );
+      assert.equal(answer.status, 200);
+      return (await answer.json()).items.map(({ file, id }) => [file, !!id]);
+    };
+    const priced = "service/pricing/total.go";
+    for (const [path, q, found] of [
+      ["service", "ComputeTotal", [[priced, true]]],
+      [priced, "ComputeTotal", [[priced, true]]],
+      ["pricing", "ComputeTotal", []],
+      ["service/pricing", "total.go", [[priced, false]]],
+      ["service/pricing", "main.go", []],
+      // A place says itself where it is.
+      ["service/pricing", "service/main.go:9", [["service/main.go", true]]],
+      // The way to the folder is no reason to find all that is in it: this is
+      // the package.
+      ["service/pricing", "pricing", [["service/pricing/cart.go", true]]],
+    ])
+      assert.deepEqual(await under(path, q), found, `${q} in ${path}`);
     assert.deepEqual(
       folder.nodes.map((n) => [n.label, n.type, n.files]),
       [

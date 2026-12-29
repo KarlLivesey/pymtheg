@@ -271,13 +271,12 @@
 .not-read li {
   margin-bottom: var(--space-3);
 }
-.folder-record,
-.not-read a {
+.folder-record {
   color: var(--ink);
   font-weight: 600;
   text-decoration: none;
 }
-:is(.folder-record, .not-read a):is(:hover, :focus-visible) {
+.folder-record:is(:hover, :focus-visible) {
   text-decoration: underline;
 }
 .folder-records small {
@@ -416,8 +415,12 @@
   }
 }
 /* What was said of a file is read whole. */
+.folder-page > aside .not-read {
+  margin-top: var(--space-6);
+}
 .not-read a {
   font-family: var(--mono);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .not-read small {
