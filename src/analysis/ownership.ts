@@ -52,6 +52,11 @@ const takenOut = ({ guard, ...held }: Owned): Owned => ({
   ...held,
   ...(guard && { from: guard.result }),
 });
+/** The name is of something else from here on: what was taken out of a result
+ * of that name does not go with it. */
+function rebound(s: State, name: string | null): void {
+  for (const r of s.values()) if (name && r.from === name) delete r.from;
+}
 const clone = (s: State): State =>
   new Map([...s].map(([k, v]) => [k, { ...v, states: new Set(v.states) }]));
 function outerOnly(s: State | null, outer: Set<string>): State | null {
@@ -258,6 +263,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
         const state: State = current;
         if (!inCancel) cancel(state, s.span);
         for (const e of expressions(s)) checkExpr(e, state);
+        if ("binding" in s) rebound(state, s.binding);
+        else if ("name" in s) rebound(state, s.name);
         switch (s.kind) {
           case "own": {
             used = true;
@@ -620,6 +627,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             let merged: State | null = null;
             for (const arm of s.arms) {
               const branch = clone(state);
+              rebound(branch, arm.binding);
               if (s.expr.kind === "name") {
                 for (const [key, r] of [...branch])
                   if (r.guard?.result === s.expr.name) {

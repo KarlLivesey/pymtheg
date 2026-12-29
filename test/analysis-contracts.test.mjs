@@ -286,6 +286,8 @@ test("a file in a result goes with the result, and whoever gets that answers for
       main +
       "{ call open() as r; return r; } flow use() -> Unit effects(state.File) ",
     close = "transition f -> Closed;",
+    twice =
+      "if ok { call open() as r; match r { Ok(f) => { } Failed => { } } } call open() as r; return r;",
     left = (flow, name) =>
       `${flow} O004 Return may leave ${name} unsettled in Open`;
   for (const [source, ...found] of [
@@ -306,6 +308,15 @@ test("a file in a result goes with the result, and whoever gets that answers for
     // Two results that both call theirs f: only the one is given back.
     [
       "flow main(ok: Bool) -> Result<File, E> effects(state.File) { call open() as r; call open() as q; match q { Ok(f) => { return r; } Failed => { return r; } } }",
+      left("main", "f"),
+    ],
+    // Nor does a later result of the same name take the first one's with it.
+    [
+      `flow main(ok: Bool) -> Result<File, E> effects(state.File) { ${twice} }`,
+      left("main", "f"),
+    ],
+    [
+      `flow main(ok: Bool) -> Result<File, E> effects(state.File) { for i in 2 { ${twice} } return Failed; }`,
       left("main", "f"),
     ],
     // Who gets it answers for it.
