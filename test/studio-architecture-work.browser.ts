@@ -128,7 +128,7 @@ try {
   // on the record.
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("API review");
-  await expect(rows).toContainText("evidence is out of date");
+  await expect(rows).toContainText("was tried before “api” changed");
   await rows.click();
   const wrong = page.getByRole("region", { name: "What needs attention" });
   await expect(wrong).toContainText("Linked target “api” changed");
