@@ -127,6 +127,10 @@ test("an unconstrained work variable cannot establish a constant budget", () => 
       "flow main(more: Bool) -> Unit budget calls <= 1 { let q: Channel<Nat> = channel(4); parallel { branch { send q(1); } } if more { parallel { branch { send q(2); } } } parallel { branch { close q; } branch { for x in q { call read(); } } } }",
       false,
     ],
+    [
+      "flow main(more: Bool) -> Unit budget calls <= 1 { let a: Channel<Nat> = channel(4); let b: Channel<Nat> = channel(4); parallel { branch { send a(1); } } if more { parallel { branch { for v in a { send b(v); } } branch { send a(2); close a; } } } parallel { branch { close b; } branch { for w in b { call read(); } } } }",
+      false,
+    ],
     // A branch may send on what another one, written after it, sends to it.
     [
       "flow main() -> Unit budget calls <= 2 { let a: Channel<Nat> = channel(4); let b: Channel<Nat> = channel(4); parallel { branch { send a(1); } branch { send b(1); } } parallel { branch { for v in a { send b(v); } close b; } branch { send a(2); close a; } branch { for w in b { call read(); } } } }",

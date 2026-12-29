@@ -445,22 +445,25 @@ export function analyseCosts(
       if (stated !== undefined) learn([], constant(stated), "bound");
       return withSizes(sizes, held(binding));
     }
-    const sentWith = (channel: string, body: Stmt[], scope: Scope) => {
-      const before = scope.get(sentSoFar(channel));
-      return add(
-        before ? sizeOf(before) : zero,
-        sendsTo(channel, body, (e) => size(e, scope)),
-      );
-    };
-    /** How much was sent on each channel once these branches have run. A branch
-     * may send on what it receives, so a channel is counted after those it
-     * waits for, in whichever order they are written; in a ring nobody can
+    /** How much was sent on each channel once these statements have run. A
+     * branch may send on what it receives, so a channel is counted after those
+     * it waits for, in whichever order they are written; in a ring nobody can
      * tell. */
-    function countSent(branches: Stmt[], scope: Scope): void {
-      const sent = (channel: string) => sentWith(channel, branches, scope);
+    function countSent(
+      body: Stmt[],
+      scope: Scope,
+      channels: string[] = [...sentChannels(body)],
+    ): void {
+      const sent = (channel: string) => {
+        const before = scope.get(sentSoFar(channel));
+        return add(
+          before ? sizeOf(before) : zero,
+          sendsTo(channel, body, (e) => size(e, scope)),
+        );
+      };
       const learn = (channel: string, cost: Cost) =>
         scope.set(sentSoFar(channel), sized(cost)).set(channel, sized(cost));
-      let open = [...sentChannels(branches)];
+      let open = channels;
       for (const channel of open)
         scope.set(channel, nothing(`${channel} is sent on by another branch`));
       for (let left = Infinity; open.length < left; ) {
@@ -731,13 +734,10 @@ export function analyseCosts(
             break;
         }
         forgetReassigned(s, scope);
-        // What it sent on a channel that is there after it.
-        if (!branchDepth && s.kind !== "parallel")
-          for (const channel of sentChannels([s]))
-            if (scope.has(channel)) {
-              const sent = sized(sentWith(channel, [s], scope));
-              scope.set(sentSoFar(channel), sent).set(channel, sent);
-            }
+        if (!branchDepth && s.kind !== "parallel") {
+          const thereAfter = [...sentChannels([s])].filter((c) => scope.has(c));
+          countSent([s], scope, thereAfter);
+        }
         for (const [name, value] of grown ?? []) scope.set(name, value);
         if (item.returned !== null)
           returned = join(returned, add(next, item.returned));
