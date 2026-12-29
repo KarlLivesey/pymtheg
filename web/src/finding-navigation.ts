@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { foundIn } from "../../src/reporting/finding-list";
 import type { Report } from "../../src/reporting/report";
 import { snapshotSources } from "../../src/reporting/snapshot-source";
-import type { Finding } from "../../src/shared/identity";
+import type { Finding } from "../../src/shared/finding";
 import type { EditorOffsets } from "../../src/studio/editor-offsets";
 import type { SourceRange } from "./run-navigation";
 

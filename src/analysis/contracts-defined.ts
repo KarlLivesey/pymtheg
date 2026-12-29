@@ -15,7 +15,8 @@ import type { Type } from "../semantic/core-types.js";
 import { stringBuiltin } from "../semantic/core-strings.js";
 import { callReceiver } from "./facts-core.js";
 import { result } from "../reporting/report.js";
-import { finding, type Span } from "../shared/identity.js";
+import { finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 import {
   conditionalPath,
   expressionAssumptions,

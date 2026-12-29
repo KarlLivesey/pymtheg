@@ -3,7 +3,8 @@ import type { Expr } from "../language/ast.js";
 import { nodeKey, receiverOf } from "../language/ast.js";
 import { type ProjectIR, blockedSymbols, typeKey } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
-import { hash, json, finding } from "../shared/identity.js";
+import { finding } from "../shared/finding.js";
+import { hash, json } from "../shared/identity.js";
 export function compareRules(ir: ProjectIR): AnalysisResult[] {
   const buckets = new Map<
       string,

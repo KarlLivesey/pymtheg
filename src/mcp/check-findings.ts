@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { Report } from "../reporting/report.js";
-import type { Finding } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
 import { findingPresenter, type SourceLocation } from "../reporting/explain.js";
 import { agentSource, interfaceOutput } from "./identities.js";
 import { findingTraceLinks } from "./run-trace.js";

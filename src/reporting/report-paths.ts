@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { AnalysisResult, Report } from "./report.js";
-import type { Finding, Span } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 import { isSpan, object } from "../shared/guards.js";
 
 type Files = Report["snapshot"]["files"];

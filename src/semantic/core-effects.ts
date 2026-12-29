@@ -4,7 +4,7 @@
 import { effectCovered } from "../shared/judgements.js";
 import type { Stmt } from "../language/ast.js";
 import { nodeKey, blocks } from "../language/ast.js";
-import { finding } from "../shared/identity.js";
+import { finding } from "../shared/finding.js";
 import { add, type CheckContext } from "./core-context.js";
 import { callable, resourceResult, type Edge } from "./core-types.js";
 export function checkEffects(ctx: CheckContext): void {

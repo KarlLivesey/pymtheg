@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { finding, type Span } from "../shared/identity.js";
+import { finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 import {
   wildcard,
   type Expr,

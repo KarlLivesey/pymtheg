@@ -9,7 +9,8 @@ import {
   type TraceFilter,
   type TraceStep,
 } from "../reporting/trace.js";
-import { json, type Finding } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
+import { json } from "../shared/identity.js";
 import { agentSource } from "./identities.js";
 import { agentLimits } from "./limits.js";
 import { responseBytes } from "./server-shared.js";

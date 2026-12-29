@@ -55,7 +55,7 @@ import {
   closeBrackets,
   closeBracketsKeymap,
 } from "@codemirror/autocomplete";
-import type { Finding } from "../../src/shared/identity";
+import type { Finding } from "../../src/shared/finding";
 import {
   faultFrom,
   faultMarks,

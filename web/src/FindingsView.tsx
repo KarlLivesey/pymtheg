@@ -21,7 +21,8 @@ import {
   type FindingPlace,
 } from "../../src/reporting/finding-list";
 import type { Report } from "../../src/reporting/report";
-import type { Finding, Span } from "../../src/shared/identity";
+import type { Finding } from "../../src/shared/finding";
+import type { Span } from "../../src/shared/identity";
 import { absolutePath, basename, relativePath } from "./app-helpers";
 import { FindingDetail } from "./FindingDetail";
 import {

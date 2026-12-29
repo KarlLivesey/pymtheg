@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type { ProjectIR } from "../semantic/core.js";
 import type { GeneratedModel } from "../behaviour/model.js";
-import { finding, hash, json } from "../shared/identity.js";
+import { finding } from "../shared/finding.js";
+import { hash, json } from "../shared/identity.js";
 import { result } from "./report.js";
 
 /** Configuration uncertainty is separate from a source-replayed violation. */

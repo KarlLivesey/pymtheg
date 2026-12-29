@@ -12,7 +12,7 @@ import { formatDuration } from "../language/lexer.js";
 import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import { implementationsOf } from "../semantic/core-interfaces.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
-import { finding, type Finding } from "../shared/identity.js";
+import { finding, type Finding } from "../shared/finding.js";
 import { compareBudget, budgetLimits } from "./budget.js";
 import { guaranteeCheck } from "./feasibility.js";
 import { sendsTo, sentChannels } from "./cost-channels.js";

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import type { Finding, Span } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 import type { AnalysisResult } from "./report.js";
 
 function location({ file, start, end }: Span) {

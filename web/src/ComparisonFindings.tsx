@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useMemo, type RefObject } from "react";
-import type { Finding } from "../../src/shared/identity";
+import type { Finding } from "../../src/shared/finding";
 import type { InspectComparison } from "./run-navigation";
 import { findingTraces, TraceLink, traceTargets } from "./TraceLink";
 import type { StudioRun } from "../../src/studio/protocol";

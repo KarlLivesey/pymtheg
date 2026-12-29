@@ -12,7 +12,8 @@ import {
 import { standing, type Standing } from "../../src/reporting/standing";
 import type { Report } from "../../src/reporting/report";
 import { isFound, titlesOf } from "../../src/reporting/finding-list";
-import type { Finding, Span } from "../../src/shared/identity";
+import type { Finding } from "../../src/shared/finding";
+import type { Span } from "../../src/shared/identity";
 import type {
   ProjectView,
   StudioRun,

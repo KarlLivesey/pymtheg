@@ -2,7 +2,8 @@
 import type { ProjectIR } from "../semantic/core.js";
 import { diagnosticsBySymbol } from "../semantic/core.js";
 import type { Report, AnalysisResult } from "./report.js";
-import type { Span, Finding } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 /** Partition one analysis of one IR; consumers never change the selected-file verdict. */
 export function partitionSelection(ir: ProjectIR, report: Report): Report {
   const files = ir.snapshot.selectedFiles;

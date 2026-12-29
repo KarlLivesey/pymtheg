@@ -14,7 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import type { EditorView } from "@codemirror/view";
 import type { Report } from "../../src/reporting/report";
-import type { Finding } from "../../src/shared/identity";
+import type { Finding } from "../../src/shared/finding";
 import {
   hideMessage,
   isError,
