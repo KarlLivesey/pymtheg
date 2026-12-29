@@ -305,6 +305,25 @@ try {
         }),
       );
   const widths = Array.from({ length: 57 }, (_, i) => 320 + i * 20);
+  /** The head's controls line by line, as they are seen, and its menus. */
+  const lines = (part: string) =>
+    page.evaluate((of) => {
+      const seen = [
+        ...document.querySelectorAll<HTMLElement>(
+          `${of} :is(button, select, input)`,
+        ),
+      ].filter((one) => one.getBoundingClientRect().width > 1);
+      const rows: { middle: number; names: string[] }[] = [];
+      for (const one of seen) {
+        const { top, height } = one.getBoundingClientRect(),
+          middle = top + height / 2,
+          name = one.ariaLabel ?? one.textContent.trim();
+        const row = rows.find((other) => Math.abs(other.middle - middle) < 8);
+        if (row) row.names.push(name);
+        else rows.push({ middle, names: [name] });
+      }
+      return rows.map(({ names }) => names);
+    }, part);
   /** With records in the plan the tools may take a second line. */
   const holds = async (width: number, hasRecords = false) => {
     await resize(page, { width, height: 844 });
@@ -384,25 +403,6 @@ try {
     location.hash = "#view=plan";
   });
   await expect(page.locator(".architecture-detail")).toHaveCount(0);
-  /** The head's controls line by line, as they are seen, and its menus. */
-  const lines = (part: string) =>
-    page.evaluate((of) => {
-      const seen = [
-        ...document.querySelectorAll<HTMLElement>(
-          `${of} :is(button, select, input)`,
-        ),
-      ].filter((one) => one.getBoundingClientRect().width > 1);
-      const rows: { middle: number; names: string[] }[] = [];
-      for (const one of seen) {
-        const { top, height } = one.getBoundingClientRect(),
-          middle = top + height / 2,
-          name = one.ariaLabel ?? one.textContent.trim();
-        const row = rows.find((other) => Math.abs(other.middle - middle) < 8);
-        if (row) row.names.push(name);
-        else rows.push({ middle, names: [name] });
-      }
-      return rows.map(({ names }) => names);
-    }, part);
   /** Few lines, none of them for one button, and one menu. */
   const isTidy = async (width: number, isChosen: boolean) => {
     // It has decided, and does not go to and fro.
@@ -459,6 +459,31 @@ try {
   await expect(page.locator(".where")).toContainText(longFile);
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(page.locator(".statusbar")).toContainText("completed");
+  // Its head has one menu too, and no line for one button.
+  for (const width of widths) {
+    await resize(page, { width, height: 844 });
+    const tools = await lines(".tools"),
+      all = [...(await lines(".where")), ...tools],
+      said = `A checked design at ${width}: ${JSON.stringify(all)}`;
+    assert.ok(tools.length <= (width > 700 ? 2 : 1), said);
+    assert.ok(
+      tools.every((row) => row.length > 1),
+      said,
+    );
+    assert.equal(
+      all.flat().filter((name) => /^More( ▾)?$/.test(name)).length,
+      1,
+      said,
+    );
+  }
+  // On a phone the results are shorter than their menu: all of it is there.
+  await resize(page, { width: 390, height: 844 });
+  await page.getByRole("button", { name: /^All results/ }).click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Compare" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await resize(page, { width: 1440, height: 900 });
   // The long file's finished check, as the workspace lists it (with the
   // symbols the entry list is made from).
   const real = await page.evaluate(async (file) => {

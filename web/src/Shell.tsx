@@ -168,6 +168,11 @@ export function Shell({
             {end}
           </div>
           <div className="where-more" ref={setMore} />
+          {sheet && (
+            <div className="where-more">
+              <Sheet {...sheet} onElement={setGroup} />
+            </div>
+          )}
         </header>
         <section
           ref={tools}
@@ -180,11 +185,6 @@ export function Shell({
           <div className="tools-filter" ref={setFilter} />
           <div className="tools-actions" ref={setActions} />
           <div className="tools-end" ref={setLast} />
-          {sheet && (
-            <div className="tools-sheet">
-              <Sheet {...sheet} onElement={setGroup} />
-            </div>
-          )}
         </section>
         {side}
         <main

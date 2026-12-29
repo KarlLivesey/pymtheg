@@ -167,6 +167,10 @@
   .rail-places a {
     flex: 1 1 auto;
   }
+  /* Beside the sign of the place, not on it: there is the room. */
+  .rail-run {
+    left: calc(50% + 9px);
+  }
   .rail-places .waits-count {
     position: absolute;
     top: 1px;

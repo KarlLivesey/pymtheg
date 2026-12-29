@@ -876,7 +876,7 @@ function App() {
         sheet={
           phone && editorOpen
             ? {
-                label: "Actions",
+                label: "More",
                 isOpen: sides.over === "actions",
                 onOpen: () => sides.setOver("actions"),
                 onClose: sides.closeOver,
@@ -1218,7 +1218,8 @@ function App() {
                 onDone={sides.closeOver}
               />
             ) : (
-              <Slot name="end">
+              // Alone it would have a line for itself.
+              <Slot name={hasNoDesign ? "more" : "end"}>
                 <Menu
                   label="More"
                   className="button secondary in-bar"

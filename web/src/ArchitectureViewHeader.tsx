@@ -6,19 +6,11 @@ import { useState } from "react";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { ArchitectureExportDialog } from "./ArchitectureExportDialog";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
+import { Dots } from "./ui/Dots";
 import { Menu, type MenuAction } from "./ui/Menu";
 import { Slot } from "./Slots";
 import { usePhone } from "./useCompactArchitecture";
 import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
-
-/** Drawn, as not every font has them. */
-const dots = (
-  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-    <circle cx="2.5" cy="8" r="1.5" />
-    <circle cx="8" cy="8" r="1.5" />
-    <circle cx="13.5" cy="8" r="1.5" />
-  </svg>
-);
 
 /** The workspace title and the actions that start an edit or an export. */
 export function ArchitectureViewHeader({
@@ -114,7 +106,7 @@ export function ArchitectureViewHeader({
   // lost, when the plan comes. Its entries wait for it.
   const more = (
     <Menu
-      label={phone ? dots : "More"}
+      label={phone ? <Dots /> : "More"}
       ariaLabel={phone ? "More" : undefined}
       hasArrow={!phone}
       className={phone ? "icon-button" : "button secondary in-bar"}

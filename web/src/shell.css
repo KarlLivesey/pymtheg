@@ -60,7 +60,7 @@
 .where-more > .menu {
   display: grid;
 }
-.where-more > .menu > .icon-button {
+.where-more .icon-button {
   width: 44px;
   height: 44px;
 }
@@ -103,7 +103,9 @@
 .app-shell:not(.architecture-mode) .tools-filter {
   flex: none;
 }
-.tools-actions {
+.tools-actions,
+.tools-end:first-child,
+.tools > :empty + .tools-end {
   margin-left: auto;
 }
 .tools-views:not(:empty) + .tools-filter:not(:empty) {
@@ -137,6 +139,17 @@
   }
   /* A line of its own for the filter (tools-room.ts); what can be done stays
      with the views. */
+  .tools:not([data-in-two]),
+  .tools:not([data-in-two]) > div {
+    flex-wrap: nowrap;
+  }
+  /* The names of the views are never what gives way. */
+  .tools > .tools-views,
+  .tools > .tools-views > .segmented,
+  .tools .plan-which {
+    flex: none;
+    flex-wrap: nowrap;
+  }
   .tools[data-in-two] {
     padding-block: var(--space-1);
   }
@@ -531,6 +544,10 @@
     flex: none;
     min-width: 0;
   }
+  /* The search, what one says, the menu: in this order on every page. */
+  .where:has(.current-file-name) > :is(.where-say, .where-more) {
+    order: 2;
+  }
   /* Room for the outcome alone; the button's name says the file. */
   .run-mark-file {
     display: none;
@@ -621,6 +638,11 @@
   .app-shell:has(.work-area[data-side="results"], .as-screen) {
     background: var(--surface-2);
   }
+  /* The results are as long as they are and the page scrolls: a menu can be
+     longer than they. */
+  .work-area[data-side="results"] > .analysis-pane {
+    overflow: clip visible;
+  }
   /* The text has the whole screen and scrolls in itself. */
   .app-shell:has(main:not([hidden]) .work-area[data-side="text"]) {
     display: flex;
@@ -643,7 +665,7 @@
       gap: 0;
     }
     .app-shell:has(.work-area) .tools-views button,
-    .app-shell:has(.work-area) :is(.tools-actions, .tools-sheet) .button {
+    .app-shell:has(.work-area) .tools-actions .button {
       padding-inline: 6px;
     }
     .app-shell:has(.work-area) .tools-views + .tools-filter:not(:empty) {

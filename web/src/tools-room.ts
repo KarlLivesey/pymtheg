@@ -17,9 +17,11 @@ function needOf(part: Element): number {
     (sum, one, i) =>
       sum +
       (i ? number(columnGap) : number(paddingLeft)) +
-      (one.matches(".search")
+      (one.matches(".search, .run-controls > select")
         ? number(getComputedStyle(one).minWidth)
-        : one.getBoundingClientRect().width),
+        : one.matches(".run-controls")
+          ? needOf(one)
+          : one.getBoundingClientRect().width),
     0,
   );
 }
@@ -41,9 +43,13 @@ export function useToolsRoom(row: RefObject<HTMLElement | null>) {
     const tools = row.current;
     if (!tools) return;
     // Always as one line is: its answer must not depend on the answer before.
+    // First what is only told gives way, such as the key beside a button.
     const measure = () => {
       tools.removeAttribute("data-in-two");
-      tools.toggleAttribute("data-in-two", isTooNarrow(tools));
+      tools.removeAttribute("data-short");
+      if (!isTooNarrow(tools)) return;
+      tools.setAttribute("data-short", "");
+      if (isTooNarrow(tools)) tools.setAttribute("data-in-two", "");
     };
     const sizes = new ResizeObserver(measure);
     sizes.observe(tools);
