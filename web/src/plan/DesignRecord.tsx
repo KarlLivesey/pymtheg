@@ -41,6 +41,10 @@ const besides = [
   ["contractRevision", "Version of the design"],
 ] as const;
 
+/** An empty list says nothing. */
+const isSaid = (value: unknown) =>
+  value !== undefined && !(Array.isArray(value) && !value.length);
+
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 /** Words as words, a list of them line by line; anything else as it is. */
 const inWords = (value: unknown) =>
@@ -160,21 +164,22 @@ export function DesignRecord({
       ) : (
         <GivenAndBack data={data} />
       )}
-      {kind === "function" && besides.some(([field]) => field in data) && (
-        <details>
-          <summary>When it fails, and what it changes</summary>
-          <dl>
-            {besides
-              .filter(([field]) => data[field] !== undefined)
-              .map(([field, word]) => (
-                <div key={field}>
-                  <dt>{word}</dt>
-                  <dd>{inWords(data[field])}</dd>
-                </div>
-              ))}
-          </dl>
-        </details>
-      )}
+      {kind === "function" &&
+        besides.some(([field]) => isSaid(data[field])) && (
+          <details>
+            <summary>When it fails, and what it changes</summary>
+            <dl>
+              {besides
+                .filter(([field]) => isSaid(data[field]))
+                .map(([field, word]) => (
+                  <div key={field}>
+                    <dt>{word}</dt>
+                    <dd>{inWords(data[field])}</dd>
+                  </div>
+                ))}
+            </dl>
+          </details>
+        )}
       {edges.length > 0 && (
         <Few label="Connected with">
           {edges.map((edge, i) => (

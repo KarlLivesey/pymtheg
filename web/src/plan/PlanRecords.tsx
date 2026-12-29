@@ -313,7 +313,7 @@ export function PlanRecords({
         <button
           ref={back}
           type="button"
-          className="button secondary architecture-back"
+          className={`button ${phone ? "way-back" : "secondary"} architecture-back`}
           aria-label={
             phone ? `Back to the ${toMap ? "map" : "list"}` : undefined
           }

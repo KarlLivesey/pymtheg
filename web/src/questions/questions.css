@@ -44,7 +44,7 @@
   .questions:not([data-open]) > .questions-one {
     display: none;
   }
-  .questions-back {
+  .button.questions-back {
     display: inline-flex;
     align-items: center;
     min-height: var(--control);

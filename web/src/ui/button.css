@@ -93,6 +93,14 @@
   color: var(--ink);
 }
 
+/* The way back from what is open to its list. */
+.way-back {
+  justify-self: start;
+  padding-inline: 0;
+  border: 0;
+  color: var(--action);
+  font-weight: 500;
+}
 /* An action or a way to somewhere, inside text or a list. */
 .text-link {
   padding: 0;

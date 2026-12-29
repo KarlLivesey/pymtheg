@@ -387,7 +387,7 @@ try {
   await toQuestion.click();
   await expect(waits).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "‹ All talk" }).click();
+  await page.getByRole("button", { name: "← All talk" }).click();
   await expect(list).toContainText("Answered 5");
   await expect(page.locator(".question-page")).toHaveCount(0);
   // On a phone what sends an answer stands above the bar, also when a whole
