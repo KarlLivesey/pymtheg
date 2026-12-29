@@ -98,8 +98,8 @@ async function withStudio(run, prepare = async () => {}) {
         },
         ...(data === undefined ? {} : { body: JSON.stringify(data) }),
       });
-      // An idle connection is ended by whoever keeps it, never by Studio.
-      assert.equal(response.headers.get("keep-alive"), null);
+      // An idle connection is ended by whoever keeps it, long before Studio.
+      assert.equal(response.headers.get("keep-alive"), "timeout=600");
       return { status: response.status, body: await response.json() };
     };
     const ok = async (path, data) => {

@@ -299,10 +299,11 @@ export async function startStudio(options: {
       }),
     );
   });
-  // Whoever keeps a connection ends it. With an idle time of the server's own, a
-  // Studio that was busy for that long ends it first and looks afterwards: the
-  // request that came meanwhile is lost with it.
-  server.keepAliveTimeout = 0;
+  // Whoever keeps a connection ends it first: this is longer than any client
+  // keeps one. Were it Studio, one that was busy for that long would end it and
+  // look afterwards, and the request that came meanwhile be lost with it. What
+  // nobody uses any more goes all the same.
+  server.keepAliveTimeout = 10 * 60_000;
   /** Ends what startup made: on close, and on a startup that fails. */
   const release = async () => {
     for (const res of writes.keys()) cancelRequest(res);
