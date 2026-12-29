@@ -52,5 +52,5 @@ export function documentLink(
   const path = parts.join("/");
   return documents.has(path)
     ? { kind: "document", path, fragment }
-    : unavailable(`Not retained in this revision: ${path}`);
+    : unavailable(`${path} is not kept here`);
 }

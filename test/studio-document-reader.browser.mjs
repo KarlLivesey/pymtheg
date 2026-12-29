@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ofDocument } from "./studio-places.ts";
 import { startStudio } from "../dist/studio/server.js";
 import * as imports from "../dist/architecture/imports.js";
 const root = await mkdtemp(join(tmpdir(), "pym-doc-reader-ui-"));
@@ -58,13 +59,9 @@ try {
   assert.equal(await page.evaluate(() => globalThis.readerInjected), undefined);
   assert.deepEqual(remote, []);
   const download = page.waitForEvent("download");
-  await reader
-    .getByRole("button", { name: "Download original", exact: true })
-    .click();
+  await ofDocument(page, "Download");
   assert.equal(await readFile(await (await download).path(), "utf8"), text);
-  await reader
-    .getByRole("button", { name: "Exact source", exact: true })
-    .click();
+  await ofDocument(page, "Its source");
   assert.equal(
     await reader.locator(".architecture-document").textContent(),
     text,
@@ -77,9 +74,7 @@ try {
   await line.fill("3");
   await line.press("Enter");
   await expect(reader.locator("mark")).toHaveText("Writes stay **durable**.");
-  await reader
-    .getByRole("button", { name: "Read document", exact: true })
-    .click();
+  await ofDocument(page, "As it reads");
   await reader
     .getByRole("link", { name: "Read the retry contract", exact: true })
     .click();

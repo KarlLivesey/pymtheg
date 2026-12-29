@@ -66,6 +66,8 @@ import type { QuestionsWaiting } from "./questions/useQuestionsWaiting";
 import { QuestionsView } from "./questions/QuestionsView";
 import { Slot } from "./Slots";
 import { StudioAway } from "./StudioAway";
+import { GoneDocument } from "./documents/GoneDocument";
+import { useDocumentTitles } from "./documents/useDocumentTitles";
 
 /**
  * The architecture workspace. This component owns the edit, filter and view
@@ -190,6 +192,7 @@ export function ArchitectureView({
     privateConflicts,
     detail,
     openedDocument,
+    gone,
     closeOpened,
     hideOpened,
     wanted,
@@ -199,6 +202,7 @@ export function ArchitectureView({
     setImpactCount,
     load,
     loadAndInspect,
+    loadDocument,
     refreshLatest,
     inspect,
     openDocument,
@@ -460,11 +464,8 @@ export function ArchitectureView({
           since = reloads.current;
         const goneOn = () => wanted() !== before || since !== reloads.current;
         const again = target ?? before;
-        // One that is only being opened says itself that it is gone.
-        if (
-          again?.kind === "document" &&
-          (again === target || at?.documents.some((d) => d.path === again.path))
-        )
+        // One that is there no more says so itself.
+        if (again?.kind === "document" && at)
           return openDocument(again.path, again.fragment, at);
         if (again?.kind === "record" && at) {
           const kept =
@@ -480,7 +481,7 @@ export function ArchitectureView({
           if (goneOn() || (named && named !== again.id)) return;
         }
         if (target) cancelSelection();
-        closeOpened();
+        if (again) closeOpened();
       })
       .catch(failed)
       .finally(() => {
@@ -511,6 +512,13 @@ export function ArchitectureView({
   // Another screen's ask (a record, or the Overview's tab) is about the
   // current architecture: a historical revision on show gives way to it.
   const atHead = !index || !activeRevision || index.id === activeRevision;
+  // What the documents read stays while the plan moves on, and is never that
+  // of another version that was chosen.
+  const versionOf = atHead ? "current" : index.id;
+  const titles = useDocumentTitles(
+    view === "documents" ? index?.id : undefined,
+    versionOf,
+  );
   const toHead = useEffectEvent(() => {
     if (!atHead) void load().catch(failed);
   });
@@ -631,6 +639,8 @@ export function ArchitectureView({
     window.addEventListener("popstate", went);
     return () => window.removeEventListener("popstate", went);
   }, []);
+  // One that is gone keeps its address: Back leads to where one came from.
+  const shownDocument = openedDocument ?? (view === "documents" ? gone : null);
   async function showAddress(to: Address, first: boolean) {
     // Going back is a change of mind about a record still waiting to open.
     if (!first && openRecord && !openRecord.action)
@@ -655,12 +665,12 @@ export function ArchitectureView({
         await inspect(to.record, at);
     } else if (to.doc) {
       if (
-        openedDocument?.path !== to.doc ||
-        (openedDocument.fragment ?? "") !== (to.at ?? "") ||
-        at !== index
+        at !== index ||
+        shownDocument?.path !== to.doc ||
+        (shownDocument.fragment ?? "") !== (to.at ?? "")
       )
         await openDocument(to.doc, to.at, at);
-    } else if (detail || openedDocument || opening) {
+    } else if (detail || openedDocument || opening || gone) {
       returning.current = true;
       closeSelection();
     }
@@ -697,8 +707,8 @@ export function ArchitectureView({
         ? {
             record: detail?.entity.id ?? "",
             // A new record is not of the document that was open.
-            doc: planning ? "" : (openedDocument?.path ?? ""),
-            at: planning ? "" : (openedDocument?.fragment ?? ""),
+            doc: planning ? "" : (shownDocument?.path ?? ""),
+            at: planning ? "" : (shownDocument?.fragment ?? ""),
           }
         : {}),
       ...(view === "changes" ? { with: baseline } : {}),
@@ -1251,7 +1261,7 @@ export function ArchitectureView({
           ) : (
             <Browser
               shared={{
-                selected: detail?.entity.id ?? openedDocument?.path,
+                selected: detail?.entity.id ?? shownDocument?.path,
                 wentBack: () => {
                   const back = returning.current;
                   returning.current = false;
@@ -1284,7 +1294,8 @@ export function ArchitectureView({
                 }
               }
               documents={{
-                past: !atHead,
+                of: versionOf,
+                titles,
                 onBack: closeSelection,
                 offers: offers && {
                   ...offers,
@@ -1334,7 +1345,20 @@ export function ArchitectureView({
                   view={view}
                   detail={detail}
                   openedDocument={openedDocument}
+                  gone={
+                    gone && (
+                      <GoneDocument
+                        gone={gone}
+                        onShow={() => void loadDocument(gone).catch(failed)}
+                        onList={() => {
+                          returning.current = true;
+                          closeSelection();
+                        }}
+                      />
+                    )
+                  }
                   reading={!!renewing || (!!opening && !opening.error)}
+                  titles={titles}
                   documentQuery={view === "documents" ? query : ""}
                   byId={byId}
                   need={lookup.need}
@@ -1346,7 +1370,13 @@ export function ArchitectureView({
                   onOpenCode={onOpenCode}
                   planningChanges={planningChange.count}
                   planBlocked={planBlocked}
-                  editBlocked={planBlocked || naming}
+                  editWaits={
+                    draft.restored
+                      ? "Restore or discard the recovered draft first."
+                      : planBlocked || naming
+                        ? "Finish or close what is open first."
+                        : undefined
+                  }
                   startPlanning={startPlanning}
                   onPropose={({ id, key, owner }) => {
                     // Refused, it leaves no words for the next one.
