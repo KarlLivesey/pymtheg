@@ -111,12 +111,16 @@ export function ComparisonFindings({
     notReported: group === "added" ? [] : search.notReported(needle).rows,
   };
   const count = matches.added.length + matches.notReported.length;
+  // Here each stands by itself: several of one title are several rows.
+  const all = [...added, ...notReported],
+    faults = all.filter((one) => one.severity === "error").length,
+    counts = { faults, looks: all.length - faults };
   return (
     <>
       {(added.length > 0 || notReported.length > 0 || query) && (
         <div className="filter-bar finding-filters">
           <FindingSeverityFilter
-            rows={[...added, ...notReported]}
+            counts={counts}
             value={severity}
             onChange={settings.setFindingSeverity}
           />

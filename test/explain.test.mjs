@@ -379,19 +379,19 @@ test("a text that cannot be read costs the part the mistake is in, and nothing e
     [
       before + open + loop + "}\n" + last,
       "6 to 8",
-      "a { is missing before for, in line 7",
+      "a “{” is missing before “for”, in line 7",
       "price,first,last",
     ],
     [
       before + last + open + loop + "}\n",
       "9 to 11",
-      "a { is missing before for, in line 10",
+      "a “{” is missing before “for”, in line 10",
       "price,first,last",
     ],
     [
       before + last + open + "{\n" + loop,
       "9 to 11",
-      "a } is missing at the end, in line 11",
+      "a “}” is missing at the end, in line 11",
       "price,first,last",
     ],
     // It costs the part the end is missing in, and not the next one as well.
@@ -405,7 +405,7 @@ test("a text that cannot be read costs the part the mistake is in, and nothing e
     [
       before + open + loop.replace("i in", "type in") + "}\n" + last,
       "6 to 8",
-      "a { is missing before for, in line 7",
+      "a “{” is missing before “for”, in line 7",
       "price,first,last",
     ],
   ]) {
@@ -462,7 +462,7 @@ test("a text that cannot be read costs the part the mistake is in, and nothing e
     standingWords(standing(report))
       .found.map((one) => one.map((p) => p.text).join(""))
       .join(". "),
-    "Two parts of the file cannot be read, and were not checked. The first is lines 6 to 8: a { is missing before for, in line 7. The rest was checked, but nothing in it counts as proven until this is put right",
+    "Two parts of the file cannot be read, and were not checked. The first is lines 6 to 8: a “{” is missing before “for”, in line 7. The rest was checked, but nothing in it counts as proven until this is put right",
   );
 });
 test("budget guidance does not present a conservative work bound as measured runtime", () =>

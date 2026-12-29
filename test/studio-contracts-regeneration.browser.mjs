@@ -143,8 +143,8 @@ for (const width of [1440, 768, 390]) {
     ).toContainText("Declared contracts match");
     await page.locator(".cm-content").press("ControlOrMeta+a");
     await page.keyboard.insertText("op decide(value: String) -> String;");
-    const stale = page.getByText("Before your last edit", {
-      exact: false,
+    const stale = page.locator(".results-head", {
+      hasText: "Before your last edit",
     });
     await expect(stale).toBeVisible();
     await page.getByRole("button", { name: /Check design/ }).click();

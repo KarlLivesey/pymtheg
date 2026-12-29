@@ -113,6 +113,12 @@ export function ResultsHead({
   // Beside something to put right it is only noise how it was looked for.
   const scope =
     stands?.faults || stands?.by === "stopped" ? "" : context?.scope;
+  const around =
+    !active && !isBefore && context && !hasFailed
+      ? [context.file !== file && context.file, context.detail || scope]
+          .filter(Boolean)
+          .join(" · ")
+      : "";
   return (
     <div className={`results-head ${isOlder ? "older" : ""}`}>
       <h2 className="sr-only">{title}</h2>
@@ -135,13 +141,7 @@ export function ResultsHead({
         ) : (
           !active && "Not checked yet"
         )}
-        {!active && !isBefore && context && !hasFailed && (
-          <span className="run-scope">
-            {[context.file !== file && context.file, context.detail || scope]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        )}
+        {around && <span className="run-scope">{around}</span>}
         {onNewer ? (
           <Button bar onClick={onNewer}>
             Show the newer result
