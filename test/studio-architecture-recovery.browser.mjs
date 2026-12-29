@@ -89,6 +89,8 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
+  // The form's own step in the history is gone back over first.
+  await expect(page).not.toHaveURL(/edit=1/);
   await page.reload();
   await expect(
     page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
