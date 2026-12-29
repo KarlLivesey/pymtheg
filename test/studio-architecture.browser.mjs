@@ -148,6 +148,12 @@ try {
   await keep.click();
   const compare = (name) =>
     page.getByRole("button", { name, exact: true }).click();
+  // On a phone what the line below says takes no control away.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("region", { name: "Notices" })).toBeVisible();
+  await leave.click({ trial: true });
+  await page.setViewportSize(wide);
   await compare("Review current version");
   await compare("Continue with stored version");
   await expect(written).toHaveValue("# Storage\n\nTheirs.\n");
