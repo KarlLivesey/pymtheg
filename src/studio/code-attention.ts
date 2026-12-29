@@ -32,12 +32,13 @@ const stateWords: Record<string, string> = {
   unverifiable: "its code cannot be checked",
 };
 
+/** The same of the code by its name, in a few words. */
 const briefWords: Record<string, string> = {
-  changed: "its code changed",
-  moved: "its code moved",
-  ambiguous: "its code is there twice",
-  missing: "its code is gone",
-  unverifiable: "its code cannot be checked",
+  changed: "changed",
+  moved: "moved",
+  ambiguous: "is there twice",
+  missing: "is gone",
+  unverifiable: "cannot be checked",
 };
 
 /** Test seams: how many times the code checks were made (not kept), how
@@ -163,9 +164,13 @@ export async function codeAttention(
 
 /** Code that is gone, then what the code does unplanned or lacks, then what
  * changed. */
-function byWeight(issues: WorkIssue[], unplanned: ReadonlySet<WorkIssue>) {
+function byWeight(
+  issues: WorkIssue[],
+  gone: ReadonlySet<WorkIssue>,
+  unplanned: ReadonlySet<WorkIssue>,
+) {
   const weight = (issue: WorkIssue) =>
-    issue.brief === briefWords.missing
+    gone.has(issue)
       ? 0
       : unplanned.has(issue)
         ? 1
@@ -282,21 +287,28 @@ async function issuesOf(
   more = !!differ &&
     differ.total > differ.missing.length + differ.unplanned.length,
 ): Promise<WorkIssue[]> {
-  const issues: WorkIssue[] = [];
+  const issues: WorkIssue[] = [],
+    gone = new Set<WorkIssue>();
   for (const r of links) {
     const reasons = [
       ...(stateWords[r.state] ? [stateWords[r.state]!] : []),
       ...(r.recordChanged ? ["the record changed"] : []),
     ];
     if (!reasons.length) continue;
-    issues.push({
+    const { name } = r.link.symbol,
+      word = briefWords[r.state];
+    const issue: WorkIssue = {
       id: r.link.record,
       kind: "linked-code",
-      brief: briefWords[r.state] ?? "changed since its review",
+      brief: word
+        ? `its code ${name} ${word}`
+        : `changed since ${name} was last looked at`,
       message: `Link to ${r.link.symbol.name} in ${r.link.symbol.path}: ${reasons.join(" and ")} since it was reviewed. Review it, then accept or remove the link.`,
       origin: "authored",
       target: r.link.symbol.path,
-    });
+    };
+    if (r.state === "missing") gone.add(issue);
+    issues.push(issue);
   }
   const missing = differ?.missing ?? [],
     unplanned = differ?.unplanned ?? [];
@@ -307,15 +319,19 @@ async function issuesOf(
     designLoaded,
   );
   const named = (id: string) => titles[id] ?? id.replace(/^plan:/, "");
+  /** A name can be a whole sentence: in a line it stands in marks. */
+  const quoted = (id: string) => `“${named(id)}”`;
   const without = briefsOf(missing, (rows) =>
     rows.length === 1
-      ? unseen(rows[0]!.kind, named(rows[0]!.to))
-      : `${rows.length} planned links not in the code`,
+      ? unseen(rows[0]!.kind, quoted(rows[0]!.to))
+      : `${rows.length} planned connections are not in the code`,
   );
   const unnamed = briefsOf(unplanned, (rows) => {
     const kinds = new Set(rows.flatMap((d) => d.kinds));
-    const verb = (kinds.size === 1 && verbs[[...kinds][0]!]) || "uses";
-    return `${verb} ${rows.length === 1 ? `${named(rows[0]!.to)}, not` : `${rows.length} things not`} in the plan`;
+    const verb = (kinds.size === 1 && verbs[[...kinds][0]!]) || "use";
+    return rows.length === 1
+      ? `also ${verb}s ${quoted(rows[0]!.to)}`
+      : `${verb}s ${rows.length} things that the plan does not name`;
   });
   const counted = more && differ ? { kindTotal: differ.total } : {};
   for (const d of missing)
@@ -342,23 +358,32 @@ async function issuesOf(
     besides.add(issue);
     issues.push(issue);
   }
-  return byWeight(issues, besides);
+  return byWeight(issues, gone, besides);
 }
 
-/** How a connection is said of the record it goes from. */
+/** How a connection is said of the record it goes from, where it is more than
+ * that one uses the other. */
 const verbs: Record<string, string> = {
-  calls: "calls",
-  "uses-type": "uses",
-  imports: "imports",
-  extends: "extends",
-  implements: "implements",
-  tests: "tests",
+  extends: "extend",
+  implements: "implement",
+  tests: "test",
+};
+/** What is not done has to be said as it was planned: code that does not call
+ * something can use it all the same. */
+const planned: Record<string, string> = {
+  ...verbs,
+  "depends-on": "use",
+  calls: "call",
+  imports: "import",
 };
 /** A planned connection that the code does not show. */
 function unseen(kind: string, to: string) {
-  if (kind === "part-of") return `not seen in ${to}’s code`;
-  const verb = kind === "depends-on" ? "uses" : verbs[kind];
-  return verb ? `does not ${verb.slice(0, -1)} ${to}` : `not seen with ${to}`;
+  if (kind === "part-of") return `should be in ${to}, and is not`;
+  if (kind === "uses-type") return `should use ${to} as a type, and does not`;
+  const verb = planned[kind];
+  return verb
+    ? `should ${verb} ${to}, and does not`
+    : `should go with ${to}, and does not`;
 }
 /** What is wrong with each record's rows, in a few words for all of them. */
 function briefsOf<T extends { from: string }>(

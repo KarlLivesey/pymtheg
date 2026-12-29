@@ -35,6 +35,52 @@ export interface Span {
   start: number;
   end: number;
 }
+/** What a finding is about, as data, by its code: what a person reads is made
+ * of it (reporting/explain-about.ts). It holds only what the finder knows, each
+ * part true wherever it is given; what is not known is left out. The message is
+ * for agents and other tools and is never taken apart for its names. */
+interface AboutByCode {
+  W001: {
+    kind: "repeated-call";
+    calls: string;
+    /** In how many places the flow writes it in the same words. */
+    places: number;
+    /** One of them stands in a loop, and is reached in every round of it. */
+    loop?: { eachRound: boolean };
+    /** The most times that all the places together can ask in one run, where
+     * loops make it more than one for each. */
+    atMost?: number;
+    /** It is given the same and answers the same, each time. */
+    isSame: boolean;
+  };
+  B010: {
+    kind: "broken-rule";
+    rule: string;
+    /** No way there has fewer steps. The steps are the finding's path. */
+    isShortest: boolean;
+    /** What the rule speaks of, as it is then and as the design writes it. */
+    then: { name: string; value: string | boolean }[];
+  };
+  B018:
+    | {
+        kind: "not-tried";
+        name: string;
+        /** The operation that works outside of the design, or the reason in
+         * words. */
+        because: { operation: string } | { reason: string };
+      }
+    | {
+        kind: "stops-at";
+        name: string;
+        /** The kind of statement that cannot be tried out. */
+        statement: string;
+      };
+}
+export type FindingAbout = AboutByCode[keyof AboutByCode];
+/** What a finding of this code can be about: nothing for a code without. */
+type AboutFor<C extends string> = C extends keyof AboutByCode
+  ? AboutByCode[C]
+  : never;
 export interface Finding {
   code: string;
   severity: "error" | "warning" | "info";
@@ -42,14 +88,16 @@ export interface Finding {
   span: Span;
   related: Span[];
   path: string[];
+  about?: FindingAbout;
 }
-export function finding(
-  code: string,
+export function finding<C extends string>(
+  code: C,
   message: string,
   span: Span,
   severity: Finding["severity"] = "error",
   related: Span[] = [],
   path: string[] = [],
+  about?: AboutFor<C>,
 ): Finding {
   const seen = new Set<string>();
   return {
@@ -64,6 +112,7 @@ export function finding(
       return true;
     }),
     path,
+    ...(about && { about }),
   };
 }
 export function assertNever(x: never): never {

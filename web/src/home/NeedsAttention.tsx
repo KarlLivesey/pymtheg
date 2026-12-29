@@ -3,11 +3,13 @@
 // then the designs and the reviews that are open. Nothing is: nothing is said.
 import { useRef } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
+import { capital, few } from "../../../src/shared/project-sentence";
 import type { DesignKnown } from "../../../src/studio/protocol";
 import { shownRecordId } from "../display";
 import { basename } from "../app-helpers";
 import { saidOf } from "../design-words";
 import { ReindexCode } from "../ReindexCode";
+import { attentionInWords } from "./attention-words";
 import { keepFocus, NotRead } from "./NotRead";
 import { RecordLink } from "./RecordLink";
 import type { Read } from "./useRead";
@@ -42,6 +44,9 @@ export function NeedsAttention({
   const { value } = list;
   const part = useRef<HTMLElement>(null);
   const moreDesigns = designs.length - designsShown;
+  const { lines = [], counts = {} } = value?.causes ?? {},
+    inWords = attentionInWords(counts),
+    named = new Set(lines.filter((l) => l.resting < 2).map((l) => l.id)).size;
   if (
     value &&
     !(value.total || value.unread || value.noCode) &&
@@ -57,36 +62,43 @@ export function NeedsAttention({
     >
       <header>
         <h2 id="home-attention-title">Needs attention</h2>
-        {!!value?.total && (
-          <span className="home-number">
-            {value.total.toLocaleString("en")}
-          </span>
-        )}
       </header>
       {!value ? (
         <NotRead error={list.error} rows={2} onRetry={onRetry} />
       ) : (
         <>
-          {value.items.length > 0 && (
+          {inWords && <p className="home-quiet">{inWords}</p>}
+          {lines.length > 0 && (
             <ul>
-              {value.items.map(({ id, name, trouble }) => (
-                <li key={id}>
+              {lines.map(({ id, name, brief, more, resting }) => (
+                <li key={`${id} ${brief}`}>
                   <RecordLink id={id} className="home-wrong" onOpen={onOpen}>
-                    <strong>
-                      {name} <code>{shownRecordId(id)}</code>
-                    </strong>
-                    <span>
-                      {trouble?.brief}
-                      {!!trouble?.more && `, and ${trouble.more} more`}
-                    </span>
+                    {resting > 1 ? (
+                      <>
+                        <strong>{capital(brief)}</strong>
+                        <span>
+                          {few(resting, "record rests", "records rest")} on it
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <strong>
+                          {name} <code>{shownRecordId(id)}</code>
+                        </strong>
+                        <span>
+                          {brief}
+                          {more > 0 && `, and ${more} more`}
+                        </span>
+                      </>
+                    )}
                   </RecordLink>
                 </li>
               ))}
             </ul>
           )}
-          {value.total > value.items.length && (
+          {value.total > named && (
             <button type="button" className="text-link" onClick={onAll}>
-              {(value.total - value.items.length).toLocaleString("en")} more
+              See all
             </button>
           )}
           {value.unread ? (

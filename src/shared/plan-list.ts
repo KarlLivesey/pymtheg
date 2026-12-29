@@ -93,6 +93,31 @@ export interface RowTrouble {
   /** The question it waits for first, by its ID. */
   waitsForAnswer?: string;
 }
+/** What needs attention, by what it asks for: a person's word first, then what
+ * is broken, what has come apart, what changed under others, and the rest. */
+export const causeSorts = [
+  "undecided",
+  "broken",
+  "differs",
+  "changed",
+  "other",
+] as const;
+export type CauseSort = (typeof causeSorts)[number];
+export interface AttentionCauses {
+  lines: {
+    /** The record to look at. */
+    id: string;
+    /** The record it is said of: the first, of several. */
+    name: string;
+    brief: string;
+    /** How many other things there are with it. */
+    more: number;
+    /** How many records it is said of: more than one rest on what changed. */
+    resting: number;
+  }[];
+  /** How many causes there are of each sort. */
+  counts: Partial<Record<CauseSort, number>>;
+}
 /** Where the list is in the order of the open version: its groups, one after
  * the other. */
 export interface PlanSection {
@@ -202,4 +227,6 @@ export interface PlanList {
   withoutCheck?: number;
   /** Attention: how many records have code they were compared with. */
   compared?: number;
+  /** Attention, where it was asked for: by its causes. */
+  causes?: AttentionCauses;
 }

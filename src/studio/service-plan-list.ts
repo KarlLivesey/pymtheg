@@ -52,6 +52,7 @@ import {
 } from "./plan-standing.js";
 import { isBuiltKnown } from "../architecture/plan-code.js";
 import { groupStanding } from "./plan-list-groups.js";
+import { attentionCauses, causesKeeper } from "./plan-causes.js";
 import { counting, planRoof } from "./plan-roof.js";
 import { architectureWorkIssues } from "./service-architecture-queries.js";
 import { architectureRecordsPage } from "./service-architecture-records.js";
@@ -75,6 +76,8 @@ export interface PlanListAsk {
   withoutQuestions?: boolean;
   /** Next: with the whole version by its groups. */
   withRoof?: boolean;
+  /** Attention: with what it comes from, one line for each. */
+  withCauses?: boolean;
   /** Attention: how the designs are by now (`designsMark`). */
   designs?: string | undefined;
   offset: number;
@@ -100,19 +103,19 @@ export const doneStatuses = [
 const briefs: [kind: WorkIssue["kind"], brief: string][] = [
   ["linked-code", "its code changed"],
   ["plan-drift", "code and plan differ"],
-  ["broken-link", "a link leads nowhere"],
+  ["broken-link", "something it is linked to was not found"],
   ["stale-evidence", "evidence is out of date"],
   ["changed-target", "a linked record changed"],
   ["moved-target", "a linked record moved"],
   ["retitled-target", "a linked record was renamed"],
   ["diverged-target", "two copies differ"],
-  ["missing-evidence", "no evidence"],
+  ["missing-evidence", "nobody says how it was tried"],
   ["unknown-evidence", "evidence names no version that is kept"],
   ["unscoped-evidence", "evidence of what is not said"],
   ["unknown-link-review", "a link was never reviewed"],
   ["unresolved-type", "a type is not known"],
-  ["open-decision", "to be decided"],
-  ["open-question", "not answered"],
+  ["open-decision", "nobody has decided yet"],
+  ["open-question", "nobody has answered yet"],
   ["missing-criteria", "does not say when it is done"],
 ];
 // What the code says comes worst first by itself (`codeChecks`).
@@ -176,6 +179,9 @@ export async function planList(
       withoutCheck: standing.wrong!.withoutCheck,
       ...(current ? { compared: standing.checked?.compared ?? 0 } : {}),
       ...(current ? { designs: standing.wrong!.designs } : {}),
+      ...(current && ask.withCauses
+        ? { causes: causesOf(standing.wrong!, db, ask.limit) }
+        : {}),
     };
   } else listed = await recordList(source, reading, signal);
   const { failed, found } = standing.checked ?? {};
@@ -756,25 +762,47 @@ async function findWrong(
       "CREATE TEMP TABLE IF NOT EXISTS wrong (place INTEGER PRIMARY KEY, id TEXT NOT NULL, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS temp.wrong_id ON wrong (id); DELETE FROM temp.wrong;",
     );
     const keep = db.prepare("INSERT INTO temp.wrong VALUES (NULL, ?, ?, ?, ?)");
+    const keepCause = causesKeeper(db);
     const withoutCheck = ask.withoutCheck
       ? keepUnsaid(issues, (id) => keep.run(id, briefs.at(-1)![1], 0, 0))
-      : keepWrong(issues, (id, brief, more, drift) =>
+      : keepWrong(issues, keepCause, ({ id, brief }, more, drift) =>
           keep.run(id, brief, more, Number(drift)),
         );
     standing.wrong = { from, key: found, withoutCheck, designs };
-  } else standing.wrong = { ...standing.wrong, from, designs };
+  } else
+    standing.wrong = { ...standing.wrong, from, designs, causes: undefined };
   return found;
 }
 
+/** What needs attention by its causes: asked of the database once, for as long
+ * as what was found stands. */
+function causesOf(
+  wrong: NonNullable<PlanListSource["standing"]["wrong"]>,
+  db: Database,
+  most: number,
+) {
+  if (wrong.causes?.most !== most)
+    wrong.causes = { most, found: attentionCauses(db, most) };
+  return wrong.causes.found;
+}
+
+/** The worst of a record, without the long words that agents read. */
+interface Worst {
+  id: string;
+  brief: string;
+}
+
 /** The issues of `items`, without walking a document that has only records
- * without a check: those are counted. */
+ * without a check: those are counted. Every other is given to `each`, the
+ * worst of each record to `keep`. */
 function keepWrong(
   items: Iterable<WorkItem>,
-  keep: (id: string, brief: string, more: number, drift: boolean) => void,
+  each: (issue: WorkIssue, rank: number, brief: string) => void,
+  keep: (worst: Worst, more: number, drift: boolean) => void,
 ): number {
   const rows = new Map<
     string,
-    { rank: number; brief: string; briefs: Set<string>; drift: boolean }
+    { rank: number; worst: Worst; briefs: Set<string>; drift: boolean }
   >();
   let withoutCheck = 0;
   const take = (issue: WorkIssue) => {
@@ -782,15 +810,23 @@ function keepWrong(
     const rank =
       rankOf.get(issue.kind)! +
       (issue.origin === "imported" ? briefs.length : 0);
-    const brief = briefOf(issue);
-    const row = rows.get(issue.id);
+    const { id } = issue,
+      brief = briefOf(issue),
+      worst: Worst = { id, brief };
+    each(issue, rank, brief);
+    const row = rows.get(id);
     const drift = drifts.has(issue.kind);
     if (!row)
-      rows.set(issue.id, { rank, brief, briefs: new Set([brief]), drift });
+      rows.set(id, {
+        rank,
+        worst,
+        briefs: new Set([brief]),
+        drift,
+      });
     else {
       row.briefs.add(brief);
       row.drift ||= drift;
-      if (rank < row.rank) Object.assign(row, { rank, brief });
+      if (rank < row.rank) Object.assign(row, { rank, worst });
     }
   };
   for (const item of items) {
@@ -805,10 +841,10 @@ function keepWrong(
       for (const issue of item.issues()) take(issue);
   }
   // Among equals as the plan has them.
-  for (const [id, { brief, briefs, drift }] of [...rows].sort(
-    ([, a], [, b]) => a.rank - b.rank,
+  for (const { worst, briefs, drift } of [...rows.values()].sort(
+    (a, b) => a.rank - b.rank,
   ))
-    keep(id, brief, briefs.size - 1, drift);
+    keep(worst, briefs.size - 1, drift);
   return withoutCheck;
 }
 function keepUnsaid(items: Iterable<WorkItem>, keep: (id: string) => void) {

@@ -87,7 +87,10 @@ export function Home({
     planned && `${planOf("next", nextShown)}&withRoof=1`,
     round,
   );
-  const wrong = useRead<PlanList>(planOf("attention", wrongShown), round);
+  const wrong = useRead<PlanList>(
+    planned && `${planOf("attention", wrongShown)}&withCauses=1`,
+    round,
+  );
   const elsewhere = useElsewhere(
     round + waiting.round,
     !!(nextRead.value && (wrong.value || wrong.error)),

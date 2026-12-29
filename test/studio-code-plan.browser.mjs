@@ -543,7 +543,7 @@ try {
   await expect(page.locator(".architecture-detail .eyebrow")).toHaveText(
     "its linked code is there",
   );
-  assert.match(nowRow, /function[^]*\bbuilt\nits code changed$/);
+  assert.match(nowRow, /function[^]*\bbuilt\nits code \w+ changed$/);
   assert.equal(nowBadge, "built");
   const works = page.getByRole("region", { name: "How it works" });
   await expect(works).toContainText("Line amounts");

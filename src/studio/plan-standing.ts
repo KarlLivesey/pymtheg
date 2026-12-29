@@ -18,6 +18,7 @@ import {
 import { readingOf } from "../architecture/questions-read.js";
 import type { Remarks } from "../shared/elsewhere.js";
 import type { OtherCheckout } from "../shared/git-folders.js";
+import type { AttentionCauses } from "../shared/plan-list.js";
 import { openWork } from "../architecture/plan-next.js";
 import type { PlanItem } from "../architecture/schema.js";
 import { shownStates } from "../architecture/plan-shown-state.js";
@@ -111,6 +112,8 @@ export interface PlanStanding {
         withoutCheck: number;
         /** The designs it was found by. */
         designs: DesignsRead | undefined;
+        /** Its causes, once Home has asked for so many of them. */
+        causes?: { most: number; found: AttentionCauses } | undefined;
       }
     | undefined;
   /** What is wrong with connections and designs, kept from save to save. */

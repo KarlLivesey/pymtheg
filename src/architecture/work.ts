@@ -399,12 +399,14 @@ export function* workIssues(
       kind: z.infer<typeof workIssueSchema>["kind"],
       message: string,
       target?: string,
+      brief?: string,
     ) =>
       issues.push({
         id: entity.id,
         kind,
         origin,
         message,
+        ...(brief && { brief }),
         ...(target ? { target } : {}),
       });
     // What the record's own facts decide (work-facts.ts, the rule a
@@ -450,12 +452,14 @@ export function* workIssues(
       message: string,
       target: string,
       linkReview: "reviewed" | "never-reviewed",
+      brief?: string,
     ) =>
       issues.push({
         id: entity.id,
         kind,
         origin,
         message,
+        ...(brief && { brief }),
         target,
         linkReview,
       });
@@ -526,6 +530,9 @@ export function* workIssues(
                 : "These links were never reviewed. Their original comparison history is missing.") +
               " Import a history archive containing the missing revisions to compare changes, or review the current targets.",
             linkReview,
+            ...(linkReview === "reviewed" && {
+              brief: "the plan its links were reviewed in is missing",
+            }),
           };
           issues.push(issue);
           missing.set(linkReview, {
@@ -544,6 +551,9 @@ export function* workIssues(
           `Comparison unavailable: linked target “${after.name.slice(0, 240)}” is not in the revision ${linkReview === "reviewed" ? "this plan reviewed" : "recorded when this link was added (never reviewed)"}. Review the current target.`,
           link.to,
           linkReview,
+          linkReview === "reviewed"
+            ? `“${after.name.slice(0, 240)}” was not there when its links were reviewed`
+            : undefined,
         );
         continue;
       }
@@ -553,6 +563,7 @@ export function* workIssues(
           `Linked target “${after.name.slice(0, 240)}” moved from ${before.document} to ${after.document} ${since(linkReview)}. Review the retained target at its new location.`,
           link.to,
           linkReview,
+          `“${after.name.slice(0, 240)}” moved to ${after.document}`,
         );
       if (before?.name && after && before.name !== after.name)
         addLink(
@@ -560,6 +571,7 @@ export function* workIssues(
           `Linked target was renamed from “${before.name.slice(0, 240)}” to “${after.name.slice(0, 240)}” ${since(linkReview)}. Review whether this record still points to the intended design.`,
           link.to,
           linkReview,
+          `“${before.name.slice(0, 240)}” is called “${after.name.slice(0, 240)}” now`,
         );
       else if (
         before &&
@@ -572,6 +584,7 @@ export function* workIssues(
           `Linked target “${after.name.slice(0, 240)}” has changed ${since(linkReview)}. Review whether the relationship still represents the intended design.`,
           link.to,
           linkReview,
+          `“${after.name.slice(0, 240)}” changed`,
         );
     }
     for (const { issue, revisions } of missing.values())
@@ -600,13 +613,18 @@ export function* workIssues(
         ? was !== now
         : targetChanged("evidence", was, now, outgoing.get(target) ?? []);
     };
-    for (const target of new Set(links.map((link) => link.to)))
-      if (changed(target))
-        add(
-          "stale-evidence",
-          `Linked target “${current.get(target)?.name ?? target}” changed or disappeared since the evidence revision. Review its evidence again.`,
-          target,
-        );
+    for (const target of new Set(links.map((link) => link.to))) {
+      if (!changed(target)) continue;
+      const name = current.get(target)?.name;
+      add(
+        "stale-evidence",
+        `Linked target “${name ?? target}” changed or disappeared since the evidence revision. Review its evidence again.`,
+        target,
+        name === undefined
+          ? `was tried with ${target.replace(/^plan:/, "")}, which is not there any more`
+          : `was tried before “${name.slice(0, 240)}” changed`,
+      );
+    }
     return issues;
   }
   for (const chunk of chunks(
@@ -625,6 +643,7 @@ export function* workIssues(
               : "broken-link",
           origin,
           message: `The target ${edge.targetName} is missing or ambiguous.`,
+          brief: `is linked to “${edge.targetName}”, which was not found or is there twice`,
           target: edge.to,
         };
   }

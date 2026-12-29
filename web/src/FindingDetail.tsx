@@ -49,7 +49,11 @@ export function FindingDetail({
     text === undefined ? undefined : linesAround(text, found.span.start);
   return (
     <div className="finding-detail">
-      {finding.message !== finding.title && <p>{finding.message}</p>}
+      {/* Where the title is made of what it is about, the message says the
+          same in the checker's words: it stands with the details. */}
+      {!finding.about && finding.message !== finding.title && (
+        <p>{finding.message}</p>
+      )}
       <p>{finding.why}</p>
       {around && (
         <NumberedSource
@@ -103,6 +107,7 @@ export function FindingDetail({
         )}
         <h4>What the evidence says</h4>
         <p>{finding.evidenceNote}</p>
+        {finding.about && <p className="muted">{finding.message}</p>}
         <p className="muted">
           <code>{finding.code}</code> at {place(location)}
         </p>

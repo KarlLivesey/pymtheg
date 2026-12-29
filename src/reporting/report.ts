@@ -221,7 +221,7 @@ function flowLoweringNotes(
   protocols: ProtocolChecks,
 ): Finding[] {
   const notes: Finding[] = [];
-  let refusal: string | null;
+  let refusal: ReturnType<typeof flowLoweringRefusal>;
   try {
     refusal = flowLoweringRefusal(ir, d, protocols);
   } catch {
@@ -231,11 +231,19 @@ function flowLoweringNotes(
     notes.push(
       finding(
         "B018",
-        `verify cannot check ${d.name} yet: ${refusal}`,
+        `verify cannot check ${d.name} yet: ${refusal.message}`,
         d.span,
         "info",
         [],
         [d.name],
+        {
+          kind: "not-tried",
+          name: d.name,
+          because:
+            refusal.operation === undefined
+              ? { reason: refusal.message }
+              : { operation: refusal.operation },
+        },
       ),
     );
   const visit = (body: readonly Stmt[]): void => {
@@ -249,6 +257,11 @@ function flowLoweringNotes(
             "info",
             [d.span],
             [d.name],
+            {
+              kind: "stops-at",
+              name: d.name,
+              statement: s.kind,
+            },
           ),
         );
       for (const b of blocks(s)) visit(b);

@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import Ajv from "ajv";
 import { analyseFile } from "../dist/analysis/index.js";
+import { runBackend } from "../dist/backends/adapter.js";
+import { json } from "../dist/shared/identity.js";
 import { findingPresenter } from "../dist/reporting/explain.js";
 import {
   firstOf,
@@ -93,6 +96,136 @@ test("empty loaded source has a real first location while absent source stays un
       null,
     );
   }));
+// Small designs and what is said of them: above all those of which a sentence
+// that says more than the check knows would not be true.
+const price = "op price() -> Unit stable;",
+  priceOf = "op price(n: Nat) -> Unit stable;",
+  file =
+    "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; }";
+const written = "price is asked for in two places in the same words";
+const saidOf = [
+  [
+    "W001",
+    "op price() -> Unit effects(remote.Prices) cost calls exact 1; flow quote(N: Nat) -> Unit bound N <= 200 effects(remote.Prices) { for i in N { for j in 3 { call price(); } } }",
+    "price is asked for again each time round, up to 600 times",
+    "The check does not know whether its answers can differ.",
+  ],
+  // The same words, and not the same input.
+  [
+    "W001",
+    `${priceOf} flow quote() -> Unit { let mut n = 1; call price(n); n = 2; call price(n); }`,
+    written,
+    "The check does not know whether its answers can differ.",
+  ],
+  // Only one of them is ever reached.
+  [
+    "W001",
+    `${price} flow quote(ok: Bool) -> Unit { if ok { call price(); } else { call price(); } }`,
+    written,
+  ],
+  // The most is of all its loops, and nothing is said where one is not known.
+  [
+    "W001",
+    `${price} flow quote() -> Unit { for i in 2 { call price(); } for j in 5 { call price(); } }`,
+    `${written}, up to 7 times in all`,
+  ],
+  [
+    "W001",
+    `${price} flow quote(n: Nat) -> Unit { for i in 2 { call price(); } for j in n { call price(); } }`,
+    written,
+  ],
+  // Not in every round.
+  [
+    "W001",
+    `${price} flow quote(ok: Bool) -> Unit { for i in 3 { if ok { call price(); } } }`,
+    "price is asked for in a loop, up to 3 times",
+  ],
+  // It is given the same each time, which the check does not see.
+  [
+    "W001",
+    `${priceOf} flow main() -> Unit { let key = 1; for i in 3 { call price(key); } }`,
+    "price is asked for again each time round, up to 3 times",
+    "The check does not know whether its answers can differ.",
+  ],
+  [
+    "W001",
+    `${priceOf} flow main(key: Nat) -> Unit { for i in 3 { call price(key); } }`,
+    "price is asked for again each time round, up to 3 times",
+    "It is given the same each time, and the design says that the answer to the same stays the same.",
+  ],
+  [
+    "B018",
+    "op price() -> Unit effects(remote.Prices); flow quote() -> Unit effects(remote.Prices) { call price(); }",
+    "quote cannot be tried out yet",
+  ],
+  // One way through it can be tried out.
+  [
+    "B018",
+    `${file} flow main(ok: Bool) -> Unit effects(state.File) { own f: File; move f; assert ok; }`,
+    "Where main comes to move, trying it out stops",
+  ],
+  // A list, a time and an answer as the design writes them.
+  [
+    "B010",
+    "machine Queue { state waiting: List<Nat> in 0..7 max 3 = []; event come(n in 2) when waiting.count < 3 { waiting = waiting + [n]; } invariant present = 1 in waiting; }",
+    "present can be broken: at the start, waiting is []",
+  ],
+  [
+    "B010",
+    "machine Wait { clock 5min; state delay: Duration in 0min..10min = 10min; state on: Bool = true; event stop when on { on = false; } invariant fresh = delay < 10min; }",
+    "fresh can be broken: at the start, delay is 10min",
+  ],
+  [
+    "B010",
+    "machine Wait { clock 5min; timer since upto 10min; state on: Bool = true; event stop when on { on = false; } invariant soon = since <= 10min || !on; }",
+    "soon can be broken: after clock tick, since is more than 10min and on is yes",
+  ],
+];
+test("what a finding is about is said as far as the check knows it", async () => {
+  const valid = new Ajv().compile(
+    JSON.parse(await readFile("docs/report.schema.json", "utf8")),
+  );
+  const root = await mkdtemp(join(tmpdir(), "pym-said-"));
+  try {
+    const path = join(root, "main.pym");
+    for (const [code, source, title, why] of saidOf) {
+      await writeFile(path, source);
+      const { report, ir } = analyseFile(path);
+      const [entry] = ir.declarations.filter((d) => d.kind === "machine");
+      if (entry) {
+        const found = await runBackend(
+          ir,
+          {
+            entry: entry.name,
+            seed: "1",
+            maxSteps: 9,
+            maxSamples: 9,
+            scopeFile: null,
+          },
+          new AbortController().signal,
+        );
+        report.results.push(...found);
+        report.diagnostics.push(...found.flatMap((r) => r.diagnostics));
+      }
+      const present = findingPresenter(report),
+        said = report.diagnostics
+          .filter((one) => one.code === code)
+          .map((one) => present(one));
+      assert.deepEqual(
+        said.map((one) => one.title),
+        [title],
+        source,
+      );
+      if (why) assert.equal(said[0].why, why);
+      const sent = JSON.parse(json(report));
+      assert.equal(valid(sent), true, JSON.stringify(valid.errors));
+      sent.diagnostics.find((one) => one.about).about = { kind: "broken-rule" };
+      assert.equal(valid(sent), false);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 test("budget guidance does not present a conservative work bound as measured runtime", () =>
   fixture(
     "op read() -> Unit cost calls exact 1; flow main(N: Nat) -> Unit bound N <= 5 budget calls <= 2 { for i in N { call read(); } }",

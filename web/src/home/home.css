@@ -200,10 +200,6 @@
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
 }
-.home-number {
-  color: var(--lichen);
-  font-weight: 600;
-}
 .home-wrong {
   display: block;
   margin: 0 calc(-1 * var(--space-2));

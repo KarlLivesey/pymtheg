@@ -4,6 +4,7 @@ import { searchSettingsDigest } from "./search-settings.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { readFile, stat } from "node:fs/promises";
 import { hash, finding, json } from "../shared/identity.js";
+import { exprChildren, type Expr } from "../language/ast.js";
 import { parseIntegerJson } from "../shared/integer-json.js";
 import { decodeUtf8 } from "../shared/text.js";
 import { packageVersion } from "../shared/package-version.js";
@@ -26,7 +27,34 @@ import {
 } from "../behaviour/explore-runner.js";
 import { lowerInWorker } from "../behaviour/runner.js";
 import { replayLiveness } from "../behaviour/explore-liveness.js";
+import { composeMachine } from "../behaviour/machine-compose.js";
+import { valuesAsWritten } from "../behaviour/state-display.js";
 import { lengthProof } from "../behaviour/machine-list-proof.js";
+
+/** What an expression speaks of, as it is in this state: by the names of the
+ * states, and of the fields of one that is a record. */
+function namedValues(expr: Expr, state: TraceState["values"]) {
+  const names = new Set<string>();
+  const visit = (e: Expr) => {
+    const name =
+      e.kind === "name"
+        ? e.name
+        : e.kind === "field" && e.base.kind === "name"
+          ? `${e.base.name}.${e.name}`
+          : "";
+    if (Object.hasOwn(state, name)) names.add(name);
+    for (const child of exprChildren(e)) visit(child);
+  };
+  visit(expr);
+  return [...names].flatMap((name) => {
+    const value = state[name] ?? null;
+    if (value === null) return [];
+    return {
+      name,
+      value: typeof value === "bigint" ? value.toString() : value,
+    };
+  });
+}
 
 // Verdicts refer to rules by name. Keep the first match in declaration order.
 function rulesByName<T extends { name: string }>(rules: readonly T[]) {
@@ -258,6 +286,10 @@ export async function runBackend(
     return recorded;
   }
   const invariants = rulesByName(model.machine.invariants);
+  /** The machine as it is written; the states of a flow have no names. */
+  const declared =
+    d?.kind === "machine" && !model.flow ? composeMachine(ir, d) : undefined;
+  const writtenRules = rulesByName(declared?.invariants ?? []);
   const checks = [...search.properties, search.domain];
   const deadlock: PropertyVerdict = {
     property: "deadlock-free",
@@ -275,6 +307,7 @@ export async function runBackend(
     const eventCoverage = domain ? search.eventCoverage : undefined;
     const invariant =
       domain || isDeadlockCheck ? undefined : invariants.get(verdict.property);
+    const written = invariant && writtenRules.get(invariant.name);
     const violation = verdict.verdict === "violated";
     // Shown before the search to hold in every reachable state: established
     // whatever the search reached (a counterexample still wins).
@@ -336,7 +369,7 @@ export async function runBackend(
           ...(violation
             ? {
                 events: validation!.events,
-                states: displayTrace(model, verdict.trace!),
+                states: displayTrace(model, verdict.trace!, declared),
                 sourceReplay: true,
                 ...(isDeadlockCheck ? { stops: true } : {}),
                 ...(domain
@@ -369,6 +402,21 @@ export async function runBackend(
                   "error",
                   validation!.events.map((e) => e.span),
                   validation!.events.map((e) => e.operation),
+                  // What left its range is to be mended first.
+                  written && declared && !validation!.domainViolations.length
+                    ? {
+                        kind: "broken-rule",
+                        rule: verdict.property,
+                        isShortest: method === "exhaustive",
+                        then: namedValues(
+                          written.expr,
+                          valuesAsWritten(
+                            declared,
+                            verdict.trace!.at(-1)!.values,
+                          ),
+                        ),
+                      }
+                    : undefined,
                 ),
               ]
           : unresolved
@@ -444,7 +492,7 @@ export async function runBackend(
         ...(violation
           ? {
               events: validation!.events,
-              states: displayTrace(model, verdict.trace!),
+              states: displayTrace(model, verdict.trace!, declared),
               ...(verdict.loopsTo === undefined
                 ? { stops: true }
                 : { loopsTo: verdict.loopsTo }),
