@@ -351,7 +351,8 @@ export function insertBlock(
 /** The text without a step. */
 export const withoutStep = (text: string, { span }: DesignBlock): string =>
   putInto(text, placesIn(text).without(span.start, span.end));
-/** Leading notes travel with the following step; final notes stay in the section. */
+/** Leading notes travel with the following step, and one behind a step in its
+ * line with that; final notes stay in the section. */
 export function moveBlock(
   text: string,
   section: BlockSection,
@@ -364,14 +365,27 @@ export function moveBlock(
   const first = Math.min(index, other),
     a = section.blocks[first]!,
     b = section.blocks[first + 1]!;
-  const start =
-    first === 0 ? section.span.start + 1 : section.blocks[first - 1]!.span.end;
-  const left = text.slice(start, a.span.end),
-    right = text.slice(a.span.end, b.span.end);
-  return applyBlockEdit(text, {
-    span: { start, end: b.span.end },
-    expected: left + right,
-    insert: right + left,
+  const { places, indent } = stepsIn(text, section),
+    start = places.withNote(
+      section.blocks[first - 1]?.span.end ?? section.span.start + 1,
+    ),
+    middle = places.withNote(a.span.end),
+    end = places.withNote(b.span.end);
+  const left = text.slice(start, middle),
+    right = text.slice(middle, end);
+  // After a note comes a new line: else what follows would be a part of it.
+  const gap = (hasNote: boolean, next: string) =>
+    hasNote ? /^[ \t]*(?=[^ \t\r\n])/.exec(next)?.[0].length : undefined;
+  const beside = gap(end > b.span.end, left),
+    behind = gap(middle > a.span.end, text.slice(end)),
+    line = places.newLineAt(a.span.start) + indent;
+  return putInto(text, {
+    start,
+    end: end + (behind ?? 0),
+    put:
+      right +
+      (beside === undefined ? left : line + left.slice(beside)) +
+      (behind === undefined ? "" : line),
   });
 }
 

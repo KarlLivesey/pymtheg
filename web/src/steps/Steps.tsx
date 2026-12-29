@@ -111,15 +111,10 @@ function Step({
   const [chosen, choose] = cards.chosen;
   const isChosen = chosen === step.id;
   const move = (by: -1 | 1) =>
-    void cards.structure(
-      (doc) => moveBlock(doc.text, section, index, by),
-      {
-        blockId: `${section.id}/${index + by}`,
-        action: !isChosen ? "row" : by < 0 ? "up" : "down",
-      },
-      undefined,
-      true,
-    );
+    void cards.structure((doc) => moveBlock(doc.text, section, index, by), {
+      blockId: `${section.id}/${index + by}`,
+      action: !isChosen ? "row" : by < 0 ? "up" : "down",
+    });
   return (
     <li
       className={`step ${isChosen ? "is-chosen" : ""} ${isOpenQuestion(step) ? "is-open-question" : ""}`}

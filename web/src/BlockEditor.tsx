@@ -303,7 +303,6 @@ export function BlockEditor(props: BlockEditorProps) {
     make: (doc: BlockDocument) => string | Promise<string | null>,
     target?: FocusTarget,
     signal?: AbortSignal,
-    format = false,
   ) {
     const doc = docRef.current;
     if (!doc || !editable || structureActive.current) return;
@@ -312,23 +311,8 @@ export function BlockEditor(props: BlockEditorProps) {
     const trigger = window.document.activeElement,
       asked = trigger?.closest("[role=group], li.step");
     try {
-      const proposed = await make(doc);
-      if (proposed === null || signal?.aborted) return;
-      const formatted = format
-        ? await api("format", {
-            file: props.file,
-            text: proposed,
-          })
-        : { text: proposed };
-      if (
-        !formatted ||
-        typeof formatted !== "object" ||
-        !("text" in formatted) ||
-        typeof formatted.text !== "string"
-      )
-        throw Error(
-          "The source formatter did not return source. No changes were applied.",
-        );
+      const text = await make(doc);
+      if (text === null || signal?.aborted) return;
       if (!mounted.current) return;
       if (
         latest.current.file !== props.file ||
@@ -339,7 +323,6 @@ export function BlockEditor(props: BlockEditorProps) {
         );
         return;
       }
-      const text = formatted.text;
       const edit = { file: props.file, text, before: doc.text };
       // Who has gone on meanwhile stays where they are.
       const active = window.document.activeElement;

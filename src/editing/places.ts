@@ -44,6 +44,7 @@ export function placesIn(text: string, step = stepOf(text)) {
       .map((line) => line.trim())
       .join(" ");
   return {
+    newLineAt,
     step,
     lines,
     indentAt,

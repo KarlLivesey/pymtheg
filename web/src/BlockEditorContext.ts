@@ -64,7 +64,6 @@ export interface BlockCards {
     target?: FocusTarget,
     /** Ended when it is not wanted any more. */
     signal?: AbortSignal,
-    format?: boolean,
   ) => Promise<true | undefined>;
   disclosure: (id: string) => {
     open: boolean;

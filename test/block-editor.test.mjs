@@ -302,6 +302,23 @@ test("an edit in Steps changes its own place only, written as the lines around i
       ],
       ["removed", withoutStep(text, question), 3, 1],
       [
+        "moved up, each with its note",
+        moveBlock(text, main, 1, -1),
+        2,
+        2,
+        lines[3],
+        lines[2],
+      ],
+      [
+        "moved down, over the way out and what leads to it",
+        moveBlock(text, main, 1, 1),
+        3,
+        3,
+        lines[4],
+        lines[5],
+        lines[3],
+      ],
+      [
         "removed, and its note stays",
         withoutStep(text, call),
         2,
@@ -355,6 +372,24 @@ test("an edit in Steps changes its own place only, written as the lines around i
         lines.toSpliced(at, gone, ...put),
         kind,
       );
+  }
+  // A note never takes in what comes after it.
+  for (const [body, by, moved] of [
+    ["{ call ask(); return unit; }", [0, 1], "{ return unit; call ask(); }"],
+    [
+      "{ call ask();\n  return unit; // then\n}",
+      [0, 1],
+      "{\n  return unit; // then\n  call ask();\n}",
+    ],
+    [
+      "{\n  call ask(); // first\n  return unit; }",
+      [1, -1],
+      "{\n  return unit;\n  call ask(); // first\n  }",
+    ],
+  ]) {
+    const flow = (steps) => `op ask() -> Bool;\nflow main() -> Unit ${steps}\n`,
+      [, { sections }] = model(flow(body)).blocks;
+    assert.equal(moveBlock(flow(body), sections[0], ...by), flow(moved));
   }
 });
 

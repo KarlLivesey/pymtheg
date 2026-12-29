@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.ts";
-import { formatSource } from "../dist/language/format.js";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
@@ -83,8 +82,8 @@ try {
   const written = await readFile(join(root, "main.pym"), "utf8");
   assert.equal(
     written,
-    formatSource("main.pym", written),
-    "Block edits save canonical formatted source",
+    'flow main() -> Unit {\n unknown "first";\n unknown "third";\n unknown "What should happen here?";\n return unit;\n}\nflow later(n: Nat) -> Unit { let kept = n; }',
+    "Every edit is written as the lines around it",
   );
   // A name is asked of the server: what one writes meanwhile is newer.
   let release, started;
