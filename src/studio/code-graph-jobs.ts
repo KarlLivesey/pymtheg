@@ -42,6 +42,9 @@ export interface CodeGraphJob {
 export interface CodeGraphJobs {
   root: string;
   worker: Worker | null;
+  /** From then on nothing is read: a worker begun later would be ended by
+   * nobody, and keep the process. */
+  closed: boolean;
   next: number;
   pending: Map<
     number,
@@ -50,7 +53,7 @@ export interface CodeGraphJobs {
 }
 
 export function codeGraphJobs(root: string): CodeGraphJobs {
-  return { root, worker: null, next: 0, pending: new Map() };
+  return { root, worker: null, closed: false, next: 0, pending: new Map() };
 }
 
 function started(jobs: CodeGraphJobs): Worker {
@@ -91,6 +94,7 @@ export async function readCodeGraph(
   signal: AbortSignal,
 ): Promise<unknown> {
   if (signal.aborted) return;
+  if (jobs.closed) throw new RequestError(503, "Studio is closing");
   const worker = started(jobs);
   const id = jobs.next++;
   const cancelled = new Uint8Array(new SharedArrayBuffer(1));
@@ -112,6 +116,7 @@ export async function readCodeGraph(
 
 export async function closeCodeGraph(jobs: CodeGraphJobs): Promise<void> {
   const worker = jobs.worker;
+  jobs.closed = true;
   jobs.worker = null;
   if (worker) await worker.terminate();
 }
