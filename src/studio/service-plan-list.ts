@@ -51,7 +51,7 @@ import {
 } from "./plan-standing.js";
 import { isBuiltKnown } from "../architecture/plan-code.js";
 import { groupStanding } from "./plan-list-groups.js";
-import { attentionCauses, causeOf } from "./plan-causes.js";
+import { attentionCauses, causesKeeper } from "./plan-causes.js";
 import { counting, planRoof } from "./plan-roof.js";
 import { architectureWorkIssues } from "./service-architecture-queries.js";
 import { architectureRecordsPage } from "./service-architecture-records.js";
@@ -751,29 +751,32 @@ async function findWrong(
   const found = key + String(!!ask.withoutCheck);
   if (standing.wrong?.key !== found) {
     db.exec(
-      "CREATE TEMP TABLE IF NOT EXISTS wrong (place INTEGER PRIMARY KEY, id TEXT NOT NULL, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL, sort INTEGER NOT NULL, cause TEXT NOT NULL); CREATE INDEX IF NOT EXISTS temp.wrong_id ON wrong (id); DELETE FROM temp.wrong;",
+      "CREATE TEMP TABLE IF NOT EXISTS wrong (place INTEGER PRIMARY KEY, id TEXT NOT NULL, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS temp.wrong_id ON wrong (id); DELETE FROM temp.wrong;",
     );
-    const keep = db.prepare(
-      "INSERT INTO temp.wrong VALUES (NULL, ?, ?, ?, ?, ?, ?)",
-    );
+    const keep = db.prepare("INSERT INTO temp.wrong VALUES (NULL, ?, ?, ?, ?)");
+    const keepCause = causesKeeper(db);
     const withoutCheck = ask.withoutCheck
-      ? keepUnsaid(issues, (id) => keep.run(id, briefs.at(-1)![1], 0, 0, 0, id))
-      : keepWrong(issues, (issue, more, drift) => {
-          const { sort, cause } = causeOf(issue);
-          keep.run(issue.id, issue.brief, more, Number(drift), sort, cause);
-        });
+      ? keepUnsaid(issues, (id) => keep.run(id, briefs.at(-1)![1], 0, 0))
+      : keepWrong(issues, keepCause, ({ id, brief }, more, drift) =>
+          keep.run(id, brief, more, Number(drift)),
+        );
     standing.wrong = { from, key: found, withoutCheck, designs };
   } else standing.wrong = { ...standing.wrong, from, designs };
   return found;
 }
 
 /** The worst of a record, without the long words that agents read. */
-type Worst = Pick<WorkIssue, "id" | "kind" | "target"> & { brief: string };
+interface Worst {
+  id: string;
+  brief: string;
+}
 
 /** The issues of `items`, without walking a document that has only records
- * without a check: those are counted. */
+ * without a check: those are counted. Every other is given to `each`, the
+ * worst of each record to `keep`. */
 function keepWrong(
   items: Iterable<WorkItem>,
+  each: (issue: WorkIssue, rank: number, brief: string) => void,
   keep: (worst: Worst, more: number, drift: boolean) => void,
 ): number {
   const rows = new Map<
@@ -786,9 +789,10 @@ function keepWrong(
     const rank =
       rankOf.get(issue.kind)! +
       (issue.origin === "imported" ? briefs.length : 0);
-    const { id, kind, target } = issue,
+    const { id } = issue,
       brief = briefOf(issue),
-      worst: Worst = { id, kind, target, brief };
+      worst: Worst = { id, brief };
+    each(issue, rank, brief);
     const row = rows.get(id);
     const drift = drifts.has(issue.kind);
     if (!row)

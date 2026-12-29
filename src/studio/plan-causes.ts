@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 /** What needs attention by its causes, for Home: one record that changed is
- * one line, however many rest on it. Grouped by the database from what the
- * attention list keeps (`temp.wrong`), so that a large plan costs no more to
- * hold than a small one. */
+ * one line, however many rest on it. Every issue is written to the database
+ * as the attention list walks them (`temp.causes`) and grouped there, so that
+ * a large plan costs no more to hold than a small one. */
 import type { DatabaseSync } from "node:sqlite";
 import type { z } from "zod";
 import type { workIssueSchema } from "../architecture/schema.js";
@@ -27,13 +27,20 @@ const sorts: Partial<Record<WorkIssue["kind"], CauseSort>> = {
   "moved-target": "changed",
   "retitled-target": "changed",
 };
-/** Its sort, by its place among them, and what it comes from: the record that
- * changed, or it is a cause of its own. */
-export function causeOf({ id, kind, target }: WorkIssue) {
-  const sort = sorts[kind] ?? "other";
-  return {
-    sort: causeSorts.indexOf(sort),
-    cause: sort === "changed" && target ? target : id,
+/** Empties the table and gives what writes an issue to it: its sort, by its
+ * place among them, and what it comes from, which is the record that changed,
+ * or it is a cause of its own. */
+export function causesKeeper(db: DatabaseSync) {
+  db.exec(
+    "CREATE TEMP TABLE IF NOT EXISTS causes (place INTEGER PRIMARY KEY, sort INTEGER NOT NULL, cause TEXT NOT NULL, id TEXT NOT NULL, rank INTEGER NOT NULL, brief TEXT NOT NULL); DELETE FROM temp.causes;",
+  );
+  const keep = db.prepare(
+    "INSERT INTO temp.causes VALUES (NULL, ?, ?, ?, ?, ?)",
+  );
+  return ({ id, kind, target }: WorkIssue, rank: number, brief: string) => {
+    const sort = sorts[kind] ?? "other";
+    const cause = sort === "changed" && target ? target : id;
+    keep.run(causeSorts.indexOf(sort), cause, id, rank, brief);
   };
 }
 
@@ -41,11 +48,13 @@ export function attentionCauses(
   db: DatabaseSync,
   most: number,
 ): AttentionCauses {
-  // A question has a place of its own on Home.
+  // A question has a place of its own on Home. The ID and the words are those
+  // of the worst: SQLite takes them from the row that MIN is of.
   const grouped = `WITH caused AS (
-    SELECT w.sort, w.cause, COUNT(*) AS n, MIN(w.place) AS place
-    FROM temp.wrong AS w LEFT JOIN temp.standing AS s ON s.id = substr(w.id, 6)
-    WHERE IFNULL(s.kind, '') <> 'question' GROUP BY w.sort, w.cause)`;
+    SELECT c.sort, c.cause, c.id, c.brief, COUNT(DISTINCT c.id) AS n,
+      COUNT(DISTINCT c.brief) - 1 AS more, MIN((c.rank << 40) + c.place) AS first
+    FROM temp.causes AS c LEFT JOIN temp.standing AS s ON s.id = substr(c.id, 6)
+    WHERE IFNULL(s.kind, '') <> 'question' GROUP BY c.sort, c.cause)`;
   const counts: AttentionCauses["counts"] = {};
   for (const row of db
     .prepare(`${grouped} SELECT sort, COUNT(*) AS n FROM caused GROUP BY sort`)
@@ -56,11 +65,10 @@ export function attentionCauses(
   const lines = db
     .prepare(
       `${grouped}, turned AS (
-        SELECT *, ROW_NUMBER() OVER (PARTITION BY sort ORDER BY n DESC, place) AS turn FROM caused)
-      SELECT c.sort, c.cause, c.n, w.id, w.brief, w.more,
-        (SELECT r.title FROM plan_records AS r WHERE r.id = substr(w.id, 6) LIMIT 1) AS title
-      FROM turned AS c JOIN temp.wrong AS w ON w.place = c.place
-      ORDER BY c.turn, c.sort LIMIT ?`,
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY sort ORDER BY n DESC, first) AS turn FROM caused)
+      SELECT c.*,
+        (SELECT r.title FROM plan_records AS r WHERE r.id = substr(c.id, 6) LIMIT 1) AS title
+      FROM turned AS c ORDER BY c.turn, c.sort LIMIT ?`,
     )
     .all(most)
     .toSorted((a, b) => Number(a.sort) - Number(b.sort))
