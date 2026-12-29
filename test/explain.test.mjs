@@ -99,6 +99,7 @@ test("empty loaded source has a real first location while absent source stays un
 // that says more than the check knows would not be true.
 const price = "op price() -> Unit stable;",
   priceOf = "op price(n: Nat) -> Unit stable;",
+  source = "interface Source { op read() -> Nat stable; }",
   file =
     "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; }";
 const written = "price is asked for in two places in the same words";
@@ -156,6 +157,30 @@ const saidOf = [
     `${priceOf} flow main(key: Nat) -> Unit { for i in 3 { call price(key); } }`,
     "price is asked for in a loop",
     "It is given the same each time, and the design says that the same input always gets the same answer.",
+  ],
+  // What it is asked of counts as what it is given.
+  [
+    "W001",
+    `${source} flow main(a: Source, b: Source) -> Nat { call a.read() as x; call b.read() as y; return x + y; }`,
+    "",
+  ],
+  [
+    "W001",
+    `${source} flow main(a: Source) -> Nat { call a.read() as x; call a.read() as y; return x + y; }`,
+    "Source.read is asked for in two places in the same words",
+    "It is given the same each time, and the design says that the same input always gets the same answer.",
+  ],
+  [
+    "W001",
+    `${source} flow main(sources: List<Source>) -> Unit { for s in sources { call s.read() as x; } }`,
+    "Source.read is asked for in a loop",
+    "The check does not know whether its answers can differ.",
+  ],
+  [
+    "W001",
+    `${source} flow main(a: Source, b: Source) -> Nat { let mut s = a; call s.read() as x; s = b; call s.read() as y; return x + y; }`,
+    "Source.read is asked for in two places in the same words",
+    "The check does not know whether its answers can differ.",
   ],
   [
     "B018",
