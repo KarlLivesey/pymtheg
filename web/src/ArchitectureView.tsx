@@ -14,7 +14,7 @@ import {
   useState,
   type ComponentProps,
 } from "react";
-import { isThereTwice, lookupEntity, useEntityLookup } from "./useEntityLookup";
+import { useEntityLookup, whoHas } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
 import { toTop } from "./useScrollMemory";
 import { useArchitectureDraft } from "./useArchitectureDraft";
@@ -204,6 +204,7 @@ export function ArchitectureView({
     closeOpened,
     hideOpened,
     wanted,
+    unclear,
     baseline,
     difference,
     impactCount,
@@ -560,13 +561,23 @@ export function ArchitectureView({
         const before = wanted(),
           since = reloads.current;
         const goneOn = () => wanted() !== before || since !== reloads.current;
+        // An ID that several had can be of one by now, or of none.
+        const asked = unclear();
+        if (asked && at) {
+          const has = await whoHas(at.id, asked.id);
+          if (goneOn()) return;
+          if (asked === unclear()) {
+            if (has === "one") return inspect(asked.id, at, asked.label);
+            if (has === "none") cancelSelection();
+          }
+        }
         const again = target ?? before;
         // One that is there no more says so itself.
         if (again?.kind === "document" && at)
           return openDocument(again.path, again.fragment, at);
         if (again?.kind === "record" && at) {
-          const kept =
-            again === target || (await lookupEntity(at.id, again.id));
+          const has = again === target ? "one" : await whoHas(at.id, again.id),
+            kept = has === "one";
           if (goneOn()) return;
           // A version does not change: the record of it is there already.
           if (kept && again !== target && again.revision === at.id) return;
@@ -577,9 +588,7 @@ export function ArchitectureView({
           const named = readAddress(location.hash)?.record;
           if (goneOn() || (named && named !== again.id)) return;
           // Another came to have its ID: neither has it now, and that is said.
-          const isTwice = await isThereTwice(at.id, again.id);
-          if (goneOn()) return;
-          if (isTwice) {
+          if (has === "several") {
             closeOpened();
             return inspect(again.id, at, again.label);
           }

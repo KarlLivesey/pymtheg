@@ -12,7 +12,7 @@ import {
 import { Slot } from "../Slots";
 import { IconButton } from "../ui/IconButton";
 import { Popover } from "../ui/Popover";
-import { alikeStates, oneForEachWord, shownState } from "../ui/state";
+import { oneForEachWord, sameWord, shownState } from "../ui/state";
 import type { PlanFilters, PlanListing } from "./usePlanList";
 
 const views: readonly (readonly [id: PlanListView, title: string])[] = [
@@ -137,9 +137,7 @@ export function PlanTools({
         {viewFilters[view].state && (
           <select
             aria-label="Record status"
-            value={
-              statuses.find((one) => alikeStates(one).includes(state)) ?? ""
-            }
+            value={(state && sameWord(state, statuses)) || ""}
             onChange={(event) => onFilter({ state: event.target.value })}
           >
             <option value="">All statuses</option>

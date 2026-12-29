@@ -16,7 +16,7 @@ import { readAddress } from "../address";
 import { recordId } from "../display";
 import { isPlainKey, pageStep } from "../search-keys";
 import { QuestionSign } from "../questions/QuestionSign";
-import { drifted, shownItemState, waitsForYou } from "../ui/state";
+import { drifted, shownRecordState, waitsForYou } from "../ui/state";
 import { listLines, type NamedGroup } from "./list-lines";
 import type { IsYours, SaidWaits } from "./slates";
 import { StateMark } from "../ui/StateMark";
@@ -31,6 +31,7 @@ import {
   type PlanListing,
 } from "./usePlanList";
 import { useRowHeight, useRowsInView } from "./useRowsInView";
+import { isWritingInForm } from "./writing-in-form";
 import "./plan-list.css";
 import { StudioAway } from "../StudioAway";
 
@@ -124,7 +125,7 @@ export function PlanList({
     () => selected === undefined && !!readAddress(location.hash)?.record,
   );
   const arrivePlace = useEffectEvent(() => {
-    if (left && !settled.current) begin(left.top);
+    if (left && !settled.current && !isWritingInForm()) begin(left.top);
     settled.current = true;
     placeShown();
   });
@@ -433,7 +434,7 @@ function Line({
     gist,
     waitsForAnswers,
   } = record;
-  const plain = shownItemState(status, kind);
+  const plain = shownRecordState(id, status, kind);
   const state = waitsForAnswers?.some(isYours)
     ? waitsForYou
     : trouble?.drift

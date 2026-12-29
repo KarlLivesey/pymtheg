@@ -238,6 +238,11 @@ export function useArchitectureOverview({
     /** It is not one record: more than one was given this ID. */
     several?: string | undefined;
   } | null>(null);
+  /** The notice as it is drawn, for who asks after a reading. */
+  const said = useRef(opening);
+  useLayoutEffect(() => {
+    said.current = opening;
+  }, [opening]);
   // It is there again, in the version that is shown.
   if (
     gone &&
@@ -628,6 +633,11 @@ export function useArchitectureOverview({
     hideOpened,
     /** What someone last asked to see, and has not closed. */
     wanted: () => underWay.current ?? opened.current,
+    /** What was asked for by an ID that several have, as long as that is said. */
+    unclear: () => {
+      const { target, several } = said.current ?? {};
+      return several && target?.kind === "record" ? target : null;
+    },
     baseline,
     difference,
     impactCount,

@@ -3,7 +3,9 @@ import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import { addAndGoOn, draftInForm } from "./browser-new-record.ts";
 import { expect } from "@playwright/test";
+import * as edits from "../dist/architecture/edits.js";
 import * as imports from "../dist/architecture/imports.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
 import assert from "node:assert/strict";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -13,6 +15,11 @@ import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-create-only-ui-"));
+const otherPlan = (id, title = "Another title") =>
+  JSON.stringify({
+    schema: "pymtheg.plan/v1",
+    items: [{ ...newPlanItem(id), title }],
+  });
 let app, browser;
 try {
   app = await startStudio({ path: root });
@@ -66,10 +73,7 @@ try {
     [
       {
         path: "other/plan.json",
-        text: JSON.stringify({
-          schema: "pymtheg.plan/v1",
-          items: [{ ...newPlanItem("REQ-1"), title: "Another title" }],
-        }),
+        text: otherPlan("REQ-1"),
       },
     ],
     new AbortController().signal,
@@ -100,16 +104,47 @@ try {
   await expect(edit).toBeVisible();
   await expect(restore).toHaveCount(0);
   // By the ID alone neither opens: that is said, with the way to both.
-  await page.evaluate(() => {
-    location.hash = "#view=plan&record=plan:REQ-1";
-  });
-  await page
-    .getByRole("alert")
-    .filter({ hasText: "It cannot be opened by its ID alone." })
-    .getByRole("button", { name: "Show them", exact: true })
-    .click();
+  const goToReq1 = () =>
+      page.evaluate(() => {
+        location.hash = "#view=plan&record=plan:REQ-1";
+      }),
+    unclear = page
+      .getByRole("alert")
+      .filter({ hasText: "It cannot be opened by its ID alone." });
+  await goToReq1();
+  await unclear.getByRole("button", { name: "Show them", exact: true }).click();
   await expect(page.locator(".plan-row")).toHaveCount(2);
   await expect(detail).toHaveCount(0);
+  // That is asked again at each change, also beside another record that is open:
+  // once it is the ID of one alone, that one opens.
+  const other = page.locator(".plan-row").filter({ hasText: "Another title" });
+  await other.click();
+  await goToReq1();
+  await expect(unclear).toBeVisible();
+  for (const [id, title] of [
+    ["REQ-1", "A third title"],
+    ["REQ-2", "Another title"],
+  ]) {
+    const { index } = await queries.architectureOverview(
+      app.service.architecture,
+    );
+    await edits.editArchitectureDocument(
+      app.service.architecture,
+      index.id,
+      "other/plan.json",
+      otherPlan(id, title),
+      title,
+      new AbortController().signal,
+    );
+    if (id === "REQ-1")
+      await expect(
+        page.locator(".plan-row").filter({ hasText: title }),
+      ).toBeVisible();
+  }
+  await expect(
+    detail.getByRole("heading", { level: 2, name: "Original title" }),
+  ).toBeVisible();
+  await expect(unclear).toHaveCount(0);
   await page.screenshot({
     path: browserEvidence(
       "product-audit/post-eighth/planning-accessibility.png",

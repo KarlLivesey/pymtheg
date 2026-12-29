@@ -27,6 +27,8 @@ import { versionName } from "../../../src/shared/project-sentence";
 import type { IsYours, SaidWaits } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
 import { WhileUnread } from "../StudioAway";
+import { alikeStates } from "../ui/state";
+import { isWritingInForm } from "./writing-in-form";
 
 const noFilters = {
   query: "",
@@ -98,10 +100,15 @@ export function PlanRecords({
   // What was next or built in an earlier version is not kept.
   const notKept = past && !pastViews.includes(filters.view);
   const [start] = useState(() => placeLeft(filters)?.top ?? 0);
+  // Only a page of all records says who owns them and how they stand.
+  const [offer, setOffer] = useState<
+    Pick<Answer, "revision" | "owners" | "statuses" | "groups">
+  >({ revision, owners: [], statuses: [], groups: [] });
   const listing = usePlanList(
     past ? revision : "",
     !notKept,
     filters,
+    filters.state ? alikeStates(filters.state, offer.statuses) : [],
     `${changes} ${revision}`,
     start,
   );
@@ -111,10 +118,6 @@ export function PlanRecords({
   );
   const { listing: shown, own } = listing;
   const head = shown?.head;
-  // Only a page of all records says who owns them and how they stand.
-  const [offer, setOffer] = useState<
-    Pick<Answer, "revision" | "owners" | "statuses" | "groups">
-  >({ revision, owners: [], statuses: [], groups: [] });
   if (
     head &&
     (head.view === "all" || head.view === "built") &&
@@ -158,6 +161,7 @@ export function PlanRecords({
     const list = back.current?.parentElement?.querySelector(".plan-list");
     // It may be in the record already, where one goes on writing.
     if (document.activeElement?.closest(".architecture-detail")) return;
+    if (isWritingInForm()) return;
     if (isOpen && !list?.getClientRects().length) back.current?.focus();
   }, [isOpen]);
   // From one record to another, forwards or back, the focus goes along where
