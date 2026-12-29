@@ -197,7 +197,10 @@ export function machineSentencesOf(ir: ProjectIR) {
   const code = (e: Expr) => ({ kind: "code" as const, text: written(e) });
   const inWords = (words: Said | undefined, e: Expr): Said =>
     words && lettersOf(words) <= mostLetters ? words : [code(e)];
-  const holds = (e: Expr) => inWords(rule(e), e),
+  /** What nobody has said yet is its question, and no word leads to it. */
+  const asked = (e: Expr): Said | undefined =>
+    e.kind === "unknown" ? value(e) : undefined;
+  const holds = (e: Expr) => asked(e) ?? inWords(rule(e), e),
     when = (e: Expr) => inWords(condition(e), e);
   const exactly = (e: Expr): Said => value(e) ?? [code(e)];
   const begins = (e: Expr): Said =>
@@ -246,6 +249,8 @@ export function machineSentencesOf(ir: ProjectIR) {
       ...{ who, one, many: "", what },
       isAlone: true,
     });
+    const question = asked(expr);
+    if (question) return { ...alone("", question), who: [] };
     if (
       expr.kind === "binary" &&
       (expr.op === "+" || expr.op === "-") &&
@@ -310,7 +315,9 @@ export function machineSentencesOf(ir: ProjectIR) {
         e.name,
         under(
           ...forEach("for any ", e.params),
-          isLiteral(e.guard, true) ? [] : ["when ", ...when(e.guard)],
+          isLiteral(e.guard, true)
+            ? []
+            : (asked(e.guard) ?? ["when ", ...when(e.guard)]),
         ),
         [
           ...(e.updates.length

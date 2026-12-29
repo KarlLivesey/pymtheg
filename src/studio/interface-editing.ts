@@ -28,6 +28,7 @@ import {
 import { rewriteType } from "../editing/type-edit.js";
 import { callInstead } from "../editing/flow-step.js";
 import { keepResult, renameLocal } from "../editing/local-rename.js";
+import { addLine, type MachineLine } from "../editing/machine-line.js";
 import { sourceEditPreview } from "../editing/source-edit.js";
 import { hash, type Span } from "../shared/identity.js";
 
@@ -47,7 +48,7 @@ export async function changeStep(
   resolvePath: (file: string) => Promise<string>,
   text: string,
   at: Span,
-  to: { name: string } | { call: string },
+  to: { name: string } | { call: string } | { line: MachineLine },
 ) {
   if (!ir) throw new StudioError(409, "Check the design before changing it.");
   const file = await resolvePath(at.file),
@@ -64,11 +65,13 @@ export async function changeStep(
         word.file === file && word.start === at.start && word.end === at.end,
     );
   const done =
-    "call" in to
-      ? callInstead(ir, here, to.call)
-      : to.name && isName()
-        ? renameLocal(ir, here, to.name)
-        : keepResult(ir, here, to.name);
+    "line" in to
+      ? addLine(ir, here, to.line)
+      : "call" in to
+        ? callInstead(ir, here, to.call)
+        : to.name && isName()
+          ? renameLocal(ir, here, to.name)
+          : keepResult(ir, here, to.name);
   return "refused" in done
     ? { refused: done.refused }
     : { text: sourceEditPreview(ir, file, done.edits, []).text };

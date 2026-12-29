@@ -10,6 +10,8 @@ export type FocusTarget = {
   blockId?: string;
   sectionId?: string;
   action?: string;
+  /** Its last field: what an edit has added, or chosen by itself. */
+  isLast?: boolean;
 };
 
 /** Focus target for a step inserted at the end of `section`. */
@@ -167,9 +169,17 @@ export function useBlockEditorFocus({
             ),
           )
           .find((one) => !!one)
-      : node?.querySelector<HTMLElement>(
-          "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), .visual-add > summary",
-        );
+      : pending.target.isLast
+        ? [
+            ...(node?.querySelectorAll<HTMLElement>(
+              ".step-fields input:not(:disabled)",
+            ) ?? []),
+          ].at(-1)
+        : node?.querySelector<HTMLElement>(
+            "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), .visual-add > summary",
+          );
+    // All of the line where there is room, and its field for certain.
+    node?.scrollIntoView({ block: "nearest" });
     (
       control ??
       node ??

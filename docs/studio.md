@@ -227,8 +227,11 @@ is read the same way: what it keeps, what can happen, what must always hold and
 what must happen sooner or later, a sentence for each line of the text. Press one
 to change its values, its condition or from where to where it may go. Below its
 name stands how far it was tried. A rule has a tick only where it held in every
-state, never after samples alone. A data shape opens to change the type of a
-field. Adding or removing a line is done in Text.
+state, never after samples alone. Each part ends with a link that adds one more
+line, and an open event with one that changes something else as well: what you
+have not said yet stays a question, and one Undo takes it back. A data shape
+opens to change the type of a field. Removing a line, and adding what must
+happen sooner or later, is done in Text.
 
 ## Say something, and answer a question
 

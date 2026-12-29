@@ -126,6 +126,69 @@ try {
   await expect(
     blocks.getByLabel("Must always hold", { exact: true }),
   ).toHaveValue("count <= 1");
+  // One more thing that can happen, and what it changes: each asks what is
+  // still open, and one Undo takes it back.
+  const add = (words) =>
+    blocks.getByRole("button", { name: words, exact: true });
+  const text = await page.locator(".cm-content").innerText();
+  await add("Add something that can happen").click();
+  await page.keyboard.type("advance");
+  await page.keyboard.press("Enter");
+  await expect(blocks.getByRole("alert")).toHaveText(
+    "advance is taken here already (line 6).",
+  );
+  await expect(blocks.getByLabel("What is it called?")).toBeFocused();
+  await blocks.getByLabel("What is it called?").fill("reset");
+  await page.keyboard.press("Enter");
+  await expect(guard).toBeFocused();
+  await expect(guard).toHaveAttribute("placeholder", "When can this happen?");
+  await add("Change something").click();
+  await expect(
+    blocks.getByRole("group", { name: "What changes?" }),
+  ).toHaveCount(1);
+  await add("count").click();
+  await expect(blocks.getByLabel("Set count", { exact: true })).toBeFocused();
+  // What is not decided yet is worth a look, and no fault.
+  await expect(page.locator(".statusbar")).toContainText("worth a look");
+  await expect(page.locator(".statusbar")).not.toContainText("fault");
+  for (const left of ["reset", null]) {
+    await stepsAreRead(blocks);
+    await add("Undo").click();
+    const row = blocks.locator(".step-row").filter({ hasText: "reset" });
+    await expect(row).toHaveCount(left ? 1 : 0);
+    if (left) await expect(row).toContainText("nothing changes");
+  }
+  assert.equal(await page.locator(".cm-content").innerText(), text);
+  // A rule, and a number: what is missing is said where it is.
+  await add("Add something that must hold").click();
+  await page.keyboard.type("even");
+  await page.keyboard.press("Enter");
+  const holds = blocks.getByLabel("Must always hold", { exact: true });
+  await expect(holds).toBeFocused();
+  await expect(holds).toHaveAttribute("placeholder", "What must always hold?");
+  await stepsAreRead(blocks);
+  await add("Add something it keeps").click();
+  await page.keyboard.type("tries");
+  await blocks.getByLabel("What is it?").selectOption("A number");
+  await add("Add").click();
+  const most = blocks.getByLabel("To", { exact: true });
+  await expect(most).toBeFocused();
+  await expect(most).toHaveAccessibleDescription("Say how far it goes.");
+  await most.fill("3");
+  await page.keyboard.press("Enter");
+  const begins = blocks.getByLabel("Begins at", { exact: true });
+  await expect(begins).toBeFocused();
+  await expect(begins).toHaveValue("0");
+  for (const name of ["tries", "even"]) {
+    await stepsAreRead(blocks);
+    await add("Undo").click();
+    await expect(
+      blocks.locator(".step-row").filter({ hasText: name }),
+    ).toHaveCount(0);
+  }
+  assert.equal(await page.locator(".cm-content").innerText(), text);
+  await add("Add something it keeps").click();
+  await blocks.getByLabel("What is it?").selectOption("A number");
   const axe = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();

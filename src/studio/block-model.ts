@@ -3,8 +3,9 @@ import { evaluateScalar } from "../shared/scalar-expression.js";
 import { hash } from "../shared/identity.js";
 import type { ProjectIR, Type } from "../semantic/core.js";
 import { callable, variants, compatible } from "../semantic/core.js";
-import { nodeKey, wildcard, type Stmt } from "../language/ast.js";
+import { nodeKey, wildcard, type Expr, type Stmt } from "../language/ast.js";
 import { calledBy } from "../editing/flow-step.js";
+import { leftToChange } from "../editing/machine-line.js";
 import { ownedPlaces, type NotOwned } from "../analysis/ownership.js";
 import type { Sentence } from "../reporting/sentence.js";
 import { machineSentencesOf } from "../reporting/machine-sentence.js";
@@ -140,14 +141,20 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
     label: string,
     span: Span,
     help: string,
+    /** Where it is one: open, it asks its question. */
+    value?: Expr,
   ) => {
     if (remaining-- <= 0) {
       truncated = true;
       return;
     }
-    item.fields.push(
-      field(`${item.id}/${item.fields.length}`, label, span, help),
-    );
+    item.fields.push({
+      ...field(`${item.id}/${item.fields.length}`, label, span, help),
+      ...(value?.kind === "unknown" && {
+        placeholder: value.reason,
+        placeholderSource: slice(value.span),
+      }),
+    });
   };
   function section(
     id: string,
@@ -699,6 +706,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "When this can happen",
             event.guard.span,
             "Where this is not so, it cannot happen.",
+            event.guard,
           );
           for (const update of event.updates)
             childField(
@@ -706,7 +714,10 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
               `Set ${update.name}`,
               update.expr.span,
               `What ${update.name} is after it. A name in here stands for what it was before.`,
+              update.expr,
             );
+          const others = leftToChange(d, event);
+          if (others.length) item.others = others;
         }
         for (const [index, invariant] of d.invariants.entries()) {
           const item = child(
@@ -725,6 +736,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "Must always hold",
             invariant.expr.span,
             "Verify tries whether it does.",
+            invariant.expr,
           );
         }
         for (const [index, rule] of (d.liveness ?? []).entries()) {

@@ -18,6 +18,7 @@ import {
 } from "../dist/studio/block-document.js";
 import { callInstead } from "../dist/editing/flow-step.js";
 import { keepResult, renameLocal } from "../dist/editing/local-rename.js";
+import { addLine } from "../dist/editing/machine-line.js";
 import { initial, step } from "../dist/behaviour/model.js";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -192,6 +193,68 @@ test("each line of a machine is a sentence that says what the text says", () => 
     edited.blocks[0].children.flatMap(({ title, says }) => (says ? [] : title)),
     ["some"],
   );
+  // One more of each: after the others of its kind, notes stay where they
+  // are, and what nobody has said yet is asked.
+  let text =
+    "machine Till {\n  state open: Bool = true;\n  event close when open { open = false; } // at six\n  invariant ok = true;\n}\n";
+  const put = (line, kind = "machine") => {
+    const { ir, doc } = checked(text),
+      [machine] = doc.blocks,
+      { span } =
+        kind === "machine"
+          ? machine
+          : machine.children.find((one) => one.title === kind);
+    const done = addLine(ir, { ...span, file }, line);
+    if (done.refused) return done.refused;
+    for (const { span, text: more } of done.edits)
+      text = text.slice(0, span.start) + more + text.slice(span.end);
+    return checked(text).doc.blocks[0].children;
+  };
+  const asks = (children, title) =>
+    children
+      .find((one) => one.title === title)
+      .fields.map(({ placeholder }) => placeholder);
+  assert.deepEqual(asks(put({ kind: "event", name: "ring" }), "ring"), [
+    "When can this happen?",
+  ]);
+  const range = { min: "-1", max: "3" };
+  put({ kind: "state", name: "sold", range });
+  assert.deepEqual(asks(put({ kind: "invariant", name: "few" }), "few"), [
+    "What must always hold?",
+  ]);
+  const more = put({ kind: "change", name: "sold" }, "ring");
+  assert.deepEqual(asks(more, "ring").at(-1), "What does sold become?");
+  assert.deepEqual(
+    ["ring", "few"].map((name) =>
+      sentenceText(asSentence(more.find((one) => one.title === name).says)),
+    ),
+    [
+      "ring, (still to decide: When can this happen?): (still to decide: What does sold become?)",
+      "few: (still to decide: What must always hold?)",
+    ],
+  );
+  assert.deepEqual(more.find((one) => one.title === "ring").others, ["open"]);
+  assert.match(text, /\} \/\/ at six\n {2}event ring /);
+  assert.deepEqual(
+    more.map(({ title }) => title),
+    ["open", "sold", "close", "ring", "ok", "few"],
+  );
+  // Otherwise it says why not, and changes nothing.
+  for (const [line, why, at] of [
+    [{ kind: "event", name: "sold" }, "sold is taken here already (line 3)."],
+    [{ kind: "state", name: "true" }, "true is a word of the language."],
+    [{ kind: "event", name: "close" }, "close is taken here already (line 4)."],
+    [
+      { kind: "event", name: "two words" },
+      "A name begins with a letter or _, and has only letters, digits and _.",
+    ],
+    [
+      { kind: "state", name: "n", range: { min: "4", max: "3" } },
+      "From and to are whole numbers, and the first is not the greater one.",
+    ],
+    [{ kind: "change", name: "sold" }, "sold cannot be changed here.", "ring"],
+  ])
+    assert.equal(put(line, at), why);
 });
 test("what is joined by and, or and not is heard as it is meant", () => {
   const both = (said) => [said, said];

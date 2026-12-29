@@ -71,6 +71,10 @@
 .machine .has-changes .line-what strong {
   font-weight: 600;
 }
+/* A question is read, also where the words around it are quiet. */
+.machine .step-row mark {
+  color: var(--ink);
+}
 .keeps .line-what {
   color: var(--ink-2);
 }
@@ -149,4 +153,57 @@
   .step.is-line > :is(.step-detail, .finding-rows, .step-broken) {
     margin-left: calc(11rem + var(--signs) + var(--space-4));
   }
+}
+/* What one adds stands under the names of the others. */
+.machine-part > .line-add {
+  margin: var(--space-1) var(--space-3) 0 var(--signs);
+}
+/* What is missing is said below its field, and moves nothing beside it. */
+.step-kept.line-add {
+  align-items: start;
+}
+.line-part {
+  flex: 0 1 14rem;
+}
+.line-part.is-range {
+  display: grid;
+  flex: none;
+  grid-template-columns: 6rem 6rem;
+  column-gap: var(--space-2);
+}
+.line-part.is-range > small {
+  grid-column: 1 / -1;
+}
+.line-add .visual-field {
+  margin: 0;
+}
+.line-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+/* As high as the words above the fields, so that it stands beside them. */
+.line-done::before {
+  flex-basis: 100%;
+  content: "\a0";
+}
+.line-done > .button {
+  min-height: 42px;
+}
+.line-add small[role="alert"] {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--danger);
+}
+.change-more {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.change-more > small {
+  flex-basis: 100%;
 }

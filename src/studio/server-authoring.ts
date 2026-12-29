@@ -2,6 +2,7 @@
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
+import { machineLineSchema } from "../editing/machine-line.js";
 // Declaration, block and interface authoring previews.
 export async function authoringRoutes({
   req,
@@ -92,8 +93,10 @@ export async function authoringRoutes({
     )
       throw new StudioError(400, "Choose a step of a checked design.");
     const { runId, file, text, start, end, name, call } = data,
-      to =
-        typeof call === "string"
+      line = machineLineSchema.safeParse(data.line),
+      to = line.success
+        ? { line: line.data }
+        : typeof call === "string"
           ? { call }
           : typeof name === "string"
             ? { name }

@@ -16,6 +16,7 @@ import { BlockEditorNote } from "../BlockEditorField";
 import { AddStep } from "./AddStep";
 import { SentenceText } from "./SentenceText";
 import { StepDetail } from "./StepDetail";
+import { isOpenQuestion } from "./step-findings";
 
 interface Shown {
   cards: BlockCards;
@@ -116,7 +117,7 @@ function Step({
     });
   return (
     <li
-      className={`step ${isChosen ? "is-chosen" : ""} ${step.kind === "unknown" ? "is-open-question" : ""}`}
+      className={`step ${isChosen ? "is-chosen" : ""} ${isOpenQuestion(step) ? "is-open-question" : ""}`}
       data-block-id={step.id}
       onKeyDown={(event) => {
         const by = arrows[event.key];

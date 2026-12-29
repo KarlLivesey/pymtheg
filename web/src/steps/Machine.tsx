@@ -11,17 +11,31 @@ import { BlockEditorField, BlockEditorNote } from "../BlockEditorField";
 import { machineStanding } from "../../../src/reporting/machine-standing";
 import { isLine, type LineParts } from "../../../src/reporting/sentence";
 import { Tick } from "../ui/Tick";
+import { AddLine, ChangeMore } from "./AddLine";
 import { SentenceText } from "./SentenceText";
+import { isOpenQuestion } from "./step-findings";
 import { StateRange } from "./StateRange";
 import { Row } from "./Steps";
 import "./machine.css";
 
 const groups = [
-  { words: "What it keeps", kinds: ["parameter", "state-value"] },
-  { words: "What can happen", kinds: ["clock", "event"] },
-  { words: "What must always hold", kinds: ["invariant"] },
+  {
+    words: "What it keeps",
+    kinds: ["parameter", "state-value"],
+    add: { kind: "state", words: "Add something it keeps" },
+  },
+  {
+    words: "What can happen",
+    kinds: ["clock", "event"],
+    add: { kind: "event", words: "Add something that can happen" },
+  },
+  {
+    words: "What must always hold",
+    kinds: ["invariant"],
+    add: { kind: "invariant", words: "Add something that must hold" },
+  },
   { words: "What must happen sooner or later", kinds: ["eventually"] },
-];
+] as const;
 
 export function Machine({
   cards,
@@ -78,10 +92,13 @@ export function Machine({
       )}
       {note}
       {findingsAt(block.id)}
-      {groups.map(({ words, kinds }) => {
-        const lines = children.filter(({ kind }) => kinds.includes(kind));
+      {groups.map((group) => {
+        const { words } = group,
+          kinds: readonly string[] = group.kinds,
+          lines = children.filter(({ kind }) => kinds.includes(kind)),
+          add = !cards.props.readonly && "add" in group && group.add;
         return (
-          lines.length > 0 && (
+          (lines.length > 0 || add) && (
             <div
               key={words}
               className={`machine-part ${kinds.includes("event") ? "has-changes" : kinds.includes("state-value") ? "keeps" : ""}`}
@@ -109,6 +126,15 @@ export function Machine({
                   </Line>
                 ))}
               </ul>
+              {add && (
+                <AddLine
+                  cards={cards}
+                  machine={block}
+                  kind={add.kind}
+                  words={add.words}
+                  target={`${block.id}/${add.kind}/${lines.filter(({ id }) => id.startsWith(`${block.id}/${add.kind}/`)).length}`}
+                />
+              )}
             </div>
           )
         );
@@ -166,7 +192,7 @@ function Line({
   const isOpen = cards.chosen[0] === line.id || isUnfinished;
   return (
     <li
-      className={`step is-line ${isOpen ? "is-chosen" : ""}`}
+      className={`step is-line ${isOpen ? "is-chosen" : ""} ${isOpenQuestion(line) ? "is-open-question" : ""}`}
       data-block-id={line.id}
       tabIndex={-1}
     >
@@ -210,6 +236,7 @@ function Line({
           )}
           {range && <StateRange cards={cards} block={line} range={range} />}
           <div className="step-links">
+            <ChangeMore cards={cards} event={line} />
             <button
               type="button"
               className="text-link"

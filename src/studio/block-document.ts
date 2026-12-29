@@ -99,6 +99,8 @@ export interface DesignBlock {
   lifecycle?: z.infer<typeof lifecycleSchema> | undefined;
   numericRange?: z.infer<typeof numericRangeSchema> | undefined;
   canAddCancellation?: boolean | undefined;
+  /** What else of the machine can change in this event. */
+  others?: string[] | undefined;
   children?: DesignBlock[] | undefined;
 }
 const field = z.object({
@@ -140,6 +142,7 @@ const block: z.ZodType<DesignBlock> = z.lazy(() =>
     lifecycle: lifecycleSchema.optional(),
     numericRange: numericRangeSchema.optional(),
     canAddCancellation: z.boolean().optional(),
+    others: z.array(z.string()).optional(),
     children: z.array(block).optional(),
   }),
 );
