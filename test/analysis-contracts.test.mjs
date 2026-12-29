@@ -319,6 +319,21 @@ test("a file in a result goes with the result, and whoever gets that answers for
       `flow main(ok: Bool) -> Result<File, E> effects(state.File) { for i in 2 { ${twice} } return Failed; }`,
       left("main", "f"),
     ],
+    // The first file still answers for itself when the second takes its name.
+    [
+      main +
+        "{ call open() as r; match r { Ok(f) => { } Failed => { } } call open() as q; match q { Ok(f) => { return q; } Failed => { return r; } } }",
+      left("main", "f"),
+    ],
+    [
+      main +
+        `{ call open() as r; match r { Ok(f) => { } Failed => { } } call open() as q; match q { Ok(f) => { ${close} } Failed => { } } return r; }`,
+    ],
+    // Settled on each way in its own manner, whichever arm stands first.
+    [
+      "op keep(take f: File) -> Unit; flow main(ok: Bool) -> Result<Unit, E> effects(state.File) { call open() as r; match r { Failed => { return Failed; } Ok(f) => { if ok { transition f -> Closed; } else { call keep(take f); } } } return Failed; }",
+      "main O006 Transfer to keep preserves an unresolved cleanup obligation for f",
+    ],
     // Who gets it answers for it.
     [use + "{ call main(); }", "use O004 Returned owned resource is discarded"],
     [
