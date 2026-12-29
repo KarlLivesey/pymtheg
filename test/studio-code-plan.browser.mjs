@@ -53,7 +53,20 @@ try {
   const plannedNode = (name) =>
     graph
       .locator('[data-row^="plan:"], .code-graph-node.type-planned')
-      .filter({ hasText: name });
+      .filter({ hasText: name })
+      .or(withoutCode(name));
+  // At the project a record without code is a slate in the last row.
+  const withoutCode = (name) =>
+    graph
+      .locator(".folder-no-code")
+      .getByRole("link", { name: new RegExp(`^${name},`) });
+  const aside = page.locator(".folder-page > aside");
+  const beside = async (record) => {
+    await page.goto(
+      `${app.url}&view=code&selected=${encodeURIComponent(record)}`,
+    );
+    await expect(aside).toBeVisible();
+  };
   const open = async (id) => {
     await node(id).focus();
     await page.keyboard.press("Enter");
@@ -95,12 +108,12 @@ try {
   await intoParts("Refund handler");
   await expect(crumbs).toContainText("inside planned Refund handler");
   await planHere("Check the refund");
-  // At the project, both are planned work inside service, not nodes there.
+  // At the project both are among those without code.
   await crumbs.getByRole("button", { name: "Project" }).click();
-  await expect(node("service")).toContainText("0 of 2 built");
-  await expect(plannedNode("Refund handler")).toHaveCount(0);
+  await expect(withoutCode("Refund handler")).toBeVisible();
+  await expect(withoutCode("Check the refund")).toBeVisible();
   // An untouched edit field follows the note saved outside Studio.
-  await node("plan:R1").press("Space");
+  await beside("plan:R1");
   const refundNote = panel.getByLabel("Note: what it is for");
   await expect(refundNote).toHaveValue("Refund once, in full.");
   await panel.getByText("Edit note, criteria or connection").click();
@@ -154,8 +167,12 @@ try {
     selector: "ComputeTotal",
   });
   // Written outside Studio: the open graph follows without a reload.
-  await expect(plannedNode("Pricing")).toBeVisible();
-  await intoParts("Pricing");
+  await expect(
+    graph.getByRole("link", { name: /^Compute the total, built/ }),
+  ).toBeVisible();
+  // From a record beside the rows one goes on to what is planned in it.
+  await beside("plan:PRICING");
+  await aside.getByRole("button", { name: "What is planned in it" }).click();
   await expect(crumbs).toContainText("inside planned Pricing");
   // The map has a course for Pricing with its part in it. A record opens
   // beside it, with a line to each that goes with it.
@@ -317,21 +334,26 @@ try {
     path: browserEvidence("product-audit/code-graph-finished.png"),
     fullPage: true,
   });
-  // A failed lookup on the folder must not say that no record links to it.
+  // The records of a folder that could not be read are not none.
   await crumbs.getByRole("button", { name: "Project" }).click();
-  await interceptFirst(page, "**/api/code-graph/planned-for?*", (route) =>
+  await interceptFirst(page, "**/api/code-graph/folder-records?*", (route) =>
     route.fulfill({ status: 503, json: { error: "Lookup failed" } }),
   );
   await node("service").focus();
   await page.keyboard.press(" ");
-  await expect(panel).toContainText("Lookup failed");
-  await expect(panel).not.toContainText("No planned record links");
+  await expect(aside).toContainText("Lookup failed");
+  await aside.getByRole("button", { name: "Read its records again" }).click();
+  await expect(aside.getByRole("region", { name: "Built for" })).toContainText(
+    "Compute the total",
+  );
+  // Nor is one record of a declaration.
+  for (const id of ["service", "pricing", "total.go"]) await open(id);
   await interceptFirst(
     page,
     "**/api/code-graph/plan-item?item=TOTAL*",
     (route) => route.fulfill({ status: 503, json: { error: "Note failed" } }),
   );
-  await panel.getByRole("button", { name: "Retry linked records" }).click();
+  await total.press("Space");
   await expect(planned).toContainText("Note failed");
   await planned
     .getByRole("button", { name: "Retry note TOTAL" })
@@ -373,24 +395,24 @@ try {
   await page.getByRole("link", { name: "Code", exact: true }).click();
   // Code comes back as it was left; pressed again it shows the project.
   await page.getByRole("link", { name: "Code", exact: true }).click();
+  // One line says that something differs; what, stands beside the rows then.
+  const says = page.locator(".folder-says");
+  await expect(says).toContainText("One of them differs from its code.");
+  await says.getByRole("button", { name: "Look at them" }).click();
+  await expect(aside).toBeFocused();
   const drift = page.getByRole("region", { name: "Plan and code drift" });
   await expect(drift).toContainText("Compute the total → Tax");
-  // One line says what differs, before the version; the lists are behind it.
-  const differs = drift.locator(".plan-differs > summary");
-  await expect(differs).toHaveText("1 link in the code is not in the plan");
-  await expect(differs.locator('[data-mark="drifted"]')).toBeVisible();
-  await expect(
-    page.locator(".plan-differs, .code-graph-panel > .plan-line"),
-  ).toHaveClass(["plan-differs", "plan-line"]);
-  // In a window with no room beside the folder it stands before it, or a long
-  // one would hide it.
+  const differs = drift.getByText("1 link in the code is not in the plan.");
+  await expect(differs).toBeVisible();
+  // In a window with no room beside the rows it stands in their place, and
+  // the way back goes to what was pressed.
   await page.setViewportSize({ width: 1000, height: 1000 });
-  const top = async (one) => (await one.boundingBox()).y;
-  const inside = await top(page.locator(".file-inside"));
-  expect(await top(differs)).toBeLessThan(inside);
-  expect(await top(page.locator(".plan-line"))).toBeGreaterThan(inside);
+  await expect(page.locator(".folder-rows")).toBeHidden();
+  await aside.getByRole("button", { name: "← The project" }).click();
+  const looks = says.getByRole("button", { name: "Look at them" });
+  await expect(looks).toBeFocused();
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await differs.click();
+  await looks.press("Enter");
   // The hint for an agent is behind "What to do".
   await drift.getByText("What to do").first().click();
   await expect(drift).toContainText(
@@ -485,7 +507,7 @@ try {
   ]);
   // The code alone is read again, and the plan is as it was: the line goes with
   // what it was about.
-  await expect(differs).toHaveText("1 link in the code is not in the plan");
+  await expect(differs).toBeVisible();
   const totalFile = join(root, "service/pricing/total.go");
   await writeFile(
     totalFile,
@@ -783,12 +805,15 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole("link", { name: "Code", exact: true }).click();
     // With so much planned beside the folder it draws what one chose.
-    const drawIt = graph.getByRole("button", { name: "Draw it" });
-    await drawIt.click();
+    const drawFolder = async () => {
+      await graph.getByRole("button", { name: "More of this folder" }).click();
+      await page.getByRole("menuitem", { name: "Draw it" }).click();
+    };
+    await drawFolder();
     await expect(graph).toContainText("too much in here for one drawing");
     await graph.getByRole("button", { name: "As a list" }).click();
     await node("service").press("Space");
-    await drawIt.click();
+    await drawFolder();
     const canvas = page.locator(".code-graph-canvas");
     await canvas.getByRole("button", { name: "Fit", exact: true }).click();
     for (const width of [360, 390, 425, 460]) {
@@ -835,11 +860,17 @@ try {
   // it. Words that are others by the time a lost answer is asked for again
   // are of another record, and who planned something goes on at it.
   await graph.getByRole("button", { name: "As a list" }).click();
-  await node("service").press("Escape");
+  await aside.getByRole("button", { name: "← The project" }).click();
+  await expect(node("service")).toBeFocused();
   const line = page.locator("details.code-graph-plan-form"),
-    opener = line.getByText("Plan something here"),
+    opener = graph.getByRole("button", { name: "More of this folder" }),
     name = line.getByLabel("Name");
-  await opener.press("Enter");
+  const openLine = async () => {
+    await opener.click();
+    await page.getByRole("menuitem", { name: "Plan something here" }).click();
+    await expect(name).toBeFocused();
+  };
+  await openLine();
   await name.press("Escape");
   await expect(name).toBeHidden();
   await expect(opener).toBeFocused();
@@ -851,7 +882,7 @@ try {
     },
     { times: 1 },
   );
-  await opener.press("Enter");
+  await openLine();
   await name.fill("Shipping label");
   await name.press("Enter");
   await expect(line.getByRole("alert")).toContainText("Not known whether");

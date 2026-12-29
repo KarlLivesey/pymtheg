@@ -8,7 +8,7 @@ import {
 } from "../shared/graph-pages.js";
 import { isProblemScope } from "../shared/graph-problems.js";
 import type { FolderOrder } from "../shared/code-folder.js";
-import { folderPage } from "./service-code-folder.js";
+import { folderPage, folderRecords } from "./service-code-folder.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import {
   planItemDetail,
@@ -346,6 +346,17 @@ export function codeGraphRoutes(
         throw planVersionStudioError(error);
       }
     }
+    if (url.pathname === "/api/code-graph/folder-records")
+      return send(
+        await folderRecords(
+          service,
+          {
+            path: parameter(url, "path"),
+            offset: wholeNumber(url, "offset", 0, Number.MAX_SAFE_INTEGER),
+          },
+          abortOnClose(res).signal,
+        ),
+      );
     if (url.pathname === "/api/code-graph/folder-page")
       return send(
         await folderPage(

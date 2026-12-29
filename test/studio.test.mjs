@@ -1279,6 +1279,24 @@ test("the code graph shows a folder's children with their links counted, a file'
       ],
     );
     assert.equal(top.records.total, 3);
+    // What nobody uses is known by its own first names; the records by theirs,
+    // each with how what it says begins.
+    assert.deepEqual(top.entries[2].names, ["one", "two"]);
+    const { total: recordsThere, items: there } = await get(
+      "folder-records?path=service",
+    );
+    assert.equal(recordsThere, 2);
+    assert.deepEqual(
+      there.map(({ id, state, gist }) => [id, state, gist]),
+      [
+        ["plan:R1", "built", "Totals include tax."],
+        ["plan:R2", "built", "Refund once, in full."],
+      ],
+    );
+    assert.equal(
+      (await get("folder-records?path=ui/parts/box.ts")).items[0].id,
+      "plan:R2",
+    );
     assert.deepEqual(stands(top.noCode), [
       "R3 planned",
       "R5 unverified drift",

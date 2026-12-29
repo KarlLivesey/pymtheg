@@ -20,6 +20,7 @@ import {
   looks,
   severalOf,
   type IsYours,
+  type Look,
 } from "./slates";
 import "./roof.css";
 
@@ -154,34 +155,77 @@ function Course({
       <div className="roof-lines">
         {slates
           ? inLines(slates, perLine).map((line, i) => (
-              <div key={i} className="roof-line">
-                {line.map((slate, place) => (
-                  <Slate
-                    key={slate.id}
-                    slate={slate}
-                    isYours={isYours}
-                    isLate={place > perLine / 2}
-                    isStop={slate.id === stop}
-                    onStop={onStop}
-                    onOpen={onOpen}
-                  />
-                ))}
-              </div>
+              <SlateLine
+                key={i}
+                slates={line}
+                perLine={perLine}
+                isYours={isYours}
+                stop={stop}
+                onStop={onStop}
+                onOpen={onOpen}
+              />
             ))
           : inLines(severalOf(countLooks(counts, isYours), each), perLine).map(
               (line, i) => (
-                <div key={i} className="roof-line" aria-hidden="true">
-                  {line.map((look, place) => (
-                    <span
-                      key={place}
-                      className={`roof-slate ${look}`}
-                      style={cut(`${name} ${i} ${place}`)}
-                    />
-                  ))}
-                </div>
+                <LookLine key={i} looks={line} of={`${name} ${i}`} />
               ),
             )}
       </div>
+    </div>
+  );
+}
+
+/** Records in one line, each a slate that opens it. */
+export function SlateLine({
+  slates,
+  perLine,
+  isYours,
+  stop,
+  onStop,
+  onOpen,
+}: {
+  slates: readonly PlanSlate[];
+  /** How many there can be in a line. */
+  perLine: number;
+  isYours: IsYours;
+  /** The one that Tab comes to. */
+  stop?: string | undefined;
+  onStop?: ((record: string) => void) | undefined;
+  onOpen: (record: string) => void;
+}) {
+  return (
+    <div className="roof-line">
+      {slates.map((slate, place) => (
+        <Slate
+          key={slate.id}
+          slate={slate}
+          isYours={isYours}
+          isLate={place > perLine / 2}
+          isStop={slate.id === stop}
+          onStop={onStop}
+          onOpen={onOpen}
+        />
+      ))}
+    </div>
+  );
+}
+/** One slate for several: how they stand, and not which they are. */
+export function LookLine({
+  looks,
+  of,
+}: {
+  looks: readonly Look[];
+  of: string;
+}) {
+  return (
+    <div className="roof-line" aria-hidden="true">
+      {looks.map((look, place) => (
+        <span
+          key={place}
+          className={`roof-slate ${look}`}
+          style={cut(`${of} ${place}`)}
+        />
+      ))}
     </div>
   );
 }
@@ -199,7 +243,7 @@ function Slate({
   /** In the right half: what it says goes to the left. */
   isLate: boolean;
   isStop: boolean;
-  onStop: (record: string) => void;
+  onStop?: ((record: string) => void) | undefined;
   onOpen: (record: string) => void;
 }) {
   const { id, title } = slate,
@@ -214,7 +258,7 @@ function Slate({
       aria-label={says}
       data-says={says}
       data-late={isLate || undefined}
-      onFocus={() => onStop(id)}
+      onFocus={() => onStop?.(id)}
       onClick={(event) => follow(event, () => onOpen(id))}
     />
   );

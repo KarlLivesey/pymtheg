@@ -28,8 +28,13 @@ import {
 import { hasCodeLinkTable } from "../architecture/store-records.js";
 import type { RecordInVersion } from "../shared/plan-list.js";
 import type { MapTies, PlanMap } from "../shared/plan-map.js";
-import { planOfFolder, unknownPlaces, type FolderAsk } from "./plan-folder.js";
-import type { PlanOfFolder } from "../shared/code-folder.js";
+import {
+  planOfFolder,
+  recordsAt,
+  unknownPlaces,
+  type FolderAsk,
+} from "./plan-folder.js";
+import type { PlanOfFolder, RecordsAt } from "../shared/code-folder.js";
 import { emptyMap, mapTies, planMap } from "./plan-map.js";
 import { storagePath } from "../storage/local.js";
 import type { Remarks } from "../shared/elsewhere.js";
@@ -71,6 +76,7 @@ export interface PlanAnswers {
   ties: MapTies;
   /** None without records. */
   folder: PlanOfFolder | null;
+  recordsAt: RecordsAt;
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
@@ -84,7 +90,9 @@ export type PlanAsk =
   | { what: "map" }
   | { what: "ties"; id: string }
   /** The records with code in a folder. */
-  | { what: "folder"; ask: FolderAsk };
+  | { what: "folder"; ask: FolderAsk }
+  /** The same by name, a page at a time. */
+  | { what: "recordsAt"; path: string; offset: number };
 
 /** A plan opened to be read. */
 export interface OpenPlan {
@@ -157,6 +165,13 @@ export function answerPlan(
         return undefined;
       }
       if (asked.what === "list") return planList(source, asked.ask, signal);
+      if (asked.what === "recordsAt") {
+        if (!storeActiveRevisionId(standing.store))
+          return { total: 0, items: [] };
+        await checkStanding(standing, false);
+        await orderStanding(standing, signal);
+        return recordsAt(standing, asked, signal);
+      }
       if (asked.what === "folder") {
         if (!storeActiveRevisionId(standing.store)) return null;
         await checkStanding(standing, true);

@@ -7,7 +7,9 @@ import type {
   FolderOrder,
   FolderPage,
   PlanOfFolder,
+  RecordsAt,
 } from "../shared/code-folder.js";
+import { checkedPath } from "../graph/store-folders.js";
 import { storagePath } from "../storage/local.js";
 import { publishedGraph } from "./code-attention.js";
 import { readCodeGraph, type CodeGraphJobs } from "./code-graph-jobs.js";
@@ -69,6 +71,26 @@ export async function folderPage(
       readAt,
       hasPlan: !!plan,
     };
+  }
+}
+
+/** The records with code in a folder or a file, a page of them by name; none
+ * without a plan. */
+export async function folderRecords(
+  service: StudioService,
+  { path, offset }: { path: string; offset: number },
+  signal: AbortSignal,
+): Promise<RecordsAt> {
+  try {
+    return await askPlan(
+      service,
+      { what: "recordsAt", path: checkedPath(path), offset },
+      signal,
+    );
+  } catch (error) {
+    if (error instanceof StudioError && error.status === 404)
+      return { total: 0, items: [] };
+    throw error;
   }
 }
 

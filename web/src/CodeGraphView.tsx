@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
 } from "react";
 import { useGraphPlace, type GraphStart } from "./code-graph-history";
 import { GraphBreadcrumbs } from "./GraphBreadcrumbs";
@@ -30,7 +31,10 @@ import { Slot } from "./Slots";
 import { CodeUses } from "./CodeUses";
 import { allShown, DrawingMenu } from "./code/DrawingMenu";
 import { FileColumns } from "./code/FileColumns";
-import { FolderColumns } from "./code/FolderColumns";
+import { FolderPage } from "./code/FolderPage";
+import { PlanHere } from "./code/PlanHere";
+import { PlanDrift } from "./CodeGraphPlan";
+import type { IsYours } from "./plan/slates";
 import { drawnPart } from "./code/drawn-part";
 import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
@@ -48,6 +52,7 @@ export function CodeGraphView({
   onIndexed,
   planningChanges = 0,
   saidRound,
+  isYours,
   onOpenRecord,
   onVersions,
 }: {
@@ -61,6 +66,7 @@ export function CodeGraphView({
   planningChanges?: number;
   /** Another number whenever something may have been said of the code. */
   saidRound: string;
+  isYours: IsYours;
   /** Opens a planning record (`R1`) in the architecture view. */
   onOpenRecord?: ((item: string) => void) | undefined;
   /** Goes to the versions of the plan. */
@@ -175,7 +181,10 @@ export function CodeGraphView({
     level.type === "folder" && data && "linksReady" in data && !isDrawn
       ? data
       : null;
-  const isList = !!file || !!folder;
+  // It reads what it shows by itself: the links between its entries may come
+  // later, or not at all.
+  const isFolder = level.type === "folder" && !isDrawn;
+  const isList = !!file || isFolder;
   const isPlanShown = showPlan || isList;
   const overlay = useMemo(
     () =>
@@ -202,15 +211,7 @@ export function CodeGraphView({
     choseInFile.current = id !== null;
     setSelected(id);
   };
-  // What is chosen in a folder is gone into on a narrow page, but for what is
-  // only planned: that is shown in the folder's place.
-  const takenPlace =
-    selected === null
-      ? null
-      : (file?.path ??
-        (folder && selected.startsWith("plan:")
-          ? folder.dir || "Project"
-          : null));
+  const takenPlace = selected === null ? null : (file?.path ?? null);
   /** The button that was pressed goes: the focus stays with the code. */
   const drawIt = (isDrawn: boolean) => {
     setDrawn(isDrawn);
@@ -352,101 +353,110 @@ export function CodeGraphView({
   const shownNode = listed ? listed.id : selected;
   const panelNode =
     drawn && shownNode ? panelFor(data!, drawn, shownNode) : null;
+  const onPlanned = (select?: string) => {
+    setPlanTick((n) => n + 1);
+    if (!select) return;
+    // A new item belongs to the open version, even when planning from a
+    // finished one. Follow the open plan again.
+    if (plan?.version?.status === "finished") {
+      setPlanRead(null);
+      setPlanVersion("");
+    }
+    setSelected(select);
+  };
   const show = (path: string, id: string) => {
     setLevel({ type: "file", path }, id);
     graph.current?.focus();
   };
   const failed = (status?.counts?.failed ?? 0) + (status?.counts?.partial ?? 0);
+  // The page of the folder it is in says so, and leads to it.
+  const at = dir ?? (level.type === "folder" ? level.dir : "");
+  const isProblemSaid =
+    isFolder && failed === 1 && !!firstProblem?.startsWith(at && `${at}/`);
   const leftOut = data && "focus" in data && data.leftOut && (
     <p className="muted">{data.leftOut}</p>
   );
+  /** What there is to say of whatever is chosen. */
+  const aboutIt: Omit<
+    ComponentProps<typeof CodeGraphPanel>,
+    "selected" | "onOpen"
+  > = {
+    linksPending: linksPending,
+    codeChanges: codeChanges,
+    saidRound: `${saidRound} ${codeChanges}`,
+    nodes: drawn?.nodes ?? [],
+    edges: drawn?.edges ?? [],
+    onSelect: setSelected,
+    onFocus: focusOn,
+    onOpenProblem: openProblem,
+    onProblemRead: problem
+      ? (section) => {
+          setProblem(null);
+          if (document.activeElement?.matches(".code-graph-view"))
+            section?.focus();
+        }
+      : null,
+    listed: listed?.direction,
+    isDrawn: !isList,
+    onShowInFile:
+      panelNode?.type === "file" ||
+      level.type === "focus" ||
+      level.type === "path"
+        ? show
+        : null,
+    plan: overlay ? plan : null,
+    onVersions: onVersions,
+    planItems: (selected && overlay?.byNode.get(selected)?.list) || [],
+    planning: {
+      isFile: level.type === "file",
+      group:
+        level.type === "folder"
+          ? (dir ?? level.dir)
+          : level.type === "file"
+            ? level.path
+            : "",
+      parent:
+        level.type === "plan"
+          ? { item: level.item, title: level.title }
+          : undefined,
+      revision: plan && "revision" in plan ? String(plan.revision) : "",
+      // Keep the requested version while its overlay is loading.
+      version:
+        isPlanShown && plan && viewedVersion
+          ? {
+              id: viewedVersion,
+              finished: viewedVersion !== openVersion?.id,
+              showOpen: openVersion
+                ? () => {
+                    setPlanVersion(openVersion.id);
+                    // The button goes with the choice it offered.
+                    graph.current?.focus({ preventScroll: true });
+                  }
+                : undefined,
+              titles: Object.fromEntries(
+                plan.versions.map((v) => [v.id, v.title]),
+              ),
+            }
+          : undefined,
+      // Items this level shows, to connect a new or edited one to.
+      items: overlay
+        ? [
+            ...overlay.planned,
+            ...[...overlay.byNode.values()].flatMap((n) => n.list),
+          ]
+        : [],
+      onChanged: onPlanned,
+      onOpenRecord,
+    },
+    pathStart: pathStart,
+    onPathStart: setPathStart,
+    onPath: (to) => pathStart && tracePath(pathStart, to),
+  };
   const about = (
     <OneAction>
       <CodeGraphPanel
-        linksPending={linksPending}
-        codeChanges={codeChanges}
-        saidRound={`${saidRound} ${codeChanges}`}
+        {...aboutIt}
         selected={panelNode}
-        nodes={drawn?.nodes ?? []}
-        edges={drawn?.edges ?? []}
-        onSelect={setSelected}
-        onFocus={focusOn}
-        onOpenProblem={openProblem}
-        onProblemRead={
-          problem
-            ? (section) => {
-                setProblem(null);
-                if (document.activeElement === graph.current) section?.focus();
-              }
-            : null
-        }
-        listed={listed?.direction}
-        isDrawn={!isList}
-        onShowInFile={
-          panelNode?.type === "file" ||
-          level.type === "focus" ||
-          level.type === "path"
-            ? show
-            : null
-        }
-        plan={overlay ? plan : null}
-        onVersions={onVersions}
-        planItems={(selected && overlay?.byNode.get(selected)?.list) || []}
-        planning={{
-          isFile: level.type === "file",
-          group:
-            level.type === "folder"
-              ? (dir ?? level.dir)
-              : level.type === "file"
-                ? level.path
-                : "",
-          parent:
-            level.type === "plan"
-              ? { item: level.item, title: level.title }
-              : undefined,
-          revision: plan && "revision" in plan ? String(plan.revision) : "",
-          // Keep the requested version while its overlay is loading.
-          version:
-            isPlanShown && plan && viewedVersion
-              ? {
-                  id: viewedVersion,
-                  finished: viewedVersion !== openVersion?.id,
-                  showOpen: openVersion
-                    ? () => {
-                        setPlanVersion(openVersion.id);
-                        // The button goes with the choice it offered.
-                        graph.current?.focus({ preventScroll: true });
-                      }
-                    : undefined,
-                  titles: Object.fromEntries(
-                    plan.versions.map((v) => [v.id, v.title]),
-                  ),
-                }
-              : undefined,
-          // Items this level shows, to connect a new or edited one to.
-          items: overlay
-            ? [
-                ...overlay.planned,
-                ...[...overlay.byNode.values()].flatMap((n) => n.list),
-              ]
-            : [],
-          onChanged: (select) => {
-            setPlanTick((n) => n + 1);
-            if (select) {
-              // A new item belongs to the open version, even when
-              // planning from a finished one. Follow the open plan again.
-              if (plan?.version?.status === "finished") {
-                setPlanRead(null);
-                setPlanVersion("");
-              }
-              setSelected(select);
-            }
-          },
-          onOpenRecord,
-        }}
-        pathStart={pathStart}
-        onPathStart={setPathStart}
-        onPath={(to) => pathStart && tracePath(pathStart, to)}
         onOpen={
           selected &&
           ((panelNode?.type === "file" &&
@@ -495,9 +505,7 @@ export function CodeGraphView({
         <CodeGraphSearch
           level={shownLevel}
           codeChanges={codeChanges}
-          problems={
-            (status?.counts?.failed ?? 0) + (status?.counts?.partial ?? 0)
-          }
+          problems={isProblemSaid ? 0 : failed}
           onOpen={(hit) => {
             if (hit.problem) openProblem(hit.file);
             else if (hit.node.type === "file")
@@ -536,7 +544,7 @@ export function CodeGraphView({
           onClear={() => setPathStart(null)}
         />
       )}
-      {level.type === "folder" || level.type === "file" ? (
+      {isFolder ? null : level.type === "folder" || level.type === "file" ? (
         <GraphPages
           kind={level.type}
           page={level.page}
@@ -653,6 +661,61 @@ export function CodeGraphView({
           }
           about={about}
         />
+      ) : isFolder ? (
+        <OneAction>
+          <FolderPage
+            key={level.dir}
+            dir={level.dir}
+            anchor={level.anchor}
+            round={`${codeChanges} ${planningChanges} ${planTick}`}
+            codeChanges={codeChanges}
+            edges={folder?.edges ?? []}
+            overlay={overlay}
+            selected={selected}
+            isYours={isYours}
+            firstProblem={firstProblem}
+            planHere={
+              <PlanHere
+                key={dir ?? level.dir}
+                group={dir ?? level.dir}
+                isFile={false}
+                onPlanned={(item, isLast) =>
+                  onPlanned(isLast ? "plan:" + item : undefined)
+                }
+              />
+            }
+            about={(item) => (
+              <CodeGraphPanel
+                {...aboutIt}
+                selected={{ type: "plan", item }}
+                onOpen={null}
+              />
+            )}
+            foot={index}
+            drift={(rest) =>
+              plan?.version ? (
+                <PlanDrift
+                  plan={plan}
+                  codeChanges={codeChanges}
+                  onSelect={(id) => onOpenRecord?.(id.replace(/^plan:/, ""))}
+                  isAsked
+                  rest={rest}
+                />
+              ) : (
+                rest(new Set())
+              )
+            }
+            onSelect={setSelected}
+            onGo={(to, from) => {
+              if (from !== undefined) goingInto(from);
+              setLevel(to);
+            }}
+            onParts={open}
+            onProblem={openProblem}
+            onDraw={() => drawIt(true)}
+            onOpenRecord={(item) => onOpenRecord?.(item)}
+          />
+        </OneAction>
       ) : (
         <div className="code-graph-body">
           {file ? (
@@ -664,18 +727,6 @@ export function CodeGraphView({
               onSelect={choose}
               onShow={(path, id) => setLevel({ type: "file", path }, id)}
               onFolder={(dir) => setLevel({ type: "folder", dir })}
-              onOpen={open}
-              onDraw={() => drawIt(true)}
-              codeChanges={codeChanges}
-            />
-          ) : folder ? (
-            <FolderColumns
-              key={folder.dir}
-              folder={folder}
-              overlay={overlay}
-              selected={selected}
-              onSelect={choose}
-              onGo={setLevel}
               onOpen={open}
               onDraw={() => drawIt(true)}
               codeChanges={codeChanges}
@@ -739,7 +790,7 @@ export function CodeGraphView({
           {`${data.more}${data.atLeast ? " or more" : ""} more ${data.depth > 1 ? "are within reach" : data.direction === "in" ? "use it directly" : "are used directly"}; not drawn.`}
         </p>
       )}
-      {!statusError && index}
+      {!statusError && !isFolder && index}
     </section>
   );
 }
