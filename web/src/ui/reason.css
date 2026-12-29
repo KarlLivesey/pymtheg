@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: MIT */
+/* Beside its button, it is none of what the styles there know. */
+.button-reason[popover] {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-control);
+  border-radius: var(--corner);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: var(--text-body);
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
