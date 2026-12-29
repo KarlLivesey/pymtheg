@@ -538,6 +538,8 @@ code units and `contentHash` is the SHA-256 of the complete UTF-8 text.
 On a `read_run` trace page, an event with recorded source gives its one-based
 `span.line` and `span.column` (UTF-16). Pass `span.file` and `span.line` as
 `file` and `startLine` to `read_source` with the same `runId`.
+A step of a flow also has `says`: its statement as a sentence, and what became
+of it there.
 
 To find recorded events without reading every state, use `section: "trace_events"`
 with a `propertyId`. Optionally give an exact `eventName`. Each step gives its

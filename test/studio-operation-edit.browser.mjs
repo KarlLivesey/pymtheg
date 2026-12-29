@@ -43,7 +43,7 @@ try {
   const blocks = stepsOf(page);
   await changeOf(blocks, "reserve");
   const open = blocks.getByRole("button", {
-    name: "Edit operation rules and work",
+    name: "Edit its rules and what it costs",
     exact: true,
   });
   const dialog = page.getByRole("dialog", {

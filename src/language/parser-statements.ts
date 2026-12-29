@@ -38,6 +38,7 @@ export function meta(c: Cursor): Meta {
   while (true) {
     const start = peek(c).span,
       k = peek(c).text;
+    let input: { name: string; span: Span } | undefined;
     if (eat(c, "effects")) {
       need(c, "(");
       if (!is(c, ")")) m.effects.push(...names(c));
@@ -59,6 +60,7 @@ export function meta(c: Cursor): Meta {
       });
     } else if (eat(c, "bound")) {
       // A parameter, or a field path on one (`bound c.max <= 5`).
+      input = { name: peek(c).text, span: peek(c).span };
       const n = qualified(c);
       need(c, "<=");
       const t = take(c);
@@ -68,6 +70,7 @@ export function meta(c: Cursor): Meta {
     } else if (eat(c, "requires")) m.requires.push(expr(c));
     else if (eat(c, "ensures")) m.ensures.push(expr(c));
     else if (eat(c, "settles")) {
+      input = { name: peek(c).text, span: peek(c).span };
       const param = id(c);
       need(c, "on");
       need(c, "(");
@@ -102,7 +105,11 @@ export function meta(c: Cursor): Meta {
     } else if (eat(c, "atomic")) m.atomic = true;
     else if (eat(c, "stable")) m.stable = true;
     else break;
-    m.clauses!.push({ kind: k, span: span(c, start) });
+    m.clauses!.push({
+      kind: k,
+      span: span(c, start),
+      ...(input ? { input } : {}),
+    });
   }
   return m;
 }
@@ -227,7 +234,8 @@ export function stmt(c: Cursor): Stmt {
     case "let": {
       const mutable = is(c, "mut") && c.tokens[c.p + 1]?.kind === "id";
       if (mutable) take(c);
-      const name = id(c),
+      const nameSpan = peek(c).span,
+        name = id(c),
         declared = eat(c, ":") ? typeRef(c) : undefined;
       need(c, "=");
       const e = expr(c),
@@ -236,10 +244,11 @@ export function stmt(c: Cursor): Stmt {
       if (propagates && (mutable || declared))
         throw new ParseError(t, "A ? binding takes no mut or type");
       s = propagates
-        ? { kind: "try", name, expr: e, span: span(c, t.span) }
+        ? { kind: "try", name, nameSpan, expr: e, span: span(c, t.span) }
         : {
             kind: "let",
             name,
+            nameSpan,
             expr: e,
             ...(mutable ? { mutable } : {}),
             ...(declared ? { type: declared } : {}),
@@ -248,11 +257,21 @@ export function stmt(c: Cursor): Stmt {
       break;
     }
     case "call": {
-      const name = qualified(c),
+      const nameSpan = peek(c).span,
+        name = qualified(c),
         a = args(c),
-        binding = eat(c, "as") ? id(c) : null;
+        bindingSpan = eat(c, "as") ? peek(c).span : undefined,
+        binding = bindingSpan ? id(c) : null;
       need(c, ";");
-      s = { kind: "invoke", name, args: a, binding, span: span(c, t.span) };
+      s = {
+        kind: "invoke",
+        name,
+        nameSpan,
+        args: a,
+        binding,
+        ...(bindingSpan ? { bindingSpan } : {}),
+        span: span(c, t.span),
+      };
       break;
     }
     case "if": {
@@ -277,8 +296,10 @@ export function stmt(c: Cursor): Stmt {
       while (!is(c, "}") && peek(c).kind !== "eof") {
         const start = peek(c).span,
           tag = eat(c, wildcard) ? wildcard : id(c);
-        let binding: string | null = null;
+        let binding: string | null = null,
+          bindingSpan: Span | undefined;
         if (tag !== wildcard && eat(c, "(")) {
+          bindingSpan = peek(c).span;
           binding = id(c);
           need(c, ")");
         }
@@ -287,6 +308,7 @@ export function stmt(c: Cursor): Stmt {
         arms.push({
           tag,
           binding,
+          ...(bindingSpan ? { bindingSpan } : {}),
           body: body.body,
           bodySpan: body.span,
           span: span(c, start),
@@ -315,13 +337,15 @@ export function stmt(c: Cursor): Stmt {
       break;
     }
     case "for": {
-      const name = id(c);
+      const nameSpan = peek(c).span,
+        name = id(c);
       need(c, "in");
       const count = expr(c),
         body = block(c);
       s = {
         kind: "for",
         name,
+        nameSpan,
         count,
         body: body.body,
         bodySpan: body.span,

@@ -34,6 +34,7 @@ import type {
   StudioFile,
   StudioRun,
 } from "./protocol.js";
+import type { Span } from "../shared/identity.js";
 import { StudioError } from "./errors.js";
 import * as editing from "./interface-editing.js";
 import type { DeclarationQueries } from "./declaration-queries.js";
@@ -292,6 +293,22 @@ export function resourceContext(
     fileResolver(service),
     file,
     name,
+  );
+}
+
+export function changeStep(
+  service: StudioWorkspace,
+  runId: string,
+  text: string,
+  at: Span,
+  to: { name: string } | { call: string },
+) {
+  return editing.changeStep(
+    studioRunner.model(service.runner, runId),
+    fileResolver(service),
+    text,
+    at,
+    to,
   );
 }
 

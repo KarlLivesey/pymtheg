@@ -1,23 +1,13 @@
 // SPDX-License-Identifier: MIT
 /** Amounts of work as terms over the sizes of a declaration's inputs. */
-import type { Span } from "../shared/identity.js";
+import type { Place } from "../semantic/core-types.js";
 
-/** Where a value got its name: an input, a local, what comes back of a call. */
-export interface Place {
-  name: string;
-  span: Span;
-}
 /** A size by whose it is and by which path of fields one comes to it, never by
  * a text alone: the same name can stand for something else elsewhere. */
 export interface Size {
   of: Place;
   path: readonly string[];
 }
-export const samePlace = (a: Place, b: Place) =>
-  a.name === b.name &&
-  a.span.file === b.span.file &&
-  a.span.start === b.span.start &&
-  a.span.end === b.span.end;
 /** For people: "p.count". Two that are not the same can be shown alike. */
 export const shownSize = ({ of, path }: Size) => [of.name, ...path].join(".");
 export const sizeKey = ({ of: { name, span }, path }: Size) =>

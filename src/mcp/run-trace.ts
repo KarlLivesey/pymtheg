@@ -95,6 +95,7 @@ export function traceResult(
       ? {
           index: full.index,
           operation: full.operation,
+          ...(full.says !== undefined && { says: full.says }),
           span: full.span,
           ...("stateName" in filter ? full.changes[0] : {}),
         }

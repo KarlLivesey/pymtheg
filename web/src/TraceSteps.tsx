@@ -58,7 +58,7 @@ export function TraceSteps({
   shown,
   columns,
   chosen,
-  stepName,
+  stepSays,
   lineOf,
   onStep,
   before,
@@ -69,7 +69,7 @@ export function TraceSteps({
   columns: readonly string[] | null;
   /** The one that was gone to in the text. */
   chosen: number;
-  stepName: (step: WayStep) => string;
+  stepSays: (step: WayStep) => ReactNode;
   /** Of a statement, which is the same in more than one place. */
   lineOf: (step: WayStep) => number | undefined;
   /** Undefined where its place in the text is not known. */
@@ -104,18 +104,18 @@ export function TraceSteps({
     const go = onStep(step),
       line = lineOf(step);
     return (
-      <>
+      <div className="way-head">
         <small>{step.index || ""}</small>
         {isEnd(step) && <span className="sr-only">The rule breaks here: </span>}
         {go ? (
           <button type="button" className="way-step" onClick={go}>
-            {stepName(step)}
+            {stepSays(step)}
           </button>
         ) : (
-          <span className="way-step">{stepName(step)}</span>
+          <span className="way-step">{stepSays(step)}</span>
         )}
         {line !== undefined && <small className="way-line">line {line}</small>}
-      </>
+      </div>
     );
   };
   const said = (step: WayStep, name: string, before: WayStep | undefined) => {

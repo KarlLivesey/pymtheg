@@ -7,6 +7,7 @@ import type { Span } from "../shared/identity.js";
 import {
   add,
   bind,
+  calledOn,
   containsResource,
   expect,
   differenceKey,
@@ -15,6 +16,7 @@ import {
   notDeclared,
   lookup,
   resolve,
+  standsFor,
   type CheckContext,
   type Env,
 } from "./core-context.js";
@@ -32,6 +34,7 @@ import {
   typeKey,
   typeName,
   variants,
+  type Place,
   type Type,
 } from "./core-types.js";
 import { holdsInterface, interfaceMember } from "./core-interfaces.js";
@@ -89,7 +92,8 @@ export function invocation(
   owner: Decl,
   pure: boolean,
 ): Type {
-  const method = methodTarget(ctx, name, span, env, owner);
+  const method = methodTarget(ctx, name, span, env, owner),
+    on = name.slice(0, name.indexOf("."));
   const d =
     method === undefined
       ? lookup(ctx, name, span, owner, pure ? "rule" : "call")
@@ -103,7 +107,7 @@ export function invocation(
     type: resolve(ctx, d.result, d),
     target: d.id,
     // What it is made on, where that is no type.
-    local: method ? name.slice(0, name.indexOf(".")) : null,
+    local: method ? { name: on, span: env.get(on)!.span } : null,
   });
   if (args.length !== d.params.length)
     add(
@@ -308,7 +312,14 @@ export function matchArms<A extends ArmShape>(
     if (arm.binding) {
       if (t.kind !== "error" && !payload)
         add(ctx, "T006", `Variant ${arm.tag} has no payload`, arm.span);
-      bind(ctx, local, arm.binding, payload ?? errorType, arm.span);
+      bind(
+        ctx,
+        local,
+        arm.binding,
+        payload ?? errorType,
+        arm.span,
+        arm.bindingSpan,
+      );
     } else if (payload)
       add(
         ctx,
@@ -323,6 +334,7 @@ export function matchArms<A extends ArmShape>(
 interface ArmShape {
   tag: string;
   binding: string | null;
+  bindingSpan?: Span;
   span: Span;
 }
 /**
@@ -452,7 +464,7 @@ export function expression(
 ): Type {
   let t: Type = errorType,
     target: string | null = null,
-    local: string | null = null;
+    local: Place | null = null;
   switch (e.kind) {
     case "literal":
       if (typeof e.value === "bigint" && !e.duration)
@@ -485,7 +497,10 @@ export function expression(
       const v = env.get(e.name);
       if (v) {
         t = v.type;
-        local = e.name;
+        local = standsFor(ctx, e.nameSpan ?? e.span, {
+          name: e.name,
+          span: v.span,
+        });
         if (t.kind === "channel")
           add(
             ctx,
@@ -646,9 +661,10 @@ export function expression(
         else expect(ctx, size, primitive("Nat"), e.binder.size.span);
       }
       const inner: Env = new Map(env);
-      inner.set(e.binder.name, { type: binder, span: e.binder.span });
       if (env.has(e.binder.name))
         add(ctx, "N001", `Duplicate local ${e.binder.name}`, e.binder.span);
+      inner.delete(e.binder.name);
+      bind(ctx, inner, e.binder.name, binder, e.binder.span, e.binder.nameSpan);
       expect(
         ctx,
         expression(ctx, e.body, inner, owner),
@@ -665,6 +681,7 @@ export function expression(
       }
       const typer = (x: Expr, scope: Env, want?: Type) =>
         expression(ctx, x, scope, owner, want);
+      if (!e.receiver) calledOn(ctx, e.name, e.nameSpan ?? e.span, env);
       const on = methodReceiver(e, env, typer);
       const viaMap =
         mapCall(ctx, e, env, owner, expected, typer, on) ??

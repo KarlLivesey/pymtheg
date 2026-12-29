@@ -37,6 +37,7 @@ import { lowerInWorker } from "../behaviour/runner.js";
 import { replayLiveness } from "../behaviour/explore-liveness.js";
 import { composeMachine } from "../behaviour/machine-compose.js";
 import { flowAsWritten, valuesAsWritten } from "../behaviour/state-display.js";
+import { saysOfSteps } from "../reporting/trace-says.js";
 import { lengthProof } from "../behaviour/machine-list-proof.js";
 
 /** What an expression speaks of, by the names that stand in this state: of
@@ -112,8 +113,8 @@ function channelsOf(ir: ProjectIR, id: string): ReadonlySet<string> {
 /** What a trace needs besides the engines' states to be read as the design is
  * written: `written`, its values, where the engines keep them otherwise;
  * `speaksOf`, the states its rule speaks of; or that its steps are statements,
- * and of each its `kind`, which way it `went` and what a call `gives`, null
- * where nothing. */
+ * and of each what it `says`, its `kind`, which way it `went` and what a call
+ * `gives`, null where nothing. */
 function asRead(
   ir: ProjectIR,
   model: GeneratedModel,
@@ -136,9 +137,11 @@ function asRead(
         ({ values }) => model.flow!.graph.states[Number(values.state) - 1],
       ),
     );
+    const says = saysOfSteps(ir);
     return {
       steps: "statements",
       written,
+      says: taken.map((edge) => (edge ? says(edge) : null)),
       went: taken.map((edge) => edge?.went ?? null),
       kind: taken.map((edge) => edge?.kind ?? null),
       gives: taken.map((edge) => (edge?.gives ? label(edge.gives) : null)),

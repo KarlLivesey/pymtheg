@@ -265,7 +265,7 @@ export function BlockEditor(props: BlockEditorProps) {
     }
   }
   async function structure(
-    make: (doc: BlockDocument) => string,
+    make: (doc: BlockDocument) => string | Promise<string | null>,
     target?: FocusTarget,
     format = true,
   ) {
@@ -275,7 +275,8 @@ export function BlockEditor(props: BlockEditorProps) {
     setStructuring(true);
     const trigger = window.document.activeElement;
     try {
-      const proposed = make(doc);
+      const proposed = await make(doc);
+      if (proposed === null) return;
       const formatted = format
         ? await api("format", {
             file: props.file,

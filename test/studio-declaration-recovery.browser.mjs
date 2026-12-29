@@ -100,21 +100,17 @@ try {
   console.log("Resource added");
   const steps = blocks.getByRole("group", { name: "Steps", exact: true });
   await steps.getByText("Add a step at the end", { exact: true }).click();
-  await steps
-    .getByLabel("Resource to create", { exact: true })
-    .selectOption("Connection");
-  await steps
-    .getByRole("button", { name: "Create resource", exact: true })
-    .click();
+  await steps.getByLabel("Create", { exact: true }).selectOption("Connection");
+  await steps.getByRole("button", { name: "Create it", exact: true }).click();
   console.log("Resource instance created");
   await expect(finding(page, "O004")).toBeVisible();
   await steps
-    .getByLabel("Resource to change", { exact: true })
+    .getByLabel("Change", { exact: true })
     .selectOption("ownedConnection");
-  await steps.getByLabel("New state", { exact: true }).selectOption("Released");
   await steps
-    .getByRole("button", { name: "Add state change", exact: true })
-    .click();
+    .getByLabel("It becomes", { exact: true })
+    .selectOption("Released");
+  await steps.getByRole("button", { name: "Change it", exact: true }).click();
   await expect(finding(page, "O004")).toHaveCount(0);
   console.log(
     "New lifecycle creates a real cleanup obligation and its declared state transition resolves it.",

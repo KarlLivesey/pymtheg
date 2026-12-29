@@ -8,7 +8,13 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs, finding, openStep, stepsOf } from "./studio-places.ts";
+import {
+  editAs,
+  finding,
+  openStep,
+  showSide,
+  stepsOf,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-ui-"));
 const original = `op touch(value: Nat) -> Unit cost calls exact 1;
@@ -19,6 +25,7 @@ flow main(n: Nat) -> Unit bound n <= 10 budget calls <= 4 {
 }
 // other source remains intact
 rule other() -> Bool = true;
+op look(value: Nat, closely: Bool) -> Unit;
 `;
 let app, browser;
 try {
@@ -46,6 +53,29 @@ try {
     blocks.getByLabel("Number of repetitions", { exact: true }),
   ).toHaveValue("3");
   console.log("Initial parsed block projection is ready");
+  const named = blocks.getByLabel("Each one is called", { exact: true });
+  await named.fill("n");
+  await named.press("Enter");
+  await expect(blocks.getByRole("alert")).toHaveText(
+    "n is taken here already (line 2).",
+  );
+  await named.fill("turn");
+  await blocks.getByRole("button", { name: "Rename", exact: true }).click();
+  await expect(source).toContainText("for turn in 3");
+  await expect(named).toHaveValue("turn");
+  await blocks.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(source).toContainText("for i in 3");
+  await expect(named).toHaveValue("i");
+  console.log("What a step keeps gets another name, or it says why not");
+  await openStep(blocks, "Call touch");
+  const called = blocks.getByLabel("What is called", { exact: true });
+  await called.selectOption("look");
+  await expect(source).toContainText('call look(n, unknown "Choose closely");');
+  await expect(called).toHaveValue("look");
+  await blocks.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(source).toContainText("call touch(n);");
+  await openStep(blocks, "times");
+  console.log("Something else is called with the inputs it has as well");
   await blocks.getByLabel("Number of repetitions", { exact: true }).fill("6");
   await expect(source).toContainText("for i in 6");
   const checked = page.waitForResponse(
@@ -91,7 +121,7 @@ try {
   });
   await stepSection.getByText("Add a step at the end", { exact: true }).click();
   await stepSection
-    .getByRole("button", { name: "Open question", exact: true })
+    .getByRole("button", { name: "Leave it open for now", exact: true })
     .last()
     .click();
   await expect(
@@ -107,6 +137,11 @@ try {
   ).toHaveValue("3");
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
   await page.setViewportSize({ width: 390, height: 844 });
+  // Narrowed while the steps were open, Back from the results leads to them.
+  await showSide(page, "Results");
+  await expect(blocks).toBeHidden();
+  await page.goBack();
+  await expect(blocks).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/block-editor-narrow.png"),
     fullPage: true,

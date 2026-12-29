@@ -510,7 +510,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
           : []),
       ];
     } else frame.pc = instruction.next;
-    return [edge(next, "retry")];
+    return [edge(next, "retry", "no other attempt")];
   }
   frame.pc = instruction.next;
   switch (stmt.kind) {

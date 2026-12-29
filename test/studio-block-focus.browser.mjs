@@ -62,7 +62,7 @@ try {
   await expect(next).toBeFocused();
   await blocks.getByText("Add a step at the end", { exact: true }).click();
   const add = blocks.getByRole("button", {
-    name: "Open question",
+    name: "Leave it open for now",
     exact: true,
   });
   await add.focus();

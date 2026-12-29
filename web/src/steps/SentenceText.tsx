@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { Sentence } from "../../../src/reporting/step-sentence";
+import type { Sentence } from "../../../src/reporting/sentence";
 
 /** What is longer stands on a line of its own. */
 const longCode = 32;

@@ -91,13 +91,9 @@ try {
     path: browserEvidence("product-audit/resource-create-controls.png"),
     fullPage: true,
   });
-  await steps
-    .getByLabel("Resource to create", { exact: true })
-    .selectOption("File");
+  await steps.getByLabel("Create", { exact: true }).selectOption("File");
   console.log("Selected File for creation");
-  await steps
-    .getByRole("button", { name: "Create resource", exact: true })
-    .click();
+  await steps.getByRole("button", { name: "Create it", exact: true }).click();
   console.log("Created source", await page.locator(".cm-content").innerText());
   await expect(
     steps.locator(".step-row", { hasText: "Create a File as ownedFile" }),
@@ -106,18 +102,14 @@ try {
   // At a question that stands before it, the file is not there to be changed.
   await openStep(steps, "Which file?");
   const before = steps.getByRole("group", { name: "Decide it" });
-  await expect(before.getByLabel("Resource to create")).toBeVisible();
-  await expect(before.getByLabel("Resource to change")).toHaveCount(0);
+  await expect(before.getByLabel("Create", { exact: true })).toBeVisible();
+  await expect(before.getByLabel("Change", { exact: true })).toHaveCount(0);
   await steps.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(steps.locator(".step-row").first()).toContainText("ownedFile");
-  await steps
-    .getByLabel("Resource to change", { exact: true })
-    .selectOption("ownedFile");
-  await steps.getByLabel("New state", { exact: true }).selectOption("Closed");
+  await steps.getByLabel("Change", { exact: true }).selectOption("ownedFile");
+  await steps.getByLabel("It becomes", { exact: true }).selectOption("Closed");
   console.log("Selected normal cleanup");
-  await steps
-    .getByRole("button", { name: "Add state change", exact: true })
-    .click();
+  await steps.getByRole("button", { name: "Change it", exact: true }).click();
   await expect(
     steps.locator(".step-row", { hasText: "ownedFile becomes Closed" }),
   ).toBeVisible();
@@ -135,13 +127,11 @@ try {
   ).toHaveValue("How are resources settled if cancelled?");
   // Decided where it stands: the step takes the place of the question.
   const instead = cleanup.getByRole("group", { name: "Decide it" });
+  await instead.getByLabel("Change", { exact: true }).selectOption("ownedFile");
   await instead
-    .getByLabel("Resource to change", { exact: true })
-    .selectOption("ownedFile");
-  await instead.getByLabel("New state", { exact: true }).selectOption("Closed");
-  await instead
-    .getByRole("button", { name: "Add state change", exact: true })
-    .click();
+    .getByLabel("It becomes", { exact: true })
+    .selectOption("Closed");
+  await instead.getByRole("button", { name: "Change it", exact: true }).click();
   await expect(
     cleanup.locator(".step-row", { hasText: "ownedFile becomes Closed" }),
   ).toBeVisible();

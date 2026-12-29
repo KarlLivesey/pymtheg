@@ -13,12 +13,14 @@ import {
   type Way,
   type WayStep,
 } from "../../src/reporting/trace-way";
+import { sentenceText } from "../../src/reporting/sentence";
 import type { Span } from "../../src/shared/identity";
 import { counted, short } from "./app-helpers";
 import { columnsOf, TraceSteps, wayValue } from "./TraceSteps";
 import { traceTargets } from "./TraceLink";
 import type { TraceSettings } from "./useAnalysisSelection";
 import { snapshotSource } from "./useSnapshotLocation";
+import { SentenceText } from "./steps/SentenceText";
 import { Empty } from "./ui/Empty";
 import "./trace-way.css";
 
@@ -154,6 +156,8 @@ function TheWay({
   const stepName = (step: WayStep) => {
     if (step.index === 0 && !step.span) return "at the start";
     if (step.event === null) return "nothing can happen";
+    if (step.says) return sentenceText(step.says);
+    // As reports up to 0.9.38 have it, and the beginning of a flow.
     const text = isOfStatements && step.span && textOf(step.span);
     if (!text) return step.event ?? "a step that is not named";
     const line = statementLine(text);
@@ -235,7 +239,13 @@ function TheWay({
             shown={shown}
             columns={columnsOf(way, shown, stepName, letters)}
             chosen={chosen}
-            stepName={stepName}
+            stepSays={(one) =>
+              one.says ? (
+                <SentenceText parts={one.says} />
+              ) : (
+                <b>{stepName(one)}</b>
+              )
+            }
             lineOf={(one) =>
               isOfStatements && one.span ? lineOf(one.span) : undefined
             }

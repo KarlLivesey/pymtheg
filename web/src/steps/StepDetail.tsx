@@ -12,6 +12,8 @@ import {
 import type { BlockCards } from "../BlockEditorContext";
 import { BlockEditorField } from "../BlockEditorField";
 import { AddStep } from "./AddStep";
+import { Called } from "./Called";
+import { Kept } from "./Kept";
 
 export function StepDetail({
   cards,
@@ -33,8 +35,16 @@ export function StepDetail({
   const last = (section?.blocks.length ?? 0) - 1;
   return (
     <div className="step-detail">
-      {step.fields.length > 0 && (
+      {(step.fields.length > 0 || step.called) && (
         <div className="step-fields">
+          {step.called && (
+            <Called
+              cards={cards}
+              document={document}
+              step={step}
+              called={step.called}
+            />
+          )}
           {step.fields.map((field) => (
             <BlockEditorField
               key={field.id}
@@ -45,6 +55,14 @@ export function StepDetail({
           ))}
         </div>
       )}
+      {step.names?.map((kept) => (
+        <Kept
+          // Another name or place: what was typed for the old one is done.
+          key={`${kept.span.start} ${kept.name}`}
+          cards={cards}
+          kept={kept}
+        />
+      ))}
       {step.kind === "unknown" && section && (
         <AddStep
           cards={cards}

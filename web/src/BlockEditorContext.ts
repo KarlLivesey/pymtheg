@@ -59,7 +59,8 @@ export interface BlockCards {
   changeField: (field: BlockField, value: string) => void;
   /** Applies a source edit, checks it, and moves focus to `target`. */
   structure: (
-    make: (doc: BlockDocument) => string,
+    /** None: nothing changes, and who asked has said why. */
+    make: (doc: BlockDocument) => string | Promise<string | null>,
     target?: FocusTarget,
     format?: boolean,
   ) => Promise<true | undefined>;

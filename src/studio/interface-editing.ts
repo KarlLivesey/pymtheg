@@ -26,6 +26,10 @@ import {
   readInterfaceDraft,
 } from "../editing/interface-data.js";
 import { rewriteType } from "../editing/type-edit.js";
+import { callInstead } from "../editing/flow-step.js";
+import { keepResult, renameLocal } from "../editing/local-rename.js";
+import { sourceEditPreview } from "../editing/source-edit.js";
+import { hash, type Span } from "../shared/identity.js";
 
 export async function blockDocument(
   ir: ProjectIR | undefined,
@@ -35,6 +39,39 @@ export async function blockDocument(
   if (!ir)
     throw new StudioError(409, "Check the current source to open its blocks.");
   return describeBlocks(ir, await resolvePath(file));
+}
+/** The text with another name in a flow, or with a call of something else, or
+ * why it cannot be. */
+export async function changeStep(
+  ir: ProjectIR | undefined,
+  resolvePath: (file: string) => Promise<string>,
+  text: string,
+  at: Span,
+  to: { name: string } | { call: string },
+) {
+  if (!ir) throw new StudioError(409, "Check the design before changing it.");
+  const file = await resolvePath(at.file),
+    source = ir.snapshot.sources.find((one) => one.file === file);
+  if (source?.hash !== hash(text))
+    throw new StudioError(
+      409,
+      "The text has changed since it was checked. Check it, then try again.",
+    );
+  const here = { ...at, file };
+  const isName = () =>
+    [...ir.localWords.values()].some(
+      ({ word }) =>
+        word.file === file && word.start === at.start && word.end === at.end,
+    );
+  const done =
+    "call" in to
+      ? callInstead(ir, here, to.call)
+      : to.name && isName()
+        ? renameLocal(ir, here, to.name)
+        : keepResult(ir, here, to.name);
+  return "refused" in done
+    ? { refused: done.refused }
+    : { text: sourceEditPreview(ir, file, done.edits, []).text };
 }
 export async function declarationContext(
   ir: ProjectIR | undefined,

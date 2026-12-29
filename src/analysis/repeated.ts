@@ -48,7 +48,7 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
           if (target)
             entries.push({
               stmt: s,
-              args: given(s, local ?? null),
+              args: given(s, local?.name ?? null),
               target,
               loopVars: new Set(loopVars),
               loop,
