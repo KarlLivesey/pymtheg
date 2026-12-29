@@ -29,7 +29,7 @@ import { SaveButton } from "../SaveButton";
 import { Slot } from "../Slots";
 import { Button } from "../ui/Button";
 import type { Ask } from "../useAddress";
-import { usePhone } from "../useCompactArchitecture";
+import { useNarrow, usePhone } from "../useCompactArchitecture";
 import type { RecordAction } from "../useGraphEditor";
 import type { ViewRequest } from "../usePlaces";
 import { usePanelRead } from "../usePanelRead";
@@ -132,7 +132,8 @@ export function MapView({
   );
 
   const view = useRef<HTMLElement>(null);
-  const phone = usePhone();
+  const phone = usePhone(),
+    narrow = useNarrow();
   const chosen = stop?.id ?? symbol?.id;
   const inspect = (action: RecordAction) => onOpenRecord(action, position);
   const follow = (id: string) => setPosition(atRecord(id));
@@ -257,7 +258,7 @@ export function MapView({
       }}
     >
       {views}
-      {phone ? place : <Slot name="where">{place}</Slot>}
+      {narrow ? place : <Slot name="where">{place}</Slot>}
       <Slot name="filter">
         <DesignSearch follow={follow} planningChanges={recordChanges} />
       </Slot>

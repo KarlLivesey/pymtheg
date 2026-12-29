@@ -15,6 +15,7 @@ import type { PlanListRow } from "../../../src/shared/plan-list";
 import { readAddress } from "../address";
 import { recordId } from "../display";
 import { isPlainKey, pageStep } from "../search-keys";
+import { toFilter } from "./PlanTools";
 import { QuestionSign } from "../questions/QuestionSign";
 import { drifted, shownRecordState, waitsForYou } from "../ui/state";
 import { listLines, type NamedGroup } from "./list-lines";
@@ -217,7 +218,7 @@ export function PlanList({
       comeBack(was?.index ?? 0, line ?? 0);
       window.dispatchEvent(new Event(placed));
     }
-    if (line === null) search.current?.focus();
+    if (line === null) toFilter(search.current);
     else go(line);
   });
   useLayoutEffect(() => {
@@ -245,7 +246,7 @@ export function PlanList({
     };
     if (event.key === "Escape" && selected !== undefined) onClose();
     else if (event.key === "Escape" || to[event.key] === -1)
-      search.current?.focus();
+      toFilter(search.current);
     else if (event.key in to) go(to[event.key]!);
     else return;
     event.preventDefault();

@@ -384,11 +384,53 @@ try {
     location.hash = "#view=plan";
   });
   await expect(page.locator(".architecture-detail")).toHaveCount(0);
-  for (const view of ["Map", "List"]) {
-    await page.getByRole("button", { name: view, exact: true }).click();
+  /** The head's controls line by line, as they are seen, and its menus. */
+  const lines = (part: string) =>
+    page.evaluate((of) => {
+      const seen = [
+        ...document.querySelectorAll<HTMLElement>(
+          `${of} :is(button, select, input)`,
+        ),
+      ].filter((one) => one.getBoundingClientRect().width > 1);
+      const rows: { middle: number; names: string[] }[] = [];
+      for (const one of seen) {
+        const { top, height } = one.getBoundingClientRect(),
+          middle = top + height / 2,
+          name = one.ariaLabel ?? one.textContent.trim();
+        const row = rows.find((other) => Math.abs(other.middle - middle) < 8);
+        if (row) row.names.push(name);
+        else rows.push({ middle, names: [name] });
+      }
+      return rows.map(({ names }) => names);
+    }, part);
+  /** Few lines, none of them for one button, and one menu. */
+  const isTidy = async (width: number, isChosen: boolean) => {
+    const tools = await lines(".tools"),
+      all = [...(await lines(".where")), ...tools],
+      said = `${width}${isChosen ? ", filtered" : ""}: ${JSON.stringify(all)}`;
+    assert.ok(width > 700 ? tools.length <= 2 : all.length <= 2, said);
+    if (width >= 920 && !isChosen) assert.equal(tools.length, 1, said);
+    assert.ok(
+      tools.every((row) => row.length > 1),
+      said,
+    );
+    const names = all.flat();
+    assert.equal(names.filter((name) => /^More\b/.test(name)).length, 1, said);
+    for (const name of ["All", "Next", "Attention", "Built", "New record"])
+      assert.ok(names.includes(name), said);
+  };
+  for (const view of ["Map", "List", "List, filtered"]) {
+    const [place, isChosen] = [view.split(",")[0]!, view.includes(",")];
+    if (isChosen) {
+      await resize(page, { width: 1440, height: 844 });
+      await page.getByRole("button", { name: /^Filters/ }).click();
+      await page.getByLabel("Record type").selectOption("requirement");
+      await page.keyboard.press("Escape");
+    } else await page.getByRole("button", { name: place, exact: true }).click();
     for (const width of widths) {
       await resize(page, { width, height: 844 });
       assert.deepEqual(await covered(), [], `${view} at ${width}`);
+      if (place === "List") await isTidy(width, isChosen);
     }
   }
   await resize(page, { width: 390, height: 844 });

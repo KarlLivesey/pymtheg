@@ -69,7 +69,7 @@ import { TwoVersions } from "./two-versions/TwoVersions";
 import { useDesignWaiting } from "./two-versions/useDesignWaiting";
 import { useDesignsSides } from "./useDesignsSides";
 import { StatusBar } from "./StatusBar";
-import { RunMark, type NotStarted } from "./RunMark";
+import { RunMark, useRunSaid, type NotStarted } from "./RunMark";
 import { Shell } from "./Shell";
 import { ShownSlots, Slot } from "./Slots";
 import { Menu, type MenuAction } from "./ui/Menu";
@@ -844,6 +844,22 @@ function App() {
       hasUnsavedWork={hasUnsavedWork}
     />
   );
+  const run = useRunSaid({
+    place: editorOpen ? "designs" : "elsewhere",
+    active,
+    runs,
+    root,
+    // The editor says it over its text.
+    notStarted: editorOpen ? null : notStarted,
+    onSeen: () => setNotStarted(null),
+    onDesigns: places.openDesigns,
+    editor: editorOpen
+      ? { selectedId: current?.id, other: !!otherRun }
+      : undefined,
+    cancellation,
+    onOpen: inspectRun,
+  });
+  const isRunInBar = phone && !editorOpen;
   return (
     <SavingWaits
       value={
@@ -868,6 +884,7 @@ function App() {
         projectTitle={project?.root}
         place={places.place}
         waits={waitingQuestions.count}
+        runInDesigns={isRunInBar ? run : undefined}
         connected={connected}
         blocked={modalOpen}
         isCovered={editorOpen && sides.isListBehind && sides.over === "list"}
@@ -967,27 +984,18 @@ function App() {
             {project && !connected && (
               <span className="connection">Offline</span>
             )}
-            <RunMark
-              key={editorOpen ? "editor" : "background"}
-              active={active}
-              runs={runs}
-              root={root}
-              // The editor says it over its text.
-              notStarted={editorOpen ? null : notStarted}
-              onSeen={() => setNotStarted(null)}
-              onDesigns={places.openDesigns}
-              editor={
-                editorOpen
-                  ? {
-                      selectedId: current?.id,
-                      content: selection.contentRef,
-                      other: !!otherRun,
-                    }
-                  : undefined
-              }
-              cancellation={cancellation}
-              onOpen={inspectRun}
-            />
+            {run &&
+              (isRunInBar ? (
+                // Its sign is on Designs, whose name says it when one gets there.
+                <span className="sr-only" role="status">
+                  {run.whole}
+                </span>
+              ) : (
+                <RunMark
+                  said={run}
+                  content={editorOpen ? selection.contentRef : undefined}
+                />
+              ))}
           </>
         }
         side={

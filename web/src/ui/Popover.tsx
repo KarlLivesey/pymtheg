@@ -17,7 +17,9 @@ import "./popover.css";
 function placeInWindow(panel: HTMLElement | null) {
   if (!panel) return;
   panel.style.left = "0px";
-  const { left, right } = panel.getBoundingClientRect();
+  // Its own width, as it is drawn smaller while it opens.
+  const { left } = panel.offsetParent!.getBoundingClientRect(),
+    right = left + panel.offsetWidth;
   const over = right - (document.documentElement.clientWidth - 8);
   if (over > 0)
     panel.style.left = `${-Math.min(over, Math.max(0, left - 8))}px`;
@@ -25,13 +27,19 @@ function placeInWindow(panel: HTMLElement | null) {
 
 export function Popover({
   label,
+  ariaLabel,
   name,
+  isWide,
   isOpen,
   onOpen,
   children,
 }: {
   /** What the button says. */
   label: ReactNode;
+  /** Its name, where it shows a sign alone. */
+  ariaLabel?: string | undefined;
+  /** As wide as the window, for a phone. */
+  isWide?: boolean;
   /** What the panel is, for assistive technology. */
   name: string;
   /** Where something else opens it too. */
@@ -66,6 +74,11 @@ export function Popover({
     <div
       className="popover"
       ref={box}
+      // Who goes on elsewhere by a key has done with it.
+      onBlur={({ relatedTarget }) => {
+        if (relatedTarget && !box.current?.contains(relatedTarget))
+          setOpen(false);
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !open || event.defaultPrevented) return;
         event.preventDefault();
@@ -78,17 +91,19 @@ export function Popover({
         type="button"
         look="quiet"
         bar
+        aria-label={ariaLabel}
+        title={ariaLabel}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
       >
-        {label} <span aria-hidden="true">▾</span>
+        {label} {!ariaLabel && <span aria-hidden="true">▾</span>}
       </Button>
       {open && (
         <div
           ref={panel}
           id={id}
-          className="popover-panel"
+          className={`popover-panel ${isWide ? "wide" : ""}`.trim()}
           role="group"
           aria-label={name}
         >

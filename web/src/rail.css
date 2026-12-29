@@ -80,6 +80,19 @@
 .rail-places a {
   position: relative;
 }
+/* How the last check went, on the corner of Designs: a ring while it is on its
+   way, a dot for what is open, a tick for nothing. */
+.rail-run {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 5px);
+  display: grid;
+  border-radius: 50%;
+  background: var(--rail);
+}
+.rail-run .run-sign.look {
+  fill: #f0c36b;
+}
 .rail-places .waits-count {
   margin-left: auto;
 }
