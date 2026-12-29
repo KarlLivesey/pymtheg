@@ -114,6 +114,13 @@ function neverComes(
       };
 }
 
+const neverAsked = ({ rule }: AboutOf<"never-asked">): Said => ({
+  title: `${rule} was never tried: what it waits for never came up`,
+  why: "It is so in none of the states that can be reached. That is no pass: nothing is known of the rule.",
+  nextStep:
+    "Look at what the rule waits for, and at what would have to happen for it to come up.",
+});
+
 function notTried({ name, because }: AboutOf<"not-tried">): Said {
   // What was derived rests on none of this.
   const holds =
@@ -420,6 +427,8 @@ export function saidOfAbout(
       return brokenRule(about, path);
     case "never-comes":
       return neverComes(about, path);
+    case "never-asked":
+      return neverAsked(about);
     case "not-tried":
       return notTried(about);
     case "stops-at":
