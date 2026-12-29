@@ -176,6 +176,22 @@ export function readsCode(db: Database): boolean {
   );
 }
 
+/** Every active code link in key order, read a page at a time: a query that is
+ * still open keeps the plan from being saved. */
+function* eachLink(db: Database) {
+  const page = db.prepare(
+    "SELECT rowid AS place, id, key, body FROM code_links WHERE removed = 0 AND (key, rowid) > (?, ?) ORDER BY key, rowid LIMIT 256",
+  );
+  for (let key = "", place = 0; ; ) {
+    const rows = page.all(key, place);
+    yield* rows;
+    const last = rows.at(-1);
+    if (!last || rows.length < 256) return;
+    key = String(last.key);
+    place = Number(last.place);
+  }
+}
+
 export async function withPlanCode<T>(
   root: string,
   db: Database,
@@ -289,11 +305,7 @@ export async function withPlanCode<T>(
     records: function* () {
       let record = "";
       let links: LinkPlace[] = [];
-      for (const row of db
-        .prepare(
-          "SELECT id, key, body FROM code_links WHERE removed = 0 ORDER BY key",
-        )
-        .iterate()) {
+      for (const row of eachLink(db)) {
         const { record: linkRecord, place } = placeOf(view, row);
         if (linkRecord !== record && links.length) {
           yield { record, links };
