@@ -46,8 +46,6 @@ export function NextStep({
   stands: { waitsFor, waits },
   accept,
   blocked,
-  isHeld,
-  onEdit,
   inspect,
   goTo,
   pressAt,
@@ -57,10 +55,8 @@ export function NextStep({
   stands: RecordInVersion;
   /** Keeps it as accepted. */
   accept: () => void;
-  blocked: boolean;
   /** Nothing can be kept on this page now. */
-  isHeld: boolean;
-  onEdit: () => void;
+  blocked: boolean;
   inspect: (id: string) => Promise<void>;
   /** Leads to a part further down. */
   goTo: (what: string, or?: string) => void;
@@ -84,9 +80,14 @@ export function NextStep({
   );
   /** What saves is no press while nothing can be saved: that is said above
    * everything. */
-  const saves = (words: string, onPress: () => void, off = blocked) =>
-    savingWaits ? words : press(words, onPress, off);
-  const edited = (words: string) => saves(words, onEdit);
+  const saves = (words: string, onPress: () => void) =>
+    savingWaits ? words : press(words, onPress, blocked);
+  /** As its pencil does; or, open already, leads there. */
+  const reword = () =>
+    pressAt(
+      '[data-field="title"] [aria-label="Change title"]',
+      '[data-field="title"] textarea',
+    );
   const heading = "#record-code-links";
   const toCode = (words: string, link: string) =>
     press(words, () => goTo(`[data-link="${CSS.escape(link)}"]`, heading));
@@ -222,17 +223,24 @@ export function NextStep({
         return next.again ? (
           <>
             Its wording changed since it was accepted:{" "}
-            {saves("accept it again", accept, isHeld)}, or {edited("change it")}
-            .
+            {saves("accept it again", accept)}, or {saves("change it", reword)}.
           </>
         ) : (
           <>
-            To be decided: {saves("accept it", accept, isHeld)}, or{" "}
-            {edited("change it")} first.
+            To be decided: {saves("accept it", accept)}, or{" "}
+            {saves("change it", reword)} first.
           </>
         );
       case "settle":
-        return <>Once it is settled, {edited("set its status")}.</>;
+        return (
+          <>
+            Once it is settled,{" "}
+            {saves("set its status", () =>
+              pressAt('[data-field="status"] button', "h2"),
+            )}
+            .
+          </>
+        );
       case "answer":
         return "To be answered: by a decision or record that satisfies it.";
       case "evidence":

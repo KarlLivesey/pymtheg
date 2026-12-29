@@ -6,6 +6,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { draftInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -660,8 +661,9 @@ try {
     });
     await expect(groupHere).toContainText(group);
   }
-  // A new record in the form: its draft holds what an earlier release knows,
-  // which refuses any other. Where it goes is there again all the same.
+  // A new record of a draft that came back: the draft holds what an earlier
+  // release knows, which refuses any other. Where it goes is there again all
+  // the same.
   const draftSent = (title) =>
     page.waitForResponse(
       (r) =>
@@ -670,20 +672,13 @@ try {
     );
   const shapeOf = async (sent) =>
     Object.keys((await sent).request().postDataJSON().draft).sort();
-  await page.getByRole("button", { name: "Map", exact: true }).click();
-  await page.getByRole("button", { name: "Add module" }).click();
-  const inFull = page.getByRole("region", { name: "Planning record" }),
+  const inFull = await draftInForm(page, app.service, "", {
+      title: "Say it in the form",
+    }),
     titleInFull = inFull.getByLabel("Short title"),
     restore = page.getByRole("button", { name: "Restore architecture draft" });
-  let sent = draftSent("Say it in the form");
-  await titleInFull.fill("Say it in the form");
-  assert.deepEqual(await shapeOf(sent), ["baseRevision", "item", "kind"]);
-  await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.goto(app.url + "&view=plan");
-  await page.reload();
-  await restore.click();
   await expect(inFull.getByLabel("Version")).toHaveValue("open");
-  sent = draftSent("Say it in the form, all");
+  const sent = draftSent("Say it in the form, all");
   await inFull.getByLabel("Group").fill("last");
   await titleInFull.fill("Say it in the form, all");
   assert.deepEqual(await shapeOf(sent), ["baseRevision", "item", "kind"]);

@@ -11,7 +11,8 @@ import { architectureHead } from "../dist/architecture/access.js";
 import {
   addAndGoOn,
   connectWith,
-  newRecordInForm,
+  draftInForm,
+  sayOf,
 } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
@@ -54,18 +55,17 @@ try {
     page.getByText("Saved a new architecture revision."),
   ).toBeVisible();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  const form = await newRecordInForm(page, "Keep accepted writes");
-  await form.getByLabel("Owner or team").fill("storage");
-  await form
-    .getByLabel("What and why")
-    .fill("A power failure must not discard an acknowledged write.");
-  await form
-    .getByLabel("How will we know it is done?")
-    .fill("Restart and read the same value.");
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  await expect(form).toHaveCount(0);
+  await (
+    await addAndGoOn(page, "Keep accepted writes")
+  ).fill("A power failure must not discard an acknowledged write.");
+  await page.keyboard.press("Enter");
+  await sayOf(
+    page,
+    "Say when it is done",
+    "when it is done",
+    "Restart and read the same value.",
+  );
+  const form = page.getByRole("region", { name: "Planning record" });
   // One row holds the views of the plan and the filter by kind, with how
   // many records there are of each.
   await expect(
@@ -89,10 +89,13 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText(
     "Restart and read the same value.",
   );
-  // Each part is edited in its place, and all of it in the form.
+  // Each part is edited in its place, and nothing leads to a form.
+  await expect(
+    page.getByRole("button", { name: "Change title", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Edit planning record" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await mkdir(browserEvidence("product-audit"), { recursive: true });
   await page.screenshot({
     path: browserEvidence("product-audit/planning-overview.png"),
@@ -100,10 +103,8 @@ try {
   });
   // A record saved without an ID got the first readable one.
   await expect(page).toHaveURL(/record=plan(:|%3A)R1/);
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  // Save and Cancel are with the title, in view when the form opens at
+  // The form of a draft that came back: Save and Cancel are with the title, in
+  // view when it opens at
   // desktop, phone width and 200% zoom (720×450); the page never scrolls
   // sideways; and a refused save says why beside them until the input that
   // caused it changes.
@@ -128,10 +129,7 @@ try {
     [1500, 1050],
   ]) {
     await page.setViewportSize({ width, height });
-    await form.getByRole("button", { name: "Cancel", exact: true }).click();
-    await page
-      .getByRole("button", { name: "Edit planning record", exact: true })
-      .click();
+    await draftInForm(page, app.service, "R1");
     if (width !== 320) await expect(save).toBeInViewport({ ratio: 1 });
     if (width <= 390) expect(await sideways()).toBeLessThanOrEqual(0);
     if (width !== 390 && width !== 1500) continue;
@@ -255,11 +253,9 @@ try {
   await page.getByRole("button", { name: /^Undo/ }).click();
   await expect(countsParts).not.toBeChecked();
   await openCartStore();
-  // Saved and read back: the form shows what the page kept.
-  const editRecord = () =>
-      page
-        .getByRole("button", { name: "Edit planning record", exact: true })
-        .click(),
+  // A change that was not saved comes back across a reload, with what the page
+  // kept, and saves.
+  const editRecord = () => draftInForm(page, app.service, "R2"),
     addRecord = page.getByRole("button", {
       name: "New record",
       exact: true,
@@ -270,16 +266,6 @@ try {
     });
   await editRecord();
   await expect(owner).toHaveValue("storage");
-  // Opened and left as saved is no edit: no draft after a reload, and nothing
-  // blocks starting another record or naming a version.
-  await expect(save).toBeDisabled();
-  await page.reload();
-  await expect(addRecord).toBeEnabled();
-  await expect(restore).toHaveCount(0);
-  // A real change is saved for recovery across a reload,
-  // and the recovered record saves.
-  await openCartStore();
-  await editRecord();
   await owner.fill("stock");
   await expect(save).toBeEnabled();
   await expect(page.getByText("Draft kept")).toBeVisible();
@@ -304,7 +290,7 @@ try {
   await save.click();
   await expect(form).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Edit planning record", exact: true }),
+    page.getByRole("button", { name: "Change title", exact: true }),
   ).toHaveCount(0);
   clear();
   const versions = new Set();
@@ -318,18 +304,11 @@ try {
   });
   await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();
   read();
-  // Changed and changed back is clean again: no draft is kept on Cancel.
-  await editRecord();
+  await expect(onPage.locator('[data-field="owner"]')).toContainText("stock");
   assert.deepEqual(
     [...versions],
     [await architectureHead(app.service.architecture)],
   );
-  await expect(owner).toHaveValue("stock");
-  await form.getByLabel("Short title").fill("Cart stores");
-  await expect(save).toBeEnabled();
-  await form.getByLabel("Short title").fill("Cart store");
-  await expect(save).toBeDisabled();
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(restore).toHaveCount(0);
   await expect(addRecord).toBeEnabled();
   // A part of a design is found by the same words, and can be taken back.

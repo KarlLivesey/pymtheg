@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { OpenCode } from "./CodeLinkActions";
 import { useEffect, type ComponentProps } from "react";
-import { proposeContractChange } from "../../src/architecture/planning";
 import {
   type ArchitectureEntity,
   type ArchitectureIndex,
@@ -58,6 +57,7 @@ export function ArchitectureViewDetail({
   onAnswer,
   editBlocked,
   startPlanning,
+  onPropose,
   editDocument,
   onRecordRemoved,
   isYours,
@@ -102,6 +102,8 @@ export function ArchitectureViewDetail({
   isYours: ComponentProps<typeof Inspector>["isYours"];
   said: ComponentProps<typeof Inspector>["said"];
   onSay: () => void;
+  /** Begins a decision that changes this record. */
+  onPropose: (entity: ArchitectureEntity) => void;
   startPlanning: (
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
@@ -233,16 +235,7 @@ export function ArchitectureViewDetail({
           <button
             className="button primary"
             disabled={planBlocked || stale}
-            onClick={() =>
-              startPlanning(
-                proposeContractChange(
-                  crypto.randomUUID(),
-                  detail.entity,
-                  index.id,
-                ),
-                undefined,
-              )
-            }
+            onClick={() => onPropose(detail.entity)}
           >
             Propose a change
           </button>

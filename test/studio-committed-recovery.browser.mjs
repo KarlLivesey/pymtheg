@@ -3,6 +3,7 @@ import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 // Run the entire controller through pc-tools headless; uses an acknowledged draft, never a startup sleep.
 import { expect as baseExpect } from "@playwright/test";
+import { draftInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -34,14 +35,7 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page
-    .locator(".plan-row")
-    .filter({ hasText: "Original decision" })
-    .click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  const form = page.getByRole("region", { name: "Planning record" });
+  const form = await draftInForm(page, app.service, "R1");
   const acknowledged = page.waitForResponse((response) => {
     if (
       !response.url().endsWith("/api/architecture/draft") ||

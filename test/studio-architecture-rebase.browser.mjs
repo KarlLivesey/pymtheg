@@ -2,6 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
+import { draftInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -44,14 +45,7 @@ try {
   await expect(
     page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
   ).toBeVisible();
-  await page
-    .locator(".plan-row")
-    .filter({ hasText: "Original decision" })
-    .click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  const form = page.getByRole("region", { name: "Planning record" });
+  const form = await draftInForm(page, app.service, "R1");
   await form.getByLabel("Short title").fill("My recovered decision");
   await studio.savePlanItem(
     app.service,
@@ -149,7 +143,7 @@ try {
   const tabs = [page, second];
   // Each tab opens while the other holds an unsaved, stored draft: it is
   // told of that draft but not blocked by it (drafts are kept per tab).
-  const editIn = async (tab, row, title, otherDraft) => {
+  const editIn = async (tab, id, title, otherDraft) => {
     // A fresh load: Studio keeps its view in the URL fragment, so going to
     // the same address alone would keep the page as it was.
     await tab.goto(app.url + "&view=editor");
@@ -161,11 +155,7 @@ try {
       await expect(
         tab.getByRole("region", { name: "Draft in another tab" }),
       ).toContainText(`“${otherDraft}” is kept for another tab`);
-    await tab.locator(".plan-row").filter({ hasText: row }).click();
-    await tab
-      .getByRole("button", { name: "Edit planning record", exact: true })
-      .click();
-    const editor = tab.getByRole("region", { name: "Planning record" });
+    const editor = await draftInForm(tab, app.service, id);
     // The edit is stored as this tab's draft before the next tab opens.
     const stored = tab.waitForResponse(
       (r) =>
@@ -208,8 +198,8 @@ try {
       )
     ).data.title;
   const both = [
-    await editIn(page, "My recovered decision", "Tab A decision"),
-    await editIn(second, "Second decision", "Tab B decision", "Tab A decision"),
+    await editIn(page, "R1", "Tab A decision"),
+    await editIn(second, "R2", "Tab B decision", "Tab A decision"),
   ];
   await saveBoth(both);
   // Each form closes once saved, or shows why it was not.
@@ -227,8 +217,8 @@ try {
   assert.equal(await titleOf("R1"), "Tab A decision");
   assert.equal(await titleOf("R2"), "Tab B decision");
   const same = [
-    await editIn(page, "Tab A decision", "Tab A again"),
-    await editIn(second, "Tab A decision", "Tab B again", "Tab A again"),
+    await editIn(page, "R1", "Tab A again"),
+    await editIn(second, "R1", "Tab B again", "Tab A again"),
   ];
   await saveBoth(same);
   await expect(same[0]).toHaveCount(0);

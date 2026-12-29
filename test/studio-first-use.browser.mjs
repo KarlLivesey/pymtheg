@@ -224,9 +224,10 @@ try {
   await openMap(page);
   const graph = page.locator(".stage");
   await page.getByRole("button", { name: "Add module" }).click();
-  const editor = page.getByRole("region", { name: "Planning record" });
-  await editor.getByLabel("Short title").fill("Pricing");
-  await editor.getByRole("button", { name: "Save module" }).click();
+  const line = page.getByRole("region", { name: "New record", exact: true });
+  await expect(line.getByLabel("Kind")).toHaveValue("module");
+  await line.getByLabel("What it is called").fill("Pricing");
+  await page.keyboard.press("Enter");
   // Its group on the map has the name too, with how far it is.
   await expect(
     graph.getByRole("heading", { name: "Pricing", exact: true }),
@@ -241,6 +242,7 @@ try {
     .locator(".architecture-detail")
     .getByLabel("title", { exact: true });
   await expect(itsTitle).toBeFocused();
+  await expect(page.getByLabel("Kind", { exact: true })).toHaveValue("module");
   await itsTitle.fill("Pricing rules");
   await itsTitle.press("Enter");
   await expect(page.getByText(/^Changed the title of /)).toBeVisible();

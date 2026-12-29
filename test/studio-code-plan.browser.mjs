@@ -345,23 +345,19 @@ try {
   await expect(
     page.getByRole("heading", { level: 2, name: "Compute the total" }),
   ).toBeVisible();
-  // Editing the built function shows its status from code, read-only,
-  // beside the design status the form records.
+  // The built function shows its state from code, and beside the choices which
+  // it was set to itself.
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page
     .locator(".plan-row")
     .filter({ hasText: "Compute the total" })
     .first()
     .click();
-  await page.getByRole("button", { name: "Edit planning record" }).click();
-  const editForm = page.getByRole("region", { name: "Planning record" });
-  await expect(editForm.getByLabel("Shown status")).toContainText(
-    "Shown as built",
-  );
-  await expect(editForm.getByLabel("Status", { exact: true })).toHaveValue(
-    "proposed",
-  );
-  await editForm.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Change status" }).click();
+  await expect(
+    page.getByText(/^Set to proposed\. Shown as built/),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   const revisionSelect = page.getByLabel("Stored revision");
   await openHistory(page);
   const builtAt = await revisionSelect.inputValue();
@@ -512,10 +508,6 @@ try {
   );
   assert.match(nowRow, /function[^]*\bbuilt\nits code changed$/);
   assert.equal(nowBadge, "built");
-  const editor = page.getByRole("region", {
-    name: "Planning record",
-    exact: true,
-  });
   const works = page.getByRole("region", { name: "How it works" });
   await expect(works).toContainText("Line amounts");
   await works
@@ -647,36 +639,40 @@ try {
   // Create a part from a module without searching for its parent again.
   await record.getByRole("button", { name: "Pricing" }).click();
   await addFunction.press("Enter");
-  await expect(editor.getByLabel("Kind", { exact: true })).toHaveValue(
-    "function",
-  );
-  await expect(editor.getByLabel("Short title")).toBeFocused();
-  await editor.getByLabel("Short title").fill("Round the total");
-  await editor.getByLabel("Location signature").fill("round(total: number)");
-  const saveFunction = editor.getByRole("button", { name: "Save function" });
-  await expect(saveFunction).toBeInViewport({ ratio: 1 });
-  // Hold Architecture's background read while adding the next function.
-  const refresh = Promise.withResolvers();
-  await interceptFirst(page, "**/api/architecture/record?*", async (route) => {
+  const newLine = page.getByRole("region", {
+      name: "New record",
+      exact: true,
+    }),
+    called = newLine.getByLabel("What it is called");
+  await expect(newLine.getByLabel("Kind")).toHaveValue("function");
+  await expect(newLine).toContainText(/part of\s*Pricing/);
+  await expect(called).toBeFocused();
+  await expect(called).toBeInViewport({ ratio: 1 });
+  await called.fill("Round the total");
+  // Hold the reading of the plan while adding the next function.
+  const refresh = Promise.withResolvers(),
+    plan = /\/api\/architecture\?summary=1/;
+  await page.route(plan, async (route) => {
     await refresh.promise;
-    await route.continue();
+    // One that a later reading ended is gone by now.
+    await route.continue().catch(() => {});
   });
-  await saveFunction.click();
+  await called.press("Enter");
   await expect(
     record.getByRole("heading", { name: "Round the total" }),
   ).toBeFocused();
-  await expect(record).toContainText("round(total: number)");
   await expect(record.getByRole("button", { name: "Pricing" })).toBeVisible();
   await page.goBack();
   await expect(record.getByRole("heading", { name: "Pricing" })).toBeFocused();
   await addFunction.click();
   await expect(
-    page.getByText("Opening the function editor after the design refreshes…"),
+    page.getByText("The line for it opens once the plan is read again…"),
   ).toBeVisible();
   refresh.resolve();
-  await expect(editor.getByLabel("Short title")).toBeFocused();
-  await expect(editor.getByLabel("Short title")).toHaveValue("");
-  await editor.getByRole("button", { name: "Cancel" }).click();
+  await page.unroute(plan);
+  await expect(called).toBeFocused();
+  await expect(called).toHaveValue("");
+  await newLine.getByRole("button", { name: "Close", exact: true }).click();
   await expect(record.getByRole("heading", { name: "Pricing" })).toBeFocused();
   // Record a call on the caller and follow it to see the reverse link.
   await outgoing.getByRole("button", { name: /Round the total/ }).click();

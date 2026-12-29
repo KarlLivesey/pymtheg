@@ -11,7 +11,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { interceptFirst } from "./browser-intercept.ts";
-import { connectWith, newRecordInForm } from "./browser-new-record.ts";
+import { addAndGoOn, connectWith } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -350,14 +350,12 @@ try {
     assert.deepEqual(await covered(), [], said);
   };
   for (const width of widths) await holds(width);
-  // The form of a record has room at every width too.
+  // The page of a record has room at every width too.
   await resize(page, { width: 1440, height: 844 });
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  await newRecordInForm(page, "Keep one customer record");
+  await (await addAndGoOn(page, "Keep one customer record")).press("Escape");
   for (const width of widths) await holds(width, true);
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page).not.toHaveURL(/edit=1/);
-  // Its page finds parts of designs, long names of files and flows included.
+  // It finds parts of designs, long names of files and flows included.
   const adding = await connectWith(page, "reconcile");
   await expect(
     adding.getByRole("group", { name: "Parts of designs" }),

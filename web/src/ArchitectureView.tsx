@@ -54,7 +54,7 @@ import { Notice } from "./ui/Notice";
 import { useArchitectureAddress } from "./useArchitectureAddress";
 import { NewLine } from "./plan/NewLine";
 import { NoRecords } from "./plan/NoRecords";
-import { beginNewDraft } from "./plan/new-draft";
+import { beginNewDraft, leaveNewDraft } from "./plan/new-draft";
 import { showOf, viewOf, type ViewRequest } from "./usePlaces";
 import { readAddress, type Address } from "./address";
 import { nextMoment } from "./moments";
@@ -130,9 +130,13 @@ export function ArchitectureView({
    * the focus goes back to it. */
   const [isBack, setIsBack] = useState(false);
   /** A new record is written, in a line above the list. */
-  const [isNew, setIsNew] = useState<{ beside: string | undefined } | null>(
-    null,
-  );
+  const [isNew, setIsNew] = useState<{
+    beside: string | undefined;
+    /** The map asked for it, and is gone back to. */
+    ofMap?: RecordRequest | undefined;
+    /** Where someone was as it began (`moves`). */
+    at: number;
+  } | null>(null);
   const isYours = (one: string) =>
     !!questions.list.value?.yours?.some(({ question }) => question === one);
   const saidWaits = (record: string) =>
@@ -221,10 +225,6 @@ export function ArchitectureView({
   if (useChanged([query, view])) setVisibleCount(100);
   if (useChanged([view])) setIsBack(false);
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
-  const [formRequest, setFormRequest] = useState<RecordRequest>();
-  // A form the map asked for goes back there; one asked for from anywhere
-  // else is the list's own.
-  const graphRequest = formRequest?.action === "add" ? undefined : formRequest;
   /** The last request of the map that was answered: opened, or dropped. */
   const [graphAsk, setGraphAsk] = useState(0);
   const [planning, setPlanning] = useState(false),
@@ -304,11 +304,8 @@ export function ArchitectureView({
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
     recovered = false,
-    request?: RecordRequest,
     place?: NewPlace,
   ) {
-    setFormRequest(request);
-    if (request) setGraphAsk(request.count);
     setDraftBase(base);
     setPlanInitial(initial);
     setPlanRecovered(recovered);
@@ -420,13 +417,24 @@ export function ArchitectureView({
    * not is said as long as that is so. */
   const [isHeld, setHeld] = useState(false);
   if (isHeld && !planningActionHelp) setHeld(false);
+  /** What was open, or being opened, as a new record was sent. */
+  const openAtAdd = useRef<string>(undefined);
+  /** What someone last asked to see, by its name: a reload opens it again. */
+  const wantedName = () => {
+    const target = wanted();
+    return target?.kind === "record" ? target.id : target?.path;
+  };
   /** Begins a new record, in the line above the list: now, or not at all. */
-  function begin() {
+  function begin(ofMap?: RecordRequest) {
     if (planningActionHelp) return setHeld(true);
     // A document that is open stays with the documents.
     const isElsewhere = view === "documents";
     if (isElsewhere) closeSelection();
-    setIsNew({ beside: isElsewhere ? undefined : detail?.entity.id });
+    setIsNew({
+      beside: isElsewhere || ofMap ? undefined : detail?.entity.id,
+      ofMap,
+      at: moves(),
+    });
     // Where a record lies over the list it would lie over the line.
     leaveSelection("records");
     setView("records");
@@ -515,9 +523,10 @@ export function ArchitectureView({
   // A graph save returns to the graph before this view finishes refreshing.
   // The next edit waits for that revision. Only an existing edit takes priority.
   const blockedByEdit = editOpen || !!draft.restored;
+  const graphDue = !!openRecord?.action && openRecord.count !== graphAsk;
   const shownNotice =
-    openRecord?.action && busy && !blockedByEdit
-      ? `Opening the ${openRecord.action === "add-module" ? "module" : openRecord.action === "add" ? "record" : "function"} editor after the design refreshes…`
+    graphDue && (busy || hasMoved || overviewPending) && !blockedByEdit
+      ? "The line for it opens once the plan is read again…"
       : isHeld
         ? planningActionHelp
         : notice;
@@ -532,16 +541,12 @@ export function ArchitectureView({
       ? (indexId ?? "")
       : undefined,
     blockedByEdit,
-    (request, revision, item) => {
+    (request, { words, kind, parent }) => {
       setNotice("");
-      // A record belongs to the plan, wherever it was asked for.
-      if (request.action === "add") {
-        setGraphAsk(request.count);
-        if (item?.title) beginNewDraft(item.title, item.kind);
-        begin();
-        return;
-      }
-      openPlanEditor(revision, item, undefined, false, request);
+      setGraphAsk(request.count);
+      const isOfMap = request.action !== "add";
+      if (words || isOfMap) beginNewDraft(words, kind, { parent });
+      begin(isOfMap ? request : undefined);
     },
     setError,
     (request) => {
@@ -615,16 +620,11 @@ export function ArchitectureView({
   const mine =
     ask?.address.view === "documents" ||
     (ask?.address.view === "plan" && ask.address.show !== "map");
-  // Back to the map from an editor it opened.
+  // Back to the map from the line it opened: what was written waits there.
   const leaveGraphEditor = useEffectEvent(() => {
-    if (
-      readAddress(location.hash)?.show === "map" &&
-      planning &&
-      graphRequest &&
-      // Its save is under way: the answer closes it, or says why not.
-      !busy
-    )
-      leaveEditors();
+    if (readAddress(location.hash)?.show !== "map" || !isNew?.ofMap) return;
+    leaveNewDraft();
+    setIsNew(null);
   });
   useEffect(() => {
     const went = () => leaveGraphEditor();
@@ -667,7 +667,6 @@ export function ArchitectureView({
     if (next === "changes" && to.with && to.with !== baseline)
       compareWith(at.id, to.with);
   }
-  const graphDue = !!openRecord?.action && openRecord.count !== graphAsk;
   const recordDue =
     !!openRecord && !openRecord.action && openRecord.count !== recordAsk;
   // What is open is only read again: it is here, and its address with it.
@@ -722,7 +721,6 @@ export function ArchitectureView({
   const openTarget = opening?.target;
   const openName =
     openTarget?.kind === "record" ? openTarget.label : openTarget?.path;
-  const graphForm = planning && !!graphRequest;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   /** What was not read yet says so itself. */
   const isAway = !!useContext(StudioAway);
@@ -734,8 +732,26 @@ export function ArchitectureView({
       <NewLine
         revision={index?.id ?? ""}
         beside={isNew.beside}
+        asked={isNew}
         round={planningChange.count}
+        onAdd={() => {
+          openAtAdd.current = wantedName();
+        }}
         onAdded={(id, goesOn) => {
+          if (isNew.ofMap && !goesOn) {
+            setIsNew(null);
+            // Who has gone on by the time of the answer stays where they are.
+            const open = wantedName();
+            const hasOpened = !!open && open !== openAtAdd.current;
+            onGraphEditorClosed(
+              isNew.ofMap,
+              id,
+              hasOpened || moves() !== isNew.at,
+            );
+            // And keep what they opened there.
+            showNewest();
+            return;
+          }
           // Beside the list it opens; in its place it would take the line away
           // from whoever writes the next.
           const opens =
@@ -751,7 +767,9 @@ export function ArchitectureView({
         onClose={() => {
           cancelSelection();
           setIsNew(null);
-          setIsBack(true);
+          // From the Map one goes back there, and not to an empty place here.
+          if (isNew.ofMap) onGraphEditorClosed(isNew.ofMap);
+          else setIsBack(true);
         }}
       />
     );
@@ -770,46 +788,44 @@ export function ArchitectureView({
       aria-busy={overviewPending}
       data-form={planning || editing ? "" : undefined}
     >
-      {!graphForm && (
-        <ArchitectureViewHeader
-          index={index}
-          onAsk={onAsk}
-          empty={!index && !draft.restored}
-          noDocuments={!index || !designDocumentCount}
-          activeRevision={activeRevision}
-          draft={draft}
-          planning={planning}
-          editing={editing}
-          naming={naming}
-          busy={busy}
-          planningActionHelp={planningActionHelp}
-          isNew={!!newLine}
-          onNew={begin}
-          editDocument={editDocument}
-          importing={importing}
-          setImporting={setImporting}
-          onShowPart={(id) => {
-            // On a narrow page the list stands behind what is open.
-            if (window.matchMedia("(max-width: 1100px)").matches)
-              closeSelection();
-            requestAnimationFrame(() => {
-              const part = document.getElementById(id);
-              if (part instanceof HTMLDetailsElement) part.open = true;
-              const name = part?.querySelector("summary");
-              name?.focus({ preventScroll: true });
-              // As far as it takes: at the end of the list more would move
-              // the whole page.
-              part?.scrollIntoView({ block: "nearest" });
-            });
-          }}
-          setNaming={setNaming}
-          setVersionName={setVersionName}
-          moreButton={moreButton}
-          view={view}
-          setView={setView}
-        />
-      )}
-      {!graphForm && planningActionHelp && (
+      <ArchitectureViewHeader
+        index={index}
+        onAsk={onAsk}
+        empty={!index && !draft.restored}
+        noDocuments={!index || !designDocumentCount}
+        activeRevision={activeRevision}
+        draft={draft}
+        planning={planning}
+        editing={editing}
+        naming={naming}
+        busy={busy}
+        planningActionHelp={planningActionHelp}
+        isNew={!!newLine}
+        onNew={() => begin()}
+        editDocument={editDocument}
+        importing={importing}
+        setImporting={setImporting}
+        onShowPart={(id) => {
+          // On a narrow page the list stands behind what is open.
+          if (window.matchMedia("(max-width: 1100px)").matches)
+            closeSelection();
+          requestAnimationFrame(() => {
+            const part = document.getElementById(id);
+            if (part instanceof HTMLDetailsElement) part.open = true;
+            const name = part?.querySelector("summary");
+            name?.focus({ preventScroll: true });
+            // As far as it takes: at the end of the list more would move
+            // the whole page.
+            part?.scrollIntoView({ block: "nearest" });
+          });
+        }}
+        setNaming={setNaming}
+        setVersionName={setVersionName}
+        moreButton={moreButton}
+        view={view}
+        setView={setView}
+      />
+      {planningActionHelp && (
         <p id="planning-action-help" className="sr-only">
           {planningActionHelp}
         </p>
@@ -833,7 +849,7 @@ export function ArchitectureView({
           }
         >
           {visible
-            ? "This is an earlier version of the plan. An edit here goes into the current one, if the record has not changed since."
+            ? "This is an earlier version of the plan. Go back to the current one to change something."
             : "The list and the documents show an earlier version of the plan. This is the current one."}
         </Notice>
       )}
@@ -998,7 +1014,6 @@ export function ArchitectureView({
       )}
       {planning && (
         <PlanEditor
-          fromGraph={graphForm}
           onOpenSource={onOpenSource}
           revision={draftBase}
           entitiesRevision={index?.id ?? draftBase}
@@ -1021,7 +1036,6 @@ export function ArchitectureView({
           onCancel={() => {
             draft.keep();
             setPlanning(false);
-            if (graphRequest) onGraphEditorClosed(graphRequest);
           }}
           onDraft={(item) => {
             keepDraftPlace(item ? planPlace : undefined);
@@ -1040,12 +1054,6 @@ export function ArchitectureView({
             const left = isLeft();
             if (planTarget)
               onRecordEdited("plan:" + planTarget.originalId, id, title);
-            if (graphRequest)
-              onGraphEditorClosed(
-                graphRequest,
-                planTarget ? undefined : id,
-                left,
-              );
             return finishSavedEdit(
               "Planning record saved in a new revision.",
               id,
@@ -1197,7 +1205,7 @@ export function ArchitectureView({
             look="primary"
             disabled={!!planningActionHelp}
             title={planningActionHelp || undefined}
-            onClick={begin}
+            onClick={() => begin()}
           />
         )
       ) : (
@@ -1272,7 +1280,7 @@ export function ArchitectureView({
                   isYours,
                   saidWaits,
                   above: newLine,
-                  offers: offers && { ...offers, onClick: begin },
+                  offers: offers && { ...offers, onClick: () => begin() },
                 }
               }
               documents={{
@@ -1340,6 +1348,14 @@ export function ArchitectureView({
                   planBlocked={planBlocked}
                   editBlocked={planBlocked || naming}
                   startPlanning={startPlanning}
+                  onPropose={({ id, key, owner }) => {
+                    // Refused, it leaves no words for the next one.
+                    if (planningActionHelp) return begin();
+                    beginNewDraft(`Change ${key}`, "decision", {
+                      changes: { id, name: key, owner, revision: index.id },
+                    });
+                    begin();
+                  }}
                   editDocument={editDocument}
                   isYours={isYours}
                   said={{ waits: saidWaits, round: questions.saidRound }}

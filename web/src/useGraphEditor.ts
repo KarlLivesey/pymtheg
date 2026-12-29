@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useEffectEvent, useRef } from "react";
-import { newPlanItem } from "../../src/architecture/planning";
 import { isFunctionKind } from "../../src/architecture/function-design";
-import type { PlanItem } from "../../src/architecture/schema";
+import type { NewDraft } from "./plan/new-draft";
 import { lookupEntity } from "./useEntityLookup";
 
 export type RecordAction =
   | { id: string; action?: never }
   | { id: string; action: "add-function" }
   | { action: "add-module" }
-  /** A new record in its own form, not the map's. */
+  /** A new record of the list, not the map's. */
   | { action: "add"; title: string };
 
 export type RecordRequest = RecordAction & { count: number };
@@ -22,13 +21,14 @@ export function graphEditable(kind: string) {
   return canAddFunction(kind) || isFunctionKind(kind);
 }
 
-/** Reads the parent of a new function at the editor's revision, without
- * opening a reader that would take the keyboard focus. */
+/** What a new record belongs to that was asked for elsewhere: the parent of a
+ * function is read first, without opening it. */
+type Asked = Pick<NewDraft, "words" | "kind" | "parent">;
 export function useGraphEditor(
   request: RecordRequest | undefined,
   revision: string | undefined,
   blocked: boolean,
-  start: (request: RecordRequest, revision: string, item: PlanItem) => void,
+  start: (request: RecordRequest, asked: Asked) => void,
   setError: (message: string) => void,
   /** The request is dropped: an open form takes precedence, or what it asks
    * for is not there. */
@@ -50,12 +50,12 @@ export function useGraphEditor(
     // An empty revision is the first save in a new project.
     if (request.action === "add-module" || request.action === "add") {
       handled.current = request.count;
-      open(request, revision, {
-        ...newPlanItem(""),
-        ...(request.action === "add"
-          ? { title: request.title }
-          : { kind: "module" }),
-      });
+      open(
+        request,
+        request.action === "add"
+          ? { words: request.title, kind: "requirement" }
+          : { words: "", kind: "module" },
+      );
       return;
     }
     const controller = new AbortController();
@@ -68,10 +68,10 @@ export function useGraphEditor(
             "This module has changed. Reopen it in the design graph.",
           );
         handled.current = request.count;
-        open(request, revision, {
-          ...newPlanItem(""),
+        open(request, {
+          words: "",
           kind: "function",
-          parent: parent.id,
+          parent: { id: parent.id, name: parent.name },
         });
       })
       .catch((e) => {

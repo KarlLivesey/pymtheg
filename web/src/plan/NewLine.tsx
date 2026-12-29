@@ -12,11 +12,13 @@ import { recordId, shownRecordId } from "../display";
 import { useSavingWaits } from "../SaveButton";
 import { isComposing } from "../search-keys";
 import { Button } from "../ui/Button";
+import { IconButton } from "../ui/IconButton";
 import { StateMark } from "../ui/StateMark";
 import { shownItemState } from "../ui/state";
 import { tellDone } from "../ui/undo";
 import {
   keepNewDraft,
+  leaveNewDraft,
   newKinds,
   refusedNewDraft,
   renewNewDraft,
@@ -48,8 +50,10 @@ const isFirstToTell = (key: string) => !toldOf.has(key) && !!toldOf.add(key);
 
 export function NewLine({
   revision,
-  beside,
+  beside: besideIt,
+  asked,
   round,
+  onAdd,
   onAdded,
   onOpen,
   onClose,
@@ -58,14 +62,19 @@ export function NewLine({
   revision: string;
   /** The record that was open as it was begun: it goes to its group. */
   beside: string | undefined;
+  /** Another each time it is asked for, also while it is open. */
+  asked: object;
   round: number;
+  /** Someone has pressed to add it; the answer comes later. */
+  onAdd: () => void;
   /** `goesOn`: one goes on writing on its own page. */
   onAdded: (id: string, goesOn: boolean) => void;
   onOpen: (id: string) => void;
   onClose: () => void;
 }) {
-  const where = useWhereNew(revision, beside, round);
   const draft = useNewDraft();
+  const beside = draft?.isBack ? draft.beside : besideIt;
+  const where = useWhereNew(revision, beside, round);
   const [last, setLast] =
     useState<Pick<NewDraft, "kind" | "group" | "isPlanned">>();
   // A new one until it has words.
@@ -79,20 +88,22 @@ export function NewLine({
   };
   const into = intoOf(where, now);
   const [isSaving, setSaving] = useState(false),
-    [isWaiting, setWaiting] = useState(false),
+    [waitingFor, setWaitingFor] = useState(""),
     [trouble, setTrouble] = useState("");
+  // Another draft can come into the line meanwhile: Enter was not for that one.
+  const isWaiting = waitingFor === now.key;
   const waits = useSavingWaits();
   const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => field.current?.focus(), []);
+  useEffect(() => field.current?.focus(), [asked]);
   const id = useId();
   const goOn = useRef(false);
   const alike = useLooksLike(now.words);
   const title = now.words.trim();
   const write = (change: Partial<NewDraft>) => {
     setTrouble("");
-    setWaiting(false);
+    setWaitingFor("");
     // Without words there is no draft: what was chosen holds all the same.
-    const next = { ...now, ...change };
+    const next = { ...now, beside, ...change };
     setLast({
       kind: next.kind,
       group: next.group,
@@ -100,6 +111,10 @@ export function NewLine({
     });
     keepNewDraft(next);
   };
+  function close() {
+    leaveNewDraft();
+    onClose();
+  }
   const isPlaceKnown = into !== undefined;
   /** Adds it, once it is known where it goes. */
   function add(goesOn = false) {
@@ -107,12 +122,13 @@ export function NewLine({
     goOn.current = goesOn;
     setTrouble("");
     if (!isPlaceKnown && where.error) where.retry();
-    setWaiting(true);
+    setWaitingFor(now.key);
+    onAdd();
   }
   const placeError = isPlaceKnown ? "" : where.error;
   const isDue = isWaiting && isPlaceKnown && !isSaving;
   async function save() {
-    setWaiting(false);
+    setWaitingFor("");
     setSaving(true);
     // Kept as sent before it is: whatever becomes of this page, the next try
     // asks what became of it.
@@ -124,9 +140,17 @@ export function NewLine({
         revision,
         item: {
           id: noId,
-          ...planItemSchema
-            .omit({ id: true })
-            .parse({ ...blank, kind: now.kind, title }),
+          ...planItemSchema.omit({ id: true }).parse({
+            ...blank,
+            kind: now.kind,
+            title,
+            ...(now.parent && { parent: now.parent.id }),
+            ...(now.changes && {
+              owner: now.changes.owner,
+              originRevision: now.changes.revision,
+              links: [{ kind: "depends-on", target: now.changes.id }],
+            }),
+          }),
         },
         label: `Add: ${title}`.slice(0, 150),
         ...into,
@@ -203,7 +227,7 @@ export function NewLine({
         if (event.key !== "Escape" || isSaving) return;
         // What was written stays for when it is opened again.
         event.stopPropagation();
-        onClose();
+        close();
       }}
     >
       <StateMark state={shownItemState("planned", now.kind)}>{""}</StateMark>
@@ -242,6 +266,20 @@ export function NewLine({
               </option>
             ))}
           </select>
+          {now.parent && (
+            <Belongs
+              words="part of"
+              name={now.parent.name}
+              onOff={() => write({ parent: undefined })}
+            />
+          )}
+          {now.changes && (
+            <Belongs
+              words="changes"
+              name={now.changes.name}
+              onOff={() => write({ changes: undefined })}
+            />
+          )}
           <WhereNewGoes where={where} place={now} onChange={write} />
         </div>
         {(trouble || (isWaiting && placeError)) && (
@@ -259,7 +297,7 @@ export function NewLine({
               disabled={isAdding}
               onClick={() => {
                 // An Enter was for the words that stood there.
-                setWaiting(false);
+                setWaitingFor("");
                 turnNewDrafts();
                 field.current?.focus();
               }}
@@ -316,7 +354,7 @@ export function NewLine({
         <Button
           onClick={(event) => {
             // The second press of a double click was not meant for this.
-            if (event.detail < 2) onClose();
+            if (event.detail < 2) close();
           }}
         >
           Close
@@ -325,3 +363,21 @@ export function NewLine({
     </section>
   );
 }
+
+/** What it belongs to already, as it was asked for there. */
+const Belongs = ({
+  words,
+  name,
+  onOff,
+}: {
+  words: string;
+  name: string;
+  onOff: () => void;
+}) => (
+  <span className="new-line-belongs">
+    {words} <strong>{name}</strong>
+    <IconButton label={`Not: ${words} ${name}`} onClick={onOff}>
+      ×
+    </IconButton>
+  </span>
+);
