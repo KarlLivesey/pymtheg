@@ -270,11 +270,20 @@ test("what changed in a record is told by what each field is, and what has no wo
       "It calls “g”, which is not found any more, or there twice.",
       "perhaps",
     ]);
-    // The text of a document is all of it.
-    assert.deepEqual(
-      says(version("heading:a", "Use\nit"), version("heading:a", "Use it")),
-      ["Only its line breaks and spaces are different."],
-    );
+    // The text of a document is all of it, that of a type is not.
+    const text = (kind, data) => {
+      const { entity, ...rest } = version(`${kind}:a`, data);
+      return { entity: { ...entity, kind }, ...rest };
+    };
+    const lines = "Only its line breaks and spaces are different.";
+    for (const [kind, more] of [
+      ["heading", []],
+      ["type", ["perhaps"]],
+    ])
+      assert.deepEqual(says(text(kind, "Use\nit"), text(kind, "Use it")), [
+        lines,
+        ...more,
+      ]);
     // When it was looked at is no change of it.
     assert.deepEqual(
       says(record({}), record({ linkReviewRevision: "two" })),
