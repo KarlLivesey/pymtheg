@@ -611,6 +611,22 @@ op give() -> Nat ensures result > 4; rule first(xs: List<Nat>) -> Nat requires x
       "if n > 2 { parallel { call above(n); } }",
       0,
     ],
+    // Over nothing nothing is asked, and what is gone through is not empty.
+    [
+      "let ys: List<Nat> = []; assert all(y in ys, y == first(ys)); for y in ys { call above(ys[0]); }",
+      "let ys: List<Nat> = []; parallel { branch { assert all(y in ys, y == first(ys)); } branch { call need(true); } } parallel for y in ys { call above(ys[0]); }",
+      0,
+    ],
+    [
+      "assert all(x in xs, x == first(xs)); for x in xs { call need(xs.count > 0); }",
+      "parallel { branch { assert all(x in xs, x == first(xs)); } branch { call need(true); } } parallel for x in xs { call need(xs.count > 0); }",
+      0,
+    ],
+    [
+      "assert all(x in xs, n == first([])); assert all(i in 3, first([]) == i);",
+      "parallel { branch { assert all(x in xs, n == first([])); } branch { assert all(i in 3, first([]) == i); } }",
+      2,
+    ],
     // What a call promises holds after the block, and so does what was known.
     [
       "let k = 5; call give() as x; call above(x); call above(k);",

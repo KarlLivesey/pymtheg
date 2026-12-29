@@ -91,8 +91,11 @@ export function checkExpression(
   }
   if (e.kind === "quantifier") {
     checkExpression(scope, e.binder.size, env);
-    const each = new Map(env);
-    bindFact(each, e.binder.name, e.binder.span);
+    const { name, size, span } = e.binder;
+    const each = roundOf(ir, env, name, size, { body: [], span });
+    if (!each) return;
+    if (!surelyRuns(roundsOf(ir, size, env)))
+      each.set(conditionalPath, unknown);
     checkExpression(scope, e.body, each);
     return;
   }
@@ -241,6 +244,17 @@ export function checkReturn(
       );
   }
 }
+/** How many rounds there are over `count`: its value, or how much it holds. */
+function roundsOf(ir: ProjectIR, count: Expr, env: Facts): Fact {
+  const type = ir.info.get(nodeKey(count.span))?.type;
+  return type?.kind === "primitive" && type.name === "Nat"
+    ? fact(ir, count, env)
+    : (sizeFact(ir, count, env)?.fact ?? unknown);
+}
+const surelyRuns = (
+  rounds: Fact,
+): rounds is Fact & { kind: "integer"; min: bigint } =>
+  rounds.kind === "integer" && rounds.min !== null && rounds.min > 0n;
 /** What is known in a round over `count`, which is held as `name`; null where
  * there is none. */
 function roundOf(
@@ -252,34 +266,35 @@ function roundOf(
 ): Facts | null {
   const child = new Map(env),
     type = ir.info.get(nodeKey(count.span))?.type;
+  const rounds = roundsOf(ir, count, env),
+    max = rounds.kind === "integer" ? rounds.max : null;
+  if (max !== null && max <= 0n) return null;
   let value: Fact = unknown;
-  if (type?.kind === "list") {
-    if (count.kind === "list" && !count.items.length) return null;
-    const { element } = type;
-    if (element.kind === "primitive")
-      value = typeFact({ name: element.name, args: [], span: count.span });
-  } else if (type?.kind === "primitive" && type.name === "Nat") {
-    const known = fact(ir, count, env),
-      max = known.kind === "integer" ? known.max : null;
-    if (max !== null && max <= 0n) return null;
+  if (type?.kind === "list" && type.element.kind === "primitive")
+    value = typeFact({ name: type.element.name, args: [], span: count.span });
+  else if (type?.kind === "primitive" && type.name === "Nat")
     value = {
       kind: "integer",
       min: 0n,
       max: max !== null ? max - 1n : null,
-      ...(known.assumptions ? { assumptions: known.assumptions } : {}),
+      ...(rounds.assumptions ? { assumptions: rounds.assumptions } : {}),
     };
-  }
   bindFact(child, name, span, value);
-  // `for i in n` (a name or a field path): i < n, the count when the loop
-  // began. A body that assigns n's value (`xs = []` for `xs.count`) leaves no
-  // such bound on what n names later.
+  // Of a name or a field path more is known: `for i in n` has i < n, and what
+  // `for x in xs` goes through is not empty. A body that gives it another
+  // value (`xs = []`) leaves nothing of that for what it names later.
   const counted = fieldPathsAsNames(count);
   if (
-    type?.kind === "primitive" &&
     counted.kind === "name" &&
     !assignedNames(body).has(counted.name.split(".")[0]!)
-  )
-    relateBelow(child, name, counted.name);
+  ) {
+    if (type?.kind === "primitive") relateBelow(child, name, counted.name);
+    else if (type?.kind === "list") {
+      const held = `${counted.name}.count`;
+      const min = surelyRuns(rounds) ? rounds.min : 1n;
+      child.set(held, { ...env.get(held), kind: "integer", min, max });
+    }
+  }
   return child;
 }
 /** A `parallel` block: each call and each branch begins with what is known
