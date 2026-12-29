@@ -1,5 +1,34 @@
 # Changes
 
+## 0.9.38
+
+A flow in Studio now reads as numbered sentences. And if you drop a record from the open version, unfinished work that depends on it says so.
+
+Upgrading from 0.9.37 does not change your planning database, and your code is not indexed again.
+
+### What's new
+
+- In Designs, "Blocks" is now "Steps". A flow reads as numbered sentences, such as "Call capture with key, and keep what comes back as result". Only the step you choose shows what you can change (#2968).
+- Choose "Decide it" on an open question, then choose the step to put in its place. One Undo takes it back (#2968).
+- Findings appear at the step they concern, or above the steps if they belong to none. A summary at the top says how the design stands (#2968).
+- Move a step up or down with Alt and the up or down arrow (#2968).
+- If you drop a record from the open version, unfinished records in that version that depend directly on it say why it was dropped and what you can do. Home sums them up. Agents get the details in `read_architecture`, under `work` (#2966).
+
+### Where things are in Steps
+
+- The results start closed. "Show the results" opens them beside the steps, where there is room (#2968).
+- Flows come first. Open a definition below them to change a data shape, a resource or a machine (#2968).
+- "Change its inputs, output and rules" under a flow is where you change its budgets and add cancellation steps (#2968).
+- "View text" shows the exact text of a step. "Add to this design" is at the bottom (#2968).
+
+### Fixes
+
+- In a very large plan, a save could wait more than a second while Studio compared the plan with the code (#2966).
+- If Studio was busy for more than five seconds, a request that came meanwhile could fail as if Studio were not running (#2967).
+- If you removed the code index while Studio was open, it went on showing the old code (#2966).
+- If Studio could not finish the "Needs attention" list, it could show the wrong records until something changed (#2966).
+- Undo and Redo work again when you return to a file after looking at another one (#2968).
+
 ## 0.9.37
 
 Trace now shows the steps that lead to a broken rule together, so you can see what changed along the way. And `pymtheg check` no longer accepts some budgets that can be exceeded.
