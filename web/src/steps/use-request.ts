@@ -13,17 +13,11 @@ export function useRequest({ structure }: BlockCards) {
   const request = async (
     make: (doc: BlockDocument, signal: AbortSignal) => Promise<string | null>,
     target?: FocusTarget,
-    format?: boolean,
   ): Promise<true | undefined> => {
     if (underWay.current) return undefined;
     const { signal } = (underWay.current = new AbortController());
     try {
-      return await structure(
-        (doc) => make(doc, signal),
-        target,
-        format,
-        signal,
-      );
+      return await structure((doc) => make(doc, signal), target, signal);
     } finally {
       underWay.current = null;
     }

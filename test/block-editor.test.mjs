@@ -9,12 +9,15 @@ import { typecheck } from "../dist/semantic/core.js";
 import { analyseFile } from "../dist/analysis/index.js";
 import { describeBlocks } from "../dist/studio/block-model.js";
 import {
+  addCancellation,
   appendCallOutcome,
   applyBlockEdit,
   blockDocumentSchema,
   insertBlock,
   moveBlock,
+  putStep,
   replaceBlockField,
+  withoutStep,
 } from "../dist/studio/block-document.js";
 import { callableSnippet } from "../dist/studio/completion.js";
 import { sentenceText } from "../dist/reporting/sentence.js";
@@ -254,6 +257,121 @@ test("adding and reordering steps keep comments, unrelated source and the final 
       }),
     /source changed/,
   );
+});
+
+test("an edit in Steps changes its own place only, written as the lines around it", () => {
+  const lines = [
+    "op ask() -> Bool;",
+    "flow main() -> Unit {",
+    "    call ask() as sure; // first",
+    '    unknown "What then?";',
+    "    // why it ends",
+    "    return unit;",
+    "}",
+    "flow none() -> Unit { }",
+    "flow one() -> Unit { call ask(); }",
+    "rule odd() -> Bool =",
+    "      true;",
+    "",
+  ];
+  const [open, then] = [`unknown "How often?"`, `unknown "What each time?";`],
+    repeat = `for i in ${open} {\n  ${then}\n}`,
+    repeated = [`for i in ${open} {`, `    ${then}`, "}"],
+    set = (all, by = "    ") => all.map((line) => by + line);
+  for (const end of ["\n", "\r\n"]) {
+    const text = lines.join(end),
+      doc = model(text),
+      part = (name) =>
+        doc.blocks.find(({ title }) => title === name).sections[0],
+      main = part("main"),
+      [call, question] = main.blocks;
+    for (const [kind, found, at, gone, ...put] of [
+      [
+        "added before the way out",
+        insertBlock(text, main, repeat),
+        4,
+        0,
+        ...set(repeated),
+      ],
+      [
+        "a question decided",
+        putStep(text, main, repeat, question),
+        3,
+        1,
+        ...set(repeated),
+      ],
+      ["removed", withoutStep(text, question), 3, 1],
+      [
+        "removed, and its note stays",
+        withoutStep(text, call),
+        2,
+        1,
+        "    // first",
+      ],
+      [
+        "what follows an answer",
+        appendCallOutcome(doc, call, "decide"),
+        3,
+        0,
+        ...set([
+          "if sure {",
+          '    unknown "What happens when yes?";',
+          "} else {",
+          '    unknown "What happens when no?";',
+          "}",
+        ]),
+      ],
+      [
+        "cancellation",
+        addCancellation(doc, {
+          ...doc.blocks.find(({ title }) => title === "main"),
+          canAddCancellation: true,
+        }),
+        6,
+        1,
+        "} on cancel {",
+        '    unknown "How are resources settled if cancelled?";',
+        "}",
+      ],
+      [
+        "the first of all",
+        insertBlock(text, part("none"), repeat),
+        7,
+        1,
+        "flow none() -> Unit {",
+        ...set(repeated),
+        "}",
+      ],
+      [
+        "in one line",
+        insertBlock(text, part("one"), repeat),
+        8,
+        1,
+        `flow one() -> Unit { call ask(); ${repeated.map((one) => one.trim()).join(" ")} }`,
+      ],
+    ])
+      assert.deepEqual(
+        found.split(end),
+        lines.toSpliced(at, gone, ...put),
+        kind,
+      );
+  }
+});
+
+test("a new line ends as the one beside it, in a file that has both ways", () => {
+  const text =
+    'flow a() -> Unit {\r\n  unknown "one";\r\n}\nflow b() -> Unit {\n  unknown "two";\n}\r\n';
+  for (const [i, end] of [
+    [0, "\r\n"],
+    [1, "\n"],
+  ]) {
+    const { sections } = model(text).blocks[i],
+      last = i ? '"two";\n' : '"one";\r\n';
+    assert.equal(
+      insertBlock(text, sections[0], 'unknown "more";'),
+      text.replace(last, `${last}  unknown "more";${end}`),
+    );
+  }
 });
 
 test("incomplete source is shown as incomplete, never as an empty design", () => {

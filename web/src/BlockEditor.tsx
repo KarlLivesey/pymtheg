@@ -302,8 +302,8 @@ export function BlockEditor(props: BlockEditorProps) {
   async function structure(
     make: (doc: BlockDocument) => string | Promise<string | null>,
     target?: FocusTarget,
-    format = true,
     signal?: AbortSignal,
+    format = false,
   ) {
     const doc = docRef.current;
     if (!doc || !editable || structureActive.current) return;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
 import type { LineParts, Sentence } from "../reporting/sentence.js";
+import { placesIn, putInto } from "../editing/places.js";
 import { numericRangeSchema } from "./range-data.js";
 
 const range = z.object({
@@ -302,58 +303,54 @@ export const putStep = (
   over: DesignBlock | undefined,
 ) =>
   over
-    ? applyBlockEdit(text, {
-        span: over.span,
-        expected: text.slice(over.span.start, over.span.end),
-        insert: source,
-      })
+    ? putInto(
+        text,
+        stepsIn(text, section).places.instead(
+          over.span.start,
+          over.span.end,
+          source,
+        ),
+      )
     : insertBlock(text, section, source);
+/** How the steps of a part are set in. */
+function stepsIn(text: string, { span, blocks }: BlockSection) {
+  const { indentAt, lineIndent } = placesIn(text),
+    outer = lineIndent(span.start),
+    own = blocks.map((one) => indentAt(one.span.start)).find(Boolean),
+    step =
+      own?.startsWith(outer) && own !== outer
+        ? own.slice(outer.length)
+        : undefined,
+    places = placesIn(text, step);
+  return { places, indent: own ?? outer + places.step };
+}
 export function insertBlock(
   text: string,
   section: BlockSection,
   source: string,
 ): string {
-  if (text[section.span.start] !== "{" || text[section.span.end - 1] !== "}")
+  const { span, blocks } = section;
+  if (text[span.start] !== "{" || text[span.end - 1] !== "}")
     throw Error("Check the current source before adding a step.");
-  const last = section.blocks.at(-1);
-  if (last && (last.kind === "return" || last.kind === "propagate")) {
-    // Keep leading notes with the exit, matching the block reordering policy.
-    const at = section.blocks.at(-2)?.span.end ?? section.span.start + 1;
-    const line = text.lastIndexOf("\n", last.span.start - 1) + 1;
-    const indent =
-      /^[ \t]*/.exec(text.slice(line, last.span.start))?.[0] || "  ";
-    return applyBlockEdit(text, {
-      span: { start: at, end: at },
-      expected: "",
-      insert:
-        "\n" +
-        source
-          .split("\n")
-          .map((s) => indent + s)
-          .join("\n") +
-        "\n",
-    });
-  }
-  const close = section.span.end - 1;
-  const lineStart = text.lastIndexOf("\n", close - 1) + 1;
-  const closingIndent = text.slice(lineStart, close);
-  const standalone = /^\s*$/.test(closingIndent);
-  const indent = standalone ? closingIndent : "";
-  const at = standalone ? lineStart : close;
-  const insert =
-    (standalone ? "" : "\n") +
-    source
-      .split("\n")
-      .map((line) => indent + "  " + line)
-      .join("\n") +
-    "\n" +
-    (standalone ? "" : indent);
-  return applyBlockEdit(text, {
-    span: { start: at, end: at },
-    expected: "",
-    insert,
-  });
+  const { places, indent } = stepsIn(text, section),
+    last = blocks.at(-1);
+  // Notes that lead to the way out stay with it, as they do where one moves it.
+  if (last?.kind === "return" || last?.kind === "propagate")
+    return putInto(
+      text,
+      places.after(blocks.at(-2)?.span.end ?? span.start + 1, indent, source),
+    );
+  const isEmpty = !text.slice(span.start + 1, span.end - 1).trim();
+  return putInto(
+    text,
+    isEmpty
+      ? places.between(span.start, span.end, source)
+      : places.beforeEnd(span.end, indent, source),
+  );
 }
+/** The text without a step. */
+export const withoutStep = (text: string, { span }: DesignBlock): string =>
+  putInto(text, placesIn(text).without(span.start, span.end));
 /** Leading notes travel with the following step; final notes stay in the section. */
 export function moveBlock(
   text: string,
@@ -415,21 +412,11 @@ export function appendCallOutcome(
       payload = `returnedValue${suffix++}`;
     source = `match ${result.binding} {\n${result.outcomes.map((outcome) => `  ${outcome.tag}${outcome.payload ? `(${payload})` : ""} => {\n    unknown ${JSON.stringify(`What should happen for ${outcome.tag}?`)};\n  }`).join("\n")}\n}`;
   }
-  const line = document.text.lastIndexOf("\n", block.span.start - 1) + 1;
-  const indentation =
-    /^[ \t]*/.exec(document.text.slice(line, block.span.start))?.[0] || "  ";
-  return applyBlockEdit(document.text, {
-    span: { start: block.span.end, end: block.span.end },
-    expected: "",
-    insert:
-      "\n" +
-      source
-        .split("\n")
-        .map((s) => indentation + s)
-        .join("\n") +
-      "\n" +
-      indentation,
-  });
+  const places = placesIn(document.text);
+  return putInto(
+    document.text,
+    places.after(block.span.end, places.lineIndent(block.span.start), source),
+  );
 }
 
 export function addResourceStep(
@@ -475,10 +462,13 @@ export function addCancellation(
     throw Error(
       "This component already has cancellation steps, or cannot declare them.",
     );
-  return applyBlockEdit(document.text, {
-    span: { start: block.span.end, end: block.span.end },
-    expected: "",
-    insert:
-      '\n on cancel {\n  unknown "How are resources settled if cancelled?";\n}',
+  const { text } = document,
+    { end } = block.span,
+    places = placesIn(text);
+  // It goes on in the line in which the steps end.
+  return putInto(text, {
+    start: end,
+    end,
+    put: ` ${places.lines('on cancel {\n  unknown "How are resources settled if cancelled?";\n}', places.lineIndent(end), end)}`,
   });
 }

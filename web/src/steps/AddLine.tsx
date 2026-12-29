@@ -100,7 +100,6 @@ function LineForm({
         ),
       // What it begins with nobody was asked: that is there to be changed.
       { blockId: target, isLast: kind === "state" },
-      false,
     );
     if (isDone) onLeave(false);
   };
@@ -253,7 +252,6 @@ function ChangeForm({
           signal,
         ),
       { blockId: event.id, isLast: true },
-      false,
     );
     if (isDone) onLeave(false);
   };
