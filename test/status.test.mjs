@@ -187,7 +187,7 @@ test("what is said of a run is never stronger than what it did", () => {
   // A run that was stopped says so beside what it had found.
   const stopped = emptyReport("verify");
   stopped.session.state = "Cancelled";
-  stopped.diagnostics = [{ severity: "error" }];
+  stopped.diagnostics = [{ severity: "error", span: { file: "m.pym" } }];
   assert.equal(
     spoken(standingWords(standing(stopped)).found),
     stoppedAt + "Until then it found one thing to put right.",
@@ -228,7 +228,12 @@ test("what is said of a run is never stronger than what it did", () => {
   );
   // Several of one title are one row of the list, and so one thing here; that
   // somebody stopped the check is nothing it found.
-  const found = (code, severity = "warning") => ({ code, severity });
+  const span = (file) => ({ file, start: 0, end: 1 });
+  const found = (code, severity = "warning") => ({
+    code,
+    severity,
+    span: span("m.pym"),
+  });
   const twice = emptyReport("verify");
   twice.session.state = "Cancelled";
   twice.diagnostics = [
@@ -242,14 +247,13 @@ test("what is said of a run is never stronger than what it did", () => {
   // What is found in a file that uses the one that was checked counts there.
   // Of one that was only met on the way nothing is said, also not that
   // nothing is wrong.
-  const span = (file) => ({ file, start: 0, end: 1 });
   const wide = emptyReport("check");
   wide.snapshot.files = ["m.pym", "caller.pym", "met.pym"].map((file) => ({
     file,
     hash: "",
     text: "",
   }));
-  wide.diagnostics = [{ ...found("W001"), span: span("m.pym") }];
+  wide.diagnostics = [found("W001")];
   const codesIn = (file) => foundIn(wide, file)?.map(({ code }) => code);
   assert.deepEqual([codesIn("m.pym"), codesIn("met.pym")], [["W001"], []]);
   wide.consumers = {
@@ -272,8 +276,8 @@ test("what is said of a run is never stronger than what it did", () => {
     tried + " Two things are worth a look.",
   );
   // An error that tells of a broken property is one fault, not two.
-  const error = { severity: "error" };
-  report.diagnostics = [error, { severity: "warning" }];
+  const error = found("B010", "error");
+  report.diagnostics = [error, found("W001")];
   report.results = [
     property("finite_model_check", "complete", "counterexample", {
       diagnostics: [error],

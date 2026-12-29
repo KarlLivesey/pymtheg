@@ -8,6 +8,27 @@ import {
   type Span,
 } from "./identity.js";
 
+/** The input with the most values to try. */
+export interface Widest {
+  name: string;
+  values: number;
+}
+/** Why a flow or machine cannot be tried out: the operation that works outside
+ * of the design; more states, or more ways to put its inputs together, than
+ * are gone through; an input, or what an operation gives back, that alone would
+ * be put together out of so many parts, before a condition is looked at; or that something it is made of is wrong or open. */
+export type Untried =
+  | { operation: string }
+  /** `hasLoops`: no input has more than one value, and it has loops. */
+  | { states: number; widest?: Widest; hasLoops?: true }
+  | { inputs: number; widest?: Widest }
+  | { things: number; of: string; isGivenBack: boolean }
+  | { isUnsettled: true };
+interface NotTried {
+  kind: "not-tried";
+  name: string;
+  because: Untried | { reason: string };
+}
 /** What a finding is about, as data, by its code: what a person reads is made
  * of it (reporting/explain-about.ts). It holds only what the finder knows, each
  * part true wherever it is given; what is not known is left out. The message is
@@ -31,13 +52,7 @@ interface AboutByCode {
     then: { name: string; value: string | boolean }[];
   };
   B018:
-    | {
-        kind: "not-tried";
-        name: string;
-        /** The operation that works outside of the design, or the reason in
-         * words. */
-        because: { operation: string } | { reason: string };
-      }
+    | NotTried
     | {
         kind: "stops-at";
         name: string;
@@ -86,6 +101,49 @@ interface AboutByCode {
     work: string;
   };
   U001: { kind: "undecided"; what: string };
+  N002:
+    | {
+        kind: "not-declared";
+        name: string;
+        /** One that is declared and is written much like it. */
+        near?: string;
+        /** Another file that was read and has what is looked for under that
+         * name, as an import here has to write it. */
+        file?: string;
+      }
+    | { kind: "declared-often"; name: string; times: number }
+    /** A member of a type that holds a value, written without one. */
+    | { kind: "needs-value"; name: string; type?: string }
+    /** It may be in a text that cannot be read. */
+    | { kind: "not-found-yet"; name: string };
+  K006: {
+    kind: "not-compared";
+    name: string;
+    metric: string;
+    allowed: string;
+    /** What the check counts, where it can count all of it. */
+    work?: string;
+    /** Sizes in it that nothing bounds. */
+    open: string[];
+    /** Those that only their type bounds, which the count does not take. */
+    byType?: { name: string; most: string }[];
+  };
+  B001: NotTried;
+  E002: {
+    kind: "effect-not-named";
+    name: string;
+    isRule: boolean;
+    effect: string;
+    /** The operation that has it, where another is called for it. */
+    from?: string;
+  };
+  L003: {
+    kind: "file-left-out";
+    file: string;
+    because: string;
+    /** Some of it was read, and what was found there counts. */
+    isPart?: true;
+  };
   P002: {
     kind: "not-read";
     /** The first and the last line of what was left out for it. */
@@ -121,6 +179,9 @@ export type AboutFor<C extends string> = C extends keyof AboutByCode
   : never;
 export interface Finding extends PlainFinding {
   about?: FindingAbout;
+  /** It rests on a declaration in which something is wrong. Whether it is
+   * still there when that is mended is not known. */
+  follows?: true;
 }
 export function finding<C extends string>(
   code: C,

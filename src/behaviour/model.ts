@@ -24,7 +24,9 @@ import {
   type FlowGraph,
   type FlowScope,
 } from "./flow.js";
-import { hash, hashPartsOf, type Span, json } from "../shared/identity.js";
+import { hash, hashPartsOf, json, type Span } from "../shared/identity.js";
+import type { Untried } from "../shared/finding.js";
+import { FlowUnsupported } from "./flow-program.js";
 import { checkedMachine } from "./machine-data.js";
 import { composeMachine, declaredEvents } from "./machine-compose.js";
 import {
@@ -82,7 +84,7 @@ function flowModelHash(model: GeneratedModel): string {
 }
 export type Preflight =
   | { kind: "supported"; model: GeneratedModel }
-  | { kind: "unsupported" | "incomplete"; reasons: string[] };
+  | { kind: "unsupported" | "incomplete"; reasons: string[]; why?: Untried };
 export function initial(m: Machine): State {
   return Object.fromEntries(
     m.states.map((s) => [s.name, evaluate(s.init, {})]),
@@ -178,6 +180,7 @@ export function lower(
     return {
       kind: "incomplete",
       reasons: ["Entry depends on a hole, parse error or typing error"],
+      why: { isUnsettled: true },
     };
   if (d.kind === "flow") {
     try {
@@ -209,7 +212,12 @@ export function lower(
       lowered.model.hash = flowModelHash(lowered.model);
       return lowered;
     } catch (error) {
-      return { kind: "incomplete", reasons: [String(error)] };
+      return {
+        kind: "incomplete",
+        reasons: [String(error)],
+        ...(error instanceof FlowUnsupported &&
+          error.why && { why: error.why }),
+      };
     }
   }
   // The only other entry kind.

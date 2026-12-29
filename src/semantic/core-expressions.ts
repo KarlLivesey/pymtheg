@@ -11,7 +11,7 @@ import {
   differenceKey,
   withFloors,
   floorKey,
-  hint,
+  notDeclared,
   lookup,
   resolve,
   type CheckContext,
@@ -29,6 +29,7 @@ import {
   resourceResult,
   substitute,
   typeKey,
+  typeName,
   variants,
   type Type,
 } from "./core-types.js";
@@ -64,7 +65,9 @@ function methodTarget(
   }
   const direct =
     decl?.kind === "type"
-      ? lookup(ctx, `${decl.name}.${method}`, span, owner, "call", true)
+      ? lookup(ctx, `${decl.name}.${method}`, span, owner, "call", {
+          isQuiet: true,
+        })
       : undefined;
   if (direct) return direct;
   add(
@@ -474,13 +477,30 @@ export function expression(
         const vs = expected
           ? variants(ctx.ir, expected)
           : new Map<string, Type | null>();
-        if (vs.has(e.name) && vs.get(e.name) === null) t = expected!;
-        else
+        const held = vs.get(e.name);
+        if (held === null) t = expected!;
+        else if (held) {
+          t = expected!;
           add(
             ctx,
             "N002",
-            `Unknown value or variant ${e.name}${hint(ctx, e.name, [...env.keys(), ...vs.keys()])}`,
+            `Variant ${e.name} needs a value of ${typeName(held)}`,
             e.span,
+            variantOrigins(ctx, expected),
+            "error",
+            {
+              kind: "needs-value",
+              name: e.name,
+              ...(held.kind !== "error" && { type: typeName(held) }),
+            },
+          );
+        } else
+          notDeclared(
+            ctx,
+            "Unknown value or variant",
+            e.name,
+            e.span,
+            [...env.keys(), ...vs.keys()],
             variantOrigins(ctx, expected),
           );
       }
@@ -663,7 +683,9 @@ export function expression(
       break;
     }
     case "record": {
-      const d = lookup(ctx, e.name, e.span, owner);
+      const d = lookup(ctx, e.name, e.span, owner, "type", {
+        isWanted: (one) => one.kind === "type" && one.fields !== null,
+      });
       if (d?.kind !== "type" || d.fields === null) {
         if (d)
           add(ctx, "T005", `${e.name} is not a record type`, e.span, [d.span]);

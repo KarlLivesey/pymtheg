@@ -38,8 +38,25 @@ export function titlesOf(report: Report): (finding: Finding) => string {
   const explain = findingPresenter(report);
   return (finding) => explain({ ...finding, related: [] }).title;
 }
-/** That somebody stopped the check is a row, and nothing that it found. */
-export const isFound = ({ code }: Finding) => code !== "B130";
+/** What is no row of its own: it may follow from what is wrong, and something
+ * is wrong in the same file. Without that nobody would see it. */
+export function foldedOf({
+  diagnostics,
+  consumers,
+}: Pick<Report, "diagnostics" | "consumers">): (one: Finding) => boolean {
+  const wrong = new Set(
+    [...diagnostics, ...(consumers?.diagnostics ?? [])]
+      .filter(({ severity, follows }) => severity === "error" && !follows)
+      .map(({ span }) => span.file),
+  );
+  return ({ follows, span }) => !!follows && wrong.has(span.file);
+}
+/** What counts as found: the rows of the list, without the one that says that
+ * somebody stopped the check. */
+export function foundOf(report: Report): (one: Finding) => boolean {
+  const isFolded = foldedOf(report);
+  return (one) => one.code !== "B130" && !isFolded(one);
+}
 /** What a check found in a file, also where that is another that uses what was
  * checked; null where that one was only met on the way and nothing is known of
  * the rest of it. */

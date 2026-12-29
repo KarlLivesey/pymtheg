@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Shared state of one typecheck run and the name, type and diagnostic
 // helpers every checking phase uses.
+import { dirname, relative } from "node:path";
 import { nearbyName } from "../shared/names.js";
 import type { Decl, Expr, TypeDecl, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
@@ -8,6 +9,7 @@ import type { Snapshot } from "../language/project.js";
 import { finding, type Finding, type AboutFor } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
 import {
+  callable,
   compatible,
   implementsInterface,
   errorType,
@@ -181,16 +183,58 @@ export function add<C extends string>(
     finding(code, msg, span, severity, related, [], about),
   );
 }
-export function hint(
+/** Whether a file has another among all that it imports: that one cannot
+ * import it too. */
+function leadsTo(ctx: CheckContext, from: string, to: string): boolean {
+  const files = new Set([from]);
+  for (const file of files)
+    for (const imported of ctx.sourcesByFile.get(file)?.imports ?? [])
+      files.add(imported);
+  return files.has(to);
+}
+/** Nothing is called so there. One that is close is named, and another file
+ * that was read where all that is called so there and elsewhere is one, and is
+ * what is looked for: `isWanted`; without it only a name of this place would
+ * do. */
+export function notDeclared(
   ctx: CheckContext,
+  what: string,
   name: string,
-  candidates: Iterable<string>,
+  span: Span,
+  candidates: Iterable<string> = [],
+  related: Span[] = [],
+  isWanted?: (d: Decl) => boolean,
 ) {
-  if (ctx.nameHintBudget <= 0) return "";
-  const limit = Math.min(128, ctx.nameHintBudget);
+  const limit = Math.max(0, Math.min(128, ctx.nameHintBudget));
   ctx.nameHintBudget -= limit;
-  const match = nearbyName(name, candidates, limit);
-  return match ? `; did you mean ${match}?` : "";
+  const near = limit ? nearbyName(name, candidates, limit) : null;
+  const [other, ...others] = isWanted
+    ? ctx.ir.declarations.filter((d) => d.name === name)
+    : [];
+  const isToImport =
+    other &&
+    !others.length &&
+    other.span.file !== span.file &&
+    isWanted?.(other) &&
+    !leadsTo(ctx, other.span.file, span.file);
+  add(
+    ctx,
+    "N002",
+    `${what} ${name}${near ? `; did you mean ${near}?` : ""}`,
+    span,
+    related,
+    "error",
+    {
+      kind: "not-declared",
+      name,
+      ...(near && { near }),
+      ...(isToImport && {
+        file: relative(dirname(span.file), other.span.file)
+          .split("\\")
+          .join("/"),
+      }),
+    },
+  );
 }
 export function lookup(
   ctx: CheckContext,
@@ -198,29 +242,54 @@ export function lookup(
   span: Span,
   owner: Decl,
   kind: Edge["kind"] = "type",
-  quiet = false,
+  {
+    isQuiet = false,
+    isWanted = (d) =>
+      kind === "type"
+        ? !callable(d) && d.kind !== "machine"
+        : kind === "assumption"
+          ? d.kind === "machine"
+          : kind === "rule"
+            ? d.kind === "rule"
+            : callable(d),
+  }: {
+    isQuiet?: boolean;
+    /** What would do here, where that is less than the kind says. */
+    isWanted?: (d: Decl) => boolean;
+  } = {},
 ): Decl | undefined {
   function* candidates() {
     if (kind === "type")
       yield* ["Int", "Nat", "Bool", "String", "Unit", "List", "Result"];
-    yield* ctx.visible.get(span.file)?.keys() ?? [];
+    for (const [other, ds] of ctx.visible.get(span.file) ?? [])
+      if (ds.some(isWanted)) yield other;
   }
   const ds = ctx.visible.get(span.file)?.get(name) ?? [];
   if (ds.length !== 1) {
-    if (!quiet)
+    const unread = ctx.visibleSyntax.get(span.file) ?? [];
+    if (isQuiet) return undefined;
+    if (ds.length)
       add(
         ctx,
         "N002",
-        ds.length
-          ? `Ambiguous name ${name}`
-          : ctx.visibleSyntax.get(span.file)?.length
-            ? `Cannot resolve ${name} while visible source has syntax errors. Fix the related syntax error first, then check this name again.`
-            : `Unknown name ${name}${hint(ctx, name, candidates())}`,
+        `Ambiguous name ${name}`,
         span,
-        ds.length
-          ? ds.map((d) => d.span)
-          : (ctx.visibleSyntax.get(span.file) ?? []),
+        ds.map((d) => d.span),
+        "error",
+        { kind: "declared-often", name, times: ds.length },
       );
+    else if (unread.length)
+      add(
+        ctx,
+        "N002",
+        `Cannot resolve ${name} while visible source has syntax errors. Fix the related syntax error first, then check this name again.`,
+        span,
+        unread,
+        "error",
+        { kind: "not-found-yet", name },
+      );
+    else
+      notDeclared(ctx, "Unknown name", name, span, candidates(), [], isWanted);
     return undefined;
   }
   const d = ds[0]!;

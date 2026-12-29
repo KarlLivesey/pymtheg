@@ -240,10 +240,7 @@ function flowLoweringNotes(
         {
           kind: "not-tried",
           name: d.name,
-          because:
-            refusal.operation === undefined
-              ? { reason: refusal.message }
-              : { operation: refusal.operation },
+          because: refusal.why ?? { reason: refusal.message },
         },
       ),
     );

@@ -145,6 +145,25 @@ test("one MCP session: source targets before an architecture store; discovery an
         "Here a Nat is needed, and this is a Bool",
       );
       assert.equal(details.items[0].location.line, 1);
+      // What is there only for another fault says so to an agent.
+      const resting = await call(client, "check_design", {
+        file: "main.pym",
+        buffers: {
+          "main.pym":
+            "op read() -> Unit cost calls exact 1; flow main() -> Unit budget calls <= 2 { call raed(); }",
+        },
+      });
+      const both = await call(client, "read_run", {
+        runId: resting.runId,
+        section: "findings",
+      });
+      assert.deepEqual(
+        both.items.map(({ code, follows }) => [code, follows]),
+        [
+          ["N002", undefined],
+          ["K006", true],
+        ],
+      );
       assert.ok(
         details.items[0].relatedLocations[0].excerpt.includes("op save"),
       );

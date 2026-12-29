@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import {
   countRows,
   foundIn,
-  isFound,
+  foundOf,
   titlesOf,
 } from "../../src/reporting/finding-list";
 import type { Report } from "../../src/reporting/report";
@@ -15,7 +15,9 @@ import { Button } from "./ui/Button";
 /** How many rows of the list are of this file; null where nothing is known. */
 function rowsIn(report: Report | null | undefined, path: string) {
   const here = report && foundIn(report, path);
-  return here ? countRows(here.filter(isFound), titlesOf(report)) : null;
+  return here
+    ? countRows(here.filter(foundOf(report)), titlesOf(report))
+    : null;
 }
 
 export function SourceLine({

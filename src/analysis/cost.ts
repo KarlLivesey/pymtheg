@@ -11,6 +11,7 @@ import {
 import { formatDuration } from "../language/lexer.js";
 import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import { implementationsOf } from "../semantic/core-interfaces.js";
+import { fieldPathType } from "../semantic/core-types.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/finding.js";
 import { compareBudget, budgetLimits } from "./budget.js";
@@ -20,7 +21,8 @@ export type Cost =
   /** `ms`: a time as the design states one, and no count of something. */
   | { kind: "constant"; value: bigint; ms?: true }
   | { kind: "variable"; name: string }
-  | { kind: "unknown"; reason: string }
+  /** `isWrong`: for a fault in what it is of. */
+  | { kind: "unknown"; reason: string; isWrong?: true }
   | { kind: "add" | "multiply" | "maximum"; terms: Cost[] };
 export const constant = (value: bigint, isTime = false): Cost => ({
   kind: "constant",
@@ -153,6 +155,17 @@ export function evaluate(
 }
 /** The binding that counts every value sent on `channel` so far. */
 const sentSoFar = (channel: string) => `\0sent ${channel}`;
+const restsOnWrong = (c: Cost): boolean =>
+  c.kind === "unknown"
+    ? !!c.isWrong
+    : "terms" in c && c.terms.some(restsOnWrong);
+/** The names in it, each once. */
+const namesIn = (c: Cost): string[] =>
+  c.kind === "variable"
+    ? [c.name]
+    : "terms" in c
+      ? [...new Set(c.terms.flatMap(namesIn))]
+      : [];
 const containsUnknown = (c: Cost): boolean =>
   c.kind === "unknown" || ("terms" in c && c.terms.some(containsUnknown));
 /** Sizes a branch or loop body reassigns are no longer known after it. */
@@ -374,7 +387,11 @@ export function analyseCosts(
       };
     if (blocked.has(d.id))
       return {
-        cost: { kind: "unknown", reason: `incomplete ${d.name}` },
+        cost: {
+          kind: "unknown",
+          reason: `incomplete ${d.name}`,
+          isWrong: true,
+        },
         upper: true,
         assumptions: [],
         path: [d.name],
@@ -980,9 +997,27 @@ export function analyseCosts(
           if (comparison.status === "unresolved") {
             const reason = `${d.name}: ${metric} budget ${display(constraint)} remains unresolved: ${comparison.reason}`;
             pendingBudgets.push(reason);
-            diagnostics.push(
-              finding("K006", reason, b.span, "warning", [], [d.name]),
-            );
+            const unbounded = namesIn(s.cost).filter(
+                (name) => !Object.hasOwn(bounds, name),
+              ),
+              byType = unbounded.flatMap((name) => {
+                const most = mostOfType(ir, d, name);
+                return most === undefined ? [] : { name, most };
+              });
+            diagnostics.push({
+              ...finding("K006", reason, b.span, "warning", [], [d.name], {
+                kind: "not-compared",
+                name: d.name,
+                metric,
+                allowed: display(constraint),
+                ...(!unknown && { work: display(s.cost) }),
+                open: unbounded.filter(
+                  (name) => !byType.some((one) => one.name === name),
+                ),
+                ...(byType.length && { byType }),
+              }),
+              ...(restsOnWrong(s.cost) && { follows: true as const }),
+            });
           }
           if (comparison.status === "exceeded")
             diagnostics.push(
@@ -1157,6 +1192,19 @@ function statedOverTimeout(d: Callable): Finding | null {
     [],
     [d.name],
   );
+}
+/** The most that the type of an input, or of a field of one, lets it be. */
+function mostOfType(
+  ir: ProjectIR,
+  d: Callable,
+  name: string,
+): string | undefined {
+  const [input, ...fields] = name.split("."),
+    param = d.params.find((p) => p.name === input);
+  const type =
+    param && fieldPathType(ir, ir.types.get(nodeKey(param.type.span)), fields);
+  if (type?.kind !== "primitive" || !type.range) return undefined;
+  return type.range.max.toString();
 }
 /** The largest value of each input a budget may assume: `bound p <= N`, and
  * `requires p <= N` (or `p < N`, or the mirrored form, also inside `&&`) on a

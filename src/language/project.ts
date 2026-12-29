@@ -14,7 +14,14 @@ import {
   checkedFileLimit,
   sourceFileByteLimit,
 } from "../shared/source-limits.js";
-import { resolve, dirname, extname, relative, isAbsolute } from "node:path";
+import {
+  basename,
+  dirname,
+  extname,
+  isAbsolute,
+  relative,
+  resolve,
+} from "node:path";
 import { finding, type Finding } from "../shared/finding.js";
 import { hash, identity } from "../shared/identity.js";
 import { parse } from "./parser.js";
@@ -240,13 +247,22 @@ export function loadProject(
       entries = new Set<string>(Object.keys(options.buffers ?? {}));
     let scannedBytes = 0,
       limited = false;
-    const warn = (file: string, reason: string) =>
+    /** `isPart`: some of it was read, and what was found there counts. */
+    const warn = (file: string, reason: string, isPart = false) =>
       diagnostics.push(
         finding(
           "L003",
           `Skipped from caller discovery: ${reason}`,
           { file, start: 0, end: 0 },
           "warning",
+          [],
+          [],
+          {
+            kind: "file-left-out",
+            file: basename(file),
+            because: reason,
+            ...(isPart && { isPart }),
+          },
         ),
       );
     const directories = [root];
@@ -325,6 +341,7 @@ export function loadProject(
       warn(
         root,
         "inventory limit reached; configure sources.include/exclude to narrow discovery",
+        true,
       );
     const queue = [...sources.keys()],
       seen = new Set(queue);
@@ -340,6 +357,7 @@ export function loadProject(
         warn(
           file,
           "syntax errors may hide declarations or dependencies; repair this file for complete caller discovery",
+          cached.result.declarations.length + cached.result.imports.length > 0,
         );
   }
   if (options.projectWide) {

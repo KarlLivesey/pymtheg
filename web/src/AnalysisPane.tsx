@@ -11,7 +11,7 @@ import {
 } from "react";
 import { standing, type Standing } from "../../src/reporting/standing";
 import type { Report } from "../../src/reporting/report";
-import { isFound, titlesOf } from "../../src/reporting/finding-list";
+import { foundOf, titlesOf } from "../../src/reporting/finding-list";
 import type { Finding } from "../../src/shared/finding";
 import type { Span } from "../../src/shared/identity";
 import type {
@@ -269,9 +269,10 @@ export function AnalysisPane({
   /** The first fault, or the first of what else is worth a look: in the open
    * file, if it has one, and what cannot be read before all else. */
   function firstOf(what: "error" | "other") {
-    const all = shown?.diagnostics.filter(
+    const isFound = shown && foundOf(shown),
+      all = shown?.diagnostics.filter(
         (one) =>
-          (one.severity === "error") === (what === "error") && isFound(one),
+          (one.severity === "error") === (what === "error") && isFound?.(one),
       ),
       // The head tells of one file that cannot be read: to that it leads.
       path =

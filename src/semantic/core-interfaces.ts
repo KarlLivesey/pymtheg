@@ -18,7 +18,9 @@ export function checkInterfaces(ctx: CheckContext): void {
   const conforming: [Impl, Decl & { kind: "interface" }][] = [];
   for (const d of ctx.ir.declarations) {
     if (d.kind !== "impl") continue;
-    const iface = lookup(ctx, d.interface, d.interfaceSpan, d);
+    const iface = lookup(ctx, d.interface, d.interfaceSpan, d, "type", {
+      isWanted: ({ kind }) => kind === "interface",
+    });
     const target = lookup(ctx, d.target, d.targetSpan, d);
     if (iface && iface.kind !== "interface")
       add(ctx, "T001", `${d.interface} is not an interface`, d.interfaceSpan, [

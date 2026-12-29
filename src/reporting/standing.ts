@@ -3,7 +3,7 @@
 // a look, what is not proven, and how far the rest was tried. No word here is
 // stronger than what the run did.
 import type { AnalysisResult, Report } from "./report.js";
-import { countRows, isFound } from "./finding-list.js";
+import { countRows, foundOf } from "./finding-list.js";
 import { linesFrom, listed, stoppedBy } from "./explain-about.js";
 import { capital, few } from "../shared/project-sentence.js";
 import type { Finding } from "../shared/finding.js";
@@ -127,7 +127,7 @@ export function standing(
     );
   const unread = unreadOf(diagnostics);
   // That it stopped is said by itself, and is nothing it found.
-  const rows = countRows(diagnostics.filter(isFound), titleOf);
+  const rows = countRows(diagnostics.filter(foundOf(report)), titleOf);
   return {
     ...(unread && { unread }),
     faults: rows.faults + untold.length,

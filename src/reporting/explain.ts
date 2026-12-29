@@ -137,26 +137,6 @@ export function findingPresenter(
           nextStep: `In a flow, use call ${expression} as result; then use result in later expressions. In a pure rule, move this operation to its caller and pass the value into the rule.`,
         };
     }
-    if (finding.code === "E002") {
-      const effect = finding.message.match(
-        /does not cover ([A-Za-z_][\w.]*)/,
-      )?.[1];
-      if (effect) {
-        const pure = finding.message.startsWith("Pure rule"),
-          name = finding.path?.[0];
-        help = {
-          title: pure
-            ? "This pure decision changes something"
-            : "A declared effect is missing",
-          why: pure
-            ? "Pure rules cannot perform service or resource effects."
-            : `This path can perform ${effect}, which its interface does not declare.`,
-          nextStep: pure
-            ? `Move the ${effect} work into an operation or flow; keep the rule pure.`
-            : `If this effect is intended, add ${effect} to effects(...)${name ? " on " + name : ""}. Otherwise remove the work that causes it. Ownership and cleanup still need their own checks.`,
-        };
-      }
-    }
     if (finding.code === "P002")
       help = {
         ...help,
@@ -182,14 +162,6 @@ export function findingPresenter(
     if (finding.code === "B001") {
       const examples = scenarioGuidance(finding);
       if (examples) help = examples;
-      const operation =
-        !examples &&
-        finding.message.match(/Operation (\w+) has external effects/)?.[1];
-      if (operation)
-        help = {
-          ...help,
-          nextStep: `For ${operation}, model request/effect/response with a protocol if they can interleave. Only if treating the call as one indivisible step is intended, add atomic before its semicolon; this is an environment assumption.`,
-        };
     }
     if (finding.code === "B010" && finding.message.startsWith("Invariant "))
       help = {

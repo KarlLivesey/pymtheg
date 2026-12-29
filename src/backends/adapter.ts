@@ -3,8 +3,8 @@ import type { PropertyVerdict } from "../behaviour/explore.js";
 import { searchSettingsDigest } from "./search-settings.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { readFile, stat } from "node:fs/promises";
-import { finding } from "../shared/finding.js";
-import { hash, json } from "../shared/identity.js";
+import { finding, type AboutFor } from "../shared/finding.js";
+import { hash, json, type Span } from "../shared/identity.js";
 import { exprChildren, type Expr } from "../language/ast.js";
 import { parseIntegerJson } from "../shared/integer-json.js";
 import { decodeUtf8 } from "../shared/text.js";
@@ -114,10 +114,14 @@ export async function runBackend(
   const d = entryDeclaration(ir, options.entry),
     id = d?.id ?? options.entry,
     span = d?.span ?? { file: ir.snapshot.sources[0]!.file, start: 0, end: 0 };
-  const failed = (
-    category: string,
+  const declaredAs = (name: string) =>
+    ir.declarations.filter((x) => x.name === name).map((x) => x.span);
+  const failed = <C extends string>(
+    category: C,
     message: string,
     completion: AnalysisResult["completion"] = "failed",
+    about?: AboutFor<C>,
+    related: Span[] = [],
   ): AnalysisResult[] => [
     result(ir, id + "/backend", "behaviour", {
       outcome: "inconclusive",
@@ -131,6 +135,9 @@ export async function runBackend(
           message,
           span,
           completion === "failed" ? "error" : "warning",
+          related,
+          [],
+          about,
         ),
       ],
       witnessValidation: "unvalidated",
@@ -165,6 +172,10 @@ export async function runBackend(
       "B001",
       plan.reasons.join("; "),
       plan.kind === "unsupported" ? "unsupported" : "incomplete",
+      plan.why && d
+        ? { kind: "not-tried", name: d.name, because: plan.why }
+        : undefined,
+      plan.why && "operation" in plan.why ? declaredAs(plan.why.operation) : [],
     );
   const model = plan.model;
   if (!sourceMappingValid(model, ir))
