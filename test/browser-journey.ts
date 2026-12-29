@@ -7,6 +7,8 @@ import { writeFileSync, renameSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { syncBuiltinESMExports } from "node:module";
+import threads from "node:worker_threads";
 import { isBrowserJourney } from "../scripts/test/files.ts";
 const file = process.argv[2];
 if (!file || !isBrowserJourney(file))
@@ -15,6 +17,14 @@ if (!file || !isBrowserJourney(file))
 // own: not the next journey's, nor that of whoever runs it.
 process.env.PYMTHEG_CONFIG_HOME ??= mkdtempSync(join(tmpdir(), "pym-config-"));
 const root = process.env.PYM_BROWSER_EVIDENCE_DIR;
+// Each worker's thread has the name of its file: gui-check.mjs tells which one
+// is left in a journey that does not end.
+threads.Worker = class extends threads.Worker {
+  constructor(of: string | URL, options?: threads.WorkerOptions) {
+    super(of, { name: basename(String(of)).slice(0, 15), ...options });
+  }
+};
+syncBuiltinESMExports();
 interface PageState {
   url: string;
   closed: boolean;
