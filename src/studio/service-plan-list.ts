@@ -99,19 +99,19 @@ export const doneStatuses = [
 const briefs: [kind: WorkIssue["kind"], brief: string][] = [
   ["linked-code", "its code changed"],
   ["plan-drift", "code and plan differ"],
-  ["broken-link", "a link leads nowhere"],
+  ["broken-link", "needs something that is not there any more"],
   ["stale-evidence", "evidence is out of date"],
   ["changed-target", "a linked record changed"],
   ["moved-target", "a linked record moved"],
   ["retitled-target", "a linked record was renamed"],
   ["diverged-target", "two copies differ"],
-  ["missing-evidence", "no evidence"],
+  ["missing-evidence", "nobody says how it was tried"],
   ["unknown-evidence", "evidence names no version that is kept"],
   ["unscoped-evidence", "evidence of what is not said"],
   ["unknown-link-review", "a link was never reviewed"],
   ["unresolved-type", "a type is not known"],
-  ["open-decision", "to be decided"],
-  ["open-question", "not answered"],
+  ["open-decision", "nobody has decided yet"],
+  ["open-question", "nobody has answered yet"],
   ["missing-criteria", "does not say when it is done"],
 ];
 // What the code says comes worst first by itself (`codeChecks`).

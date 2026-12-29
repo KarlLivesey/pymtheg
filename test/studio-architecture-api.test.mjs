@@ -2742,7 +2742,7 @@ test("a planning record shows its requirement links to code and their state afte
       const { items } = await ok("architecture/plan-list?view=" + view);
       const lines = items.filter((r) => r.id === "plan:R1");
       assert.equal(lines.length, 1);
-      assert.equal(lines[0].trouble.brief, "its code changed");
+      assert.match(lines[0].trouble.brief, /^its code \w+ changed$/);
     }
     // Several states are asked for as one: the rows and their count are of all.
     const standing = (...some) =>

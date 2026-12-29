@@ -64,6 +64,7 @@ export function sourcePlanningIssues(
       kind: z.infer<typeof workIssueSchema>["kind"],
       message: string,
       target = links[0]!.target,
+      brief?: string,
     ) => {
       const key = [entity.id, kind, target, message].join("\0");
       if (
@@ -71,7 +72,14 @@ export function sourcePlanningIssues(
         issues.length < (options.maxIssues ?? Infinity)
       ) {
         seenIssues.add(key);
-        issues.push({ id: entity.id, kind, origin, message, target });
+        issues.push({
+          id: entity.id,
+          kind,
+          origin,
+          message,
+          ...(brief && { brief }),
+          target,
+        });
       }
     };
     if (!precise)
@@ -98,7 +106,8 @@ export function sourcePlanningIssues(
     }
     for (const [id, expected] of Object.entries(expectations)) {
       const entry = entries.get(id),
-        file = id.slice("source:".length, id.lastIndexOf("#"));
+        file = id.slice("source:".length, id.lastIndexOf("#")),
+        part = id.slice(id.lastIndexOf("#") + 1);
       if (!entry) {
         if (
           unavailableRoot &&
@@ -117,6 +126,9 @@ export function sourcePlanningIssues(
             ? `Source ${id.slice("source:".length)} could not be resolved because source checking is incomplete.`
             : `Source ${id.slice("source:".length)} is no longer present in the checked project. Its saved snapshot is retained.`,
           id,
+          incomplete
+            ? undefined
+            : `needs ${part} of ${file}, which is not there any more`,
         );
       } else if (entry.modelStatus !== "checked") {
         add(
@@ -129,6 +141,7 @@ export function sourcePlanningIssues(
           "changed-target",
           `Source contract ${entry.symbolId} changed since this plan's recorded expectation. Review the current source before accepting the change.`,
           id,
+          `the design ${file} changed, in ${part}`,
         );
       }
     }
