@@ -522,6 +522,11 @@ rule big(n: Nat) -> Nat requires n > 2 = n; resource Door { states Open, Shut; i
       "flow f() -> Unit { let mut jobs: List<Bool> = [true]; while ready(jobs) bound 2 { jobs = []; } }",
     ],
     [
+      "a field that another flow hands over outside its range",
+      "call-contract",
+      "type Few = Nat in 3..7; type Box<T> = { n: T }; flow f(p: Box<Few>) -> Unit { call atMost(p.n, 7); } flow main(a: Box<Nat>, b: Box<Few>, flag: Bool) -> Unit { call f(if flag { a } else { b }); }",
+    ],
+    [
       "a guard, two divisions that begin at one place",
       "division",
       "flow f() -> Unit { let mut d = 1; while 10 / 2 / d > 0 bound 2 { d = 0; } }",

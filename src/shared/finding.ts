@@ -108,6 +108,13 @@ interface AboutByCode {
      * exceeds and need not reach; times with their units. */
     allowed: string;
     work: string;
+    /** Inputs that the flow can be given, and what both are with them. Left
+     * out where it does not hang on an input. */
+    example?: {
+      inputs: { name: string; value: string }[];
+      work: string;
+      allowed: string;
+    };
   };
   U001: { kind: "undecided"; what: string };
   /** A value is called as an outcome of that type is. */

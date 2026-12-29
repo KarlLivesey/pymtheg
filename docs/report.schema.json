@@ -481,6 +481,36 @@
             },
             "work": {
               "type": "string"
+            },
+            "example": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["inputs", "work", "allowed"],
+              "properties": {
+                "inputs": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "value"],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "work": {
+                  "type": "string"
+                },
+                "allowed": {
+                  "type": "string"
+                }
+              }
             }
           }
         },

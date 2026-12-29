@@ -87,7 +87,7 @@ export function withSizes(
 }
 
 /** By which word a value of this type says how much is in it. */
-const sizeWord = (type: Type | undefined) =>
+export const sizeWord = (type: Type | undefined) =>
   type?.kind === "list"
     ? "count"
     : type?.kind === "map" || type?.kind === "set"

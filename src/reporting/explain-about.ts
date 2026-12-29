@@ -253,13 +253,15 @@ const overBudget = ({
   metric,
   allowed,
   work,
+  example,
 }: AboutOf<"over-budget">): Said => ({
   title:
     metric === "time"
       ? `${name} may take longer than the ${allowed} it is allowed`
       : `${name} may need more than the ${allowed} ${metric} it is allowed`,
-  why:
-    isPlain(work) && isPlain(allowed)
+  why: example
+    ? `The check counts ${work}. With ${listed(example.inputs.map((one) => `${one.name} = ${one.value}`))} it is ${example.work}${isPlain(allowed) ? "" : `, and ${example.allowed} is allowed`}.`
+    : isPlain(work) && isPlain(allowed)
       ? `The check counts up to ${work}, which is more than ${allowed}.`
       : `The check counts ${work}, and cannot be sure that this stays within ${allowed}.`,
   nextStep: `${metric === "time" ? "Take less time" : "Do less"}, or give it a larger budget.`,
@@ -359,7 +361,9 @@ const notCompared = ({
     why: !work
       ? `Something that ${name} does cannot be counted.`
       : !open.length
-        ? `It counts ${work}${byType.length ? ", and does not take for a bound what a type says" : ""}.`
+        ? byType.length
+          ? `It counts ${work}, and does not take for a bound what a type says.`
+          : `It counts ${work}. The check cannot tell whether that stays within ${allowed} for all inputs that ${name} allows.`
         : open.length === 1 && work === open[0]
           ? `How much it does depends on ${work}.`
           : `It counts ${work}, and nothing says how large that can be.`,
