@@ -2,19 +2,32 @@
 // One more line in a machine, and one more change in what happens. Each is one
 // edit, and one Undo takes it back; what is not said yet stays a question.
 import { useEffect, useId, useRef, useState } from "react";
-import type { MachineLine } from "../../../src/editing/machine-line";
+import type { LinePart, MachineLine } from "../../../src/editing/machine-line";
 import type { DesignBlock } from "../../../src/studio/block-document";
 import type { BlockCards } from "../BlockEditorContext";
 import { isComposing } from "../search-keys";
 import { changed } from "./change-step";
 
 type Kind = Exclude<MachineLine["kind"], "change">;
-type Part = "name" | "min" | "max";
 
-const isRange = (range: { min: string; max: string }) => {
-  const [min, max] = [Number(range.min), Number(range.max)];
-  return Number.isInteger(min) && Number.isInteger(max) && min <= max;
-};
+/** One asks for a change, and may go away before it has been made: then it is
+ * not made any more. And who goes away is back at the link that led here. */
+function useAsking() {
+  const asked = useRef(0);
+  const [isOpen, setOpen] = useState(false);
+  const [isBack, setBack] = useState(false);
+  const leave = (isCancelled: boolean) => {
+    asked.current++;
+    setBack(isCancelled);
+    setOpen(false);
+  };
+  /** Says from then on whether this one is still wanted. */
+  const ask = () => {
+    const mine = ++asked.current;
+    return () => asked.current === mine;
+  };
+  return { isOpen, isBack, open: () => setOpen(true), leave, ask };
+}
 
 /** Asks what the new line is called, and puts it after the others. */
 export function AddLine({
@@ -31,24 +44,24 @@ export function AddLine({
   target: string;
   words: string;
 }) {
-  const [isOpen, setOpen] = useState(false);
+  const { isOpen, isBack, open, leave, ask } = useAsking();
   const [name, setName] = useState("");
   const [range, setRange] = useState<{ min: string; max: string } | null>(null);
   /** Why not, and at which field. */
-  const [refused, setRefused] = useState<{ why: string; at: Part } | null>(
+  const [refused, setRefused] = useState<{ why: string; at: LinePart } | null>(
     null,
   );
   const form = useRef<HTMLDivElement>(null),
     reason = useId();
-  const refuse = (why: string, at: Part) => setRefused({ why, at });
+  const refuse = (why: string, at: LinePart) => setRefused({ why, at });
   // While the server looks at it no field can be used: the focus goes back.
   const at = editable ? refused?.at : undefined;
   useEffect(() => {
     if (at)
       form.current?.querySelector<HTMLElement>(`[data-part="${at}"]`)?.focus();
   }, [at, refused]);
-  const close = () => {
-    setOpen(false);
+  const close = (isCancelled: boolean) => {
+    leave(isCancelled);
     setName("");
     setRange(null);
     setRefused(null);
@@ -58,8 +71,8 @@ export function AddLine({
       <button
         type="button"
         className="text-link line-add"
-        disabled={!editable}
-        onClick={() => setOpen(true)}
+        autoFocus={isBack}
+        onClick={open}
       >
         {words}
       </button>
@@ -75,19 +88,29 @@ export function AddLine({
       kind === "state"
         ? { kind, name: called, ...(range && { range }) }
         : { kind, name: called };
+    const isWanted = ask();
     const isDone = await structure(
-      (doc) =>
-        changed(props, doc, machine.span, { line }, (why) =>
-          refuse(why, range && !isRange(range) ? "max" : "name"),
-        ),
+      async (doc) => {
+        const text = await changed(
+          props,
+          doc,
+          machine.span,
+          { line },
+          (why, part = "name") => {
+            if (isWanted()) refuse(why, part);
+          },
+        );
+        return isWanted() ? text : null;
+      },
       // What it begins with nobody was asked: that is there to be changed.
       { blockId: target, isLast: kind === "state" },
+      false,
     );
-    if (isDone) close();
+    if (isDone) close(false);
   };
   const field = (
     label: string,
-    part: Part,
+    part: LinePart,
     value: string,
     onValue: (value: string) => void,
   ) => (
@@ -96,7 +119,7 @@ export function AddLine({
       <input
         data-part={part}
         value={value}
-        disabled={!editable}
+        readOnly={!editable}
         autoFocus={part === "name"}
         aria-invalid={refused?.at === part || undefined}
         aria-describedby={refused?.at === part ? reason : undefined}
@@ -107,7 +130,7 @@ export function AddLine({
       />
     </label>
   );
-  const why = (...parts: Part[]) =>
+  const why = (...parts: LinePart[]) =>
     refused &&
     parts.includes(refused.at) && (
       <small role="alert" id={reason}>
@@ -124,7 +147,7 @@ export function AddLine({
         if (isComposing(e)) return;
         if (e.key === "Escape") {
           e.stopPropagation();
-          close();
+          close(true);
         } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
           e.preventDefault();
           void add();
@@ -171,7 +194,7 @@ export function AddLine({
         >
           Add
         </button>
-        <button type="button" className="text-link" onClick={close}>
+        <button type="button" className="text-link" onClick={() => close(true)}>
           Cancel
         </button>
       </div>
@@ -187,7 +210,7 @@ export function ChangeMore({
   cards: BlockCards;
   event: DesignBlock;
 }) {
-  const [isOpen, setOpen] = useState(false);
+  const { isOpen, isBack, open, leave, ask } = useAsking();
   const [refused, setRefused] = useState("");
   const { others = [] } = event;
   if (!others.length) return null;
@@ -198,8 +221,8 @@ export function ChangeMore({
       <button
         type="button"
         className="text-link"
-        disabled={!editable}
-        onClick={() => setOpen(true)}
+        autoFocus={isBack}
+        onClick={open}
       >
         {isMore ? "Change something else as well" : "Change something"}
       </button>
@@ -215,30 +238,30 @@ export function ChangeMore({
           className="button secondary"
           disabled={!editable}
           autoFocus={i === 0}
-          onClick={() =>
+          onClick={() => {
+            const isWanted = ask();
             void structure(
-              (doc) =>
-                changed(
+              async (doc) => {
+                const text = await changed(
                   props,
                   doc,
                   event.span,
                   { line: { kind: "change", name } },
                   setRefused,
-                ),
+                );
+                return isWanted() ? text : null;
+              },
               { blockId: event.id, isLast: true },
+              false,
             ).then((isDone) => {
-              if (isDone) setOpen(false);
-            })
-          }
+              if (isDone) leave(false);
+            });
+          }}
         >
           {name}
         </button>
       ))}
-      <button
-        type="button"
-        className="text-link"
-        onClick={() => setOpen(false)}
-      >
+      <button type="button" className="text-link" onClick={() => leave(true)}>
         Cancel
       </button>
       {refused && <small role="alert">{refused}</small>}

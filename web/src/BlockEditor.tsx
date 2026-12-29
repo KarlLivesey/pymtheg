@@ -254,6 +254,23 @@ export function BlockEditor(props: BlockEditorProps) {
       setVisible((n) => Math.max(n, last + 1));
     }
   }
+  // What had the focus can go with an Undo, or with the last thing there was
+  // to undo: then it goes to the chosen line, or to the first one.
+  const isHere = useRef(false);
+  useEffect(() => {
+    if (
+      isHere.current &&
+      current &&
+      !structuring &&
+      !pendingFocus.current &&
+      window.document.activeElement === window.document.body
+    )
+      root.current
+        ?.querySelector<HTMLElement>(
+          "[data-row][aria-expanded=true], [data-row]",
+        )
+        ?.focus();
+  });
   const { askedRange, onRangeShown } = props;
   useEffect(() => {
     if (askedRange && root.current && goToRange(root.current, askedRange))
@@ -378,7 +395,13 @@ export function BlockEditor(props: BlockEditorProps) {
       role="region"
       aria-label="Steps"
       ref={root}
-      onFocus={keys.onFocus}
+      onFocus={(event) => {
+        isHere.current = true;
+        keys.onFocus(event);
+      }}
+      onBlur={() => {
+        isHere.current = false;
+      }}
       onKeyDown={keys.onKeyDown}
     >
       <div className="step-stands" ref={standsAt} />

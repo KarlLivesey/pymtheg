@@ -26,6 +26,10 @@ machine Counter {
   state count: Nat in 0..2 = 0;
   event advance when count < 2 { count = count + 1; }
   invariant bounded = count <= 1;
+}
+machine Other {
+    state set: Bool = true;
+    invariant wide = set;
 }`;
 let app, browser;
 try {
@@ -131,7 +135,22 @@ try {
   const add = (words) =>
     blocks.getByRole("button", { name: words, exact: true });
   const text = await page.locator(".cm-content").innerText();
-  await add("Add something that can happen").click();
+  // Who goes away while it is made is back at the link, and nothing comes.
+  const answer = Promise.withResolvers();
+  await page.route("**/api/step*", async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
+  await add("Add something that can happen").first().click();
+  await page.keyboard.type("late");
+  await page.keyboard.press("Enter");
+  await blocks.getByRole("button", { name: "Cancel" }).click();
+  await expect(add("Add something that can happen").first()).toBeFocused();
+  answer.resolve();
+  await stepsAreRead(blocks);
+  await page.unroute("**/api/step*");
+  assert.equal(await page.locator(".cm-content").innerText(), text);
+  await add("Add something that can happen").first().click();
   await page.keyboard.type("advance");
   await page.keyboard.press("Enter");
   await expect(blocks.getByRole("alert")).toHaveText(
@@ -142,6 +161,8 @@ try {
   await page.keyboard.press("Enter");
   await expect(guard).toBeFocused();
   await expect(guard).toHaveAttribute("placeholder", "When can this happen?");
+  // The other machine is written as it was.
+  await expect(page.locator(".cm-content")).toContainText("    state set");
   await add("Change something").click();
   await expect(
     blocks.getByRole("group", { name: "What changes?" }),
@@ -158,16 +179,17 @@ try {
     await expect(row).toHaveCount(left ? 1 : 0);
     if (left) await expect(row).toContainText("nothing changes");
   }
+  await expect(blocks.locator(":focus")).toHaveCount(1);
   assert.equal(await page.locator(".cm-content").innerText(), text);
   // A rule, and a number: what is missing is said where it is.
-  await add("Add something that must hold").click();
+  await add("Add something that must hold").first().click();
   await page.keyboard.type("even");
   await page.keyboard.press("Enter");
   const holds = blocks.getByLabel("Must always hold", { exact: true });
   await expect(holds).toBeFocused();
   await expect(holds).toHaveAttribute("placeholder", "What must always hold?");
   await stepsAreRead(blocks);
-  await add("Add something it keeps").click();
+  await add("Add something it keeps").first().click();
   await page.keyboard.type("tries");
   await blocks.getByLabel("What is it?").selectOption("A number");
   await add("Add").click();
@@ -187,7 +209,7 @@ try {
     ).toHaveCount(0);
   }
   assert.equal(await page.locator(".cm-content").innerText(), text);
-  await add("Add something it keeps").click();
+  await add("Add something it keeps").first().click();
   await blocks.getByLabel("What is it?").selectOption("A number");
   const axe = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])

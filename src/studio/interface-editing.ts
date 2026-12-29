@@ -73,7 +73,7 @@ export async function changeStep(
           ? renameLocal(ir, here, to.name)
           : keepResult(ir, here, to.name);
   return "refused" in done
-    ? { refused: done.refused }
+    ? { refused: done.refused, ...("part" in done && { part: done.part }) }
     : { text: sourceEditPreview(ir, file, done.edits, []).text };
 }
 export async function declarationContext(

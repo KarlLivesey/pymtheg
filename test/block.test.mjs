@@ -255,6 +255,80 @@ test("each line of a machine is a sentence that says what the text says", () => 
     [{ kind: "change", name: "sold" }, "sold cannot be changed here.", "ring"],
   ])
     assert.equal(put(line, at), why);
+  // It is written as the lines around it are, and all else stays as it is.
+  const added = (text, line, title) => {
+    const { ir, doc } = checked(text),
+      [machine] = doc.blocks,
+      { span } = title
+        ? machine.children.find((one) => one.title === title)
+        : machine;
+    const { edits, part } = addLine(ir, { ...span, file }, line);
+    if (!edits) return part;
+    const [{ span: at, before, text: more }] = edits;
+    assert.deepEqual([edits.length, before, at.start], [1, "", at.end]);
+    return text.slice(0, at.start) + more + text.slice(at.end);
+  };
+  const wide = [
+    "machine Till {",
+    "    state open: Bool = true;",
+    "    event close when open {",
+    "        open = false;",
+    "    } // at six",
+    "    invariant ok = true;",
+    "}",
+    "",
+  ];
+  const event = { kind: "event", name: "ring" },
+    question = (words) => `unknown "${words}"`,
+    ring = `event ring when ${question("When can this happen?")} {`;
+  for (const end of ["\n", "\r\n"]) {
+    const text = wide.join(end);
+    assert.equal(
+      added(text, event),
+      wide.toSpliced(5, 0, `    ${ring}`, "    }").join(end),
+    );
+    assert.equal(
+      added(
+        added(text, { kind: "state", name: "n" }),
+        {
+          kind: "change",
+          name: "n",
+        },
+        "close",
+      ),
+      wide
+        .toSpliced(4, 0, `        n = ${question("What does n become?")};`)
+        .toSpliced(2, 0, "    state n: Bool = false;")
+        .join(end),
+    );
+  }
+  const short =
+    "machine M { state a: Bool = true; event e when a { a = false; } invariant ok = true; }";
+  assert.equal(
+    added(short, event),
+    short.replace(" invariant", ` ${ring} } invariant`),
+  );
+  // A field of it is set there already: both cannot be.
+  const { doc: both } = checked(
+    "type Slot = { ready: Bool, taken: Bool }; machine M { state slot: Slot = Slot { ready: false, taken: false }; state on: Bool = true; event e when true { slot.ready = true; } invariant ok = true; }",
+  );
+  assert.deepEqual(
+    both.blocks
+      .find(({ kind }) => kind === "machine")
+      .children.find(({ title }) => title === "e").others,
+    ["on"],
+  );
+  // And which part of what was said is not right.
+  for (const [min, max, part] of [
+    ["abc", "3", "min"],
+    ["0", "1e3", "max"],
+    ["4", "3", "max"],
+  ])
+    assert.equal(
+      added(short, { kind: "state", name: "n", range: { min, max } }),
+      part,
+    );
+  assert.equal(added(short, { kind: "event", name: "a" }), "name");
 });
 test("what is joined by and, or and not is heard as it is meant", () => {
   const both = (said) => [said, said];

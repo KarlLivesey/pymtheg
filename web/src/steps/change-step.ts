@@ -4,7 +4,7 @@ import type {
   BlockDocument,
   BlockRange,
 } from "../../../src/studio/block-document";
-import type { MachineLine } from "../../../src/editing/machine-line";
+import type { LinePart, MachineLine } from "../../../src/editing/machine-line";
 import type { BlockCards } from "../BlockEditorContext";
 import { api } from "../api";
 
@@ -14,7 +14,7 @@ export async function changed(
   { text }: BlockDocument,
   { start, end }: BlockRange,
   to: { name: string } | { call: string } | { line: MachineLine },
-  onRefused: (why: string) => void,
+  onRefused: (why: string, part?: LinePart) => void,
 ): Promise<string | null> {
   const done = (await api("step", {
     runId,
@@ -23,8 +23,8 @@ export async function changed(
     start,
     end,
     ...to,
-  })) as { text: string } | { refused: string };
+  })) as { text: string } | { refused: string; part?: LinePart };
   if ("text" in done) return done.text;
-  onRefused(done.refused);
+  onRefused(done.refused, done.part);
   return null;
 }

@@ -37,12 +37,22 @@ export const leftToChange = (
   states
     .filter(({ size, length }) => !size && !length)
     .map(({ name }) => name)
-    .filter((name) => !updates.some((one) => one.name === name));
+    .filter(
+      (name) =>
+        // Also where one of its fields is set: both at once cannot be.
+        !updates.some(
+          (one) => one.name === name || one.name.startsWith(`${name}.`),
+        ),
+    );
 
-function sourceOf(line: Exclude<MachineLine, { kind: "change" }>): string {
+function sourceOf(
+  line: Exclude<MachineLine, { kind: "change" }>,
+  /** What stands in an event in which nothing changes yet. */
+  nothing: string,
+): string {
   const { kind, name } = line;
   if (kind === "event")
-    return `event ${name} when ${open("When can this happen?")} {\n  }`;
+    return `event ${name} when ${open("When can this happen?")} {${nothing}}`;
   if (kind === "invariant")
     return `invariant ${name} = ${open("What must always hold?")};`;
   if (!line.range) return `state ${name}: Bool = false;`;
@@ -62,37 +72,49 @@ const isRead = (file: string, name: string): boolean => {
   );
 };
 
-const isRange = ({ min, max }: { min: string; max: string }) =>
-  [min, max].every((end) => /^-?\d{1,15}$/.test(end)) &&
-  BigInt(min) <= BigInt(max);
+const isNumber = (end: string) => /^-?\d{1,15}$/.test(end);
 
-/** What comes after the last line of its kind, or of those before it. A note
- * at the end of that line stays there. */
-function putAfter(
-  text: string,
-  { states, events, invariants, span }: Machine,
-  kind: string,
-  line: string,
-) {
-  const before: { span: Span }[] = [
-    ...states,
-    ...(kind === "state" ? [] : events),
-    ...(kind === "invariant" ? invariants : []),
-  ];
-  const last = before.at(-1);
-  if (!last) return { at: span.end - 1, put: `  ${line}\n` };
-  const at = last.span.end,
-    rest = /^[ \t]*(\/\/[^\n]*)?(?=\r?\n)/.exec(text.slice(at));
-  return rest
-    ? { at: at + rest[0].length, put: `\n  ${line}` }
-    : { at, put: `\n  ${line}\n` };
+/** Where one more line goes, and how lines are written there: nothing else of
+ * the text is another one after it. */
+function placesIn(text: string) {
+  const newLine = text.includes("\r\n") ? "\r\n" : "\n";
+  /** What stands before it in its line, if that is only space. */
+  const indentAt = (at: number): string | undefined =>
+    /(?:^|\n)([ \t]*)$/.exec(text.slice(0, at))?.[1];
+  /** As the last thing before the bracket that ends at `end`. */
+  const beforeEnd = (end: number, indent: string, line: string) => {
+    const at = end - 1,
+      own = indentAt(at);
+    return own === undefined
+      ? { at, put: `${/\s/.test(text[at - 1]!) ? "" : " "}${line} ` }
+      : { at: at - own.length, put: indent + line + newLine };
+  };
+  /** After what ends at `end`. A note at the end of that line stays there. */
+  const after = (end: number, indent: string, line: string) => {
+    const rest = /^[ \t]*(\/\/[^\r\n]*)?(?=\r?\n)/.exec(text.slice(end));
+    return rest
+      ? { at: end + rest[0].length, put: newLine + indent + line }
+      : { at: end, put: ` ${line}` };
+  };
+  return { newLine, indentAt, beforeEnd, after };
 }
+const step = "  ";
 
+/** What was said of a new line that is not right. */
+export type LinePart = "name" | "min" | "max";
 /** The line put into the machine that stands at `at`; a change into the event
  * there. */
-export function addLine(ir: ProjectIR, at: Span, line: MachineLine): StepEdit {
+export function addLine(
+  ir: ProjectIR,
+  at: Span,
+  line: MachineLine,
+): StepEdit & { part?: LinePart } {
   const { name } = line,
-    refuse = (refused: string, where = at) => ({ refused, at: where }),
+    refuse = (refused: string, part?: LinePart, where = at) => ({
+      refused,
+      at: where,
+      ...(part && { part }),
+    }),
     source = ir.snapshot.sources.find(({ file }) => file === at.file);
   const machine = ir.declarations.find(
     (d): d is Machine =>
@@ -104,21 +126,26 @@ export function addLine(ir: ProjectIR, at: Span, line: MachineLine): StepEdit {
   if (!source || !machine) return refuse("No machine stands here.");
   if (source.recovered)
     return refuse("A part of this design cannot be read yet. Mend that first.");
-  const put = (at: number, text: string): SourceChange => ({
+  const { newLine, indentAt, beforeEnd, after } = placesIn(source.text),
+    around = indentAt(machine.span.start) ?? "";
+  const putIn = ({ at, put }: { at: number; put: string }): SourceChange => ({
     span: { file: source.file, start: at, end: at },
     before: "",
-    text,
+    text: put,
   });
   if (line.kind === "change") {
     const event = machine.events.find(({ span }) => span.start === at.start);
     if (!event || !leftToChange(machine, event).includes(name))
       return refuse(`${name} cannot be changed here.`);
-    const question = open(`What does ${name} become?`);
-    return {
-      edits: [put(event.span.end - 1, `  ${name} = ${question};\n  `)],
-    };
+    const last = event.updates.at(-1),
+      own = indentAt(event.span.start) ?? around + step,
+      indent =
+        (last && indentAt(last.span.start)) ??
+        own + (own.slice(around.length) || step);
+    const change = `${name} = ${open(`What does ${name} become?`)};`;
+    return { edits: [putIn(beforeEnd(event.span.end, indent, change))] };
   }
-  if (!isName(source.file, name)) return refuse(noName);
+  if (!isName(source.file, name)) return refuse(noName, "name");
   const { params = [], states, events, invariants, liveness = [] } = machine,
     taken = [params, states, events, invariants, liveness]
       .flat()
@@ -126,25 +153,44 @@ export function addLine(ir: ProjectIR, at: Span, line: MachineLine): StepEdit {
   if (taken)
     return refuse(
       `${name} is taken here already (line ${lineOf(source.lines, taken.span.start)}).`,
+      "name",
       taken.span,
     );
   if (line.kind === "state" && !isRead(source.file, name))
-    return refuse(`${name} is a word of the language.`);
-  if (line.kind === "state" && line.range && !isRange(line.range))
-    return refuse(
-      "From and to are whole numbers, and the first is not the greater one.",
-    );
-  const place = putAfter(source.text, machine, line.kind, sourceOf(line)),
-    edits = [put(place.at, place.put)],
+    return refuse(`${name} is a word of the language.`, "name");
+  if (line.kind === "state" && line.range) {
+    const { min, max } = line.range,
+      why =
+        "From and to are whole numbers, and the first is not the greater one.";
+    if (!isNumber(min)) return refuse(why, "min");
+    if (!isNumber(max) || BigInt(min) > BigInt(max)) return refuse(why, "max");
+  }
+  const before: { span: Span }[] = [
+      ...states,
+      ...(line.kind === "state" ? [] : events),
+      ...(line.kind === "invariant" ? invariants : []),
+    ],
+    last = before.at(-1),
+    beside = last ?? [...events, ...invariants, ...liveness][0],
+    indent = (beside && indentAt(beside.span.start)) ?? around + step,
+    end = (last ?? machine).span.end,
+    isOnOneLine = !source.text
+      .slice(machine.span.start, machine.span.end)
+      .includes("\n");
+  const more = sourceOf(line, isOnOneLine ? " " : newLine + indent),
+    edits = [putIn((last ? after : beforeEnd)(end, indent, more))],
     copy = copyWith(ir, source, edits);
   if (copy.unread)
-    return refuse(`With ${name} it cannot be read: ${copy.unread.message}`);
+    return refuse(
+      `With ${name} it cannot be read: ${copy.unread.message}`,
+      "name",
+    );
   const [found] = newFindings(
     ir.diagnostics,
     copy.check().ir.diagnostics,
     copy.moved,
   ).filter(({ severity }) => severity === "error");
   return found
-    ? refuse(`With ${name} the check finds: ${found.message}`)
+    ? refuse(`With ${name} the check finds: ${found.message}`, "name")
     : { edits };
 }
