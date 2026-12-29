@@ -90,7 +90,7 @@ export function FindingDetail({
                     place(s)
                   ) : (
                     <button className="text-link" onClick={() => onJump(s)}>
-                      {place(s)} ↗
+                      {place(s)}
                     </button>
                   )}
                   {s.excerpt && s.line !== null && (

@@ -125,7 +125,9 @@ p.finding-row {
   text-indent: 0;
 }
 /* With its lines beneath, the row need not say them, cut off as they are. */
-.is-open:has(.code-graph-source) > .finding-row .finding-text {
+.is-open:has(.finding-detail > .code-graph-source)
+  > .finding-row
+  .finding-text {
   display: none;
 }
 .finding-actions {
