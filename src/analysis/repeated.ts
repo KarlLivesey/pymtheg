@@ -5,6 +5,7 @@ import {
   blocks,
   nodeKey,
   type Arg,
+  type Decl,
   type Expr,
 } from "../language/ast.js";
 import { safeToSuggestHoist } from "../shared/judgements.js";
@@ -20,6 +21,15 @@ const inWords = (args: readonly Arg[]) =>
         ? { integer: String(value) }
         : value,
   );
+/** What a call is given: first, what it is made on (`a` of `a.read()`), where
+ * that is not the type that has the operation. */
+function given(stmt: Extract<Stmt, { kind: "invoke" }>, target?: Decl): Arg[] {
+  const { name, span, args } = stmt,
+    on = name.slice(0, Math.max(0, name.lastIndexOf(".")));
+  return on && name !== target?.name
+    ? [{ mode: "value", expr: { kind: "name", name: on, span } }, ...args]
+    : args;
+}
 export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
   const results: AnalysisResult[] = [];
   let effectVisits = 0;
@@ -27,6 +37,7 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
     if (flow.kind !== "flow" || !flow.body) continue;
     const entries: {
       stmt: Extract<Stmt, { kind: "invoke" }>;
+      args: Arg[];
       target: string;
       loopVars: Set<string>;
       loop: boolean;
@@ -38,6 +49,7 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
           if (target)
             entries.push({
               stmt: s,
+              args: given(s, ir.symbols.get(target)),
               target,
               loopVars: new Set(loopVars),
               loop,
@@ -71,7 +83,7 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
       }
     const mutationCache = new Map<string, boolean>();
     for (const e of entries) {
-      const key = e.target + inWords(e.stmt.args),
+      const key = e.target + inWords(e.args),
         g = groups.get(key) ?? [];
       g.push(e);
       groups.set(key, g);
@@ -87,7 +99,7 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
           !loopVars.has(e.name) &&
           valueParameters.has(e.name));
       const stableArgs = group.every((e) =>
-          e.stmt.args.every(
+          e.args.every(
             (a) => a.mode === "value" && inputsStable(a.expr, e.loopVars),
           ),
         ),
