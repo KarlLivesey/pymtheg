@@ -160,7 +160,6 @@ export function ArchitectureView({
   const draft = useArchitectureDraft();
   const [naming, setNaming] = useState(false),
     [versionName, setVersionName] = useState("");
-  const [documentConflict, setDocumentConflict] = useState(false);
   const [recoveryWarning, setRecoveryWarning] = useState("");
   const [draftBase, setDraftBase] = useState("");
   const [reviewer, setReviewer] = useState("");
@@ -244,9 +243,12 @@ export function ArchitectureView({
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>(),
     [planRecovered, setPlanRecovered] = useState(false),
     [planPlace, setPlanPlace] = useState<NewPlace>();
-  /** What is written by now, for an answer that comes after more words. It is
-   * always what was sent: nothing else is begun until that is answered. */
+  /** What is written by now, for an answer that comes after more words. */
   const newest = useRef<WrittenDocument>(undefined);
+  /** The number of the edit that was begun last, and of the one that was sent
+   * last: an answer is about that one, and leaves any other alone. */
+  const lastBegun = useRef(0);
+  const sent = useRef(0);
   useEffect(() => {
     if (written) newest.current = written;
   }, [written]);
@@ -304,9 +306,8 @@ export function ArchitectureView({
   const nameOf = ({ path, isNew }: WrittenDocument) =>
     isNew ? path : listed(path, titles ?? noTitles).title;
   /** Opens the editor, in the place of the documents where there is one. */
-  function write(document: WrittenDocument) {
-    setDocumentConflict(false);
-    setWritten(document);
+  function write(document: Omit<WrittenDocument, "edit">) {
+    setWritten({ ...document, edit: ++lastBegun.current });
     if (index) setView("documents");
   }
   /** Begins an edit of a document of the shown revision, or a new one. */
@@ -324,6 +325,7 @@ export function ArchitectureView({
     recovered = false,
     place?: NewPlace,
   ) {
+    lastBegun.current++;
     setDraftBase(base);
     setPlanInitial(initial);
     setPlanRecovered(recovered);
@@ -369,6 +371,7 @@ export function ArchitectureView({
     savedAt.current = moves();
     openAtSave.current = wantedName();
     isFormLeft.current = false;
+    sent.current = lastBegun.current;
     setRefused(null);
   }
   async function finishSavedEdit(
@@ -406,6 +409,11 @@ export function ArchitectureView({
   ) {
     // Persistence is already confirmed. Close the saved form regardless of
     // follow-up recovery/network failures, and never label it an unsaved edit.
+    if (sent.current !== lastBegun.current) {
+      // Another edit was begun since. The plan is read again once it is done.
+      setNotice(message);
+      return;
+    }
     const before = moves();
     const rest = doc?.rest;
     setPlanning(false);
@@ -475,6 +483,7 @@ export function ArchitectureView({
         setBusy(false);
       }
     },
+    isSaving: busy,
     isWriting: planning || editing,
     write,
     openPlanEditor,
@@ -845,12 +854,18 @@ export function ArchitectureView({
     openedDocument.text !== words.from;
   const keptLine = words.kept && isKeptPlace(words.kept) && (
     <KeptWords
-      isSaving={busy}
+      waits={words.waits}
       onGoOn={words.goOn}
       onDiscard={words.discard}
       more={[
         ...(words.path && !words.isNew
-          ? [{ label: "Go on as a new document", onSelect: words.asNew }]
+          ? [
+              {
+                label: "Go on as a new document",
+                reason: words.waits,
+                onSelect: words.asNew,
+              },
+            ]
           : []),
         { label: "Download it", onSelect: draft.download },
       ]}
@@ -939,9 +954,11 @@ export function ArchitectureView({
     <DocumentEditor
       written={written}
       title={nameOf(written)}
-      onChange={(change) => setWritten((old) => old && { ...old, ...change })}
-      isConflict={documentConflict}
-      onConflict={setDocumentConflict}
+      onChange={(change) =>
+        setWritten((old) =>
+          old?.edit === written.edit ? { ...old, ...change } : old,
+        )
+      }
       draftStatus={draft.status}
       busy={busy}
       setBusy={setSaving}
@@ -952,8 +969,8 @@ export function ArchitectureView({
       }}
       activeRevision={activeRevision}
       onSaved={(saved, revision) => {
-        const { path, text } = saved;
-        const now = newest.current?.text ?? text;
+        const { path, text, edit } = saved;
+        const now = newest.current?.edit === edit ? newest.current.text : text;
         return finishSavedEdit(`${path} is saved.`, undefined, undefined, {
           path,
           // What was written since stays, as a change of what is saved.
@@ -962,6 +979,7 @@ export function ArchitectureView({
               path,
               text: now,
               isNew: false,
+              edit,
               from: { revision, path, text },
             },
           }),
@@ -1146,10 +1164,10 @@ export function ArchitectureView({
             isHeld &&
             saysWhy && (
               <>
-                <Button bar onClick={words.goOn}>
+                <Button bar reason={words.waits} onClick={words.goOn}>
                   Go on with it
                 </Button>
-                <Button bar onClick={words.discard}>
+                <Button bar reason={words.waits} onClick={words.discard}>
                   Discard
                 </Button>
               </>
@@ -1222,11 +1240,15 @@ export function ArchitectureView({
       {!isEditing && !isKeptOpen && keptLine}
       {!isEditing && !words.kept && other && isKeptPlace(other.draft) && (
         <KeptElsewhere
-          isSaving={busy}
+          waits={words.waits}
           onTake={() => {
             // What this tab kept was chosen for another record.
             keepDraftPlace();
-            draft.takeOver().catch(failed);
+            setBusy(true);
+            draft
+              .takeOver()
+              .catch(failed)
+              .finally(() => setBusy(false));
           }}
         >
           Another tab keeps{" "}
@@ -1486,7 +1508,8 @@ export function ArchitectureView({
                 },
                 offers: offers && {
                   ...offers,
-                  disabled: busy || !!draft.restored,
+                  disabled: busy,
+                  reason: keptFirst || undefined,
                   onClick: () => setImporting(true),
                 },
                 index,

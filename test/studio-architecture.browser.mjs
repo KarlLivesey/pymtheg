@@ -65,6 +65,21 @@ try {
   await leave.click();
   await expect(edit).toBeFocused();
   await expect(recovered).toHaveCount(0);
+  const hold = async (url) => {
+    let sent, letGo;
+    const isSent = new Promise((resolve) => (sent = resolve)),
+      mayAnswer = new Promise((resolve) => (letGo = resolve));
+    await page.route(
+      url,
+      async (route) => {
+        sent();
+        await mayAnswer;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    return { isSent, letGo };
+  };
   // What was changed is kept when it is left, and saved with a key.
   await edit.click();
   await written.fill("# Storage\n\nWrites are acknowledged after sync.\n");
@@ -74,6 +89,16 @@ try {
   await recovered.getByRole("button", { name: "Discard" }).click();
   await expect(recovered).toHaveCount(0);
   await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(recovered).toContainText("What you wrote is kept.");
+  // What is thrown away is that, and nothing that was written since.
+  const thrown = await hold("**/api/architecture/draft");
+  await recovered.getByRole("button", { name: "Discard" }).click();
+  await thrown.isSent;
+  await edit.click();
+  await written.fill("# Storage\n\nWrites are acknowledged after sync.\n");
+  await leave.click();
+  thrown.letGo();
+  await expect(page.getByText(/^Thrown away/)).toBeVisible();
   await expect(recovered).toContainText("What you wrote is kept.");
   // In the plan it is only in the way of a new record, which says so.
   await page.getByRole("link", { name: "Plan", exact: true }).click();
@@ -93,22 +118,7 @@ try {
   await expect(recovered).toHaveCount(0);
   // What is written while the answer is on its way stays to be saved.
   const keep = page.getByRole("button", { name: "Save", exact: true });
-  const holdSave = async () => {
-    let sent, letGo;
-    const isSent = new Promise((resolve) => (sent = resolve)),
-      mayAnswer = new Promise((resolve) => (letGo = resolve));
-    await page.route(
-      "**/api/architecture/document",
-      async (route) => {
-        sent();
-        await mayAnswer;
-        await route.continue();
-      },
-      { times: 1 },
-    );
-    return { isSent, letGo };
-  };
-  const first = await holdSave();
+  const first = await hold("**/api/architecture/document");
   await edit.click();
   await written.press("End");
   await written.pressSequentially(" first");
@@ -172,7 +182,7 @@ try {
   ).toBeVisible();
   await where.fill("design/limits.md");
   // Whoever opens another while the answer is on its way stays with that.
-  const second = await holdSave();
+  const second = await hold("**/api/architecture/document");
   await written.press("Control+s");
   await second.isSent;
   await expect(where).toHaveAttribute("readonly");

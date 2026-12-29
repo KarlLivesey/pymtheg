@@ -9,20 +9,19 @@ import "./kept-words.css";
 
 export function KeptWords({
   children,
-  isSaving,
+  waits,
   more,
   onGoOn,
   onDiscard,
 }: {
   /** What is kept. */
   children: ReactNode;
-  /** It may be these very words: what becomes of them is known by the answer. */
-  isSaving: boolean;
+  /** Why nothing can be done with them now. */
+  waits: string | undefined;
   more: MenuAction[];
   onGoOn: () => void;
   onDiscard: () => void;
 }) {
-  const waits = isSaving ? "Saving…" : undefined;
   useEffect(
     () => () => {
       // The button that was pressed goes with the line.
@@ -52,11 +51,11 @@ export function KeptWords({
 /** What another tab keeps, open or since closed. It is in nobody's way. */
 export function KeptElsewhere({
   children,
-  isSaving,
+  waits,
   onTake,
 }: {
   children: ReactNode;
-  isSaving: boolean;
+  waits: string | undefined;
   onTake: () => void;
 }) {
   return (
@@ -65,12 +64,7 @@ export function KeptElsewhere({
       aria-label="What another tab keeps"
     >
       <p>{children}</p>
-      <Button
-        bar
-        look="quiet"
-        reason={isSaving ? "Saving…" : undefined}
-        onClick={onTake}
-      >
+      <Button bar look="quiet" reason={waits} onClick={onTake}>
         Take it over
       </Button>
     </section>

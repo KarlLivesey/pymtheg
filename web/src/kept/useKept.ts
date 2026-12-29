@@ -21,7 +21,7 @@ export function keptName(kept: ArchitectureDraft, titles: Titles | null) {
   if (kept.kind === "document") {
     const { path } = kept.document;
     return kept.createOnly
-      ? `your new document “${path}”`
+      ? `your new document${path ? ` “${path}”` : ""}`
       : `what you wrote on “${listed(path, titles ?? noTitles).title}”`;
   }
   const { title, kind } = kept.item;
@@ -48,6 +48,7 @@ export function useKept({
   index,
   activeRevision,
   readCurrent,
+  isSaving,
   isWriting,
   write,
   openPlanEditor,
@@ -59,9 +60,12 @@ export function useKept({
   activeRevision: string;
   /** Shows the current version of the plan, where another is shown. */
   readCurrent: () => Promise<ArchitectureIndex | null>;
+  /** It may be of these very words: what becomes of them is known by the
+   * answer. */
+  isSaving: boolean;
   /** An editor is open: nothing is brought back over what is in it. */
   isWriting: boolean;
-  write: (document: WrittenDocument) => void;
+  write: (document: Omit<WrittenDocument, "edit">) => void;
   openPlanEditor: (
     base: string,
     initial: PlanItem | undefined,
@@ -89,12 +93,16 @@ export function useKept({
     writing.current = isWriting;
   }, [isWriting]);
 
+  /** It did not come to it. What is being written since is in its editor. */
+  const offerAgain = () => {
+    if (!writing.current) draft.keep();
+  };
   /** Opens a document's words in the editor. */
   async function goOnWith(asNew: boolean) {
-    if (!written || !path) return;
+    if (!written || isSaving) return;
     draft.dismiss();
     try {
-      const { text } = written.document;
+      const { text, path } = written.document;
       const current =
         index?.id === activeRevision ? index : await readCurrent();
       const paths = new Set(current?.documents.map((one) => one.path));
@@ -112,7 +120,7 @@ export function useKept({
             },
       });
     } catch (error) {
-      draft.keep();
+      offerAgain();
       failed(error);
     }
   }
@@ -120,11 +128,14 @@ export function useKept({
     kept,
     /** The document it is of. */
     path,
+    /** Why nothing can be done with it now. */
+    waits: isSaving ? "Saving…" : undefined,
     isNew: !!written?.createOnly,
     from,
     name: kept && keptName(kept, titles),
     goOn: () => {
       if (kept?.kind !== "plan") return void goOnWith(false);
+      if (isSaving) return;
       draft.dismiss();
       openPlanEditor(
         kept.baseRevision,
@@ -136,13 +147,13 @@ export function useKept({
     },
     asNew: () => void goOnWith(true),
     discard: () => {
-      if (!kept) return;
+      if (!kept || isSaving) return;
       const place = draftPlace();
+      keepDraftPlace();
       draft.dismiss();
       draft
         .clear()
         .then(() => {
-          keepDraftPlace();
           tellDone({
             text: `Thrown away: ${keptName(kept, titles)}`,
             here: () => true,
@@ -155,7 +166,8 @@ export function useKept({
           });
         })
         .catch((error: unknown) => {
-          draft.keep();
+          if (!writing.current) keepDraftPlace(place);
+          offerAgain();
           failed(error);
         });
     },

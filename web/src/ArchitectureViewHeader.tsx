@@ -76,6 +76,8 @@ export function ArchitectureViewHeader({
   const phone = usePhone();
   const waits = useSavingWaits();
   const locked = planning || editing || naming || !!draft.restored;
+  /** Words that wait keep one from beginning anything else. */
+  const keptFirst = draft.restored ? planningActionHelp : undefined;
   const documentActions: MenuAction[] = [
     {
       label: "Import documents",
@@ -110,7 +112,8 @@ export function ArchitectureViewHeader({
               key={label}
               bar
               look="primary"
-              disabled={disabled}
+              disabled={disabled && !keptFirst}
+              reason={keptFirst}
               onClick={onSelect}
             >
               {label}
@@ -127,7 +130,6 @@ export function ArchitectureViewHeader({
             bar
             look={view === "versions" || isNew ? "secondary" : "primary"}
             disabled={!!planningActionHelp && !saysWhy}
-            aria-disabled={saysWhy || undefined}
             aria-describedby={
               planningActionHelp ? "planning-action-help" : undefined
             }
@@ -148,7 +150,7 @@ export function ArchitectureViewHeader({
               ? [
                   {
                     label: "New record",
-                    disabled: !!planningActionHelp,
+                    disabled: !!planningActionHelp && !saysWhy,
                     reason: waits && menuReason,
                     onSelect: onNew,
                   },
@@ -161,7 +163,10 @@ export function ArchitectureViewHeader({
                     0,
                     view !== "documents" || phone || noDocuments ? 2 : 1,
                   )
-                  .map((action) => ({ ...action, reason: waits && menuReason }))
+                  .map((action) => ({
+                    ...action,
+                    reason: waits ? menuReason : keptFirst,
+                  }))
               : []),
             ...(view === "documents" && !noDocuments
               ? [
