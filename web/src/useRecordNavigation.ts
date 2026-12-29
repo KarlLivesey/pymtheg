@@ -8,6 +8,7 @@ import {
   useRef,
   type KeyboardEvent,
 } from "react";
+import { isPhone } from "./useCompactArchitecture";
 
 /** Walk only the rows we need, stopping at either end of the loaded list. */
 function movePage(row: Element, forward: boolean) {
@@ -159,7 +160,10 @@ export function useRecordNavigation(
     }
     if (cameBack() || returning.current) {
       const saved = origin.current;
-      let target: HTMLElement | null = search.current;
+      // A phone would open its keyboard for the field.
+      let target: HTMLElement | null = isPhone()
+        ? (results.current?.closest("main") ?? null)
+        : search.current;
       if (saved?.row.getClientRects().length) {
         target = saved.row;
         for (const [part, top] of saved.tops) part.scrollTop = top;

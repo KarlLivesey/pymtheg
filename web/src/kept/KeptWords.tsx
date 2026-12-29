@@ -4,6 +4,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { focusDocuments } from "../documents/focus-documents";
 import { Button } from "../ui/Button";
+import { Dots } from "../ui/Dots";
 import { Menu, type MenuAction } from "../ui/Menu";
 import "./kept-words.css";
 
@@ -45,9 +46,10 @@ export function KeptWords({
         Discard
       </Button>
       <Menu
-        label="More"
+        label={<Dots />}
         ariaLabel="More for what you wrote"
-        className="button quiet in-bar"
+        hasArrow={false}
+        className="icon-button"
         items={more}
       />
     </section>

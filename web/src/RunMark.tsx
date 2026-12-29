@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The run, small at the top right: one mark with the file and how it stands,
 // and a menu of what can be done with it. In Designs it shows only a run
-// other than the one on the screen; the toolbar there tells of its own.
+// other than the one on the screen; the toolbar there tells of its own. On a
+// phone the bar of places has its sign, on Designs, and there the rest is.
 import { type RefObject, useMemo, useState } from "react";
 import { reportStatus } from "../../src/reporting/status";
 import type { StudioRun } from "../../src/studio/protocol";
@@ -27,7 +28,19 @@ export interface NotStarted {
   reason: string;
 }
 
-export function RunMark({
+/** What is said of a run, and what one can do with it. */
+export interface RunSaid {
+  /** All of it in words, for assistive technology and the tooltip. */
+  whole: string;
+  file: string;
+  mark: ShownState;
+  items: MenuAction[];
+}
+
+/** The run to tell of, where there is one. Another `place` begins anew: what was
+ * seen in Designs is not told again outside. */
+export function useRunSaid({
+  place,
   notStarted,
   onSeen,
   onDesigns,
@@ -38,6 +51,7 @@ export function RunMark({
   cancellation,
   onOpen,
 }: {
+  place: string;
   notStarted: NotStarted | null;
   onSeen: () => void;
   onDesigns: () => void;
@@ -47,17 +61,16 @@ export function RunMark({
   editor:
     | {
         selectedId: string | undefined;
-        content: RefObject<HTMLDivElement | null>;
         /** The run at work is not the one the editor shows. */
         other: boolean;
       }
     | undefined;
   cancellation: ReturnType<typeof useRunCancellation>;
   onOpen: (run: StudioRun, tab: "findings" | "compare") => void;
-}) {
-  const box = useFocusOnRemoval(editor?.content);
-  const [seen, setSeen] = useState(active?.id);
-  if (active && active.id !== seen) setSeen(active.id);
+}): RunSaid | undefined {
+  const [{ at, seen }, setLast] = useState({ at: place, seen: active?.id });
+  const setSeen = (id: string | undefined) => setLast({ at: place, seen: id });
+  if (at !== place || (active && active.id !== seen)) setSeen(active?.id);
   if (!active && seen && seen === editor?.selectedId) setSeen(undefined);
   const run = active
     ? editor && !editor.other
@@ -72,19 +85,16 @@ export function RunMark({
     [run, report, root],
   );
   if (notStarted && !active)
-    return (
-      <Mark
-        box={box}
-        whole={`${kinds[notStarted.kind]} of ${notStarted.file} could not start. ${notStarted.reason}`}
-        file={basename(notStarted.file)}
-        mark={{ mark: "unchecked", word: "not started", tone: "look" }}
-        items={[
-          { label: "Go to the design", onSelect: onDesigns },
-          { label: "Dismiss run status", onSelect: onSeen },
-        ]}
-      />
-    );
-  if (!run || run.status === "superseded") return null;
+    return {
+      whole: `${kinds[notStarted.kind]} of ${notStarted.file} could not start. ${notStarted.reason}`,
+      file: basename(notStarted.file),
+      mark: { mark: "unchecked", word: "not started", tone: "look" },
+      items: [
+        { label: "Go to the design", onSelect: onDesigns },
+        { label: "Dismiss run status", onSelect: onSeen },
+      ],
+    };
+  if (!run || run.status === "superseded") return;
   const file = basename(run.request.file);
   const said = active
     ? runProgress(active)
@@ -116,7 +126,7 @@ export function RunMark({
         { label: "Dismiss run status", onSelect: () => setSeen(undefined) },
       ];
   const whole = `${kinds[run.request.kind]} of ${run.request.file}: ${active ? said : (outcome ?? run.status)}${open && beside ? `, ${open} open here and ${beside} in other files` : ""}`;
-  return <Mark box={box} whole={whole} file={file} mark={mark} items={items} />;
+  return { whole, file, mark, items };
 }
 
 /** What is open in the file, as Home counts it, and what a check met in the
@@ -141,7 +151,7 @@ function countsOf(
 
 /** A slate is a record. How a check went has a sign of its own: passed, to be
  * looked at, or on its way. */
-const RunSign = ({ tone }: { tone: ShownState["tone"] }) => (
+export const RunSign = ({ tone }: { tone: ShownState["tone"] }) => (
   <svg
     className={`run-sign ${tone}`.trim()}
     viewBox="0 0 14 14"
@@ -159,20 +169,15 @@ const RunSign = ({ tone }: { tone: ShownState["tone"] }) => (
   </svg>
 );
 
-function Mark({
-  box,
-  whole,
-  file,
-  mark,
-  items,
+export function RunMark({
+  said: { whole, file, mark, items },
+  content,
 }: {
-  box: ReturnType<typeof useFocusOnRemoval>;
-  /** All of it in words, for assistive technology and the tooltip. */
-  whole: string;
-  file: string;
-  mark: ShownState;
-  items: MenuAction[];
+  said: RunSaid;
+  /** Where the focus goes when it is gone. */
+  content: RefObject<HTMLElement | null> | undefined;
 }) {
+  const box = useFocusOnRemoval(content);
   return (
     <div className="run-mark" ref={box}>
       <span className="sr-only" role="status">
