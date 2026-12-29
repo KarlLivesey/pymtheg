@@ -39,6 +39,21 @@ export function titlesOf(report: Report): (finding: Finding) => string {
 }
 /** That somebody stopped the check is a row, and nothing that it found. */
 export const isFound = ({ code }: Finding) => code !== "B130";
+/** What a check found in a file, also where that is another that uses what was
+ * checked; null where that one was only met on the way and nothing is known of
+ * the rest of it. */
+export function foundIn(
+  { diagnostics, consumers, snapshot }: Report,
+  file: string,
+): Finding[] | null {
+  const found = [...diagnostics, ...(consumers?.diagnostics ?? [])].filter(
+    ({ span }) => span.file === file,
+  );
+  const isChecked =
+    consumers?.selectedFiles.includes(file) ??
+    snapshot.files.some((one) => one.file === file);
+  return found.length || isChecked ? found : null;
+}
 /** How many rows they are in the list: faults, and what else there is. */
 export function countRows(
   findings: readonly Finding[],

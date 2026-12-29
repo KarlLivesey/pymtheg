@@ -60,6 +60,10 @@ try {
   await page.getByText(/in files that use this one$/).click();
   await page.locator(".consumer-findings [data-row*=quote]").first().click();
   await expect(page.locator(".finding-detail")).toContainText("quote");
+  // Followed there, the line at the bottom counts it too.
+  await page.getByRole("button", { name: /^Go to / }).click();
+  await expect(page.locator(".cm-content")).toContainText("flow checkout");
+  await expect(page.locator(".statusbar")).toContainText("1 fault");
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   await page.screenshot({
     path: browserEvidence("product-audit/post-eighth/project-caller.png"),
