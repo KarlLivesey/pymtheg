@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { isPlainKey, pageStep } from "./search-keys";
 import type { useSearchSubmission } from "./useSearchSubmission";
+import { isFocusFree } from "./free-focus";
 import {
   useEffectEvent,
   useLayoutEffect,
@@ -149,7 +150,7 @@ export function useRecordNavigation(
         const row = origin.current?.row;
         if (!row || document.activeElement !== row) return;
         row.scrollIntoView({ block: "nearest" });
-      }
+      } else if (!isFocusFree(back.current)) return;
       back.current.focus({ preventScroll: true });
       back.current.scrollIntoView({
         block: besideList ? "nearest" : "start",

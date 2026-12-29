@@ -130,11 +130,9 @@ export function DesignRecord({
       {!saysOnlyWhence(status) && (
         <p className="record-state">
           <StateMark state={shownDesignState(status)}>
-            {shownState(status).word}
+            {shownState(status).word +
+              (data.status === status ? ", as it says itself" : "")}
           </StateMark>
-          {data.status === status && (
-            <small className="muted"> as it says itself</small>
-          )}
         </p>
       )}
       <RecordIssues read={issues} onOpenCopy={onOpenCopy} />
