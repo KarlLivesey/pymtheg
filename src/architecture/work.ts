@@ -579,13 +579,16 @@ export function* workIssues(
     if (!plan.hasEvidence) return issues;
     const previous = history.get(plan.evidenceRevision);
     if (!plan.evidenceRevision || !previous) {
-      add("unknown-evidence", "Choose a retained revision for this evidence.");
+      add(
+        "unknown-evidence",
+        "This evidence does not say which version of the plan it is about, or that version is not kept. Choose one.",
+      );
       return issues;
     }
     if (!links.length) {
       add(
         "unscoped-evidence",
-        "Link the evidence to the contract or plan it reviewed.",
+        "Nothing says what this evidence is about. Connect the record with it, and you hear when it changes.",
       );
       return issues;
     }

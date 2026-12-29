@@ -112,14 +112,12 @@ try {
   await page.keyboard.press("Escape");
   await page.locator(".plan-row").filter({ hasText: "Keep backups" }).click();
   await look.click();
-  const changed = record.getByRole("region", { name: "Changed lines" });
+  const changed = record.getByRole("group", { name: "What is different" });
   await expect(changed.locator(".diff-removed")).toHaveCount(1);
   await expect(changed.locator(".diff-added")).toHaveCount(1);
   await expect(changed).toContainText("enabled: true");
   await expect(changed).toContainText("enabled: false");
-  await expect(
-    record.getByText("Line endings are normalized below", { exact: false }),
-  ).toBeVisible();
+  await expect(changed).not.toContainText("{");
   await page.screenshot({
     path: browserEvidence("product-audit/mixed-crlf-review.png"),
     fullPage: true,
