@@ -32,7 +32,7 @@ import {
 import { relateBelow } from "./facts-relations.js";
 import { relateDefinition } from "./facts-affine.js";
 import type { ProjectIR } from "../semantic/core.js";
-import { result } from "../reporting/report.js";
+import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding } from "../shared/finding.js";
 import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
 import {
@@ -134,6 +134,24 @@ function forget(
     );
   }
 }
+/** One result for each thing that is asked the first time and again later: it
+ * is shown only if it is both times. */
+function asked(
+  first: AnalysisResult[],
+  again: AnalysisResult[],
+): AnalysisResult[] {
+  const later = new Map(again.map((one) => [one.propertyId, one]));
+  const both = first.map((one) => {
+    const next = later.get(one.propertyId);
+    later.delete(one.propertyId);
+    return next &&
+      (one.outcome === "established" || next.outcome === "counterexample") &&
+      one.outcome !== "counterexample"
+      ? next
+      : one;
+  });
+  return [...both, ...later.values()];
+}
 /** Per local the body assigns: whether every assignment gives it a Nat. */
 function naturalAssignments(ir: ProjectIR, body: Stmt[]): Map<string, boolean> {
   const natural = new Map<string, boolean>();
@@ -215,7 +233,9 @@ export function walk(
   for (const s of body) {
     const returned =
       s.kind === "invoke" ? checkCall(scope, s.span, s.args, env) : unknown;
+    const earlier = results.length;
     for (const e of expressions(s)) checkExpression(scope, e, env);
+    const head = s.kind === "while" ? results.splice(earlier) : [];
     // Abstract operations return under their explicitly retained assumptions.
     // A concrete source call may instead terminate before this continuation.
     if (
@@ -303,7 +323,7 @@ export function walk(
         (facts): facts is Facts => facts !== null,
       );
       if (!surviving.length) return null;
-      env = joinFacts(surviving);
+      env = joinFacts(surviving, s.span);
     } else if (s.kind === "match") {
       env.set(conditionalPath, unknown);
       const all = s.arms.map((a) => {
@@ -313,7 +333,7 @@ export function walk(
       });
       const surviving = all.filter((facts): facts is Facts => facts !== null);
       if (all.length && !surviving.length) return null;
-      if (surviving.length) env = joinFacts(surviving);
+      if (surviving.length) env = joinFacts(surviving, s.span);
     } else if (s.kind === "while") {
       // Any iteration sees unknown values for what the body assigns; the
       // loop continues only where its test is false.
@@ -322,7 +342,18 @@ export function walk(
       const valid = truth(ir, s.test, env),
         body = new Map(env);
       refineResolved(ir, body, s.test, true);
-      if (valid !== false && feasible(body)) walk(scope, s.body, body, cancel);
+      const after =
+        valid !== false && feasible(body)
+          ? walk(scope, s.body, body, cancel)
+          : null;
+      const inside = results.length;
+      // The guard is asked again after each pass, with what the body leaves:
+      // it began with no more than holds in every pass.
+      if (after) {
+        after.set(conditionalPath, unknown);
+        checkExpression(scope, s.test, after);
+      }
+      results.push(...asked(head, results.splice(inside)));
       if (valid === true) return null;
       refineResolved(ir, env, s.test, false);
       if (!feasible(env)) return null;

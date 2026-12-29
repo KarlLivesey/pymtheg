@@ -207,8 +207,11 @@ export function expressionAssumptions(e: Expr, env: Facts): string[] {
   visit(e);
   return [...found];
 }
-/** Conservative join of surviving paths; never carry one branch's narrowing across another. */
-export function joinFacts(paths: Facts[]): Facts {
+/** Conservative join of surviving paths; never carry one branch's narrowing across another.
+ * Where the paths have bound a name otherwise (`at` is where they part), what
+ * it is from there on is a binding of its own: a comparison made after it says
+ * nothing of what another join leaves under that name. */
+export function joinFacts(paths: Facts[], at?: Span): Facts {
   if (!paths.length) return new Map();
   const joined = new Map(paths[0]);
   for (const next of paths.slice(1)) {
@@ -259,6 +262,8 @@ export function joinFacts(paths: Facts[]): Facts {
         };
       if (a.bindingId && a.bindingId === b.bindingId)
         value = { ...value, bindingId: a.bindingId };
+      else if (at && a.bindingId !== b.bindingId)
+        value = { ...value, bindingId: `${nodeKey(at)}/join` };
       if (
         value.kind === "boolean" &&
         a.predicate &&

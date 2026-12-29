@@ -474,6 +474,72 @@ rule big(n: Nat) -> Nat requires n > 2 = n; resource Door { states Open, Shut; i
       ([id, outcome]) => /post/.test(id) && outcome === "established",
     ),
   );
+  // One that is given another value on one way only is another one from there
+  // on; and the guard of a loop is asked after each round as well. Each design
+  // breaks where it runs, and is not held to be shown.
+  const shown = (body) => {
+    const path = "/tmp/set-again.pym";
+    return analyseFile(path, () => {}, {
+      buffers: {
+        [path]: `type P = { a: Nat, b: Nat }; rule ready(xs: List<Bool>) -> Bool requires xs.count > 0 = xs[0]; ${ops}${body}`,
+      },
+    }).report;
+  };
+  for (const [kind, id, body] of [
+    [
+      "a promise",
+      "postconditions",
+      "flow f(a: Bool, b: Bool, limit: Nat) -> Nat bound limit <= 2 ensures result <= limit { let mut x = 0; if a { x = 1; } if x <= limit { if b { x = 2; } return x; } return limit; }",
+    ],
+    [
+      "a call",
+      "call-contract",
+      "flow f(a: Bool, b: Bool, m: Nat) -> Unit { let mut x = 0; if a { x = 1; } if x <= m { if b { x = 9; } call atMost(x, m); } }",
+    ],
+    [
+      "the arms of a match",
+      "call-contract",
+      "flow f(a: Option<Nat>, b: Option<Nat>, m: Nat) -> Unit { let mut x = 0; match a { Some(v) => { x = v; } None => { } } if x <= m { match b { Some(v) => { x = 9; } None => { } } call atMost(x, m); } }",
+    ],
+    [
+      "a field, rebuilt with ..",
+      "call-contract",
+      "flow f(a: Bool, b: Bool, q: P, m: Nat) -> Unit { let mut p = q; if a { p = P { a: 1, ..p }; } if p.a <= m { if b { p = P { a: 9, ..p }; } call atMost(p.a, m); } }",
+    ],
+    [
+      "what a condition remembers",
+      "call-contract",
+      "flow f(a: Bool, b: Bool, some: List<Nat>, more: List<Nat>) -> Unit { let mut xs = some; if a { xs = more; } let ok = xs.count >= 3; if b { xs = []; } if ok { call few(xs); } }",
+    ],
+    [
+      "a guard, a place in a list",
+      "index",
+      "flow f() -> Unit { let mut xs = [true]; while xs[0] bound 2 { xs = []; } }",
+    ],
+    [
+      "a guard, what a rule needs",
+      "call-contract",
+      "flow f() -> Unit { let mut jobs: List<Bool> = [true]; while ready(jobs) bound 2 { jobs = []; } }",
+    ],
+  ]) {
+    const { results } = shown(body);
+    const asked = results.filter(({ propertyId }) =>
+      propertyId.includes(`#f/${id}`),
+    );
+    assert.equal(asked.length, 1, kind);
+    assert.notEqual(asked[0].outcome, "established", kind);
+  }
+  // And what does hold each time is still shown.
+  for (const body of [
+    "flow f(a: Bool, m: Nat) -> Unit { let mut x = 0; if a { x = 1; } if x <= m { call atMost(x, m); } }",
+    "flow f(xs: List<Nat>) -> Unit { let mut i = 0; while i < xs.count && xs[i] > 0 bound 9 { i = i + 1; } }",
+    "flow f(n: Nat) -> Unit { let mut x = 5; while big(x) > 0 bound 2 { x = 3; if n > 7 { x = 4; } } }",
+  ])
+    assert.deepEqual(
+      shown(body).diagnostics.map(({ code }) => code),
+      [],
+      body,
+    );
   // What is known of another name stays, also by way of one that has ended.
   const kept = analyseFile("/tmp/kept-known.pym", () => {}, {
     buffers: {
