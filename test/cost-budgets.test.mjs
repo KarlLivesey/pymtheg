@@ -24,6 +24,124 @@ test("an unconstrained work variable cannot establish a constant budget", () => 
   assert.notEqual(main(report).outcome, "established");
   assert.equal(main(report).completion, "incomplete");
   assert.ok(main(report).outstandingObligations.length);
+  // What a called flow has of its own is not the caller's input of that name;
+  // nor is the input of an implementation, which may call it otherwise.
+  const ops =
+    "op read() -> Unit cost calls exact 1; op get() -> Nat cost calls exact 0; interface Store { op load(n: Nat) -> Unit; } type Disk = { id: Nat }; impl Store for Disk { op load(c: Nat) -> Unit cost calls upper c; } ";
+  const inner =
+    "flow inner() -> Unit { call get() as c; for i in c { call read(); } } ";
+  for (const [source, outcome, maximum] of [
+    [
+      inner +
+        "flow main(c: Nat) -> Unit bound c <= 1 budget calls <= 2 { call inner(); }",
+      "inconclusive",
+      null,
+    ],
+    [
+      "flow main(s: Store, c: Nat, n: Nat) -> Unit bound c <= 1 bound n <= 9 budget calls <= 9 { call s.load(n); }",
+      "established",
+      "9",
+    ],
+  ]) {
+    const result = main(check(ops + source));
+    assert.deepEqual(
+      [result.outcome, result.witnessOrDerivation.maximum],
+      [outcome, maximum],
+      source,
+    );
+  }
+  assert.ok(
+    main(
+      check(
+        ops + inner + "flow main() -> Unit budget calls <= 2 { call inner(); }",
+      ),
+    ).outstandingObligations.some((o) => o.includes("size of c in inner")),
+  );
+  // A size is that of one field of one record, and what comes back of a call
+  // is not an input that is called `result`.
+  const page =
+    "type Page = { count: Nat, size: Nat }; type Pile = { count: Nat, items: List<Nat> }; op read() -> Unit cost calls exact 1; op scan(p: Page) -> Unit cost calls exact p.size; op pile(result: List<Nat>) -> Pile ensures result.items.count <= result.count cost calls exact 0; op cut(xs: List<Nat>) -> Pile ensures result.items.count <= xs.count cost calls exact 0; ";
+  for (const [source, isHeld] of [
+    [
+      "flow main(p: Page) -> Unit budget calls <= p.count { for i in p.size { call read(); } }",
+      false,
+    ],
+    [
+      "flow main(p: Page) -> Unit budget calls <= p.size { for i in p.size { call read(); } }",
+      true,
+    ],
+    [
+      "flow main(p: Page) -> Unit budget calls <= p.count { call scan(p); }",
+      false,
+    ],
+    [
+      "flow main(p: Page) -> Unit budget calls <= p.count { call scan(Page { size: p.count, ..p }); }",
+      true,
+    ],
+    [
+      "flow main(xs: List<Nat>) -> Unit budget calls <= xs.count { call pile(xs) as p; for i in p.items { call read(); } }",
+      false,
+    ],
+    [
+      "flow main(xs: List<Nat>) -> Unit budget calls <= xs.count { call cut(xs) as p; for i in p.items { call read(); } }",
+      true,
+    ],
+    [
+      "flow main(xs: List<Nat>) -> Unit budget calls <= xs.count { call cut(xs) as p; for i in p.count { call read(); } }",
+      false,
+    ],
+    [
+      "flow main(p: Pile) -> Unit budget calls <= p.count { for i in p.items.count { call read(); } }",
+      false,
+    ],
+    [
+      "flow main(p: Pile) -> Unit bound p.items <= 4 budget calls <= 4 { for i in p.items { call read(); } }",
+      true,
+    ],
+    [
+      "op least(limit: String) -> String ensures result <= limit cost calls exact 0; flow main(s: String) -> Unit budget calls <= s.length { call least(s) as x; for i in x.length { call read(); } }",
+      false,
+    ],
+    [
+      "op like(limit: String) -> String ensures result.length <= limit.length cost calls exact 0; flow main(s: String) -> Unit budget calls <= s.length { call like(s) as x; for i in x.length { call read(); } }",
+      true,
+    ],
+    [
+      "flow main(s: String) -> Unit bound s <= 1 budget calls <= 1 { for i in s.length { call read(); } }",
+      false,
+    ],
+    [
+      "op few(n: Nat) -> Nat bound result <= 1 ensures result <= n cost calls exact 0; flow main() -> Unit budget calls <= 1 { call few(3) as n; for i in n { call read(); } }",
+      true,
+    ],
+    [
+      "op few(n: Nat) -> Nat bound result <= 1 ensures result <= n cost calls exact 0; flow main(k: Nat) -> Unit bound k <= 3 budget calls <= 1 { call few(k) as n; for i in n { call read(); } }",
+      true,
+    ],
+    [
+      "op some(n: Nat) -> List<Nat> bound result <= 9 ensures result.count <= n cost calls exact 0; flow main(k: Nat) -> Unit budget calls <= k { call some(k) as xs; for x in xs { call read(); } }",
+      true,
+    ],
+    // What was sent in an `if` can still be received after it.
+    [
+      "flow main(more: Bool) -> Unit budget calls <= 1 { let q: Channel<Nat> = channel(4); parallel { branch { send q(1); } } if more { parallel { branch { send q(2); } } } parallel { branch { close q; } branch { for x in q { call read(); } } } }",
+      false,
+    ],
+    [
+      "flow main(more: Bool) -> Unit budget calls <= 1 { let a: Channel<Nat> = channel(4); let b: Channel<Nat> = channel(4); parallel { branch { send a(1); } } if more { parallel { branch { for v in a { send b(v); } } branch { send a(2); close a; } } } parallel { branch { close b; } branch { for w in b { call read(); } } } }",
+      false,
+    ],
+    // A branch may send on what another one, written after it, sends to it.
+    [
+      "flow main() -> Unit budget calls <= 2 { let a: Channel<Nat> = channel(4); let b: Channel<Nat> = channel(4); parallel { branch { send a(1); } branch { send b(1); } } parallel { branch { for v in a { send b(v); } close b; } branch { send a(2); close a; } branch { for w in b { call read(); } } } }",
+      false,
+    ],
+  ])
+    assert.equal(
+      main(check(page + source)).outcome === "established",
+      isHeld,
+      source,
+    );
 });
 test("the maximum of a variable budget is not a lower bound on that budget", () => {
   // n=0 is permitted: five calls violate a budget of zero.

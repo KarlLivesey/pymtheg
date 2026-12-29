@@ -3,7 +3,12 @@
 import { flowStateLimit } from "./flow-scope.js";
 import type { Expr } from "../language/ast.js";
 import { declaredResultBound, nodeKey, wildcard } from "../language/ast.js";
-import { callable, resourceResult, variants } from "../semantic/core.js";
+import {
+  callable,
+  ownedResource,
+  resourceResult,
+  variants,
+} from "../semantic/core.js";
 import {
   argumentBoundError,
   expressionValue,
@@ -589,9 +594,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       break;
     }
     case "own": {
-      const resource = plan.ir.declarations.find(
-        (d) => d.kind === "resource" && d.name === stmt.resource,
-      );
+      const resource = ownedResource(plan.ir, stmt);
       if (!resource) throw new FlowUnsupported("Unknown resource");
       frame.env[stmt.name] = materialize(
         plan,
