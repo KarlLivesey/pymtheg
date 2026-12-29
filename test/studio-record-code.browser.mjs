@@ -206,6 +206,8 @@ try {
   // records; refused, it is there again.
   await createRequirement({ ...options, id: "R7", title: "Placed" });
   await rowOf("Placed").click();
+  // Until it is read the one before it stands there, with a menu of its own.
+  await expect(detail.getByRole("heading", { name: "Placed" })).toBeVisible();
   const add = async (what) => {
     await detail.getByRole("button", { name: "Add to this record" }).click();
     await detail.getByRole("menuitem", { name: what, exact: true }).click();
