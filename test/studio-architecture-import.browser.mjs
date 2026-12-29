@@ -515,6 +515,50 @@ try {
   const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
+  // An earlier version is listed by its own titles, once they are read.
+  await document(
+    "# Told anew\n\nStart counting.\n\n## R20 Export totals\n\nText.\n\n## R21 Import totals\n\nText.\n\n## R22 Check totals\n\nText.\n\n## R23 Sum totals\n\nText.\n\n## R24 Round totals\n\nText.\n\n",
+  );
+  const listed = page
+    .locator(".architecture-rows .architecture-row")
+    .filter({ hasText: "requirements.md" });
+  await expect(listed).toContainText("Told anew");
+  const hold = async (url) => {
+    let sent, release;
+    const isSent = new Promise((resolve) => (sent = resolve)),
+      go = new Promise((resolve) => (release = resolve));
+    await page.route(url, async (route) => {
+      sent();
+      await go;
+      await route.continue();
+    });
+    return { isSent, release };
+  };
+  const goTo = (to) =>
+    page.evaluate((url) => {
+      location.href = url;
+    }, to);
+  const now = page.url();
+  const titles = await hold(
+    "**/api/architecture/document-titles?revision=" + imported,
+  );
+  await goTo(now + "&rev=" + imported);
+  await titles.isSent;
+  await expect(page.getByText("Told anew")).toHaveCount(0);
+  titles.release();
+  await expect(listed).toContainText("Design");
+  // So it is with what the texts say, on the way back.
+  await page.getByLabel("Search architecture").fill("counting");
+  await expect(listed).toContainText("# Design");
+  const texts = await hold(
+    `**/api/architecture/search-page?revision=${await headNow()}&*`,
+  );
+  await goTo(now + "&q=counting");
+  await texts.isSent;
+  await expect(page.getByText("Searching the texts…")).toBeVisible();
+  await expect(page.getByText("# Design")).toHaveCount(0);
+  texts.release();
+  await expect(listed).toContainText("# Told anew");
   console.log("Architecture import, document planning and review gates: ok");
 } finally {
   await context?.close();

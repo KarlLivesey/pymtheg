@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { ownFiles } from "./ArchitectureViewBrowser";
+import { designCounts } from "./ArchitectureViewOverview";
 import type { ArchitectureIndex } from "../../src/architecture/schema";
 import { useState } from "react";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
@@ -24,6 +26,7 @@ export function ArchitectureViewHeader({
   editDocument,
   importing,
   setImporting,
+  onShowPart,
   setNaming,
   setVersionName,
   moreButton,
@@ -60,6 +63,8 @@ export function ArchitectureViewHeader({
   /** The form for it is open. */
   importing: boolean;
   setImporting: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Opens a part at the end of the list of documents, by its ID. */
+  onShowPart: (id: string) => void;
   setNaming: (naming: boolean) => void;
   setVersionName: (name: string) => void;
   /** The More menu's button: where focus returns when naming ends. */
@@ -102,8 +107,14 @@ export function ArchitectureViewHeader({
         {!phone &&
           view === "documents" &&
           !noDocuments &&
-          documentActions.map(({ label, disabled, onSelect }) => (
-            <SaveButton key={label} bar disabled={disabled} onClick={onSelect}>
+          documentActions.slice(1).map(({ label, disabled, onSelect }) => (
+            <SaveButton
+              key={label}
+              bar
+              look="primary"
+              disabled={disabled}
+              onClick={onSelect}
+            >
               {label}
             </SaveButton>
           ))}
@@ -144,12 +155,26 @@ export function ArchitectureViewHeader({
                   },
                 ]
               : []),
-            ...((view === "documents" ? phone || noDocuments : empty) &&
-            view !== "questions"
-              ? documentActions.map((action) => ({
-                  ...action,
-                  reason: waits && menuReason,
-                }))
+            ...(view === "documents" || (empty && view !== "questions")
+              ? documentActions
+                  // The bar has room for the one.
+                  .slice(
+                    0,
+                    view !== "documents" || phone || noDocuments ? 2 : 1,
+                  )
+                  .map((action) => ({ ...action, reason: waits && menuReason }))
+              : []),
+            ...(view === "documents" && !noDocuments
+              ? [
+                  {
+                    label: "Pymtheg\u2019s own files",
+                    onSelect: () => onShowPart(ownFiles),
+                  },
+                  {
+                    label: "Counts and imported sections",
+                    onSelect: () => onShowPart(designCounts),
+                  },
+                ]
               : []),
             {
               label: "History",

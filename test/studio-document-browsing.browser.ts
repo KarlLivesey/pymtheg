@@ -79,6 +79,18 @@ try {
   const rows = page.locator(".architecture-rows .architecture-row");
   await expect(rows.filter({ hasText: "design.md" })).toBeVisible();
   await expect(rows.first()).toBeInViewport({ ratio: 1 });
+  // By their titles, or by the file's name where there is none. What a title
+  // says stands before what only the text says.
+  await expect(rows.locator("strong")).toHaveText([
+    "catalogue.json",
+    "Project design",
+    "Notes",
+  ]);
+  await page.getByLabel("Search architecture").fill("limit");
+  await expect(rows.locator("strong")).toHaveText(["catalogue.json", "Notes"]);
+  await page.getByLabel("Search architecture").fill("notes");
+  await expect(rows.locator("strong").first()).toHaveText("Notes");
+  await page.getByRole("button", { name: "Clear filters" }).click();
   const counts = page.getByText("Design counts and imported sections");
   await counts.click();
   // Imported sections are links; "Add planning record" is in the plan: here no
@@ -173,13 +185,10 @@ try {
   await expect(manual).toHaveCount(0);
   await expect(summary.locator("em")).toHaveCount(0);
   await page.getByRole("link", { name: "Documents", exact: true }).click();
-  assert.equal(
-    await rows.count(),
-    3,
-    "Only the user's design documents belong in the default list",
-  );
-  await page.getByText("Workspace data files", { exact: false }).click();
-  const workspace = page.getByRole("region", { name: "Workspace data files" });
+  // Only the user's design documents belong in the default list.
+  await expect(rows).toHaveCount(3);
+  await page.getByText("Pymtheg’s own files", { exact: false }).click();
+  const workspace = page.getByRole("region", { name: "Pymtheg’s own files" });
   await workspace
     .getByRole("button", { name: ".pymtheg-sources.json", exact: true })
     .click();

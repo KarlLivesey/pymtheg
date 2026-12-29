@@ -523,6 +523,13 @@ function App() {
     authoringSymbol,
     setError,
   });
+  /** The plan is the same, and what it rests on is not. */
+  const readPlanAgain = () =>
+    setPlanningChange((old) => ({
+      ...old,
+      count: old.count + 1,
+      at: performance.now(),
+    }));
   // The job reply and the workspace notification can arrive in either order.
   // A reconnect or an unfinished run always refreshes and breaks the match.
   function observeCode(completedRevision?: number) {
@@ -533,11 +540,7 @@ function App() {
       return;
     lastCompletedIndex.current = completedRevision;
     setCodeChanges((count) => count + 1);
-    setPlanningChange((old) => ({
-      ...old,
-      count: old.count + 1,
-      at: performance.now(),
-    }));
+    readPlanAgain();
   }
   const {
     connected,
@@ -573,6 +576,7 @@ function App() {
         at: performance.now(),
       })),
     observeCode,
+    observeDesigns: readPlanAgain,
   });
   const checkAsIEdit = useCheckAsIEdit({
     revision,

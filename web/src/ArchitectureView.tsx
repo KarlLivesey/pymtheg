@@ -156,7 +156,6 @@ export function ArchitectureView({
     ask?.address.show === "questions" ? (ask.address.question ?? "") : "",
   );
   const [query, setQuery] = useState(""),
-    [pathsOnly, setPathsOnly] = useState(false),
     [filters, setFilters] = useState<PlanFilters>(() =>
       filtersAt(ask?.address.view === "plan" ? ask.address : { view: "plan" }),
     ),
@@ -223,7 +222,7 @@ export function ArchitectureView({
   });
   const { importing, setImporting } = imports;
   const [visibleCount, setVisibleCount] = useState(100);
-  if (useChanged([query, pathsOnly, view])) setVisibleCount(100);
+  if (useChanged([query, view])) setVisibleCount(100);
   if (useChanged([view])) setIsBack(false);
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
   /** The last request of the map that was answered: opened, or dropped. */
@@ -579,7 +578,6 @@ export function ArchitectureView({
     const list = planListViews.find((name) => name === asked);
     if (filter || list) {
       if (asked === "documents") {
-        setPathsOnly(false);
         setQuery("");
       } else setFilters({ ...everyRecord, view: list ?? "all", ...filter });
       hideOpened();
@@ -635,7 +633,6 @@ export function ArchitectureView({
     if (next === "records") setFilters(filtersAt(to));
     if (next === "questions") setQuestion(to.question ?? "");
     if (next === "documents") {
-      setPathsOnly(to.paths === "1");
       setQuery(to.q ?? "");
     }
     const wanted = to.rev ?? activeRevision;
@@ -687,9 +684,7 @@ export function ArchitectureView({
       view: view === "documents" ? "documents" : "plan",
       show: showOf(view) ?? "",
       ...(view === "records" ? addressOf(filters) : {}),
-      ...(view === "documents"
-        ? { paths: pathsOnly ? "1" : "", q: query }
-        : {}),
+      ...(view === "documents" ? { q: query } : {}),
       ...(view === "records" || view === "documents"
         ? {
             record: detail?.entity.id ?? "",
@@ -791,6 +786,20 @@ export function ArchitectureView({
         editDocument={editDocument}
         importing={importing}
         setImporting={setImporting}
+        onShowPart={(id) => {
+          // On a narrow page the list stands behind what is open.
+          if (window.matchMedia("(max-width: 1100px)").matches)
+            closeSelection();
+          requestAnimationFrame(() => {
+            const part = document.getElementById(id);
+            if (part instanceof HTMLDetailsElement) part.open = true;
+            const name = part?.querySelector("summary");
+            name?.focus({ preventScroll: true });
+            // As far as it takes: at the end of the list more would move
+            // the whole page.
+            part?.scrollIntoView({ block: "nearest" });
+          });
+        }}
         setNaming={setNaming}
         setVersionName={setVersionName}
         moreButton={moreButton}
@@ -1185,19 +1194,6 @@ export function ArchitectureView({
           {/* The planning overview belongs to the record and document views,
               the stored-revision picker to the views that read a stored
               revision; Plan versions has its own and starts under the tabs. */}
-          {view === "documents" && (
-            <ArchitectureViewOverview
-              index={index}
-              summary={summary}
-              designDocumentCount={designDocumentCount}
-              browse={(kind) => {
-                clearRecordFilters({ kind });
-                setView("records");
-              }}
-              setView={setView}
-              inspect={inspect}
-            />
-          )}
           {view !== "versions" && view !== "questions" && (
             <ArchitectureViewRevisions
               picker={view === "changes"}
@@ -1269,6 +1265,7 @@ export function ArchitectureView({
                 }
               }
               documents={{
+                past: !atHead,
                 onBack: closeSelection,
                 offers: offers && {
                   ...offers,
@@ -1278,11 +1275,8 @@ export function ArchitectureView({
                 index,
                 query,
                 setQuery,
-                pathsOnly,
-                setPathsOnly,
                 clearFilters: () => {
                   closeSelection();
-                  setPathsOnly(false);
                   setQuery("");
                 },
                 visibleCount,
@@ -1292,6 +1286,19 @@ export function ArchitectureView({
                 workspaceFileLimit,
                 setWorkspaceFileLimit,
                 openDocument,
+                end: (
+                  <ArchitectureViewOverview
+                    index={index}
+                    summary={summary}
+                    designDocumentCount={designDocumentCount}
+                    browse={(kind) => {
+                      clearRecordFilters({ kind });
+                      setView("records");
+                    }}
+                    setView={setView}
+                    inspect={inspect}
+                  />
+                ),
               }}
             >
               {(row, offers) => (
@@ -1309,9 +1316,7 @@ export function ArchitectureView({
                   detail={detail}
                   openedDocument={openedDocument}
                   reading={!!renewing || (!!opening && !opening.error)}
-                  documentQuery={
-                    view === "documents" && !pathsOnly ? query : ""
-                  }
+                  documentQuery={view === "documents" ? query : ""}
                   byId={byId}
                   need={lookup.need}
                   impactCount={impactCount}
