@@ -15,6 +15,9 @@ export interface WayStep {
   event: string | null | undefined;
   /** Which way a statement goes that has more than one. */
   went: string | undefined;
+  /** What it is where it does not run its statement ("cancelled"), as the
+   * engine says (StepKind). */
+  kind: string | undefined;
   /** The name under which a call gave something back here, the same as before
    * or not. */
   gives: string | undefined;
@@ -37,8 +40,15 @@ export interface Way {
 }
 
 /** What the engine says of a flow's step, and nothing that the design keeps:
- * only where the report has not what the design writes, as older ones. */
+ * so it stands in reports up to 0.9.35, which have only the engine's values. */
 const ofTheStep = (name: string) => name === "status" || name === "violation";
+/** Such a one is known by its first step. No event of a machine has a space
+ * before a bracket. */
+const isEnginesFlow = (witness: Record<string, unknown>) =>
+  !witness.written &&
+  Array.isArray(witness.events) &&
+  object(witness.events[0]) &&
+  /^start \[\d+\]$/.test(String(witness.events[0].operation));
 
 /** As the design writes them, where the engines keep them otherwise. */
 function valuesAt(
@@ -66,7 +76,8 @@ export function wayOf(witness: unknown): Way | null {
   // steps, as one put together elsewhere may be, names none of them.
   const isWhole =
     events.length === states.filter((_, i) => i > 0 && !idle(i)).length;
-  const isOfStatements = witness.steps === "statements";
+  const isOfStatements = witness.steps === "statements",
+    isEngines = isEnginesFlow(witness);
   // To the engines a flow is there before it starts. Nobody asks for that:
   // it begins with its head.
   const first =
@@ -83,8 +94,16 @@ export function wayOf(witness: unknown): Way | null {
     const values = valuesAt(witness, index),
       changed = new Set<string>();
     if (at > 0)
-      for (const { name, changed: isOther } of traceValues(before, values))
-        if (isOther && !(isOfStatements && ofTheStep(name))) {
+      // What the engine leaves out of a step, as in a branch, is not known
+      // to be gone.
+      for (const { name, after, changed: isOther } of traceValues(
+        before,
+        values,
+      ))
+        if (
+          isOther &&
+          !(isEngines && (after === undefined || ofTheStep(name)))
+        ) {
           changed.add(name);
           times.set(name, (times.get(name) ?? 0) + 1);
         }
@@ -95,6 +114,7 @@ export function wayOf(witness: unknown): Way | null {
     return {
       index,
       went: wordAt(witness.went, index),
+      kind: wordAt(witness.kind, index),
       gives: wordAt(witness.gives, index),
       event: isIdle
         ? null
@@ -129,11 +149,12 @@ export function wayOf(witness: unknown): Way | null {
         ([name]) =>
           !times.has(name) &&
           !speaksOf.has(name) &&
-          !(isOfStatements && ofTheStep(name)),
+          !(isEngines && ofTheStep(name)),
       )
       .map(([name, value]) => ({ name, value })),
     isOfStatements,
-    violation: isOfStatements ? violationOf(states.at(-1)) : undefined,
+    violation:
+      isOfStatements || isEngines ? violationOf(states.at(-1)) : undefined,
     ...traceEnding(witness, states.length),
   };
   ways.set(witness, way);
@@ -146,10 +167,6 @@ function violationOf(state: unknown): string | undefined {
     ? values.violation
     : undefined;
 }
-
-/** The step a cancellation is: it never comes to the statement it is at. */
-export const isCancelled = ({ event }: WayStep) =>
-  /^(?:cancel|parallel stop)(?: \[\d+\])?$/.test(event ?? "");
 
 /** A statement in one line: of one with a block, what stands before it. */
 export function statementLine(text: string): string {

@@ -308,6 +308,7 @@ export function cancelParked(plan: FlowProgram, state: FlowState): FlowEdge[] {
     if (call.frames) cancelFrame(plan, top, false);
     return {
       state: next,
+      kind: "given-up",
       operation: "parallel cancel",
       span: plan.programs.get(top.flow)!.flow.span,
     };

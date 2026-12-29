@@ -189,7 +189,8 @@ try {
   ).toBeVisible();
   await expect(broken.locator(".broken")).toHaveText("2");
   await expect(way).toContainText("singleDelivery says deliveries <= 1.");
-  await expect(way).toContainText("No way there has fewer steps.");
+  // Samples do not know whether it could be shorter.
+  await expect(way).not.toContainText("fewer steps");
   await broken.getByRole("button").click();
   await expect(page.locator(".cm-activeLine")).toContainText("event");
   await expect(broken).toHaveClass(/is-chosen/);

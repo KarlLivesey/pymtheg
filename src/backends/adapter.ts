@@ -5,11 +5,18 @@ import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { readFile, stat } from "node:fs/promises";
 import { finding, type AboutFor } from "../shared/finding.js";
 import { hash, json, type Span } from "../shared/identity.js";
-import { exprChildren, type Expr, type Machine } from "../language/ast.js";
+import {
+  blocks,
+  exprChildren,
+  nodeKey,
+  type Expr,
+  type Machine,
+  type Stmt,
+} from "../language/ast.js";
 import { parseIntegerJson } from "../shared/integer-json.js";
 import { decodeUtf8 } from "../shared/text.js";
 import { packageVersion } from "../shared/package-version.js";
-import type { ProjectIR } from "../semantic/core.js";
+import { callable, type ProjectIR } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import {
   displayTrace,
@@ -62,14 +69,20 @@ function namedValues(expr: Expr, state: TraceState["values"]) {
   });
 }
 
-/** Also those of which an expression means one of many: `busy[i]`. */
+/** Also one of many (`busy[0]`), and all of them where it is not said by a
+ * number which one (`busy[i]`). */
 function speaksOf(expr: Expr, state: TraceState["values"]): string[] {
   const all = Object.keys(state),
     names = new Set(namesIn(expr, state));
   const visit = (e: Expr) => {
     if (e.kind === "index" && e.base.kind === "name") {
-      const { name } = e.base;
-      for (const one of all) if (one.startsWith(`${name}[`)) names.add(one);
+      const { base, index } = e,
+        which =
+          index.kind === "literal" && typeof index.value === "bigint"
+            ? `${index.value}]`
+            : "";
+      for (const one of all)
+        if (one.startsWith(`${base.name}[${which}`)) names.add(one);
     }
     for (const child of exprChildren(e)) visit(child);
   };
@@ -77,11 +90,32 @@ function speaksOf(expr: Expr, state: TraceState["values"]): string[] {
   return [...names];
 }
 
+/** The locals of a flow that are channels, as they are declared: the engine
+ * keeps a key for each, which looks like any text. */
+function channelsOf(ir: ProjectIR, id: string): ReadonlySet<string> {
+  const names = new Set<string>(),
+    flow = ir.symbols.get(id);
+  const visit = (body: Stmt[]) => {
+    for (const s of body) {
+      if (
+        s.kind === "let" &&
+        ir.info.get(nodeKey(s.expr.span))?.type.kind === "channel"
+      )
+        names.add(s.name);
+      for (const inner of blocks(s)) visit(inner);
+    }
+  };
+  if (flow && callable(flow) && flow.body) visit(flow.body);
+  return names;
+}
+
 /** What a trace needs besides the engines' states to be read as the design is
  * written: `written`, its values, where the engines keep them otherwise;
  * `speaksOf`, the states its rule speaks of; or that its steps are statements,
- * and which way each `went` and what a call `gives`, null where nothing. */
+ * and of each its `kind`, which way it `went` and what a call `gives`, null
+ * where nothing. */
 function asRead(
+  ir: ProjectIR,
   model: GeneratedModel,
   declared: Machine | undefined,
   trace: TraceState[],
@@ -97,6 +131,7 @@ function asRead(
       return place === undefined ? undefined : edges[place - initial.length];
     });
     const { written, label } = flowAsWritten(
+      (flow) => channelsOf(ir, flow),
       trace.map(
         ({ values }) => model.flow!.graph.states[Number(values.state) - 1],
       ),
@@ -105,6 +140,7 @@ function asRead(
       steps: "statements",
       written,
       went: taken.map((edge) => edge?.went ?? null),
+      kind: taken.map((edge) => edge?.kind ?? null),
       gives: taken.map((edge) => (edge?.gives ? label(edge.gives) : null)),
     };
   }
@@ -446,6 +482,7 @@ export async function runBackend(
                 events: validation!.events,
                 states: displayTrace(model, verdict.trace!),
                 ...asRead(
+                  ir,
                   model,
                   declared,
                   verdict.trace!,
@@ -576,6 +613,7 @@ export async function runBackend(
               events: validation!.events,
               states: displayTrace(model, verdict.trace!),
               ...asRead(
+                ir,
                 model,
                 declared,
                 verdict.trace!,

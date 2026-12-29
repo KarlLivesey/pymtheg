@@ -9,7 +9,6 @@ import { analyseFile } from "../dist/analysis/index.js";
 import { lower, replay } from "../dist/behaviour/model.js";
 import { runBackend } from "../dist/backends/adapter.js";
 import {
-  isCancelled,
   statementLine,
   stepsShown,
   wayOf,
@@ -131,12 +130,40 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
     "op submit() -> Unit; flow main() -> Unit { call submit(); return unit; } on cancel { assert false; }",
   );
   assert.deepEqual(
-    cancelled.map((step) => [step.index, isCancelled(step), step.gives]),
+    cancelled.map((step) => [step.index, step.kind, step.gives]),
     [
-      [1, false, undefined],
-      [2, true, undefined],
-      [3, false, undefined],
+      [1, undefined, undefined],
+      [2, "cancelled", undefined],
+      [3, undefined, undefined],
     ],
+  );
+  // One that is called so is a call like any other, to the engine too.
+  const called = await told(
+    "op cancel() -> Unit; flow main() -> Unit { call cancel(); assert false; }",
+  );
+  assert.deepEqual(
+    called.map(({ kind }) => kind),
+    [undefined, undefined, undefined],
+  );
+  const named = analyseFile("/tmp/named.pym", () => {}, {
+    buffers: {
+      "/tmp/named.pym":
+        "op cancel() -> Unit; flow main() -> Unit { call cancel(); }",
+    },
+  });
+  assert.deepEqual(
+    (await run(named.ir, { entry: "main" })).map(({ outcome }) => outcome),
+    (
+      await run(
+        analyseFile("/tmp/named.pym", () => {}, {
+          buffers: {
+            "/tmp/named.pym":
+              "op stop() -> Unit; flow main() -> Unit { call stop(); }",
+          },
+        }).ir,
+        { entry: "main" },
+      )
+    ).map(({ outcome }) => outcome),
   );
   const ops = "type E = Busy; op load() -> Result<Unit, E>; ";
   const branches = await told(
@@ -174,20 +201,51 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
       ["put", "[3, 3]"],
     ],
   );
+  // Names and texts that look like the engine's own are the design's.
+  const alike = await told(
+    'op load() -> Unit; flow main() -> Unit { let status = 3; let label = "jobs"; let jobs: Channel<Nat> = channel(1); parallel { branch { send jobs(1); close jobs; } branch { for x in jobs { call load(); } } } assert false; }',
+  );
+  assert.deepEqual(
+    [alike.at(-1).values.status, alike.at(-1).values.label],
+    ["3", '"jobs"'],
+  );
+  assert.ok(alike.some(({ changed }) => changed.has("status")));
+  assert.ok(alike.every(({ values }) => !Object.hasOwn(values, "jobs")));
+  // A report of 0.9.35 leaves a branch's names out at its steps: of what is
+  // not there nothing is said.
+  const values = [
+    { status: "initializing" },
+    { status: "running", "main.r": "1" },
+    { status: "violated", violation: "Source assertion failed" },
+  ];
+  const old = wayOf({
+    states: values.map((one, i) => ({ event: i - 2, values: one })),
+    events: ["start [0]", "assert [1]"].map((operation) => ({ operation })),
+  });
+  assert.deepEqual(
+    [old.names, old.violation],
+    [["main.r"], "Source assertion failed"],
+  );
+  assert.deepEqual([...old.steps[2].changed], []);
   // Of one of many, all of them are meant.
   const pool = analyseFile("/tmp/pool.pym", () => {}, {
     buffers: {
       "/tmp/pool.pym":
-        "machine Pool(workers: Nat = 2) { state busy[workers]: Bool = false; event take(i in workers) when !busy[i] { busy[i] = true; } invariant free = all (i in workers, !busy[i]); }",
+        "machine Pool(workers: Nat = 2) { state busy[workers]: Bool = false; event take(i in workers) when !busy[i] { busy[i] = true; } invariant free = all (i in workers, !busy[i]); invariant first = !busy[0]; }",
     },
   });
-  const taken = property(await run(pool.ir, { entry: "Pool" }), "free");
+  const pooled = await run(pool.ir, { entry: "Pool" }),
+    taken = property(pooled, "free");
   assert.deepEqual(
     [...wayOf(taken.witnessOrDerivation).speaksOf],
     ["busy[0]", "busy[1]"],
   );
-  const old = property(found, "young");
-  assert.deepEqual(wayOf(old.witnessOrDerivation).steps.at(-1).values, {
+  assert.deepEqual(
+    [...wayOf(property(pooled, "first").witnessOrDerivation).speaksOf],
+    ["busy[0]"],
+  );
+  const aged = property(found, "young");
+  assert.deepEqual(wayOf(aged.witnessOrDerivation).steps.at(-1).values, {
     w: "[]",
     age: "2min",
   });

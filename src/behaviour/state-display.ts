@@ -69,36 +69,37 @@ function inWords(value: Value): string {
 const shortName = (id: string) => id.split("#").at(-1)!;
 /** Every local of a state with who has it. Within a parallel block those from
  * before it are the flow's, and what a branch has made is the branch's. */
-function* localsOf({ frames }: FlowState): Iterable<[LocalName, Value]> {
-  for (const { flow, env, threads, channels } of frames) {
+function* localsOf(
+  { frames }: FlowState,
+  channelsOf: (flow: string) => ReadonlySet<string>,
+): Iterable<[LocalName, Value]> {
+  for (const { flow, env, threads } of frames) {
     const block = Object.values(threads ?? {})[0],
       outer = block?.outer ?? env;
     // A channel is a local too, and what is known of it is only its key.
-    const isValue = (value: Value) =>
-      !(
-        typeof value === "string" &&
-        channels &&
-        Object.hasOwn(channels, value)
-      );
+    const channels = channelsOf(flow);
     for (const [name, value] of Object.entries(outer))
-      if (isValue(value)) yield [{ flow, name }, value];
+      if (!channels.has(name)) yield [{ flow, name }, value];
     for (const [branch, kept] of block?.envs.entries() ?? [])
       for (const [name, value] of Object.entries(
         branch === block!.active ? env : kept,
       ))
-        if (!Object.hasOwn(outer, name) && isValue(value))
+        if (!Object.hasOwn(outer, name) && !channels.has(name))
           yield [{ flow, branch, name }, value];
   }
 }
 /** What stands in a flow at each step of a trace, as its design writes it, and
  * the name each local has there: its own, and where another one is called the
  * same, with its flow or its branch before it. */
-export function flowAsWritten(steps: readonly (FlowState | undefined)[]) {
+export function flowAsWritten(
+  channelsOf: (flow: string) => ReadonlySet<string>,
+  steps: readonly (FlowState | undefined)[],
+) {
   const key = ({ flow, branch, name }: LocalName) =>
     JSON.stringify([flow, branch, name]);
   const owners = new Map<string, Map<string, LocalName>>();
   for (const state of steps)
-    for (const [local] of state ? localsOf(state) : []) {
+    for (const [local] of state ? localsOf(state, channelsOf) : []) {
       const all = owners.get(local.name) ?? new Map<string, LocalName>();
       owners.set(local.name, all.set(key(local), local));
     }
@@ -132,7 +133,8 @@ export function flowAsWritten(steps: readonly (FlowState | undefined)[]) {
         : owner < 0
           ? `${at}, handed on`
           : at;
-    for (const [local, value] of localsOf(state)) set(label(local), value);
+    for (const [local, value] of localsOf(state, channelsOf))
+      set(label(local), value);
     if (state.status !== "running" && state.result !== null)
       set("result", state.result);
     return values;

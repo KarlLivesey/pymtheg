@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { findingPresenter } from "../../src/reporting/explain";
 import type { AnalysisResult, Report } from "../../src/reporting/report";
 import {
-  isCancelled,
   isLong,
   statementLine,
   furtherSteps,
@@ -158,10 +157,17 @@ function TheWay({
     const text = isOfStatements && step.span && textOf(step.span);
     if (!text) return step.event ?? "a step that is not named";
     const line = statementLine(text);
-    if (isCancelled(step)) return `cancelled at ${line.replace(/;$/, "")}`;
-    // Its answer comes at a step of its own, where one has asked before.
-    if (/ response(?: \[\d+\])?$/.test(step.event ?? ""))
-      return `${line} answers`;
+    const at = line.replace(/;$/, "");
+    switch (step.kind) {
+      case "cancelled":
+        return `cancelled at ${at}`;
+      case "stopped":
+        return `stopped at ${at}`;
+      case "given-up":
+        return `a waiting call is given up in ${at}`;
+      case "answered":
+        return `${line} answers`;
+    }
     return line + (step.went ? `: ${step.went}` : "");
   };
   const words = event.trim().toLowerCase();

@@ -197,7 +197,7 @@ export function executeTrial(
           "This path did not return a value.",
         );
       const next = flowSuccessors(plan, current).filter(
-        (edge) => edge.operation !== "cancel",
+        (edge) => edge.kind !== "cancelled",
       );
       const blocked = next.length ? undefined : blockedStep(plan, current);
       if (blocked) {

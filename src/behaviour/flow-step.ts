@@ -95,6 +95,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       current.pc = instruction.next;
       return {
         state: response,
+        kind: "answered",
         operation: d.name + " response",
         span,
         ...given(current, pending.binding),
@@ -341,6 +342,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         }
         choices.push({
           state: response,
+          kind: "answered",
           operation: d.name + " response",
           span,
         });
@@ -358,7 +360,10 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
           record.current = j;
           cancelFrame(plan, unpark(abandoned, call), true);
         }
-        choices.push(edge(abandoned, "parallel stop"));
+        choices.push({
+          ...edge(abandoned, "parallel stop"),
+          kind: "stopped",
+        });
       }
     }
     return choices;
@@ -434,7 +439,12 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
           answered.running = Number(i);
           receive(plan, response, unpark(response, call), call, d, output);
         } else receive(plan, response, current, call, d, output);
-        edges.push({ state: response, operation: d.name + " response", span });
+        edges.push({
+          state: response,
+          kind: "answered",
+          operation: d.name + " response",
+          span,
+        });
       }
     }
     return edges;
