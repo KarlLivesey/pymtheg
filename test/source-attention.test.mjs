@@ -54,6 +54,58 @@ const item = (id, links) => ({
   links,
 });
 
+test("where not all designs fit in what is stored, those that are connected do", () => {
+  const design = (name, more) =>
+    `flow ${name}() -> Bool {\n${'//""""""\n'.repeat(more)}return true; }`;
+  const names = ["a", "b", "c"];
+  return project(
+    Object.fromEntries(names.map((name) => [name + ".pym", design(name, 0)])),
+    async (root, { current: service }) => {
+      let revision = "";
+      const connect = async (id, name) => {
+        revision = (
+          await studio.savePlanItem(
+            service,
+            revision,
+            item(id, [
+              { kind: "depends-on", target: `source:${name}.pym#${name}` },
+            ]),
+            "Add " + id,
+            signal,
+          )
+        ).id;
+        const { text } = await architectureDocument(
+          service.architecture,
+          revision,
+          ".pymtheg-source-contracts.json",
+        );
+        return JSON.parse(text).entries.map((entry) => entry.name);
+      };
+      assert.deepEqual(await connect("P1", "a"), names);
+      // Another program can begin a plan with a byte order mark.
+      revision = (
+        await edits.editArchitectureDocument(
+          service.architecture,
+          revision,
+          "design/other.json",
+          "\ufeff" +
+            JSON.stringify({
+              schema: "pymtheg.plan/v1",
+              items: [
+                item("P3", [{ kind: "depends-on", target: "source:a.pym#a" }]),
+              ],
+            }),
+          "A plan of another program",
+          signal,
+        )
+      ).id;
+      for (const name of names)
+        await writeFile(join(root, name + ".pym"), design(name, 210_000));
+      assert.deepEqual(await connect("P2", "b"), ["a", "b"]);
+    },
+  );
+});
+
 test("source changes, deletions and parse failures each ask for the right attention, and a review clears it", () =>
   project(
     {

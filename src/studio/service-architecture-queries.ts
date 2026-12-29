@@ -37,17 +37,12 @@ import {
   compareArchitecture as compareRevisions,
 } from "../architecture/model.js";
 import {
-  planSchema,
   type ArchitectureDocument,
   type FrozenEdge,
   type FrozenIndex,
 } from "../architecture/schema.js";
-import {
-  entitiesInIndexOrder,
-  planningRecordsFor,
-  type PlanningRecords,
-} from "../architecture/plan-entities.js";
-import { jsonReadable } from "../architecture/plan-rows.js";
+import { planningRecordsFor } from "../architecture/plan-entities.js";
+import { sourceLinkedPlans } from "../architecture/source-linked.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
 import { noSuchRecord } from "../architecture/no-such-record.js";
@@ -151,45 +146,6 @@ function overviewRevisions(
 }
 
 /** The current revision's ID, read without building its index. */
-/** The planning records of `index` that link to a source contract, in
- * index order, each with its plan item. A plan document is read only when
- * one of its records has such a link. */
-function* sourceLinkedPlans(
-  store: ArchitectureStore,
-  index: ArchitectureView,
-  records: PlanningRecords,
-  only?: string,
-) {
-  // Only the edges to a source and the records they come from are made.
-  const linked = new Set<string>();
-  for (const e of index.edgesWithTargetPrefix("source:"))
-    if (e.from.startsWith("plan:") && (only ?? e.from) === e.from)
-      linked.add(e.from);
-  if (!linked.size) return;
-  const documents = new Map<string, ReturnType<typeof planSchema.parse>>();
-  // The linked records by their IDs; every planning record when one of
-  // those IDs is one SQLite would store otherwise (a lone surrogate).
-  const candidates = [...linked].every(jsonReadable)
-    ? index.entitiesWithIds(linked)
-    : entitiesInIndexOrder(index, records);
-  for (const entity of candidates) {
-    if (!entity.planning || !linked.has(entity.id)) continue;
-    let document = documents.get(entity.document);
-    if (!document) {
-      document = planSchema.parse(
-        JSON.parse(readStoreDocument(store, index.id, entity.document).text),
-      );
-      documents.set(entity.document, document);
-    }
-    const record =
-      typeof entity.pointer[1] === "number"
-        ? document.items[entity.pointer[1]]
-        : undefined;
-    if (record?.links.some((l) => l.target.startsWith("source:")))
-      yield { entity, record };
-  }
-}
-
 /** The planning records of the revision `index` shows: the rows when it is
  * the active revision and they are current. Read them before the next
  * await, since a changed snapshot reopens the reader. */
