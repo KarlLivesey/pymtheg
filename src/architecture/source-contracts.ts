@@ -286,9 +286,11 @@ export function sourceReplacementCandidates(
       name: entry.name,
       file: entry.file,
       signature: entry.signature,
-      reason: sameDeclaration
-        ? "Same declaration apart from its name; dependencies still need review."
-        : "Same name and kind at another path; contents may differ.",
+      reason: !sameDeclaration
+        ? "It has the same name, in another file. What it says may be different."
+        : entry.name === previous.name
+          ? "It says the same, in another file. Look at what it uses, too."
+          : "Only its name is different. Look at what it uses, too.",
     }));
 }
 

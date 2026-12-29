@@ -14,6 +14,7 @@ import {
 import { linkedTextChange } from "../../../src/architecture/text-change";
 import { api, notKept } from "../api";
 import { Button } from "../ui/Button";
+import { ChangedLines } from "./ChangedLines";
 
 type Part = ReturnType<typeof sourceContractDetailSchema.parse>;
 const isPart = (target: string | undefined) => !!target?.startsWith("source:");
@@ -335,18 +336,7 @@ function Texts({
   return (
     <>
       {change && change.removed.length + change.added.length > 0 ? (
-        <pre>
-          {change.removed.map((line, i) => (
-            <span className="diff-removed" key={`-${i}`}>
-              {`− ${line}\n`}
-            </span>
-          ))}
-          {change.added.map((line, i) => (
-            <span className="diff-added" key={`+${i}`}>
-              {`+ ${line}\n`}
-            </span>
-          ))}
-        </pre>
+        <ChangedLines was={recorded!.source} now={current!.source} />
       ) : (
         <>
           {change && <p>Its own words are the same: what it uses changed.</p>}

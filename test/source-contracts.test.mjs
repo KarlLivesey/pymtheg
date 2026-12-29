@@ -503,7 +503,7 @@ test("moved and renamed source is only suggested, and a replacement keeps the ot
       detail.replacements.map((c) => c.id),
       ["source:new.pym#capture"],
     );
-    assert.match(detail.replacements[0].reason, /apart from its name/);
+    assert.match(detail.replacements[0].reason, /Only its name is different/);
     const record = await queries.architectureRecord(
       s.architecture,
       saved.id,
