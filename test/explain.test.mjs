@@ -339,6 +339,13 @@ test("a text that cannot be read costs the part the mistake is in, and nothing e
       "a } is missing at the end, in line 11",
       "price,first,last",
     ],
+    // It costs the part the end is missing in, and not the next one as well.
+    [
+      before + open + "{\n" + loop + last,
+      "6 to 8",
+      "Expected statement, found 'flow', in line 9",
+      "price,first,last",
+    ],
     // A word that begins a part stands in it: two parts that are one.
     [
       before + open + loop.replace("i in", "type in") + "}\n" + last,

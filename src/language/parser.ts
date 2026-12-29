@@ -44,6 +44,13 @@ export function parse(
     } catch (e) {
       if (!(e instanceof ParseError)) throw e;
       c.depth = 0;
+      // It stopped at the word that begins the next part: that one is read.
+      if (
+        c.p - 1 > before &&
+        tokens[c.p - 1] === e.token &&
+        declarationStarts.includes(e.token.text)
+      )
+        c.p--;
       if (c.p === before) c.p++;
       while (
         peek(c).kind !== "eof" &&
