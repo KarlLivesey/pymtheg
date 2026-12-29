@@ -50,6 +50,7 @@ import {
 import { jsonReadable } from "../architecture/plan-rows.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
+import { noSuchRecord } from "../architecture/no-such-record.js";
 import { StudioError } from "./errors.js";
 import { settledByStatus } from "../architecture/plan-progress.js";
 import { planQuestionAnswers } from "../architecture/plan-versions-store.js";
@@ -677,7 +678,7 @@ export async function architectureRecord(
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
   const entity = index.entity(id);
-  if (!entity) throw new StudioError(404, "Architecture record not found");
+  if (!entity) throw noSuchRecord(index, id);
   const document = readStoreDocument(store, revision, entity.document);
   const incoming = index.edgesInto(id);
   // A question's answers, by the rule its status reads: in the current

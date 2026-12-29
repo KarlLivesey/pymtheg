@@ -15,12 +15,8 @@ export interface EntityLookup {
 
 const none = new Map<string, ArchitectureEntity>();
 
-/** Resolve only the requested identity, never a competing definition. */
-export async function lookupEntity(
-  revision: string,
-  id: string,
-  signal?: AbortSignal,
-) {
+/** The record with this ID, or those that were all given it. */
+async function askEntities(revision: string, id: string, signal?: AbortSignal) {
   const query = new URLSearchParams({ revision, id });
   const answer = (await api(
     "architecture/entities?" + query.toString(),
@@ -29,8 +25,20 @@ export async function lookupEntity(
   )) as {
     entities: ArchitectureEntity[];
   };
-  return answer.entities.find((entity) => entity.id === id);
+  return answer.entities;
 }
+
+/** Resolve only the requested identity, never a competing definition. */
+export const lookupEntity = async (
+  revision: string,
+  id: string,
+  signal?: AbortSignal,
+) =>
+  (await askEntities(revision, id, signal)).find((entity) => entity.id === id);
+
+/** Whether more than one was given this ID, so that none has it alone. */
+export const isThereTwice = async (revision: string, id: string) =>
+  (await askEntities(revision, id)).some((entity) => entity.conflictOf === id);
 
 export function useEntityLookup(revision: string | undefined): EntityLookup {
   const [found, setFound] = useState<{

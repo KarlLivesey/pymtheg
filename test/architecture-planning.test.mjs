@@ -641,6 +641,15 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
       ).length;
     assert.equal(await conflicts(), 2);
     assert.deepEqual((await search()).items, []);
+    // Whoever asks by that ID hears that, and the IDs they have instead.
+    await assert.rejects(
+      queries.architectureRecord(app.architecture, state.id, "plan:REQ-1"),
+      {
+        status: 404,
+        several: "REQ-1",
+        message: /^REQ-1 is there more than once\..*plan:REQ-1@/,
+      },
+    );
     state = await studioService.savePlanItem(
       app,
       state.id,

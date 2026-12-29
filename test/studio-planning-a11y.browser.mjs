@@ -99,6 +99,17 @@ try {
   await page.reload();
   await expect(edit).toBeVisible();
   await expect(restore).toHaveCount(0);
+  // By the ID alone neither opens: that is said, with the way to both.
+  await page.evaluate(() => {
+    location.hash = "#view=plan&record=plan:REQ-1";
+  });
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "It cannot be opened by its ID alone." })
+    .getByRole("button", { name: "Show them", exact: true })
+    .click();
+  await expect(page.locator(".plan-row")).toHaveCount(2);
+  await expect(detail).toHaveCount(0);
   await page.screenshot({
     path: browserEvidence(
       "product-audit/post-eighth/planning-accessibility.png",

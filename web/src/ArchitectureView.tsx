@@ -14,7 +14,7 @@ import {
   useState,
   type ComponentProps,
 } from "react";
-import { lookupEntity, useEntityLookup } from "./useEntityLookup";
+import { isThereTwice, lookupEntity, useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
 import { toTop } from "./useScrollMemory";
 import { useArchitectureDraft } from "./useArchitectureDraft";
@@ -479,6 +479,13 @@ export function ArchitectureView({
           await untilKnown();
           const named = readAddress(location.hash)?.record;
           if (goneOn() || (named && named !== again.id)) return;
+          // Another came to have its ID: neither has it now, and that is said.
+          const isTwice = await isThereTwice(at.id, again.id);
+          if (goneOn()) return;
+          if (isTwice) {
+            closeOpened();
+            return inspect(again.id, at, again.label);
+          }
         }
         if (target) cancelSelection();
         if (again) closeOpened();
@@ -729,6 +736,8 @@ export function ArchitectureView({
   useLayoutEffect(() => toTop(workspace.current?.closest("main")), [view]);
   const openError = opening?.error;
   const openTarget = opening?.target;
+  /** What more than one is called, where that was to be opened. */
+  const several = opening?.several;
   const openName =
     openTarget?.kind === "record" ? openTarget.label : openTarget?.path;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
@@ -908,16 +917,31 @@ export function ArchitectureView({
           label={
             openError === undefined
               ? `Opening ${openTarget.kind} “${openName}”…`
-              : `Couldn’t open “${openName}”`
+              : several
+                ? `${several} is there more than once`
+                : `Couldn’t open “${openName}”`
           }
           failure={
-            openError !== undefined
+            several
               ? {
-                  reason: openError,
-                  retry: () => finishSelection(true),
-                  retryLabel: "Retry opening",
+                  reason: "It cannot be opened by its ID alone.",
+                  retry: () => {
+                    clearRecordFilters({
+                      conflicts: true,
+                      query: several,
+                    });
+                    setView("records");
+                  },
+                  retryLabel: "Show them",
+                  retryWord: "Show them",
                 }
-              : undefined
+              : openError !== undefined
+                ? {
+                    reason: openError,
+                    retry: () => finishSelection(true),
+                    retryLabel: "Retry opening",
+                  }
+                : undefined
           }
           onClose={() => finishSelection(false)}
         />

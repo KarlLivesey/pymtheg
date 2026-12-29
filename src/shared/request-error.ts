@@ -6,17 +6,21 @@ export class RequestError extends Error {
   readonly goneAt: number | undefined;
   /** Of a 409: a source file was changed on disk since it was read. */
   readonly conflict: "source-file" | undefined;
+  /** Of a 404: more than one is called this, and none is it alone. */
+  readonly several: string | undefined;
   constructor(
     readonly status: number,
     message: string,
     more: {
       goneAt?: number | undefined;
       conflict?: "source-file";
+      several?: string;
       cause?: unknown;
     } = {},
   ) {
     super(message, more);
     this.goneAt = more.goneAt;
     this.conflict = more.conflict;
+    this.several = more.several;
   }
 }

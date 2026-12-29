@@ -26,6 +26,7 @@ import {
   readStoreViewAsync,
   type ArchitectureStore,
 } from "./store.js";
+import { noSuchRecord } from "./no-such-record.js";
 import type { ArchitectureView } from "./view.js";
 import { RequestError } from "../shared/request-error.js";
 import { builtinTypeNames, primitiveTypeNames } from "../semantic/core.js";
@@ -261,7 +262,7 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
   const { store, index, entities, typeUses } = context,
     revision = index.id;
   const entity = entities.get(id);
-  if (!entity) throw new RequestError(404, "Architecture record not found");
+  if (!entity) throw noSuchRecord(index, id);
   // Only an imported catalogue's function: the index records one at
   // `["functions", i]` of its document (model-catalogue.ts). Source contracts
   // and planning records are indexed elsewhere and are not modelled here.
