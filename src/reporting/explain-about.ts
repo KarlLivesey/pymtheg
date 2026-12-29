@@ -2,7 +2,7 @@
 /** What a finding says to a person, made of what it is about: first what is
  * wrong with this thing by its name, then why, then what one can do now. It
  * says what the design says, and no more. */
-import type { Finding, FindingAbout } from "../shared/identity.js";
+import type { Finding, FindingAbout } from "../shared/finding.js";
 import { capital, many } from "../shared/project-sentence.js";
 
 interface Said {

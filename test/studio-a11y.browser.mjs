@@ -164,7 +164,7 @@ try {
   await writeFile(
     typed,
     "op typed(value: Int) -> Bool;\nop read() -> Unit effects(remote.Store) stable;\n" +
-      ["f", "g", "h", "i", "j"].map(reads).join(""),
+      ["f", "g", "h", "i", "j", "k", "l"].map(reads).join(""),
   );
   await app.close();
   app = await startStudio({ path: typed });
@@ -210,20 +210,25 @@ try {
   await expect(recipes).toHaveCount(0);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await showSide(page, "Results");
-  // The head counts what is worth a look too, as the list has it: ten places
-  // in six rows, as five of them say the same. And it leads there.
-  const counted = 10,
+  // The head counts what is worth a look too, as the list has it: fourteen
+  // places in eight rows, as seven of them say the same. And it leads there.
+  // Five rows are shown, one of them with four of its places; the rest of the
+  // rows is counted as rows.
+  const counted = 8,
     places = page.locator(".finding-rows [data-code]");
   await expect(places).toHaveCount(counted);
   const looks = page
     .locator(".results-head")
-    .getByRole("button", { name: "Six things are worth a look" });
+    .getByRole("button", { name: "Eight things are worth a look" });
   await expect(looks).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "3 more worth a look", exact: true }),
+  ).toBeVisible();
   const search = page.getByLabel("Search findings");
   await search.fill("no matching finding");
   const findings = page.getByRole("region", { name: "Findings analysis" });
   await expect(findings.getByRole("status")).toHaveText(
-    "Matching findings · 0 of 6",
+    "Matching findings · 0 of 8",
   );
   await findings
     .getByRole("button", { name: "Clear all filters" })
@@ -304,7 +309,8 @@ try {
   await expect(opened).toHaveAttribute("data-row", first);
   // What one had looked for gives way to what is asked for from the head.
   await search.fill("W001");
-  await expect(places).toHaveCount(5);
+  // Four of the seven, and "3 more".
+  await expect(places).toHaveCount(4);
   await places.last().click();
   await looks.press("Enter");
   await expect(search).toHaveValue("");

@@ -23,7 +23,8 @@ import {
 } from "./facts.js";
 import { forgetPaths } from "./facts-core.js";
 import { result, location, type AnalysisResult } from "../reporting/report.js";
-import { finding, type Span } from "../shared/identity.js";
+import { finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 import type { contractWitnessSearch } from "./contract-witness.js";
 import { contractCandidate } from "./contract-candidate.js";
 

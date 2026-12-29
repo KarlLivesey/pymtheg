@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { Finding } from "../../src/shared/identity";
+import type { Finding } from "../../src/shared/finding";
 import { Segmented } from "./ui/Segmented";
 
 export function selectFindings(

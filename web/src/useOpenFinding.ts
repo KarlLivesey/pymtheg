@@ -14,7 +14,8 @@ import {
   sameFinding,
   type FindingGroup,
 } from "../../src/reporting/finding-list";
-import type { Finding, Span } from "../../src/shared/identity";
+import type { Finding } from "../../src/shared/finding";
+import type { Span } from "../../src/shared/identity";
 import type { SourceRange } from "./run-navigation";
 import { isOneSided } from "./useDesignsSides";
 import { useRowKeys } from "./ui/useRowKeys";

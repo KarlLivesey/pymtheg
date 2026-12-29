@@ -19,12 +19,8 @@ import {
   resourceResult,
 } from "../semantic/core.js";
 import { obligationDischarged } from "../shared/judgements.js";
-import {
-  finding,
-  type Finding,
-  type AboutFor,
-  type Span,
-} from "../shared/identity.js";
+import { finding, type Finding, type AboutFor } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 type LeftOpen = Extract<AboutFor<"O004">, { kind: "left-open" }>;
 interface Owned {

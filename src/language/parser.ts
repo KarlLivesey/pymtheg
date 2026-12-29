@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { lex } from "./lexer.js";
-import { finding, type Finding } from "../shared/identity.js";
+import { finding, type Finding } from "../shared/finding.js";
 import type { Decl, Parsed } from "./ast.js";
 import {
   createCursor,

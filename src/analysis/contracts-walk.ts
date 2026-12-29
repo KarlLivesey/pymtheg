@@ -32,7 +32,7 @@ import { relateBelow } from "./facts-relations.js";
 import { relateDefinition } from "./facts-affine.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { result } from "../reporting/report.js";
-import { finding } from "../shared/identity.js";
+import { finding } from "../shared/finding.js";
 import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
 import {
   checkDefined,

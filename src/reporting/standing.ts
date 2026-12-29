@@ -6,7 +6,7 @@ import type { AnalysisResult, Report } from "./report.js";
 import { countRows, isFound } from "./finding-list.js";
 import { linesFrom, listed, stoppedBy } from "./explain-about.js";
 import { capital, few } from "../shared/project-sentence.js";
-import type { Finding } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
 import { uncheckedMachines } from "./status.js";
 
 export interface Unread {
@@ -97,7 +97,8 @@ function unreadOf(diagnostics: Report["diagnostics"]): Unread | undefined {
 export function standing(
   report: Report,
   machines: readonly { id: string; name: string }[] = [],
-  /** What the list says of a finding: several of one title are one thing. */
+  /** What the list says of a finding: several of one title are one thing.
+   * Without it each counts by itself. */
   titleOf: (finding: Finding) => string = (one) => JSON.stringify(one),
 ): Standing {
   const { diagnostics, session } = report;

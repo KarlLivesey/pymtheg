@@ -5,12 +5,8 @@ import { nearbyName } from "../shared/names.js";
 import type { Decl, Expr, TypeDecl, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
-import {
-  finding,
-  type Finding,
-  type AboutFor,
-  type Span,
-} from "../shared/identity.js";
+import { finding, type Finding, type AboutFor } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 import {
   compatible,
   implementsInterface,

@@ -7,7 +7,8 @@ import type {
   SourceLocation,
 } from "../../src/reporting/explain";
 import { linesAround } from "../../src/shared/lines";
-import type { Finding, Span } from "../../src/shared/identity";
+import type { Finding } from "../../src/shared/finding";
+import type { Span } from "../../src/shared/identity";
 import { useAnalysisPage } from "./AnalysisList";
 import { basename } from "./app-helpers";
 import { CopyText } from "./CopyId";

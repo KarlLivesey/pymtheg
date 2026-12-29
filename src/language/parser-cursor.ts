@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { Token } from "./lexer.js";
-import type { Span, Finding } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 import { wildcard } from "./ast.js";
 
 export const declarationStarts = [
