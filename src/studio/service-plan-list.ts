@@ -759,6 +759,8 @@ async function findWrong(
   );
   const found = key + String(!!ask.withoutCheck);
   if (standing.wrong?.key !== found) {
+    // Whatever ends this before its end leaves nothing to answer from.
+    standing.wrong = undefined;
     db.exec(
       "CREATE TEMP TABLE IF NOT EXISTS wrong (place INTEGER PRIMARY KEY, id TEXT NOT NULL, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS temp.wrong_id ON wrong (id); DELETE FROM temp.wrong;",
     );

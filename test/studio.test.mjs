@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
+import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
 import {
   closeCodeGraph,
   codeGraphJobs,
@@ -23,6 +24,7 @@ import {
 } from "../dist/studio/code-graph-jobs.js";
 import { commandFor, whyNotKnown } from "../dist/shared/not-known-words.js";
 import { DatabaseSync } from "node:sqlite";
+import { storagePath } from "../dist/storage/local.js";
 import { mergeRun } from "../dist/studio/state.js";
 import {
   createDraftWriter,
@@ -644,6 +646,29 @@ test("each design keeps what its last check of each kind found, until it is mend
         ["the design fee.pym changed, in fee", 0, 1],
       ],
     );
+    // Where writing them breaks off, nothing is answered from what is left.
+    const { revision: now } = await get("plan-list?view=all");
+    await save(now, "R2", [], { acceptance: "" });
+    const held = {};
+    const wrongNow = (withoutCheck) =>
+      answerPlan(
+        app.service,
+        held,
+        {
+          what: "list",
+          ask: { view: "attention", offset: 0, limit: 9, withoutCheck },
+        },
+        new AbortController().signal,
+      );
+    assert.equal((await wrongNow(false)).total, 4);
+    const { db } = held.plan.standing.store;
+    db.exec(
+      "CREATE TEMP TRIGGER full BEFORE INSERT ON wrong BEGIN SELECT RAISE(ABORT, 'full'); END",
+    );
+    await assert.rejects(wrongNow(true), /full/);
+    db.exec("DROP TRIGGER temp.full");
+    assert.equal((await wrongNow(false)).total, 4);
+    await closePlan(held);
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });
@@ -1235,6 +1260,15 @@ test("the code graph shows a folder's children with their links counted, a file'
       (await get("folder-page?dir=deep")).entries.map((e) => stands(e.records)),
       [["R4 built drift"], ["R3 built drift"]],
     );
+    // Without its index a Studio that is open knows no more than one that is
+    // started then: not which records have code.
+    for (const end of ["", "-wal", "-shm"])
+      await rm(storagePath(dir, "graph") + end, { force: true });
+    const gone = await get("folder-page?dir=");
+    assert.deepEqual(
+      [gone.early, gone.total, gone.records.total, gone.noCode],
+      [true, 0, 0, null],
+    );
     // Also the very first two: the second goes into the version that the first
     // began.
     await app.close();
@@ -1264,15 +1298,16 @@ test("the code graph shows a folder's children with their links counted, a file'
       ],
       JSON.stringify(first),
     );
-    // Without a code index the folder's page says what waits to be built.
+    // Without a code index it is not known which records have code.
     const unread = await fetch(
       new URL("/api/code-graph/folder-page?dir=", app.url),
       { headers: { authorization: `Bearer ${app.token}` } },
     ).then((answer) => answer.json());
     assert.deepEqual(
-      [unread.total, unread.readAt, unread.noCode.slates.map((s) => s.title)],
-      [0, null, ["One", "Two"]],
+      [unread.total, unread.readAt, unread.hasPlan, unread.early],
+      [0, null, true, true],
     );
+    assert.equal(unread.noCode, null);
     // A new record is not taken back once it was moved to another group.
     const { id: noId, ...blank } = newPlanItem("");
     const [, added] = await ask("architecture/plan", {

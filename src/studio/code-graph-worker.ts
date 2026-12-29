@@ -6,6 +6,8 @@ import "../shared/quiet-warnings.js";
 import { RequestError } from "../shared/request-error.js";
 import { parentPort, threadId, workerData } from "node:worker_threads";
 import { openGraph } from "../architecture/code-links-graph.js";
+import { fileIdentity } from "../architecture/store.js";
+import { storagePath } from "../storage/local.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import { mayUse } from "../graph/may-use.js";
@@ -46,6 +48,8 @@ type Answer = FolderPage | { result: unknown; file: FileView | null };
 interface WorkerState {
   root: string;
   store: SqliteGraphStore | null;
+  /** Which file that is: an index can be removed and made anew. */
+  opened: string | null;
   version: number | null;
   answers: Map<string, Answer>;
   locations: FocusLocations;
@@ -55,6 +59,7 @@ const ANSWERS = 64;
 const state: WorkerState = {
   root: (workerData as { root: string }).root,
   store: null,
+  opened: null,
   version: null,
   answers: new Map(),
   locations: new Map(),
@@ -132,6 +137,13 @@ function answer(
   request: CodeGraphRequest,
   check: () => void,
 ): unknown {
+  const there = fileIdentity(storagePath(state.root, "graph"));
+  if (state.store && state.opened !== there) {
+    graphStore.close(state.store);
+    state.store = null;
+    state.version = null;
+  }
+  state.opened = there;
   try {
     state.store ??= openGraph(state.root);
   } catch (error) {

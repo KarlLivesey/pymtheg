@@ -35,7 +35,6 @@ async function placeRecords(standing: PlanStanding, signal: AbortSignal) {
     }
     // A code index that is just being written is asked again.
     if (code.graphKey !== null) standing.unplaced = new Set();
-    standing.codeFound = code.graph !== null;
   });
 }
 const recordOf = "substr(json_extract(l.body, '$.record'), 6)";
@@ -51,6 +50,15 @@ function* linkedRecords(db: Database) {
     after = String(rows.at(-1)!.id);
   }
 }
+
+const none = { total: 0, counts: [] };
+/** Where code is, is not known before a first index is finished: whatever an
+ * earlier one said, or a part of this one would. */
+export const unknownPlaces: PlanOfFolder = {
+  records: none,
+  noCode: null,
+  entries: [],
+};
 
 /** How the records of `these` stand, a query of their `id`s and the `child`
  * each is counted in. The states, what the code contradicts and the build
@@ -107,7 +115,6 @@ export async function planOfFolder(
   const { db } = standing.store,
     { values, childOf, inside } = folderBounds(dir),
     within = `FROM temp.code_at WHERE ${inside("path")}`;
-  const none = { total: 0, counts: [] };
   const whole = counted(
     db,
     `SELECT DISTINCT '' AS child, id ${within}`,
@@ -117,13 +124,9 @@ export async function planOfFolder(
   const ofEntries = { ...values, entries: JSON.stringify(entries) };
   const found = counted(db, inEntries, ofEntries);
   const version = topmost ? openVersion(db)?.id : undefined;
-  // Before the code was ever read a link says that there is some.
-  const withCode = standing.codeFound
-    ? "SELECT id FROM temp.code_at"
-    : `SELECT ${recordOf} FROM temp.stood_links AS l WHERE l.removed = 0`;
   const waiting = `SELECT '' AS child, e.item AS id FROM plan_version_entries AS e
     JOIN temp.progressed AS p ON p.item = e.item
-    WHERE e.version = :version AND p.state NOT IN (${counting("gone")}, ${counting("done")}) AND e.item NOT IN (${withCode})`;
+    WHERE e.version = :version AND p.state NOT IN (${counting("gone")}, ${counting("done")}) AND e.item NOT IN (SELECT id FROM temp.code_at)`;
   const ofVersion = { version: version ?? "" };
   const without =
     version === undefined ? undefined : counted(db, waiting, ofVersion);
@@ -144,4 +147,6 @@ export interface FolderAsk {
   entries: readonly string[];
   /** Whether it is the first there is anything to choose in. */
   topmost: boolean;
+  /** Whether a first index is still to be finished. */
+  early: boolean;
 }

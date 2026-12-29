@@ -43,13 +43,13 @@ export interface FolderPage {
   total: number;
   entries: FolderEntry[];
   records: FolderRecords;
-  /** Records of the open version that wait to be built and have no code
-   * anywhere; only for the topmost folder. */
+  /** Records of the open version that wait to be built and whose code was not
+   * found anywhere; only for the topmost folder, and not while it is `early`. */
   noCode: FolderRecords | null;
   /** Files below it that were read in part or not at all. */
   notRead: number;
   /** Its first reading is not finished: names are known, but not who uses
-   * them. */
+   * them, nor which records have code. */
   early: boolean;
   /** When what is known of the code was written; null where nothing is. */
   readAt: string | null;

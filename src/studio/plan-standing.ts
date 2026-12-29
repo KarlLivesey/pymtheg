@@ -103,8 +103,6 @@ export interface PlanStanding {
   /** The records judged since it was last looked up where their code is
    * (plan-folder.ts); null for all of them. */
   unplaced: Set<string> | null;
-  /** Whether there was any code to look in then. */
-  codeFound: boolean;
   /** How far the open version was then. */
   progress: ProgressCounts;
   /** What needs attention, in `temp.wrong` (service-plan-list.ts): what it was
@@ -173,7 +171,6 @@ export function createPlanStanding(
     grouped: undefined,
     laid: undefined,
     unplaced: null,
-    codeFound: false,
     progress: emptyCounts(),
     wrong: undefined,
     designs: keepDesignIssues(store.db),

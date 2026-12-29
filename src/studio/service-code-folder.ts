@@ -49,7 +49,11 @@ export async function folderPage(
       answer && "entries" in answer ? answer : nothingRead(asked.under);
     const { dir } = code;
     const entries = code.entries.map(({ id }) => id);
-    const plan = await planOf(service, { dir, entries, topmost }, signal);
+    const plan = await planOf(
+      service,
+      { dir, entries, topmost, early: code.early },
+      signal,
+    );
     const readAt =
       code.early && !code.files ? null : await writtenAt(jobs.root);
     if (attempt < attempts && publishedGraph(jobs.root) !== before) continue;

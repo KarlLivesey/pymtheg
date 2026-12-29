@@ -28,7 +28,7 @@ import {
 import { hasCodeLinkTable } from "../architecture/store-records.js";
 import type { RecordInVersion } from "../shared/plan-list.js";
 import type { MapTies, PlanMap } from "../shared/plan-map.js";
-import { planOfFolder, type FolderAsk } from "./plan-folder.js";
+import { planOfFolder, unknownPlaces, type FolderAsk } from "./plan-folder.js";
 import type { PlanOfFolder } from "../shared/code-folder.js";
 import { emptyMap, mapTies, planMap } from "./plan-map.js";
 import { storagePath } from "../storage/local.js";
@@ -156,6 +156,7 @@ export function answerPlan(
       if (asked.what === "list") return planList(source, asked.ask, signal);
       if (asked.what === "folder") {
         if (!storeActiveRevisionId(standing.store)) return null;
+        if (asked.ask.early) return unknownPlaces;
         await checkStanding(standing, true);
         await orderStanding(standing, signal);
         return planOfFolder(standing, asked.ask, signal);
