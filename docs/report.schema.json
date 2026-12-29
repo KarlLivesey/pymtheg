@@ -591,6 +591,22 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["kind", "name", "type"],
+          "properties": {
+            "kind": {
+              "const": "covers-outcome"
+            },
+            "name": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": ["kind", "name", "times"],
           "properties": {
             "kind": {

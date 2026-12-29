@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import Ajv from "ajv";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-const validate = new Ajv({ allErrors: true }).compile(
-  JSON.parse(readFileSync("docs/report.schema.json", "utf8")),
-);
+import ts from "typescript";
+const schema = JSON.parse(readFileSync("docs/report.schema.json", "utf8"));
+const validate = new Ajv({ allErrors: true }).compile(schema);
 test("CLI JSON satisfies independent published schema for errors, unknowns and costs", () => {
   for (const file of [
     "examples/mvp/algorithm.pym",
@@ -41,4 +41,45 @@ test("schema rejects incomplete evidence dressed up as established", () => {
   r.results[0].completion = "incomplete";
   r.results[0].outcome = "established";
   assert.equal(validate(r), false);
+});
+test("the schema knows all that a finding can be about, with its fields", () => {
+  // As the source declares it: a kind that is new there is asked for here.
+  const declared = new Map();
+  const visit = (node) => {
+    if (ts.isTypeLiteralNode(node) || ts.isInterfaceDeclaration(node)) {
+      const fields = node.members.filter(ts.isPropertySignature),
+        kind = fields.find(({ name }) => name.getText() === "kind")?.type;
+      if (kind && ts.isLiteralTypeNode(kind))
+        declared.set(kind.literal.text, {
+          fields: fields.map(({ name }) => name.getText()).sort(),
+          required: fields
+            .filter(({ questionToken }) => !questionToken)
+            .map(({ name }) => name.getText())
+            .sort(),
+        });
+    }
+    ts.forEachChild(node, visit);
+  };
+  const path = "src/shared/finding.ts";
+  visit(
+    ts.createSourceFile(
+      path,
+      readFileSync(path, "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+    ),
+  );
+  assert.ok(declared.has("covers-outcome") && declared.has("not-tried"));
+  assert.deepEqual(
+    new Map(
+      schema.definitions.about.oneOf.map(({ properties, required }) => [
+        properties.kind.const,
+        {
+          fields: Object.keys(properties).sort(),
+          required: [...required].sort(),
+        },
+      ]),
+    ),
+    declared,
+  );
 });
