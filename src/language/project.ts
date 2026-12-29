@@ -357,7 +357,7 @@ export function loadProject(
         warn(
           file,
           "syntax errors may hide declarations or dependencies; repair this file for complete caller discovery",
-          cached.result.declarations.length > 0,
+          cached.result.declarations.length + cached.result.imports.length > 0,
         );
   }
   if (options.projectWide) {

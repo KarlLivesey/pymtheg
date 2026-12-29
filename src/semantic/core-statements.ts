@@ -456,7 +456,9 @@ export function statements(
         break;
       }
       case "own": {
-        const d = lookup(ctx, s.resource, s.span, owner);
+        const d = lookup(ctx, s.resource, s.span, owner, "type", {
+          isWanted: ({ kind }) => kind === "resource",
+        });
         if (d?.kind === "resource") {
           bind(ctx, env, s.name, { kind: "nominal", id: d.id }, s.span);
           ctx.ir.info.set(nodeKey(s.span), {

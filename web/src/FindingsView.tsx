@@ -107,14 +107,18 @@ export function FindingsView({
   onReviewResults: () => void;
   onCheck: () => void;
 }) {
+  const filtered =
+    filter !== "all" || findingFile !== null || query !== "" || tracedOnly;
   const [all, following] = useMemo(() => {
     if (!report) return [none, none] as const;
+    // Whoever looks for something is shown it, also what is folded else.
+    if (filtered) return [report.diagnostics, none] as const;
     const isFolded = foldedOf(report);
     return [
       report.diagnostics.filter((one) => !isFolded(one)),
       report.diagnostics.filter(isFolded),
     ] as const;
-  }, [report]);
+  }, [report, filtered]);
   const results = report?.results;
   const consumers = report?.consumers;
   const traceFor = useMemo(() => findingTraces(results), [results]);
@@ -148,8 +152,6 @@ export function FindingsView({
     [selected],
   );
   const { rows: findings } = search(query.toLowerCase());
-  const filtered =
-    filter !== "all" || findingFile !== null || query !== "" || tracedOnly;
   const sourceAt = useMemo(
     () => snapshotSource(root, report?.snapshot.files),
     [report, root],
@@ -299,7 +301,7 @@ export function FindingsView({
           detail={(place) => detail(true, place)}
         />
       )}
-      {thatFollow.length > 0 && !filtered && (
+      {thatFollow.length > 0 && (
         <details className="findings-follow">
           <summary data-row="">
             {thatFollow.length.toLocaleString("en")} more may follow from what

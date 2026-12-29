@@ -65,7 +65,9 @@ function methodTarget(
   }
   const direct =
     decl?.kind === "type"
-      ? lookup(ctx, `${decl.name}.${method}`, span, owner, "call", true)
+      ? lookup(ctx, `${decl.name}.${method}`, span, owner, "call", {
+          isQuiet: true,
+        })
       : undefined;
   if (direct) return direct;
   add(
@@ -486,7 +488,11 @@ export function expression(
             e.span,
             variantOrigins(ctx, expected),
             "error",
-            { kind: "needs-value", name: e.name, type: typeName(held) },
+            {
+              kind: "needs-value",
+              name: e.name,
+              ...(held.kind !== "error" && { type: typeName(held) }),
+            },
           );
         } else
           notDeclared(
@@ -677,7 +683,9 @@ export function expression(
       break;
     }
     case "record": {
-      const d = lookup(ctx, e.name, e.span, owner);
+      const d = lookup(ctx, e.name, e.span, owner, "type", {
+        isWanted: (one) => one.kind === "type" && one.fields !== null,
+      });
       if (d?.kind !== "type" || d.fields === null) {
         if (d)
           add(ctx, "T005", `${e.name} is not a record type`, e.span, [d.span]);

@@ -149,11 +149,14 @@ p.finding-row {
   }
 }
 /* What only follows from another fault: beside the list, not in it. */
+.findings-view > .findings-follow {
+  padding: 0;
+}
 .findings-follow > summary {
   padding: var(--space-3) var(--space-4);
   color: var(--ink-2);
 }
-.findings-follow .finding-group {
+.findings-follow .finding-group:not(.is-open) {
   background: none;
 }
 .findings-follow .finding-row strong {

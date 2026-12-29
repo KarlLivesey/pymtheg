@@ -559,7 +559,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind", "name", "type"],
+          "required": ["kind", "name"],
           "properties": {
             "kind": {
               "const": "needs-value"
@@ -605,7 +605,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind", "name", "metric", "allowed", "work", "open"],
+          "required": ["kind", "name", "metric", "allowed", "open"],
           "properties": {
             "kind": {
               "const": "not-compared"

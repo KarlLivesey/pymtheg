@@ -1010,7 +1010,7 @@ export function analyseCosts(
                 name: d.name,
                 metric,
                 allowed: display(constraint),
-                work: display(s.cost),
+                ...(!unknown && { work: display(s.cost) }),
                 open: unbounded.filter(
                   (name) => !byType.some((one) => one.name === name),
                 ),

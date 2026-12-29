@@ -337,6 +337,13 @@ const saidOf = [
     "charge is a rule, and uses remote.Prices",
     "It has that from price. A rule has no effects.",
   ],
+  // What it calls has something wrong in it: no number is told for that.
+  [
+    "K006",
+    "op read() -> Unit cost calls exact 1; flow main() -> Unit budget calls <= 2 { assert 1; call read(); }",
+    "The check cannot hold main to 2 calls",
+    "Something that main does cannot be counted.",
+  ],
   // Its type says how large it can be.
   [
     "K006",
@@ -376,7 +383,7 @@ const saidOf = [
     "B001",
     "type Ticket = Nat in 0..100; type Pair = { a: Ticket, b: Ticket }; op get() -> Pair; flow main() -> Unit { call get() as pair; assert true; }",
     "main is too large to be tried out",
-    "get can give back more than 10,000 different things. What the check found without trying it out holds all the same.",
+    "The check would have to put together more than 10,000 different things for what get gives back, before it looks at any condition. What the check found without trying it out holds all the same.",
   ],
   [
     "B001",
@@ -497,10 +504,40 @@ test("what a finding is about is said as far as the check knows it", async () =>
       saysOf("N002", path, { projectWide: true })[0].nextStep,
       /or import the file that has it\.$/,
     );
+    // Nor one that has something else by that name, or where two have it.
+    for (const [others, main] of [
+      ["op price() -> Nat;", "rule main() -> Nat = price();"],
+      [
+        "type File = Nat in 0..2;",
+        "flow main() -> Unit { own f: File; return unit; }",
+      ],
+      ["op price() -> Unit;", "flow main() -> Unit { call price(); }"],
+    ]) {
+      await put("lib/prices.pym", others);
+      await put(
+        "lib/more.pym",
+        main.includes("call") ? others : "op more() -> Unit;",
+      );
+      await put("main.pym", main);
+      assert.match(
+        saysOf("N002", path, { projectWide: true })[0].nextStep,
+        /or import the file that has it\.$/,
+        main,
+      );
+    }
     const sub = await put("sub.pym", "op sub(x: Nat) -> Unit;");
     await put(
       "caller.pym",
       'import "sub.pym";\nflow use() -> Unit { call sub(true); }\nflow unfinished(\n',
+    );
+    // Of another only the import was read: it uses this all the same.
+    await put("late.pym", 'import "sub.pym";\nflow late(\n');
+    assert.deepEqual(
+      saysOf("L003", sub, { related: true }).map(({ title }) => title),
+      [
+        "caller.pym could not be read whole",
+        "late.pym could not be read whole",
+      ],
     );
     const [part] = saysOf("L003", sub, { related: true });
     assert.deepEqual(

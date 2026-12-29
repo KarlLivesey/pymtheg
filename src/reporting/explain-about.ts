@@ -83,7 +83,7 @@ function notTried({ name, because }: AboutOf<"not-tried">): Said {
     const { things, of, isGivenBack } = because;
     return {
       title: `${name} is too large to be tried out`,
-      why: `${of} can ${isGivenBack ? "give back" : "be"} more than ${things.toLocaleString("en")} different things. ${holds}`,
+      why: `The check would have to put together more than ${things.toLocaleString("en")} different things for ${isGivenBack ? `what ${of} gives back` : of}, before it looks at any condition. ${holds}`,
       nextStep: `Give some examples of ${isGivenBack ? `what ${of} gives back` : of} to try it with.`,
     };
   }
@@ -264,8 +264,8 @@ const notDeclared = ({ name, near, file }: AboutOf<"not-declared">): Said => ({
 });
 const needsValue = ({ name, type }: AboutOf<"needs-value">): Said => ({
   title: `${name} needs a value here: ${name}(…)`,
-  why: `Each ${name} holds ${one(type)}.`,
-  nextStep: `Write ${name}(…) with ${one(type)} in it.`,
+  why: `Each ${name} holds ${type ? one(type) : "a value"}.`,
+  nextStep: `Write ${name}(…) ${type ? `with ${one(type)} in it` : "with that value in it"}.`,
 });
 const declaredOften = ({ name, times }: AboutOf<"declared-often">): Said => ({
   title: `${name} is declared ${times} times`,
@@ -291,11 +291,13 @@ const notCompared = ({
     title: open.length
       ? `Nothing says how large ${listed(open)} can be, so the check cannot hold ${name} to ${most}`
       : `The check cannot hold ${name} to ${most}`,
-    why: !open.length
-      ? `It counts ${work}${byType.length ? ", and does not take for a bound what a type says" : ""}.`
-      : open.length === 1 && work === open[0]
-        ? `How much it does depends on ${work}.`
-        : `It counts ${work}, and nothing says how large that can be.`,
+    why: !work
+      ? `Something that ${name} does cannot be counted.`
+      : !open.length
+        ? `It counts ${work}${byType.length ? ", and does not take for a bound what a type says" : ""}.`
+        : open.length === 1 && work === open[0]
+          ? `How much it does depends on ${work}.`
+          : `It counts ${work}, and nothing says how large that can be.`,
     nextStep: open.length
       ? `Say the most that ${listed(open)} can be, with a bound.`
       : byType.length

@@ -193,8 +193,9 @@ function leadsTo(ctx: CheckContext, from: string, to: string): boolean {
   return files.has(to);
 }
 /** Nothing is called so there. One that is close is named, and another file
- * that was read where that has what is looked for: `isWanted`; without it only
- * a name of this place would do. */
+ * that was read where all that is called so there and elsewhere is one, and is
+ * what is looked for: `isWanted`; without it only a name of this place would
+ * do. */
 export function notDeclared(
   ctx: CheckContext,
   what: string,
@@ -207,15 +208,15 @@ export function notDeclared(
   const limit = Math.max(0, Math.min(128, ctx.nameHintBudget));
   ctx.nameHintBudget -= limit;
   const near = limit ? nearbyName(name, candidates, limit) : null;
-  const other =
-    isWanted &&
-    ctx.ir.declarations.find(
-      (d) =>
-        d.name === name &&
-        d.span.file !== span.file &&
-        isWanted(d) &&
-        !leadsTo(ctx, d.span.file, span.file),
-    );
+  const [other, ...others] = isWanted
+    ? ctx.ir.declarations.filter((d) => d.name === name)
+    : [];
+  const isToImport =
+    other &&
+    !others.length &&
+    other.span.file !== span.file &&
+    isWanted?.(other) &&
+    !leadsTo(ctx, other.span.file, span.file);
   add(
     ctx,
     "N002",
@@ -227,7 +228,7 @@ export function notDeclared(
       kind: "not-declared",
       name,
       ...(near && { near }),
-      ...(other && {
+      ...(isToImport && {
         file: relative(dirname(span.file), other.span.file)
           .split("\\")
           .join("/"),
@@ -241,14 +242,22 @@ export function lookup(
   span: Span,
   owner: Decl,
   kind: Edge["kind"] = "type",
-  quiet = false,
+  {
+    isQuiet = false,
+    isWanted = (d) =>
+      kind === "type"
+        ? !callable(d) && d.kind !== "machine"
+        : kind === "assumption"
+          ? d.kind === "machine"
+          : kind === "rule"
+            ? d.kind === "rule"
+            : callable(d),
+  }: {
+    isQuiet?: boolean;
+    /** What would do here, where that is less than the kind says. */
+    isWanted?: (d: Decl) => boolean;
+  } = {},
 ): Decl | undefined {
-  const isWanted = (d: Decl) =>
-    kind === "type"
-      ? !callable(d) && d.kind !== "machine"
-      : kind === "assumption"
-        ? d.kind === "machine"
-        : callable(d);
   function* candidates() {
     if (kind === "type")
       yield* ["Int", "Nat", "Bool", "String", "Unit", "List", "Result"];
@@ -258,7 +267,7 @@ export function lookup(
   const ds = ctx.visible.get(span.file)?.get(name) ?? [];
   if (ds.length !== 1) {
     const unread = ctx.visibleSyntax.get(span.file) ?? [];
-    if (quiet) return undefined;
+    if (isQuiet) return undefined;
     if (ds.length)
       add(
         ctx,

@@ -251,7 +251,9 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
     const ownLocals = (body: Stmt[]): void => {
       for (const s of body) {
         if (s.kind === "own") {
-          const r = lookup(ctx, s.resource, s.span, d);
+          const r = lookup(ctx, s.resource, s.span, d, "type", {
+            isWanted: ({ kind }) => kind === "resource",
+          });
           if (r?.kind === "resource" && !cancelEnv.has(s.name))
             bind(ctx, cancelEnv, s.name, { kind: "nominal", id: r.id }, s.span);
         }

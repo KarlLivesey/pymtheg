@@ -15,8 +15,8 @@ export interface Widest {
 }
 /** Why a flow or machine cannot be tried out: the operation that works outside
  * of the design; more states, or more ways to put its inputs together, than
- * are gone through; an input, or what an operation gives back, that can be too
- * many things by itself; or that something it is made of is wrong or open. */
+ * are gone through; an input, or what an operation gives back, that alone would
+ * be put together out of so many parts, before a condition is looked at; or that something it is made of is wrong or open. */
 export type Untried =
   | { operation: string }
   /** `hasLoops`: no input has more than one value, and it has loops. */
@@ -113,7 +113,7 @@ interface AboutByCode {
       }
     | { kind: "declared-often"; name: string; times: number }
     /** A member of a type that holds a value, written without one. */
-    | { kind: "needs-value"; name: string; type: string }
+    | { kind: "needs-value"; name: string; type?: string }
     /** It may be in a text that cannot be read. */
     | { kind: "not-found-yet"; name: string };
   K006: {
@@ -121,8 +121,8 @@ interface AboutByCode {
     name: string;
     metric: string;
     allowed: string;
-    /** What the check counts, as far as it can. */
-    work: string;
+    /** What the check counts, where it can count all of it. */
+    work?: string;
     /** Sizes in it that nothing bounds. */
     open: string[];
     /** Those that only their type bounds, which the count does not take. */
