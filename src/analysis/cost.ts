@@ -425,6 +425,34 @@ export function analyseCosts(
       if (stated !== undefined) learn([], constant(stated), "bound");
       return withSizes(sizes, held(binding));
     }
+    /** How much was sent on each channel once these branches have run. A branch
+     * may send on what it receives, so a channel is counted after those it
+     * waits for, in whichever order they are written; in a ring nobody can
+     * tell. */
+    function countSent(branches: Stmt[], scope: Scope): void {
+      const sent = (channel: string) => {
+        const before = scope.get(sentSoFar(channel));
+        return add(
+          before ? sizeOf(before) : zero,
+          sendsTo(channel, branches, (e) => size(e, scope)),
+        );
+      };
+      const learn = (channel: string, cost: Cost) =>
+        scope.set(sentSoFar(channel), sized(cost)).set(channel, sized(cost));
+      let open = [...sentChannels(branches)];
+      for (const channel of open)
+        scope.set(channel, nothing(`${channel} is sent on by another branch`));
+      for (let left = Infinity; open.length < left; ) {
+        left = open.length;
+        open = open.filter((channel) => {
+          const cost = sent(channel);
+          if (containsUnknown(cost)) return true;
+          learn(channel, cost);
+          return false;
+        });
+      }
+      for (const channel of open) learn(channel, sent(channel));
+    }
     function walk(body: Stmt[], scope: Scope = inputsOf(d)): Paths {
       let next: Cost | null = zero,
         returned: Cost | null = null,
@@ -490,16 +518,7 @@ export function analyseCosts(
             // An earlier block's values may still be buffered, so a loop
             // here may receive every value sent on the channel so far.
             const shared = s.body.some((b) => b.kind === "branch");
-            if (shared)
-              for (const channel of sentChannels(s.body)) {
-                const before = scope.get(sentSoFar(channel));
-                const sent = add(
-                  before ? sizeOf(before) : zero,
-                  sendsTo(channel, s.body, (e) => size(e, scope)),
-                );
-                scope.set(sentSoFar(channel), sized(sent));
-                scope.set(channel, sized(sent));
-              }
+            if (shared) countSent(s.body, scope);
             const branches = s.body.map((b) =>
               b.kind === "branch"
                 ? walk(b.body, new Map(scope))

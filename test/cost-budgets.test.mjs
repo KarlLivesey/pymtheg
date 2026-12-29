@@ -114,6 +114,11 @@ test("an unconstrained work variable cannot establish a constant budget", () => 
       "op few(n: Nat) -> Nat bound result <= 1 ensures result <= n cost calls exact 0; flow main() -> Unit budget calls <= 1 { call few(3) as n; for i in n { call read(); } }",
       true,
     ],
+    // A branch may send on what another one, written after it, sends to it.
+    [
+      "flow main() -> Unit budget calls <= 2 { let a: Channel<Nat> = channel(4); let b: Channel<Nat> = channel(4); parallel { branch { send a(1); } branch { send b(1); } } parallel { branch { for v in a { send b(v); } close b; } branch { send a(2); close a; } branch { for w in b { call read(); } } } }",
+      false,
+    ],
   ])
     assert.equal(
       main(check(page + source)).outcome === "established",
