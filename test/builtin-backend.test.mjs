@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { sentenceText } from "../dist/reporting/sentence.js";
+import { traceSteps } from "../dist/reporting/trace.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -115,6 +117,24 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
       ...["attempt 2", "Failed", "yes"],
     ],
   );
+  // It says so in the sentence that Steps has for it, to an agent as well.
+  const said = steps.flatMap(({ went, says }) =>
+    went ? [sentenceText(says)] : [],
+  );
+  assert.deepEqual(said, [
+    "2 times, counted as i: begins",
+    "2 times, counted as i: round 1",
+    "Try up to 2 times, again after Failed: attempt 1",
+    "Depending on r: Failed",
+    "If failures is more than 1: no",
+    "Try up to 2 times, again after Failed: attempt 2",
+    "Depending on r: Failed",
+    "If failures is more than 1: yes",
+  ]);
+  assert.deepEqual(
+    traceSteps(wrong).flatMap(({ says }) => (said.includes(says) ? says : [])),
+    said,
+  );
   // What is told of a step is what happened: a cancelled call gave nothing
   // back, a branch has what it was given at once, and two texts differ.
   const told = async (source) => {
@@ -137,6 +157,7 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
       [3, undefined, undefined],
     ],
   );
+  assert.equal(sentenceText(cancelled[1].says), "Cancelled at: Call submit");
   // One that is called so is a call like any other, to the engine too.
   const called = await told(
     "op cancel() -> Unit; flow main() -> Unit { call cancel(); assert false; }",

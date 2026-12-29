@@ -152,7 +152,7 @@ export const one = (type: string) =>
   `${/^([AEIO]|U(?!ni|s))/.test(type) ? "an" : "a"} ${type}`;
 
 /** "a, b or c". */
-const either = (words: readonly string[]) =>
+export const either = (words: readonly string[]) =>
   words.length > 1
     ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`
     : (words[0] ?? "");

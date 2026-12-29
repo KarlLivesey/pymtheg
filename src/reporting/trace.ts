@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 import type { AnalysisResult } from "./report.js";
 import type { Span } from "../shared/identity.js";
+import { saidAt, sentenceText } from "./sentence.js";
 const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 export interface TraceStep {
   index: number;
   operation: string;
+  /** Of a flow's step: its statement as a sentence, and what became of it. */
+  says?: string;
   span: Span | null;
   values: Record<string, unknown>;
   changes: { name: string; before: unknown; after: unknown }[];
@@ -217,8 +220,10 @@ export function tracePage(
           changes.push({ name, before: before ?? null, after: after ?? null });
       }
     }
+    const says = saidAt(witness, index);
     steps.push({
       index,
+      ...(says && { says: sentenceText(says) }),
       operation:
         index === 0
           ? "Initial state"

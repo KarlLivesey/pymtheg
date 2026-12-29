@@ -2756,7 +2756,8 @@
 }
 .visual-call-add label {
   flex: 1;
-  min-width: 130px;
+  /* What a picker says while nothing is chosen fits. */
+  min-width: 12rem;
   font-size: var(--text-body);
 }
 .visual-call-add small {

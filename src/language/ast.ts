@@ -30,7 +30,8 @@ export type Expr = Located &
         /** A duration literal such as `30min`; `value` is in milliseconds. */
         duration?: true;
       }
-    | { kind: "name"; name: string }
+    /** `nameSpan`: the word itself, where brackets stand around it. */
+    | { kind: "name"; name: string; nameSpan?: Span }
     | { kind: "field"; base: Expr; name: string }
     | { kind: "index"; base: Expr; index: Expr }
     /** `xs[from..to]`, either bound optional: the elements from `from`
@@ -45,6 +46,8 @@ export type Expr = Located &
     | {
         kind: "call";
         name: string;
+        /** Where it begins, if brackets stand around all of it. */
+        nameSpan?: Span;
         args: Arg[];
         /** The receiver of `a.f.m(x)` (`a.f`) or of a method called on any
          * other value (`s.slice(0, 1).contains(x)`); a call on a local alone
@@ -69,10 +72,12 @@ export type Expr = Located &
 export interface ExprArm extends Located {
   tag: string;
   binding: string | null;
+  bindingSpan?: Span;
   value: Expr;
 }
 export interface Param extends Located {
   name: string;
+  nameSpan?: Span;
   type: TypeRef;
   mode: Arg["mode"];
 }
@@ -83,7 +88,12 @@ export interface CostAnnotation extends Located {
   expr: Expr;
 }
 export interface Meta {
-  clauses?: { kind: string; span: Span }[];
+  clauses?: {
+    kind: string;
+    span: Span;
+    /** The input that a `bound` or a `settles` is about, and its word. */
+    input?: { name: string; span: Span };
+  }[];
   effects: string[];
   effectSpans?: Span[];
   costs: CostAnnotation[];
@@ -143,6 +153,7 @@ export type Stmt = Located & {
     | {
         kind: "let";
         name: string;
+        nameSpan?: Span;
         expr: Expr;
         mutable?: boolean;
         /** `let x: T = e;` states the local's type. */
@@ -151,8 +162,15 @@ export type Stmt = Located & {
     /** `name = expr;` replaces the value of a `let mut` local. */
     | { kind: "assign"; name: string; expr: Expr; nameSpan?: Span }
     /** `let name = result?;` binds the Ok payload or passes the error on. */
-    | { kind: "try"; name: string; expr: Expr }
-    | { kind: "invoke"; name: string; args: Arg[]; binding: string | null }
+    | { kind: "try"; name: string; expr: Expr; nameSpan?: Span }
+    | {
+        kind: "invoke";
+        name: string;
+        args: Arg[];
+        binding: string | null;
+        bindingSpan?: Span;
+        nameSpan?: Span;
+      }
     | { kind: "if"; test: Expr; yes: Stmt[]; no: Stmt[] }
     | {
         kind: "match";
@@ -160,12 +178,19 @@ export type Stmt = Located & {
         arms: {
           tag: string;
           binding: string | null;
+          bindingSpan?: Span;
           body: Stmt[];
           bodySpan?: Span;
           span: Span;
         }[];
       }
-    | { kind: "for"; name: string; count: Expr; body: Stmt[] }
+    | {
+        kind: "for";
+        name: string;
+        count: Expr;
+        body: Stmt[];
+        nameSpan?: Span;
+      }
     /** Repeats while `test` holds; `bound` caps the iterations it may take. */
     | { kind: "while"; test: Expr; bound: Expr | null; body: Stmt[] }
     | {
@@ -292,6 +317,7 @@ export interface Impl extends BaseDecl {
 /** An index binder `w in workers`: w ranges over 0..size-1. */
 export interface MachineIndex extends Located {
   name: string;
+  nameSpan?: Span;
   size: Expr;
 }
 export interface Machine extends BaseDecl {

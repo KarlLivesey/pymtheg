@@ -148,6 +148,25 @@
 .is-open-question .step-fields > div {
   flex-basis: 100%;
 }
+.step-kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0;
+}
+.step-kept > label {
+  flex: 0 1 14rem;
+  margin: 0;
+}
+.step-kept > small {
+  flex-basis: 100%;
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+.step-detail small[role="alert"] {
+  color: var(--danger);
+}
 .step-links,
 .step-answer {
   display: flex;

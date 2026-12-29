@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+// A change of a step that needs to know the design: the server makes it.
+import type {
+  BlockDocument,
+  BlockRange,
+} from "../../../src/studio/block-document";
+import type { BlockCards } from "../BlockEditorContext";
+import { api } from "../api";
+
+/** The text after it, or none, and `onRefused` hears why. */
+export async function changed(
+  { runId, file }: Pick<BlockCards["props"], "runId" | "file">,
+  { text }: BlockDocument,
+  { start, end }: BlockRange,
+  to: { name: string } | { call: string },
+  onRefused: (why: string) => void,
+): Promise<string | null> {
+  const done = (await api("step", {
+    runId,
+    file,
+    text,
+    start,
+    end,
+    ...to,
+  })) as { text: string } | { refused: string };
+  if ("text" in done) return done.text;
+  onRefused(done.refused);
+  return null;
+}

@@ -14,10 +14,12 @@ import {
   add,
   notDeclared,
   bind,
+  calledOn,
   expect,
   lapseFloors,
   lookup,
   resolve,
+  standsFor,
   withFloors,
   type CheckContext,
   type Env,
@@ -100,7 +102,7 @@ export function statements(
           if (!narrowing) expect(ctx, t, declared, s.expr.span, [s.type!.span]);
           t = declared;
         }
-        bind(ctx, env, s.name, t, s.span);
+        bind(ctx, env, s.name, t, s.span, s.nameSpan);
         if (s.mutable)
           env.set(s.name, { type: t, span: s.span, mutable: true });
         break;
@@ -118,7 +120,8 @@ export function statements(
             // Only one that may be given another value would do.
             [...env].flatMap(([name, one]) => (one.mutable ? name : [])),
           );
-        else if (!local.mutable)
+        else standsFor(ctx, at, { name: s.name, span: local.span });
+        if (local && !local.mutable)
           add(
             ctx,
             "N001",
@@ -126,7 +129,7 @@ export function statements(
             at,
             [local.span],
           );
-        else {
+        else if (local) {
           expect(ctx, t, local.type, s.expr.span, [local.span]);
           env.set(s.name, {
             type: local.type,
@@ -153,7 +156,14 @@ export function statements(
           );
         else if (t.kind === "result")
           passOn(ctx, t, expected, s.expr.span, [owner.result.span], true);
-        bind(ctx, env, s.name, t.kind === "result" ? t.ok : errorType, s.span);
+        bind(
+          ctx,
+          env,
+          s.name,
+          t.kind === "result" ? t.ok : errorType,
+          s.span,
+          s.nameSpan,
+        );
         if (s.expr.kind === "name") pending.delete(s.expr.name);
         break;
       }
@@ -172,6 +182,7 @@ export function statements(
             s.each.name,
             t.kind === "list" ? t.element : primitive("Nat"),
             s.each.nameSpan ?? s.span,
+            s.each.nameSpan,
           );
           if (s.body.length !== 1)
             add(
@@ -203,6 +214,7 @@ export function statements(
             );
             continue;
           }
+          if (b.nameSpan) calledOn(ctx, b.name, b.nameSpan, before);
           const t = invocation(
             ctx,
             b.name,
@@ -227,7 +239,7 @@ export function statements(
               b.span,
             );
           if (b.binding) {
-            bind(ctx, env, b.binding, t, b.span);
+            bind(ctx, env, b.binding, t, b.span, b.bindingSpan);
             if (variants(ctx.ir, t).size)
               pending.set(b.binding, { type: t, span: b.span });
           } else if (variants(ctx.ir, t).size)
@@ -243,9 +255,10 @@ export function statements(
         break;
       }
       case "invoke": {
+        if (s.nameSpan) calledOn(ctx, s.name, s.nameSpan, env);
         const t = invocation(ctx, s.name, s.args, s.span, env, owner, false);
         if (s.binding) {
-          bind(ctx, env, s.binding, t, s.span);
+          bind(ctx, env, s.binding, t, s.span, s.bindingSpan);
           if (variants(ctx.ir, t).size)
             pending.set(s.binding, { type: t, span: s.span });
         } else if (variants(ctx.ir, t).size)
@@ -331,6 +344,7 @@ export function statements(
           s.name,
           t ? optionOf(ctx, t.element) : errorType,
           s.nameSpan ?? s.span,
+          s.nameSpan,
         );
         break;
       }
@@ -352,6 +366,7 @@ export function statements(
               arm.name,
               t ? optionOf(ctx, t.element) : errorType,
               arm.nameSpan ?? arm.span,
+              arm.nameSpan,
             );
           else {
             const v = expression(ctx, arm.value, env, owner, t?.element);
@@ -378,14 +393,20 @@ export function statements(
           env.get(s.count.name)?.type.kind === "channel"
         ) {
           // `for x in ch`: receives until the channel is closed and drained.
-          const t = channelUse(ctx, s.count.name, s.count.span, env);
+          const t = channelUse(
+              ctx,
+              s.count.name,
+              s.count.nameSpan ?? s.count.span,
+              env,
+            ),
+            { type, span } = env.get(s.count.name)!;
           ctx.ir.info.set(nodeKey(s.count.span), {
-            type: env.get(s.count.name)!.type,
+            type,
             target: null,
-            local: s.count.name,
+            local: { name: s.count.name, span },
           });
           const local = new Map(env);
-          bind(ctx, local, s.name, t?.element ?? errorType, s.span);
+          bind(ctx, local, s.name, t?.element ?? errorType, s.span, s.nameSpan);
           statements(ctx, s.body, local, owner, s.bodySpan);
           break;
         }
@@ -401,6 +422,7 @@ export function statements(
             s.name,
             t.kind === "list" ? t.element : primitive("Nat"),
             s.span,
+            s.nameSpan,
           );
         if (s.kind === "retry") {
           const tags = new Set(
@@ -461,11 +483,18 @@ export function statements(
           isWanted: ({ kind }) => kind === "resource",
         });
         if (d?.kind === "resource") {
-          bind(ctx, env, s.name, { kind: "nominal", id: d.id }, s.span);
+          bind(
+            ctx,
+            env,
+            s.name,
+            { kind: "nominal", id: d.id },
+            s.span,
+            s.nameSpan,
+          );
           ctx.ir.info.set(nodeKey(s.span), {
             type: { kind: "nominal", id: d.id },
             target: d.id,
-            local: s.name,
+            local: { name: s.name, span: s.span },
           });
         } else if (d)
           add(ctx, "T001", `${s.resource} is not a resource`, s.span, [d.span]);
@@ -476,11 +505,11 @@ export function statements(
         if (!env.has(s.name))
           notDeclared(ctx, "Unknown resource", s.name, s.span, env.keys());
         else {
-          const type = env.get(s.name)!.type;
+          const { type, span } = env.get(s.name)!;
           ctx.ir.info.set(nodeKey(s.span), {
             type,
             target: type.kind === "nominal" ? type.id : null,
-            local: s.name,
+            local: standsFor(ctx, s.nameSpan ?? s.span, { name: s.name, span }),
           });
         }
         break;
@@ -619,11 +648,13 @@ function channelUse(
   span: Span,
   env: Env,
 ): Extract<Type, { kind: "channel" }> | undefined {
-  const t = env.get(name)?.type;
-  if (!t) {
+  const local = env.get(name);
+  if (!local) {
     notDeclared(ctx, "Unknown channel", name, span, env.keys());
     return undefined;
   }
+  standsFor(ctx, span, { name, span: local.span });
+  const t = local.type;
   if (t.kind !== "channel") {
     if (t.kind !== "error") add(ctx, "T002", `${name} is not a channel`, span);
     return undefined;

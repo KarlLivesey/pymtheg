@@ -13,16 +13,10 @@ import {
   type TypeRef,
 } from "../language/ast.js";
 import { one } from "./explain-about.js";
+import type { Sentence, SentencePart } from "./sentence.js";
 import { formatDuration, lex } from "../language/lexer.js";
 import { variants, type ProjectIR, type Type } from "../semantic/core.js";
 
-export interface SentencePart {
-  /** `name`: a name or a value; `code`: as it is written; `open`: what is
-   * still to decide. */
-  kind: "word" | "name" | "code" | "open";
-  text: string;
-}
-export type Sentence = SentencePart[];
 type Said = (string | SentencePart)[];
 type OfKind<K, S = Stmt> = S extends { kind: infer J }
   ? K extends J
@@ -55,13 +49,6 @@ const listed = (names: readonly string[], last: string): Said =>
     !i ? "" : i === names.length - 1 ? last : ", ",
     name(one),
   ]);
-export const sentenceText = (parts: Sentence) =>
-  parts
-    .map(({ kind, text }) =>
-      kind === "open" ? `(still to decide: ${text})` : text,
-    )
-    .join("");
-
 const comparisons: Partial<Record<string, string>> = {
   ">": "is more than",
   ">=": "is at least",
@@ -290,7 +277,10 @@ export function sentencesOf(ir: ProjectIR) {
     ],
     return: (s) => result(s.expr),
     propagate: (s) => ["Give back ", ...expression(s.expr), " as it came"],
-    assert: (s) => ["Here it must hold: ", ...expression(s.expr)],
+    assert: ({ expr }) =>
+      expr.kind === "literal" && expr.value === false
+        ? ["This must never be reached"]
+        : ["Here it must hold: ", ...expression(expr)],
     branch: () => ["Branch"],
     parallel: (s) =>
       s.each

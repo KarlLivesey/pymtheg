@@ -166,6 +166,8 @@ export function expr(c: Cursor, min = 0): Expr {
   else if (t.text === "(") {
     e = expr(c);
     need(c, ")");
+    if (e.kind === "name" || e.kind === "call")
+      e = { ...e, nameSpan: e.nameSpan ?? e.span };
     e = { ...e, span: span(c, t.span) };
   } else if (t.text === "[") {
     const items: Expr[] = [];
@@ -181,13 +183,21 @@ export function expr(c: Cursor, min = 0): Expr {
     while (!is(c, "}") && peek(c).kind !== "eof") {
       const start = peek(c).span,
         tag = eat(c, wildcard) ? wildcard : id(c);
-      let binding: string | null = null;
+      let binding: string | null = null,
+        bindingSpan: Span | undefined;
       if (tag !== wildcard && eat(c, "(")) {
+        bindingSpan = peek(c).span;
         binding = id(c);
         need(c, ")");
       }
       need(c, "=>");
-      arms.push({ tag, binding, value: expr(c), span: span(c, start) });
+      arms.push({
+        tag,
+        binding,
+        ...(bindingSpan ? { bindingSpan } : {}),
+        value: expr(c),
+        span: span(c, start),
+      });
       if (!eat(c, ",")) break;
     }
     need(c, "}");
@@ -204,7 +214,12 @@ export function expr(c: Cursor, min = 0): Expr {
       name = id(c);
     need(c, "in");
     const size = expr(c);
-    const binder = { name, size, span: span(c, binderStart) };
+    const binder = {
+      name,
+      nameSpan: binderStart,
+      size,
+      span: span(c, binderStart),
+    };
     need(c, ",");
     const body = expr(c);
     need(c, ")");
@@ -341,6 +356,7 @@ export function params(c: Cursor): Param[] {
   list(c, ")", () => {
     const start = peek(c).span,
       mode = passMode(c),
+      nameSpan = peek(c).span,
       name = id(c);
     if (is(c, "?"))
       throw new ParseError(
@@ -348,7 +364,7 @@ export function params(c: Cursor): Param[] {
         "Optional inputs use the built-in Option<T>, for example value: Option<Nat>. The '?' shorthand is not supported.",
       );
     need(c, ":");
-    a.push({ mode, name, type: typeRef(c), span: span(c, start) });
+    a.push({ mode, name, nameSpan, type: typeRef(c), span: span(c, start) });
   });
   return a;
 }

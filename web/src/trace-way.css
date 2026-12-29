@@ -53,13 +53,19 @@
 :is(.way-table, .way-lines) b.broken {
   color: var(--danger);
 }
+/* A long one stays between its number and its line. */
+.way-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) auto;
+  align-items: first baseline;
+  justify-content: start;
+}
 .way-step {
   padding: 0;
   border: 0;
   background: none;
   color: var(--ink);
   font: inherit;
-  font-weight: 600;
   overflow-wrap: anywhere;
   text-align: left;
 }
@@ -69,6 +75,7 @@ button.way-step:hover {
 }
 .way-line {
   margin-left: var(--space-2);
+  white-space: nowrap;
 }
 .way-table th > p,
 .way-lines li > p {

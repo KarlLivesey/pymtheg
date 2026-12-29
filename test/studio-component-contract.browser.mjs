@@ -37,7 +37,7 @@ try {
   const definition = await changeOf(stepsOf(page), "work");
   await definition
     .getByRole("button", {
-      name: "Edit component rules, budgets and bounds",
+      name: "Edit its rules and what it may cost",
       exact: true,
     })
     .click();

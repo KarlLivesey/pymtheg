@@ -125,7 +125,10 @@ try {
     .click();
   const operation = await changeOf(blocks, "reserve");
   await operation
-    .getByRole("button", { name: "Edit operation rules and work", exact: true })
+    .getByRole("button", {
+      name: "Edit its rules and what it costs",
+      exact: true,
+    })
     .click();
   await verify(
     page.getByRole("dialog", { name: "Edit operation contract", exact: true }),

@@ -23,6 +23,7 @@ import {
   expect,
   lookup,
   resolve,
+  standsFor,
   withFloors,
   type CheckContext,
   type Env,
@@ -68,7 +69,12 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
       container.nameSpan ?? container.span,
     );
   for (const p of d.params)
-    bind(ctx, env, p.name, resolve(ctx, p.type, d), p.span);
+    bind(ctx, env, p.name, resolve(ctx, p.type, d), p.span, p.nameSpan);
+  // Neither is an expression, in which a name is looked up.
+  for (const { input } of d.meta.clauses ?? []) {
+    const local = input && env.get(input.name);
+    if (local) standsFor(ctx, input.span, { ...local, name: input.name });
+  }
   if (d.meta.protocol) {
     const p = d.meta.protocol,
       machine = lookup(ctx, p.machine, p.span, d, "assumption");

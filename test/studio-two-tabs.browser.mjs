@@ -83,7 +83,7 @@ try {
         await changeOf(blocks, "reserve");
         await blocks
           .getByRole("button", {
-            name: "Edit operation rules and work",
+            name: "Edit its rules and what it costs",
             exact: true,
           })
           .click();

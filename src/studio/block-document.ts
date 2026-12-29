@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
-import type { Sentence } from "../reporting/step-sentence.js";
+import type { Sentence } from "../reporting/sentence.js";
 import { numericRangeSchema } from "./range-data.js";
 
 const range = z.object({
@@ -30,6 +30,8 @@ const resourceChoiceSchema = z.object({
   name: z.string(),
   /** The first of the steps that can use it. */
   from: z.number().int().nonnegative(),
+  /** The first place where it is handed over, on some way at least. */
+  until: z.number().int().nonnegative().optional(),
   resource: z.string(),
   states: z.array(z.string()),
   stateCount: z.number().int().nonnegative(),
@@ -46,6 +48,18 @@ export interface BlockField {
   suggestions?: string[] | undefined;
   suggestionsComplete?: boolean | undefined;
 }
+/** A name that a step gives to what it keeps. */
+const keptNameSchema = z.object({
+  label: z.string(),
+  /** Empty where nothing is kept. */
+  name: z.string(),
+  /** Where the name stands, or the step that could keep something. */
+  span: range,
+  isUsed: z.boolean(),
+  /** What a call gives back need not be kept. */
+  canBeNone: z.boolean(),
+});
+export type KeptName = z.infer<typeof keptNameSchema>;
 /** A sentence in parts (reporting/step-sentence.ts). */
 const sentenceSchema = z.array(
   z.object({
@@ -69,6 +83,9 @@ export interface DesignBlock {
   title: string;
   span: BlockRange;
   fields: BlockField[];
+  names?: KeptName[] | undefined;
+  /** What a call calls. */
+  called?: string | undefined;
   sections: BlockSection[];
   summary: string;
   /** The step in words, or what a flow, rule or operation is given and gives.
@@ -100,6 +117,8 @@ const block: z.ZodType<DesignBlock> = z.lazy(() =>
     title: z.string(),
     span: range,
     fields: z.array(field),
+    names: z.array(keptNameSchema).optional(),
+    called: z.string().optional(),
     sections: z.array(section),
     summary: z.string(),
     says: sentenceSchema.optional(),
@@ -141,7 +160,14 @@ export const blockDocumentSchema = z.object({
       returnsUnit: z.boolean(),
     }),
   ),
-  resourceTypes: z.array(z.object({ name: z.string(), initial: z.string() })),
+  resourceTypes: z.array(
+    z.object({
+      name: z.string(),
+      initial: z.string(),
+      /** The states it may be in at the end. */
+      terminal: z.array(z.string()),
+    }),
+  ),
   resourceTypeCount: z.number().int().nonnegative(),
 });
 export type BlockDocument = z.infer<typeof blockDocumentSchema>;
@@ -229,6 +255,9 @@ export function replaceBlockField(
           }
         : undefined,
     fields: b.fields.map((f) => ({ ...f, span: map(f.span) })),
+    ...(b.names && {
+      names: b.names.map((n) => ({ ...n, span: map(n.span) })),
+    }),
     sections: b.sections.map((s) => ({
       ...s,
       span: map(s.span),
@@ -238,6 +267,17 @@ export function replaceBlockField(
   });
   return { ...document, text, blocks: document.blocks.map(visit) };
 }
+/** Where a step is put that is added at the end: before the way out. */
+export const endOf = ({ blocks }: BlockSection) => {
+  const last = blocks.at(-1)?.kind;
+  return blocks.length - (last === "return" || last === "propagate" ? 1 : 0);
+};
+/** The resources a step at a place can change. */
+export const ownedAt = (section: BlockSection, place: number) =>
+  section.resources.filter(
+    ({ from, until }) =>
+      from <= place && (until === undefined || place < until),
+  );
 /** A step where a question stood, or else at the end. */
 export const putStep = (
   text: string,

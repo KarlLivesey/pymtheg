@@ -7,15 +7,9 @@ import {
   primitive,
   type ProjectIR,
   type Type,
-} from "../semantic/core-types.js";
-import {
-  add,
-  constant,
-  multiply,
-  type Cost,
   type Place,
-  type Size,
-} from "./cost-terms.js";
+} from "../semantic/core-types.js";
+import { add, constant, multiply, type Cost, type Size } from "./cost-terms.js";
 
 export type Known =
   /** Just what somebody else has: an input, or what came back of a call. */

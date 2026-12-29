@@ -86,5 +86,5 @@ export function useDesignsAddress({
   });
   useLayoutEffect(() => {
     if (visible && loaded && !due) say();
-  }, [visible, loaded, due, file, tab, side, over, isDialogOpen]);
+  }, [visible, loaded, due, file, tab, side, isOneSided, over, isDialogOpen]);
 }
