@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
-// Small workspace dialogs: agent connection, recovery
-// review, the getting-started guide and the data-shape loading notice.
+// Small workspace dialogs: agent connection, recovery review and the
+// data-shape loading notice.
 import { useState } from "react";
-import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type { ProjectView } from "../../src/studio/protocol";
 import type { RecoveryView } from "../../src/studio/recovery";
 import { downloadJson } from "./app-helpers";
 import { Dialog } from "./ui/Dialog";
-import { KeyList } from "./StudioDialogs";
 
 export function AgentConnectionDialog({
   agentConnection,
@@ -131,64 +129,6 @@ export function RecoveryReviewDialog({
           </details>
         ))
       )}
-    </Dialog>
-  );
-}
-
-export function GuideDialog({ onClose }: { onClose: () => void }) {
-  return (
-    <Dialog
-      title="Design with the consequences in view"
-      light
-      closeLabel="Close guide"
-      onClose={onClose}
-      actions={
-        <>
-          <button className="button primary" onClick={onClose}>
-            Got it
-          </button>
-        </>
-      }
-    >
-      <ol className="guide-steps">
-        <li>
-          <b>Describe the boundaries.</b> Define types, operations, outcomes and
-          effects in a {publicIdentity.extension} file.
-        </li>
-        <li>
-          <b>Check the design.</b> Follow a finding to its source. Use Work,
-          Structure and Evidence to understand why it matters.
-        </li>
-        <li>
-          <b>Explore behaviour.</b> Select an entry, run a bounded simulation,
-          and step through a counterexample.
-        </li>
-        <li>
-          <b>Refine and repeat.</b> Edit the model, check again, and save when
-          you are ready. Old evidence stays tied to its source.
-        </li>
-      </ol>
-      <KeyList />
-      <h3>Reading results</h3>
-      <ul className="guide-notes">
-        <li>
-          Unknowns and unsupported checks stay visible. A completed run is not a
-          universal correctness proof.
-        </li>
-        <li>
-          Structure arrows follow calls and declared dependencies. They do not
-          prove that every consumer breaks after a change.
-        </li>
-        <li>
-          Work counts are structural counters under declared assumptions, not
-          elapsed-time predictions.
-        </li>
-        <li>
-          A finding that disappears between runs does not prove what it found is
-          fixed.
-        </li>
-        <li>Importing documents and records does not check them.</li>
-      </ul>
     </Dialog>
   );
 }

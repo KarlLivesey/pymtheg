@@ -953,27 +953,6 @@
   color: var(--built);
   border-bottom: 1px solid var(--line);
 }
-.guide-notes {
-  margin: var(--space-2) 0 0;
-  padding-left: var(--space-4);
-  color: var(--ink-2);
-  font-size: var(--text-body);
-}
-.guide-steps {
-  padding-left: var(--space-4);
-  color: var(--ink-2);
-  font-size: var(--text-body);
-}
-.guide-steps li {
-  padding-left: var(--space-2);
-  margin: var(--space-4) 0;
-}
-.guide-steps b {
-  display: block;
-  color: var(--ink-2);
-  font-weight: 600;
-}
-/* The guide's text scrolls inside the dialog; its action stays below it. */
 /* The dialog clips its edges, so the focus ring is drawn inside. */
 @media (max-width: 1150px) {
   .work-area {
