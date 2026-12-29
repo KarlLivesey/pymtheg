@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: MIT
+// How much needs attention, in one sentence: what it is, and not only how
+// many.
+import {
+  causeSorts,
+  type AttentionCauses,
+  type CauseSort,
+} from "../../../src/shared/plan-list";
+import { capital, few } from "../../../src/shared/project-sentence";
+
+const said: Record<CauseSort, [one: string, more: string]> = {
+  undecided: ["has to be decided", "have to be decided"],
+  broken: ["leads nowhere", "lead nowhere"],
+  differs: ["differs between plan and code", "differ between plan and code"],
+  changed: ["changed that others rest on", "changed that others rest on"],
+  other: ["wants a look", "want a look"],
+};
+
+/** "Three things have to be decided, five differ between plan and code and
+ * one changed that others rest on." None where there is nothing. */
+export function attentionInWords(counts: AttentionCauses["counts"]) {
+  const parts = causeSorts.flatMap((sort) => {
+    const n = counts[sort];
+    return n ? [{ n, words: said[sort] }] : [];
+  });
+  const clauses = parts.map(({ n, words: [one, more] }, i) =>
+    i ? few(n, one, more) : few(n, `thing ${one}`, `things ${more}`),
+  );
+  const last = clauses.pop();
+  if (!last) return "";
+  return `${capital(clauses.length ? `${clauses.join(", ")} and ${last}` : last)}.`;
+}

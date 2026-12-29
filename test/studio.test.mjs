@@ -574,6 +574,28 @@ test("each design keeps what its last check of each kind found, until it is mend
     await mkdir(join(dir, "vendor"));
     await put("vendor/extra.pym", "flow extra() -> Bool { return true; }");
     assert.deepEqual(await wrong(), [[], []]);
+    // What several rest on is one cause, by its name, however many they are.
+    const { revision } = await get("plan-list?view=all");
+    await save(revision, "P3", [
+      { kind: "depends-on", target: "source:pay.pym#charge" },
+    ]);
+    await charge(false);
+    const { total, causes } = await get(
+      "plan-list?view=attention&withCauses=1&limit=3",
+    );
+    assert.equal(total, 2);
+    assert.deepEqual(causes, {
+      lines: [
+        {
+          id: "plan:P1",
+          name: "P1",
+          brief: "the design pay.pym changed, in charge",
+          more: 0,
+          resting: 2,
+        },
+      ],
+      counts: { changed: 1 },
+    });
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });
