@@ -81,7 +81,7 @@ try {
   ).toBeVisible();
   await expect(
     page.getByRole("button", {
-      name: "Restore architecture draft",
+      name: "Go on with it",
       exact: true,
     }),
   ).toBeVisible();
@@ -102,7 +102,7 @@ try {
     "Other session draft",
   );
   await page
-    .getByRole("button", { name: "Restore architecture draft", exact: true })
+    .getByRole("button", { name: "Go on with it", exact: true })
     .click();
   await expect(form.getByLabel("Short title")).toHaveValue(
     "Other session draft",

@@ -152,13 +152,13 @@ try {
   assert.deepEqual(JSON.parse(await readFile(file, "utf8")), archive);
   await expect(
     page.getByRole("button", {
-      name: "Restore architecture draft",
+      name: "Go on with it",
       exact: true,
     }),
   ).toBeVisible();
   await page.reload();
   await page
-    .getByRole("button", { name: "Restore architecture draft", exact: true })
+    .getByRole("button", { name: "Go on with it", exact: true })
     .click();
   await expect(
     page

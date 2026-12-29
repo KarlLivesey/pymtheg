@@ -7,6 +7,7 @@ import { ArchitectureConflictReview } from "../ArchitectureConflictReview";
 import { HistorySpaceDialog } from "../HistorySpaceDialog";
 import { useSavingWaits } from "../SaveButton";
 import { Button } from "../ui/Button";
+import { focusDocuments } from "./focus-documents";
 import "./document-editor.css";
 
 export interface WrittenDocument {
@@ -14,6 +15,11 @@ export interface WrittenDocument {
   text: string;
   /** It is not saved yet, and never goes over one that is. */
   isNew: boolean;
+  /** Which edit this is: each that is begun has its own, and what comes back
+   * for one touches no other. */
+  edit: number;
+  /** Somebody else changed it: both are compared before it can be saved. */
+  isConflict?: boolean;
   /** What it is a change of: a revision, and what stood there. Only the
    * revision is known of a draft that came back. */
   from: { revision: string; path?: string; text?: string };
@@ -29,8 +35,6 @@ export function DocumentEditor({
   written,
   title,
   onChange,
-  isConflict,
-  onConflict,
   draftStatus,
   busy,
   setBusy,
@@ -43,9 +47,6 @@ export function DocumentEditor({
   /** What it is called in the list; its revision is named by it. */
   title: string;
   onChange: (change: Partial<WrittenDocument>) => void;
-  /** Somebody else changed it: both are reviewed before it can be saved. */
-  isConflict: boolean;
-  onConflict: (isConflict: boolean) => void;
   draftStatus: string;
   busy: boolean;
   setBusy: (busy: boolean) => void;
@@ -56,7 +57,7 @@ export function DocumentEditor({
   /** Closes it. What was changed is kept as a draft. */
   onCancel: () => void;
 }) {
-  const { path, text, from, isNew } = written;
+  const { path, text, from, isNew, isConflict } = written;
   const [limitError, setLimitError] = useState("");
   const [isReviewing, setReviewing] = useState(false);
   const review = useRef<HTMLButtonElement>(null);
@@ -68,8 +69,7 @@ export function DocumentEditor({
       // Back to what it was opened from, unless someone has gone on.
       if (!isCancelled.current || document.activeElement !== document.body)
         return;
-      const at = (part: string) => document.querySelector<HTMLElement>(part);
-      (at(".document-top button") ?? at("[data-filter]"))?.focus();
+      focusDocuments();
     };
   }, []);
   useEffect(() => {
@@ -109,7 +109,8 @@ export function DocumentEditor({
       }
       setError(String(e));
       // A new one only needs another path: there is nothing to compare.
-      if (e instanceof ApiError && e.status === 409 && !isNew) onConflict(true);
+      if (e instanceof ApiError && e.status === 409 && !isNew)
+        onChange({ isConflict: true });
     } finally {
       setBusy(false);
     }
@@ -181,9 +182,9 @@ export function DocumentEditor({
               onChange({
                 from: { revision, ...(isThere && { path, text: current }) },
                 isNew: !isThere,
+                isConflict: false,
                 ...(isThere && useCurrent && { text: current }),
               });
-              onConflict(false);
               setError("");
             }}
           />

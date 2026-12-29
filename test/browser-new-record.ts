@@ -75,7 +75,7 @@ export async function draftInForm(
   );
   await page.reload();
   await page
-    .getByRole("button", { name: "Restore architecture draft", exact: true })
+    .getByRole("button", { name: "Go on with it", exact: true })
     .click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.waitFor();
