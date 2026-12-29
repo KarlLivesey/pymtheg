@@ -5,7 +5,8 @@
 import type { Callable, Decl, Expr, Machine } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
-import type { Finding, Span } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 import {
   add,
   containsResource,

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { finding, type Finding, type Span } from "../shared/identity.js";
+import { finding, type Finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 export interface Token {
   text: string;
   kind: "id" | "int" | "duration" | "str" | "punct" | "eof";

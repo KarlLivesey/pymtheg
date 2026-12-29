@@ -14,7 +14,7 @@ import { affine } from "./facts-affine.js";
 import { unitDifference } from "./facts-relations.js";
 import { scalarFields, type ScalarField } from "./facts.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
-import { finding } from "../shared/identity.js";
+import { finding } from "../shared/finding.js";
 interface Interval {
   lo: bigint | null;
   hi: bigint | null;

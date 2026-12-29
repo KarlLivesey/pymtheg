@@ -3,7 +3,7 @@ import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import { nodeKey } from "../language/ast.js";
 import { initialFacts, unknown, conditionalPath } from "./facts.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
-import { finding } from "../shared/identity.js";
+import { finding } from "../shared/finding.js";
 import { contractWitnessSearch } from "./contract-witness.js";
 import { guaranteeCheck } from "./feasibility.js";
 import type { ContractScope } from "./contracts-call.js";

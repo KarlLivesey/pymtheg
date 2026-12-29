@@ -2,7 +2,7 @@
 import type { AnalysisResult } from "../../src/reporting/report";
 import { propertyLabel } from "../../src/reporting/status";
 import { behaviourForFinding } from "../../src/reporting/finding-traces";
-import type { Finding } from "../../src/shared/identity";
+import type { Finding } from "../../src/shared/finding";
 import { hasTraceStates } from "./app-helpers";
 
 // Recorded results are immutable. Share only the usable traces across

@@ -309,7 +309,8 @@ try {
   await expect(opened).toHaveAttribute("data-row", first);
   // What one had looked for gives way to what is asked for from the head.
   await search.fill("W001");
-  await expect(places).toHaveCount(5);
+  // Four of the seven, and "3 more".
+  await expect(places).toHaveCount(4);
   await places.last().click();
   await looks.press("Enter");
   await expect(search).toHaveValue("");

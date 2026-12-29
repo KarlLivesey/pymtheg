@@ -23,7 +23,7 @@ import {
 } from "@codemirror/view";
 import { invertedEffects } from "@codemirror/commands";
 import type { Report } from "../../src/reporting/report";
-import type { Finding } from "../../src/shared/identity";
+import type { Finding } from "../../src/shared/finding";
 
 /** A finding where the editor has its text. */
 export interface Fault {

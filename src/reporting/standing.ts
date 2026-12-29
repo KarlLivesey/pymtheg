@@ -6,7 +6,7 @@ import type { AnalysisResult, Report } from "./report.js";
 import { countRows, isFound } from "./finding-list.js";
 import { linesFrom, listed, stoppedBy } from "./explain-about.js";
 import { capital, few } from "../shared/project-sentence.js";
-import type { Finding } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
 import { uncheckedMachines } from "./status.js";
 
 export interface Unread {

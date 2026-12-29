@@ -2,7 +2,8 @@
 /** The CLI's text view. The JSON report keeps every finding and scope. */
 import { isDeepStrictEqual } from "node:util";
 import type { Snapshot } from "../language/project.js";
-import { json, type Finding, type Span } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
+import { json, type Span } from "../shared/identity.js";
 import type { AnalysisResult, Report } from "./report.js";
 import { findingKey } from "./finding-traces.js";
 import { isBehaviourSearch } from "./status.js";

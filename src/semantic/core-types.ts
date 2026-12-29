@@ -4,7 +4,7 @@
 import type { Decl, Callable, Resource, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
-import type { Finding } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
 export type Type =
   | {
       kind: "primitive";

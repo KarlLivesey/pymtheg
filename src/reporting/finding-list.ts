@@ -2,7 +2,8 @@
 // The findings of a run as a list one can read: the same title said once with
 // its places below it, faults first. And which finding of a later run is the
 // one that was open. No screen is needed for any of it.
-import type { Finding, Span } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 import { findingPresenter, type ExplainedFinding } from "./explain.js";
 import type { Report } from "./report.js";
 

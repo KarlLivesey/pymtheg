@@ -9,7 +9,8 @@ import {
 } from "../language/ast.js";
 import { safeToSuggestHoist } from "../shared/judgements.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
-import { finding, hash } from "../shared/identity.js";
+import { finding } from "../shared/finding.js";
+import { hash } from "../shared/identity.js";
 /** What is handed over, word for word: all that the source says of it, but not
  * where it stands. */
 const inWords = (args: readonly Arg[]) =>

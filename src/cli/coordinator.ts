@@ -3,7 +3,8 @@ import { startWorker, type SparePool } from "../shared/spare-workers.js";
 import type { Snapshot } from "../language/project.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { emptyReport, type Report } from "../reporting/report.js";
-import { finding, assertNever } from "../shared/identity.js";
+import { finding } from "../shared/finding.js";
+import { assertNever } from "../shared/identity.js";
 import type { WorkerMessage } from "../shared/protocol.js";
 export async function analyseInWorker(options: {
   file: string;

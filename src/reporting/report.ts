@@ -18,7 +18,8 @@ import {
   type MachinePreflight,
 } from "../behaviour/machine-preflight.js";
 import { mayReportEstablished } from "../shared/judgements.js";
-import { identity, hash, finding, type Finding } from "../shared/identity.js";
+import { finding, type Finding } from "../shared/finding.js";
+import { identity, hash } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
 import { sourceDigest } from "./source-digest.js";
 

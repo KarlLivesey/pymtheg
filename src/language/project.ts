@@ -15,7 +15,8 @@ import {
   sourceFileByteLimit,
 } from "../shared/source-limits.js";
 import { resolve, dirname, extname, relative, isAbsolute } from "node:path";
-import { hash, finding, identity, type Finding } from "../shared/identity.js";
+import { finding, type Finding } from "../shared/finding.js";
+import { hash, identity } from "../shared/identity.js";
 import { parse } from "./parser.js";
 import { decodeUtf8 } from "../shared/text.js";
 import type { Parsed } from "./ast.js";

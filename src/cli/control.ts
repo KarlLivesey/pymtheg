@@ -3,7 +3,8 @@ import { declaredEvents } from "../behaviour/machine-compose.js";
 import { nodeKey } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { exitStatus } from "../reporting/report.js";
-import { json, type Finding } from "../shared/identity.js";
+import type { Finding } from "../shared/finding.js";
+import { json } from "../shared/identity.js";
 import { invocationMessage } from "./errors.js";
 import type { CliRun } from "./main-run.js";
 
