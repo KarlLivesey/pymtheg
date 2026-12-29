@@ -186,6 +186,22 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["kind", "rule"],
+          "properties": {
+            "kind": {
+              "const": "never-comes"
+            },
+            "rule": {
+              "type": "string"
+            },
+            "repeats": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": ["kind", "rule", "isShortest", "then"],
           "properties": {
             "kind": {

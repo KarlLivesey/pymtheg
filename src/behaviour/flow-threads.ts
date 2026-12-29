@@ -41,7 +41,12 @@ export function startThreads(plan: FlowProgram, state: FlowState): FlowEdge[] {
     },
   };
   return [
-    { state: next, operation: "parallel start", span: instruction.stmt!.span },
+    {
+      state: next,
+      operation: "parallel start",
+      span: instruction.stmt!.span,
+      went: "begins",
+    },
   ];
 }
 
@@ -79,7 +84,12 @@ export function threadSteps(
     delete done.threads;
     done.pc = instruction.next;
     return [
-      { state: next, operation: "parallel join", span: instruction.stmt!.span },
+      {
+        state: next,
+        operation: "parallel join",
+        span: instruction.stmt!.span,
+        went: "ends",
+      },
     ];
   }
   // A branch whose next step touches only its own state takes it alone:

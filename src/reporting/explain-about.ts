@@ -61,6 +61,26 @@ function brokenRule(
   };
 }
 
+function neverComes(
+  { rule, repeats }: AboutOf<"never-comes">,
+  events: readonly string[],
+): Said {
+  const last = events.at(-1);
+  return repeats === undefined
+    ? {
+        title: `${rule} may never come`,
+        why: `${last === undefined ? "At the start" : `After ${last}`} nothing more can happen, and it has not come.`,
+        nextStep:
+          "Go through it step by step. Then let something happen there that brings it, or change the rule.",
+      }
+    : {
+        title: `${rule} can be put off for ever`,
+        why: `${repeats === 1 ? `${last} can come again and again` : `The same ${repeats} steps can come again and again`} without it.`,
+        nextStep:
+          "Go through it step by step. Then let something bring it about that is sure to happen in the end (fair event), or change the rule.",
+      };
+}
+
 function notTried({ name, because }: AboutOf<"not-tried">): Said {
   // What was derived rests on none of this.
   const holds =
@@ -344,6 +364,8 @@ export function saidOfAbout(
       return repeatedCall(about);
     case "broken-rule":
       return brokenRule(about, path);
+    case "never-comes":
+      return neverComes(about, path);
     case "not-tried":
       return notTried(about);
     case "stops-at":

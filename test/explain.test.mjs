@@ -219,6 +219,18 @@ const saidOf = [
     "machine Wait { clock 5min; timer since upto 10min; state on: Bool = true; event stop when on { on = false; } invariant soon = since <= 10min || !on; }",
     "soon can be broken: after clock tick, since is more than 10min and on is yes",
   ],
+  [
+    "B015",
+    "machine Wait { state held: Bool = false; state sent: Bool = false; event take when !held { held = true; } event drop when held { held = false; } eventually freed after held = sent; }",
+    "freed can be put off for ever",
+    "The same 2 steps can come again and again without it.",
+  ],
+  [
+    "B015",
+    "machine Ends { state n: Nat in 0..2 = 0; state done: Bool = false; event up when n < 2 { n = n + 1; } eventually finished = done; }",
+    "finished may never come",
+    "After up nothing more can happen, and it has not come.",
+  ],
   // It is closed on one way, which the check joins with the other.
   [
     "O004",
