@@ -15,6 +15,7 @@ export {
   verifyIndexCapture,
 } from "./numbered/index-run.js";
 export { linkSites, type LinkSite } from "./numbered/link-sites.js";
+export { problemFilesUnder, usedDeclarations } from "./numbered/read-folder.js";
 export {
   linksOutOfSight,
   namedTies,

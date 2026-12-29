@@ -752,6 +752,8 @@ test("the code graph shows a folder's children with their links counted, a file'
       "deep/only/one.ts": "export const one = 1;\n",
       "deep/only/two.ts":
         "export const two = 2;\nexport function start() {\n  return 1;\n}\nexport function total() {\n  return 1;\n}\n",
+      // A name that every object has.
+      "constructor/none.ts": "export {};\n",
       "ui/test/box.test.ts": 'import { box } from "../parts/box";\nbox(3);\n',
     })) {
       await mkdir(dirname(join(dir, path)), { recursive: true });
@@ -917,6 +919,22 @@ test("the code graph shows a folder's children with their links counted, a file'
         ({ path }) => path,
       ),
       ["service/main.go"],
+    );
+    // A folder's page, before there is a plan: what is in it, what others use
+    // of it and who they are, without the tests.
+    const bare = await get("folder-page?dir=ui&order=name");
+    assert.deepEqual(
+      bare.entries.map((e) => [e.path, e.type, e.names, e.namesTotal]),
+      [
+        ["ui/parts", "dir", ["box"], null],
+        ["ui/test", "dir", [], null],
+        ["ui/page.ts", "file", [], 0],
+      ],
+    );
+    assert.deepEqual(bare.entries[0].usedBy, [{ path: "ui/page.ts" }]);
+    assert.deepEqual(
+      [bare.files, bare.folders, bare.total, bare.hasPlan, bare.noCode],
+      [3, 2, 3, false, null],
     );
     const focus = `focus?id=${encodeURIComponent(main.id)}&direction=out&depth=1`;
     const touches = await get(focus);
@@ -1157,6 +1175,66 @@ test("the code graph shows a folder's children with their links counted, a file'
     assert.equal(listed.find((i) => i.item === "R2").state, "built");
     assert.deepEqual(carried.inVersion, { state: "built" });
     assert.equal(carried.versions.at(-1).version, "v21");
+    // The folder's page with the plan: a record is counted where its code is
+    // now, by how it stands now, whichever version it was made in. R1 was
+    // finished with the first; R2 has code in two folders; that of R4 is
+    // changed after, and that of R5 taken away.
+    for (const [record, selector] of [
+      ["R2", "box"],
+      ["R4", "one"],
+      ["R5", "start"],
+    ])
+      await createCodeLink({ ...options, record, selector });
+    await writeFile(
+      join(dir, "deep/only/one.ts"),
+      "// SPDX-License-Identifier: MIT\n// The first. It says more.\n\nexport const one = 11;\n",
+    );
+    await writeFile(join(dir, "deep/only/two.ts"), "export const two = 2;\n");
+    await executeGraph({ command: "index", root: dir });
+    const top = await get("folder-page?dir=");
+    const stands = ({ slates = [] }) =>
+      slates.map(({ id, state, drift }) =>
+        [id.slice(5), state, ...(drift ? ["drift"] : [])].join(" "),
+      );
+    assert.deepEqual(
+      top.entries.map(({ path, records }) => [path, ...stands(records)]),
+      [
+        ["service", "R1 built", "R2 built"],
+        ["ui", "R2 built"],
+        ["deep/only", "R4 built drift"],
+        ["away"],
+        ["📦"],
+        ["constructor"],
+      ],
+    );
+    assert.equal(top.records.total, 3);
+    assert.deepEqual(stands(top.noCode), [
+      "R3 planned",
+      "R5 unverified drift",
+      "R6 planned",
+      "R7 planned",
+    ]);
+    // Within it: of a file the first sentence of its comment, else its own
+    // names where nobody uses any. No version waits for code here alone.
+    const inside = await get("folder-page?dir=deep");
+    assert.deepEqual(
+      [inside.dir, inside.noCode, inside.readAt === top.readAt],
+      ["deep/only", null, true],
+    );
+    assert.deepEqual(
+      inside.entries.map((e) => [e.id, e.note, e.names, e.records.total]),
+      [
+        ["one.ts", "The first.", [], 1],
+        ["two.ts", null, [], 0],
+      ],
+    );
+    // One that gets code later is looked up by itself; the code does not have
+    // the connection that is planned for it.
+    await createCodeLink({ ...options, record: "R3", selector: "two" });
+    assert.deepEqual(
+      (await get("folder-page?dir=deep")).entries.map((e) => stands(e.records)),
+      [["R4 built drift"], ["R3 built drift"]],
+    );
     // Also the very first two: the second goes into the version that the first
     // began.
     await app.close();
@@ -1185,6 +1263,15 @@ test("the code graph shows a folder's children with their links counted, a file'
         [200, "v1"],
       ],
       JSON.stringify(first),
+    );
+    // Without a code index the folder's page says what waits to be built.
+    const unread = await fetch(
+      new URL("/api/code-graph/folder-page?dir=", app.url),
+      { headers: { authorization: `Bearer ${app.token}` } },
+    ).then((answer) => answer.json());
+    assert.deepEqual(
+      [unread.total, unread.readAt, unread.noCode.slates.map((s) => s.title)],
+      [0, null, ["One", "Two"]],
     );
     // A new record is not taken back once it was moved to another group.
     const { id: noId, ...blank } = newPlanItem("");

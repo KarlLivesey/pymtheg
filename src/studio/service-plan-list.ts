@@ -44,6 +44,7 @@ import { planShownStates } from "../architecture/plan-shown-state.js";
 import { StudioError } from "./errors.js";
 import { doneStates, recordNext } from "./record-next.js";
 import {
+  atOnce,
   checkStanding,
   codeIssuesOf,
   orderStanding,
@@ -763,11 +764,13 @@ async function findWrong(
     );
     const keep = db.prepare("INSERT INTO temp.wrong VALUES (NULL, ?, ?, ?, ?)");
     const keepCause = causesKeeper(db);
-    const withoutCheck = ask.withoutCheck
-      ? keepUnsaid(issues, (id) => keep.run(id, briefs.at(-1)![1], 0, 0))
-      : keepWrong(issues, keepCause, ({ id, brief }, more, drift) =>
-          keep.run(id, brief, more, Number(drift)),
-        );
+    const withoutCheck = atOnce(db, () =>
+      ask.withoutCheck
+        ? keepUnsaid(issues, (id) => keep.run(id, briefs.at(-1)![1], 0, 0))
+        : keepWrong(issues, keepCause, ({ id, brief }, more, drift) =>
+            keep.run(id, brief, more, Number(drift)),
+          ),
+    );
     standing.wrong = { from, key: found, withoutCheck, designs };
   } else
     standing.wrong = { ...standing.wrong, from, designs, causes: undefined };

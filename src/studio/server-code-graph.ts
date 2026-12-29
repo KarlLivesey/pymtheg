@@ -7,6 +7,8 @@ import {
   USES_LISTED,
 } from "../shared/graph-pages.js";
 import { isProblemScope } from "../shared/graph-problems.js";
+import type { FolderOrder } from "../shared/code-folder.js";
+import { folderPage } from "./service-code-folder.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import {
   planItemDetail,
@@ -86,6 +88,13 @@ function wholeNumber(
       `Choose a whole number of ${name} from ${least} to ${most}`,
     );
   return value;
+}
+
+function folderOrder(order: string): FolderOrder {
+  if (order === "name") return order;
+  if (order && order !== "size")
+    throw new StudioError(400, "Choose the order size or name");
+  return "size";
 }
 
 function request(url: URL): CodeGraphRequest | null {
@@ -337,6 +346,19 @@ export function codeGraphRoutes(
         throw planVersionStudioError(error);
       }
     }
+    if (url.pathname === "/api/code-graph/folder-page")
+      return send(
+        await folderPage(
+          jobs,
+          service,
+          {
+            under: parameter(url, "dir"),
+            offset: wholeNumber(url, "offset", 0, Number.MAX_SAFE_INTEGER),
+            order: folderOrder(parameter(url, "order")),
+          },
+          abortOnClose(res).signal,
+        ),
+      );
     const read = request(url);
     if (!read) return false;
     try {

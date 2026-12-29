@@ -4,6 +4,7 @@
 import { Worker } from "node:worker_threads";
 import { RequestError } from "../shared/request-error.js";
 import type { NodeRef } from "../graph/store-view.js";
+import type { FolderOrder } from "../shared/code-folder.js";
 import type { UsesQuery } from "../graph/uses.js";
 import type { SearchScope } from "./code-graph-detail.js";
 
@@ -17,6 +18,8 @@ export type CodeGraphRequest =
       /** Go on into a folder that is all there is, to where there is a choice. */
       enter: boolean;
     }
+  /** What a folder's page says of its code. */
+  | { op: "folder-page"; under: string; offset: number; order: FolderOrder }
   | { op: "file"; path: string; page: number; anchor: string }
   /** What uses a file or folder, and what it uses. */
   | { op: "file-ties" | "folder-ties"; path: string }

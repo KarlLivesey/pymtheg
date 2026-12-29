@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: MIT
+/** The records of the plan with code in a folder, by its entries. Where their
+ * code is now is looked up when a folder is first asked for, and then only
+ * for the records judged anew (plan-standing.ts). */
+import type { DatabaseSync as Database } from "node:sqlite";
+import { openVersion } from "../architecture/plan-versions-table.js";
+import { folderBounds } from "../graph/store-folders.js";
+import type { FolderRecords, PlanOfFolder } from "../shared/code-folder.js";
+import { counting, kindOf, namedAtMost } from "./plan-roof.js";
+import { pageRows, read, type PlanStanding } from "./plan-standing.js";
+
+/** Keeps in `temp.code_at` in which files the code of each record is; what is
+ * gone is in none. */
+async function placeRecords(standing: PlanStanding, signal: AbortSignal) {
+  const { unplaced } = standing,
+    { db } = standing.store;
+  if (unplaced && !unplaced.size) return;
+  await read(standing, signal, (_plan, code, pause) => {
+    const put = db.prepare("INSERT OR IGNORE INTO temp.code_at VALUES (?, ?)");
+    const place = (ids: readonly string[]) => {
+      for (const [id, links] of code.placesNear(ids))
+        for (const { graphId, path } of links) if (graphId) put.run(path, id);
+      pause();
+    };
+    if (unplaced) {
+      const ids = [...unplaced];
+      db.prepare(
+        "DELETE FROM temp.code_at WHERE id IN (SELECT value FROM json_each(?))",
+      ).run(JSON.stringify(ids));
+      for (let i = 0; i < ids.length; i += pageRows)
+        place(ids.slice(i, i + pageRows));
+    } else {
+      db.exec("DELETE FROM temp.code_at");
+      for (const ids of linkedRecords(db)) place(ids);
+    }
+    // A code index that is just being written is asked again.
+    if (code.graphKey !== null) standing.unplaced = new Set();
+    standing.codeFound = code.graph !== null;
+  });
+}
+const recordOf = "substr(json_extract(l.body, '$.record'), 6)";
+/** The records with code, a page at a time. */
+function* linkedRecords(db: Database) {
+  const page = db.prepare(
+    `SELECT l.id, ${recordOf} AS record FROM temp.stood_links AS l WHERE l.removed = 0 AND l.id > ? ORDER BY l.id LIMIT ${pageRows}`,
+  );
+  for (let after = ""; ; ) {
+    const rows = page.all(after);
+    yield [...new Set(rows.map(({ record }) => String(record)))];
+    if (rows.length < pageRows) return;
+    after = String(rows.at(-1)!.id);
+  }
+}
+
+/** How the records of `these` stand, a query of their `id`s and the `child`
+ * each is counted in. The states, what the code contradicts and the build
+ * order are up to date. */
+const standingOf = (these: string) => `FROM (${these}) AS h
+  JOIN temp.standing AS s ON s.id = h.id
+  LEFT JOIN temp.trouble AS t ON t.id = 'plan:' || h.id AND t.drift = 1
+  LEFT JOIN temp.ordered AS o ON o.id = 'plan:' || h.id`;
+const kinds = "s.state, s.kind, t.id IS NOT NULL AS drift, o.asks";
+
+type Values = Record<string, string | number>;
+/** The records of `these` by their `child`. */
+function counted(db: Database, these: string, values: Values) {
+  const found = new Map<string, FolderRecords>();
+  const rows = db.prepare(
+    `SELECT h.child, count(*) AS n, ${kinds} ${standingOf(these)} GROUP BY 1, 3, 4, 5, 6`,
+  );
+  // The whole folder is not counted by its width.
+  rows.setAllowUnknownNamedParameters(true);
+  for (const row of rows.iterate(values)) {
+    const child = String(row.child),
+      count = Number(row.n);
+    let records = found.get(child);
+    if (!records) found.set(child, (records = { total: 0, counts: [] }));
+    records.total += count;
+    records.counts.push({ ...kindOf(row), count });
+  }
+  return found;
+}
+function nameThem(
+  db: Database,
+  these: string,
+  values: Values,
+  found: ReadonlyMap<string, FolderRecords>,
+) {
+  for (const row of db
+    .prepare(
+      `SELECT h.child, h.id, (SELECT r.title FROM plan_records AS r WHERE r.id = h.id LIMIT 1) AS title, ${kinds} ${standingOf(these)} ORDER BY 1, o.place, 2`,
+    )
+    .iterate(values))
+    (found.get(String(row.child))!.slates ??= []).push({
+      id: "plan:" + String(row.id),
+      title: String(row.title ?? row.id),
+      ...kindOf(row),
+    });
+}
+
+export async function planOfFolder(
+  standing: PlanStanding,
+  { dir, entries, topmost }: FolderAsk,
+  signal: AbortSignal,
+): Promise<PlanOfFolder> {
+  await placeRecords(standing, signal);
+  const { db } = standing.store,
+    { values, childOf, inside } = folderBounds(dir),
+    within = `FROM temp.code_at WHERE ${inside("path")}`;
+  const none = { total: 0, counts: [] };
+  const whole = counted(
+    db,
+    `SELECT DISTINCT '' AS child, id ${within}`,
+    values,
+  );
+  const inEntries = `SELECT DISTINCT ${childOf("path")} AS child, id ${within} AND ${childOf("path")} IN (SELECT value FROM json_each(:entries))`;
+  const ofEntries = { ...values, entries: JSON.stringify(entries) };
+  const found = counted(db, inEntries, ofEntries);
+  const version = topmost ? openVersion(db)?.id : undefined;
+  // Before the code was ever read a link says that there is some.
+  const withCode = standing.codeFound
+    ? "SELECT id FROM temp.code_at"
+    : `SELECT ${recordOf} FROM temp.stood_links AS l WHERE l.removed = 0`;
+  const waiting = `SELECT '' AS child, e.item AS id FROM plan_version_entries AS e
+    JOIN temp.progressed AS p ON p.item = e.item
+    WHERE e.version = :version AND p.state NOT IN (${counting("gone")}, ${counting("done")}) AND e.item NOT IN (${withCode})`;
+  const ofVersion = { version: version ?? "" };
+  const without =
+    version === undefined ? undefined : counted(db, waiting, ofVersion);
+  const rows = [...found.values(), ...(without?.values() ?? [])];
+  if (rows.every(({ total }) => total <= namedAtMost)) {
+    nameThem(db, inEntries, ofEntries, found);
+    if (without) nameThem(db, waiting, ofVersion, without);
+  }
+  return {
+    records: whole.get("") ?? none,
+    noCode: without ? (without.get("") ?? none) : null,
+    entries: [...found],
+  };
+}
+export interface FolderAsk {
+  dir: string;
+  /** The names of its entries to be counted. */
+  entries: readonly string[];
+  /** Whether it is the first there is anything to choose in. */
+  topmost: boolean;
+}

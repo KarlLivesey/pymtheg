@@ -185,12 +185,13 @@ export interface FolderChildren {
 }
 
 /** One page of a folder's children, ranked by size with ties broken by id so
- * pages never overlap. With `holding`, the page that has that child. */
+ * pages never overlap, or `byName`, folders first. With `holding`, the page
+ * that has that child. */
 export function folderChildren(
   rollup: FolderRollup,
   dir: string,
   size: number,
-  at: { offset: number } | { holding: string },
+  at: { offset: number; byName?: boolean } | { holding: string },
 ): FolderChildren {
   const letGo = rollup.hold?.();
   try {
@@ -203,7 +204,7 @@ function pageOfChildren(
   { db, files: rolledUp = "graph_rollup_files" }: FolderRollup,
   dir: string,
   size: number,
-  at: { offset: number } | { holding: string },
+  at: { offset: number; byName?: boolean } | { holding: string },
 ): FolderChildren {
   const { values, inside, childOf } = folderBounds(dir);
   const children = `SELECT ${childOf("path")} AS id,sum(symbols) AS symbols,
@@ -232,9 +233,12 @@ function pageOfChildren(
       page: Number(rows[0]?.pageIndex ?? 0) + 1,
     };
   }
-  const { offset } = at;
+  const { offset, byName } = at;
+  const isFile = `first=${dir ? ":prefix||" : ""}id`;
   const rows = db
-    .prepare(`${children} ORDER BY ${order} LIMIT ${size} OFFSET :offset`)
+    .prepare(
+      `WITH children AS (${children}) SELECT * FROM children ORDER BY ${byName ? `${isFile},lower(id),id` : order} LIMIT ${size} OFFSET :offset`,
+    )
     .all({ ...values, offset });
   // A short last page follows exactly the previous pages. An empty page
   // after a re-index may be past the end, so count again in that case.

@@ -100,6 +100,11 @@ export interface PlanStanding {
   grouped: string | undefined;
   /** What the map was laid from (plan-map.ts). */
   laid: string | undefined;
+  /** The records judged since it was last looked up where their code is
+   * (plan-folder.ts); null for all of them. */
+  unplaced: Set<string> | null;
+  /** Whether there was any code to look in then. */
+  codeFound: boolean;
   /** How far the open version was then. */
   progress: ProgressCounts;
   /** What needs attention, in `temp.wrong` (service-plan-list.ts): what it was
@@ -150,6 +155,8 @@ export function createPlanStanding(
      CREATE TEMP TABLE code_issues (place INTEGER PRIMARY KEY, id TEXT NOT NULL, issue TEXT NOT NULL);
      CREATE INDEX temp.code_issues_id ON code_issues (id);
      CREATE TEMP TABLE progressed (item TEXT PRIMARY KEY, state TEXT NOT NULL) WITHOUT ROWID;
+     CREATE TEMP TABLE code_at (path TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (path, id)) WITHOUT ROWID;
+     CREATE INDEX temp.code_at_id ON code_at (id);
      CREATE TEMP TABLE ordered (place INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, waits_for TEXT NOT NULL, waits INTEGER NOT NULL, awaited INTEGER NOT NULL, work TEXT NOT NULL, asks TEXT NOT NULL);`,
   );
   return {
@@ -165,6 +172,8 @@ export function createPlanStanding(
     ordered: undefined,
     grouped: undefined,
     laid: undefined,
+    unplaced: null,
+    codeFound: false,
     progress: emptyCounts(),
     wrong: undefined,
     designs: keepDesignIssues(store.db),
@@ -222,7 +231,7 @@ export async function withStanding<T>(
 
 /** The plan and its code, read in one transaction, which `pause` ends and
  * begins again once it has lasted a moment. */
-function read<T>(
+export function read<T>(
   { root, store: { db }, same }: PlanStanding,
   signal: AbortSignal,
   use: (plan: PlanReading, code: PlanCode, pause: () => void) => T,
@@ -316,12 +325,14 @@ async function judge(standing: PlanStanding, signal: AbortSignal) {
       earlier?.revision !== now.revision
     )
       standing.mark = randomUUID();
+    if (!touched) standing.unplaced = null;
+    else for (const id of touched) standing.unplaced?.add(id);
     standing.judged = now;
     standing.again = touched ? [...touched].sort() : null;
   });
 }
 type Facts = Pick<PlanItem, "id" | "kind" | "status">;
-const pageRows = 256;
+export const pageRows = 256;
 function* copiedFacts(db: Database) {
   const page = db.prepare(
     `SELECT place, id, kind, status FROM temp.facts WHERE place > ? ORDER BY place LIMIT ${pageRows}`,
@@ -558,8 +569,12 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
     failed = error instanceof Error ? error.message : String(error);
   }
   const { db } = store;
-  db.exec("DELETE FROM temp.trouble; DELETE FROM temp.code_issues");
-  const found = (failed ?? "") + keepIssues(db, issues);
+  const found =
+    (failed ?? "") +
+    atOnce(db, () => {
+      db.exec("DELETE FROM temp.trouble; DELETE FROM temp.code_issues");
+      return keepIssues(db, issues);
+    });
   standing.checked = {
     // One that failed is made again.
     key: failed ? null : key,
@@ -614,9 +629,11 @@ async function checkSaved(
     .prepare(`SELECT issue FROM temp.code_issues ${some} ORDER BY id, place`)
     .all(list)
     .map((row) => String(row.issue));
-  db.prepare(`DELETE FROM temp.code_issues ${some}`).run(list);
-  db.prepare(`DELETE FROM temp.trouble ${some}`).run(list);
-  keepIssues(db, issues);
+  atOnce(db, () => {
+    db.prepare(`DELETE FROM temp.code_issues ${some}`).run(list);
+    db.prepare(`DELETE FROM temp.trouble ${some}`).run(list);
+    keepIssues(db, issues);
+  });
   const after = db
     .prepare(`SELECT issue FROM temp.code_issues ${some} ORDER BY id, place`)
     .all(list)
@@ -634,6 +651,19 @@ async function checkSaved(
             .digest("hex"),
   };
   return true;
+}
+/** Writes to the temporary tables as one: each write by itself ends with a walk
+ * over all of them that is in memory. */
+export function atOnce<T>(db: Database, write: () => T): T {
+  db.exec("BEGIN");
+  try {
+    const written = write();
+    db.exec("COMMIT");
+    return written;
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw error;
+  }
 }
 /** Adds these to what is known to be wrong, and says all of it in short. */
 function keepIssues(db: Database, issues: readonly WorkIssue[]) {

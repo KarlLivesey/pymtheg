@@ -25,6 +25,7 @@ import {
   folderNodes,
   type FolderNodes,
 } from "./code-graph-folders.js";
+import { codeOfFolder } from "./code-graph-folder-page.js";
 import { fileTies, folderTies } from "./code-graph-ties.js";
 import { nodeDetail, searchNodes, symbolSource } from "./code-graph-detail.js";
 import {
@@ -84,6 +85,8 @@ function read(
       );
     case "file-ties":
       return fileTies(store, request.path, state.source);
+    case "folder-page":
+      return codeOfFolder(store, request);
     case "folder-ties":
       return folderTies(store, request.path);
     case "source":
