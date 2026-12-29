@@ -98,6 +98,8 @@ export function typecheck(
     sourcesByFile: new Map(snapshot.sources.map((s) => [s.file, s])),
     visible: new Map(),
     visibleSyntax: new Map(),
+    outcomes: new Map(),
+    covering: new Set(),
     nameHintBudget: 2048,
     resourceTypes: new Set(),
     subtractions: new WeakMap(),

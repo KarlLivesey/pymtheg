@@ -282,6 +282,11 @@ const notDeclared = ({ name, near, file }: AboutOf<"not-declared">): Said => ({
   why: `Nothing that can be used here is called ${name}.`,
   nextStep: `${near ? `Write ${near} if you mean that. Else declare` : "Declare"} ${name}${file ? `, or import ${file}, which has one` : ", or import the file that has it"}.`,
 });
+const coversOutcome = ({ name, type }: AboutOf<"covers-outcome">): Said => ({
+  title: `${name} is what ${one(type)} can be`,
+  why: `A value of the same name stands beside it, and nobody can tell which of the two ${name} means.`,
+  nextStep: "Give this value another name.",
+});
 const needsValue = ({ name, type }: AboutOf<"needs-value">): Said => ({
   title: `${name} needs a value here: ${name}(…)`,
   why: `Each ${name} holds ${type ? one(type) : "a value"}.`,
@@ -400,6 +405,8 @@ export function saidOfAbout(
       return outOfRange(about);
     case "not-declared":
       return notDeclared(about);
+    case "covers-outcome":
+      return coversOutcome(about);
     case "needs-value":
       return needsValue(about);
     case "declared-often":

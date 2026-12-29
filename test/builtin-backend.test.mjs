@@ -303,46 +303,60 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
       .outcome,
     "counterexample",
   );
-  // Nor does a local of a block that has ended stand for an outcome of its
-  // name: the same design says the same, whatever the local is called.
-  const decided = async (inner, after) =>
-    Promise.all(
-      ["approved", "other"].map(async (name) => {
-        const { ir, report } = analyseFile("/tmp/decided.pym", () => {}, {
-          buffers: {
-            "/tmp/decided.pym": `type Decision = approved | declined; type Reply = Yes(Decision) | No;
-op ask() -> Reply; op same(a: Decision, b: Decision) -> Unit requires a == b;
-flow main(d: Decision) -> Unit { ${inner.replaceAll("NAME", name)} ${after} }`,
-          },
-        });
-        const verdicts = await run(ir, { entry: "main" });
-        return [
-          ...report.diagnostics.map(({ code }) => code),
-          ...verdicts
-            .filter(({ outcome }) => outcome === "counterexample")
-            .map(({ propertyId }) => propertyId.split("/").at(-1)),
-        ].join();
-      }),
+  // Nor can a value have the name of an outcome that may be meant beside it:
+  // whatever binds the name, it is an error there and nothing is said to hold.
+  const covering = (text) =>
+    analyseFile("/tmp/named/main.pym", () => {}, {
+      buffers: {
+        "/tmp/named/types.pym":
+          "type Decision = approved | declined | later(Nat); type Reply = Yes(Decision) | No;",
+        "/tmp/named/rules.pym":
+          'import "types.pym"; rule accepted(d: Decision) -> Bool = d == approved;',
+        "/tmp/named/main.pym": `import "rules.pym"; op ask() -> Reply; op need(d: Decision) -> Unit requires accepted(d);
+resource Door { states Open, Shut; initial Open; terminal Shut; Open -> Shut; } ${text}`,
+      },
+    });
+  for (const text of [
+    "op take(approved: Nat) -> Unit;",
+    "rule of(approved: Nat) -> Nat = approved;",
+    "rule some(xs: List<Nat>) -> Bool = any(approved in xs, approved > 0);",
+    "rule which(r: Reply) -> Bool = match r { Yes(approved) => true, No => false };",
+    "flow f(d: Decision) -> Decision ensures result == approved { let approved = d; return approved; }",
+    "flow f() -> Unit { let approved: Decision = declined; call need(approved); }",
+    "flow f() -> Unit { call ask() as approved; match approved { Yes(d) => { } No => { } } }",
+    "flow f() -> Unit { call ask() as r; match r { Yes(approved) => { } No => { } } }",
+    "flow f(n: Nat) -> Unit { for approved in n { let twice = 2; } }",
+    "flow f() -> Unit effects(state.Door) { own approved: Door; transition approved -> Shut; } on cancel { transition approved -> Shut; }",
+    "machine M { state approved: Bool = true; event e when approved { approved = false; } invariant i = true; }",
+    "machine M(approved: Nat = 2) { state n: Nat in 0..2 = 0; event e when n < approved { n = n + 1; } invariant i = n <= 2; }",
+  ]) {
+    const { report } = covering(text);
+    const covers = report.diagnostics.filter(({ code }) => code === "N001");
+    assert.deepEqual(
+      covers.map(({ message }) => message),
+      ["approved is an outcome of Decision. Give this value another name."],
+      text,
     );
-  for (const [inner, after, found] of [
-    [
-      "if d == declined { let NAME = d; assert d == NAME; }",
-      "assert d == approved;",
-      "assertionsHold",
-    ],
-    [
-      "call ask() as r; match r { Yes(NAME) => { assert NAME == d || d != NAME; } No => { } }",
-      "assert d == approved;",
-      "assertionsHold",
-    ],
-    // The check of what a call requires, where only one way goes on.
-    [
-      "if d == declined { let NAME = 1; let declined = 1; } else { return unit; }",
-      "call same(approved, declined);",
-      "C004,callContractsHold",
-    ],
+    // At the word itself, not at the step that it stands in.
+    const [{ span }] = covers;
+    assert.equal(
+      covering(text)
+        .ir.snapshot.sources.find(({ file }) => file === span.file)
+        .text.slice(span.start, span.end),
+      "approved",
+      text,
+    );
+  }
+  // One that holds a value is written with it, and is no name by itself.
+  for (const text of [
+    "rule of(later: Nat) -> Nat = later;",
+    "flow f(d: Decision) -> Unit { let mine = d; }",
   ])
-    assert.deepEqual(await decided(inner, after), [found, found], inner);
+    assert.deepEqual(
+      covering(text).report.diagnostics.map(({ code }) => code),
+      [],
+      text,
+    );
 });
 test("state budget is named and unresolved, not a safety pass", async () => {
   const { ir } = analyseFile(file);

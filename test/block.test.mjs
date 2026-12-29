@@ -15,7 +15,6 @@ import {
 } from "../dist/studio/block-document.js";
 import { callInstead } from "../dist/editing/flow-step.js";
 import { keepResult, renameLocal } from "../dist/editing/local-rename.js";
-import { runBackend } from "../dist/backends/adapter.js";
 import { initial, step } from "../dist/behaviour/model.js";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -226,7 +225,7 @@ flow over(take a: File, take b: File, borrow c: File, borrow mut d: File, yes: B
 });
 
 // ---- block-studio
-test("a local gets another name wherever it is used, or it says why not", async () => {
+test("a local gets another name wherever it is used, or it says why not", () => {
   const start = `type Kept = { n: Nat };
 type Answer = Yes(Nat) | Declined;
 resource Door { states Open, Shut; initial Open; terminal Shut; Open -> Shut; }
@@ -317,39 +316,13 @@ op askAll(n: Nat) -> Result<Nat, Answer>;
     ),
     /^With file the check finds: Cancellation may leave it unsettled in Open \(line 9\)$/,
   );
-  // It may take the name of an outcome that is meant elsewhere: nothing that
-  // trying all of it finds is another thing then.
-  const beside = `type Side = left | right;
-flow f(d: Side) -> Unit {
-  if d == right { let it = d; assert d == it; }
-  assert d == left;
-}`,
-    where = beside.indexOf("it = d");
-  const [renamed] = renameLocal(
-    checked(beside).ir,
-    { file, start: where, end: where + 2 },
-    "left",
-  ).edits;
-  assert.equal(renamed.text, "left");
-  const verdicts = async (text) =>
-    (
-      await runBackend(
-        checked(text).ir,
-        {
-          entry: "f",
-          seed: "42",
-          maxSteps: 20,
-          maxSamples: 20,
-          scopeFile: null,
-        },
-        new AbortController().signal,
-      )
-    ).map(({ propertyId, outcome }) => [propertyId.split("/").at(-1), outcome]);
-  const before = await verdicts(beside);
-  assert.ok(before.some(([, outcome]) => outcome === "counterexample"));
-  assert.deepEqual(
-    await verdicts(beside.replaceAll(/\bit\b/g, "left")),
-    before,
+  // Nor may it take the name of an outcome, wherever that is meant.
+  assert.equal(
+    refused(
+      "type Side = left | right;\nflow f(d: Side) -> Unit {\n  if d == right { let it = d; assert d == it; }\n  assert d == left;\n}",
+      "left",
+    ),
+    "With left the check finds: left is an outcome of Side. Give this value another name. (line 9)",
   );
   // What a call gives back gets a first name, or none.
   const calls = (as) =>

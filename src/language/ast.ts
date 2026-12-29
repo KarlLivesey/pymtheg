@@ -465,35 +465,6 @@ export function assignedNames(body: Stmt[]): Set<string> {
   visit(body);
   return names;
 }
-/** The locals that a block binds, and the blocks in it. */
-export function boundNames(body: Stmt[]): Set<string> {
-  const names = new Set<string>();
-  const visit = (statements: Stmt[]): void => {
-    for (const s of statements) {
-      switch (s.kind) {
-        case "let":
-        case "try":
-        case "own":
-        case "recv":
-        case "for":
-          names.add(s.name);
-          break;
-        case "invoke":
-          if (s.binding) names.add(s.binding);
-          break;
-        case "match":
-          for (const { binding } of s.arms) if (binding) names.add(binding);
-          break;
-        case "select":
-          for (const arm of s.arms) if (arm.op === "recv") names.add(arm.name);
-          break;
-      }
-      for (const b of blocks(s)) visit(b);
-    }
-  };
-  visit(body);
-  return names;
-}
 export function blocks(s: Stmt): Stmt[][] {
   switch (s.kind) {
     case "if":
