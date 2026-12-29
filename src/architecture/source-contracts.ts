@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { relative, isAbsolute } from "node:path";
 import { setImmediate as yieldToCoordinator } from "node:timers/promises";
-import { hash } from "../shared/identity.js";
+import { hash, json } from "../shared/identity.js";
+import { architectureLimits } from "./limits.js";
+import type { PlanItem } from "./schema.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { blockedSymbols } from "../semantic/core.js";
 import { preludeFile } from "../semantic/prelude.js";
@@ -230,14 +232,65 @@ function contractsOf(
   };
 }
 
-/** What is stored of the components that records are connected with: these
- * `targets` as they are now, beside what was stored before. */
-export function retainSourceCatalogue(
+/** Of what was stored only what these records are connected with, and what each
+ * was like when it was reviewed. */
+function neededBy(
+  records: Iterable<
+    Pick<PlanItem, "links" | "sourceExpectations" | "sourceRoots">
+  >,
+  stored: SourceCatalogue,
+): SourceCatalogue {
+  const ids = new Set<string>(),
+    reviewed = new Set<string>();
+  for (const { links, sourceExpectations, sourceRoots } of records) {
+    for (const { target } of links) ids.add(target);
+    for (const expected of [
+      sourceExpectations ?? {},
+      ...Object.values(sourceRoots ?? {}).map((root) => root.expectations),
+    ])
+      for (const [id, was] of Object.entries(expected)) {
+        ids.add(id);
+        reviewed.add(id + ":" + was);
+      }
+  }
+  return {
+    ...stored,
+    entries: stored.entries.filter(({ id }) => ids.has(id)),
+    history: stored.history?.filter((entry) =>
+      reviewed.has(entry.id + ":" + sourceExpectationHash(entry)),
+    ),
+    dependencies: stored.dependencies.filter(
+      ({ from, to }) => ids.has(from) && ids.has(to),
+    ),
+  };
+}
+
+/** The text that is stored of the components records can be connected with:
+ * all of the project's as they are now, beside what was stored before, so that
+ * two people who connect different ones store the same. Where a document cannot
+ * hold that, only what is connected: these `targets` with what they rest on,
+ * and what the `records` that are connected with a design rest on. */
+export function retainedSourceText(
   previous: SourceCatalogue | null,
   captured: SourceCatalogue,
   targets: readonly string[],
+  records: () => Iterable<PlanItem>,
+): string {
+  const all = json(retainSourceCatalogue(previous, captured));
+  return Buffer.byteLength(all) <= architectureLimits.documentBytes
+    ? all
+    : json(
+        retainSourceCatalogue(
+          previous && neededBy(records(), previous),
+          contractsOf(captured, targets),
+        ),
+      );
+}
+
+function retainSourceCatalogue(
+  previous: SourceCatalogue | null,
+  current: SourceCatalogue,
 ): SourceCatalogue {
-  const current = contractsOf(captured, targets);
   const entries = new Map((previous?.entries ?? []).map((e) => [e.id, e]));
   for (const entry of current.entries) entries.set(entry.id, entry);
   const updated = new Set(current.entries.map((e) => e.id));

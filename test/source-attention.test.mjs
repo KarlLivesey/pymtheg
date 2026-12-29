@@ -42,6 +42,41 @@ const item = (id, links) => ({
   links,
 });
 
+test("where not all designs fit in what is stored, those that are connected do", () => {
+  const design = (name, more) =>
+    `flow ${name}() -> Bool {\n${'//""""""\n'.repeat(more)}return true; }`;
+  const names = ["a", "b", "c"];
+  return project(
+    Object.fromEntries(names.map((name) => [name + ".pym", design(name, 0)])),
+    async (root, { current: service }) => {
+      let revision = "";
+      const connect = async (id, name) => {
+        revision = (
+          await studio.savePlanItem(
+            service,
+            revision,
+            item(id, [
+              { kind: "depends-on", target: `source:${name}.pym#${name}` },
+            ]),
+            "Add " + id,
+            signal,
+          )
+        ).id;
+        const { text } = await architectureDocument(
+          service.architecture,
+          revision,
+          ".pymtheg-source-contracts.json",
+        );
+        return JSON.parse(text).entries.map((entry) => entry.name);
+      };
+      assert.deepEqual(await connect("P1", "a"), names);
+      for (const name of names)
+        await writeFile(join(root, name + ".pym"), design(name, 210_000));
+      assert.deepEqual(await connect("P2", "b"), ["a", "b"]);
+    },
+  );
+});
+
 test("source changes, deletions and parse failures each ask for the right attention, and a review clears it", () =>
   project(
     {
@@ -83,30 +118,6 @@ test("source changes, deletions and parse failures each ask for the right attent
         ),
         [],
       );
-      // Of the designs only what is connected is stored, with what it rests on.
-      const { entries, history } = JSON.parse(
-        (
-          await architectureDocument(
-            service.architecture,
-            revision,
-            ".pymtheg-source-contracts.json",
-          )
-        ).text,
-      );
-      const connected = [
-        "broken.pym#broken",
-        "changed.pym#changed",
-        "deleted.pym#gone",
-        "pay.pym#refund",
-        "quiet.pym#quiet",
-        "types.pym#Money",
-        "uses.pym#use",
-      ];
-      for (const stored of [entries, history])
-        assert.deepEqual(
-          [...new Set(stored.map(({ id }) => id.slice(7)))].sort(),
-          connected,
-        );
       // The work page finds the records linked to a source by their edges
       // to one (`edgesWithTargetPrefix`, from the rows' view): the edges
       // `edges()` holds to a source, in its order.

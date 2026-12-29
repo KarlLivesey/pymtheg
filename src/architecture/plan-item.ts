@@ -8,7 +8,9 @@ import { renameInGates } from "./review-gate.js";
 import { contentHash } from "./plan-entity.js";
 import { renamedRecord } from "./plan-records.js";
 import { storedDocument } from "./stored-document.js";
-import { hash, json } from "../shared/identity.js";
+import { planningRecordsFor } from "./plan-entities.js";
+import { sourceLinkedPlans } from "./source-linked.js";
+import { hash } from "../shared/identity.js";
 import {
   sourceContractsPath,
   sourceCatalogueSchema,
@@ -17,7 +19,7 @@ import {
 import { updateSourceBaselines } from "./source-baselines.js";
 import {
   sourceExpectations,
-  retainSourceCatalogue,
+  retainedSourceText,
   type SourceCatalogue,
 } from "./source-contracts.js";
 import {
@@ -652,7 +654,20 @@ export async function savePlanItem(
         : null;
       const retained = {
         path: sourceContractsPath,
-        text: json(retainSourceCatalogue(previous, captured, capturedTargets)),
+        text: retainedSourceText(
+          previous,
+          captured,
+          capturedTargets,
+          function* () {
+            if (!head) return;
+            for (const { record } of sourceLinkedPlans(
+              store,
+              head,
+              planningRecordsFor(store, head),
+            ))
+              yield record;
+          },
+        ),
       };
       if (oldDocument)
         documents.splice(documents.indexOf(oldDocument), 1, retained);
