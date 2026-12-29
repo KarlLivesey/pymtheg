@@ -618,5 +618,7 @@ export function useRecordEdit(
     refused,
     unsure,
     whenSaved,
+    /** When the last save was answered. */
+    answeredAt: () => answered.current,
   };
 }
