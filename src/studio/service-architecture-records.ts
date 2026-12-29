@@ -27,6 +27,8 @@ export interface RecordFilters {
   state?: string | undefined;
   /** Only these shown statuses. */
   states?: readonly string[] | undefined;
+  /** Only records of a plan. */
+  ofPlan?: boolean | undefined;
   /** Only the records in this group of a version. */
   group?: RecordsAsk["group"] | undefined;
   /** Every record's shown state, where a table keeps them. */
@@ -188,6 +190,7 @@ export async function architectureRecordsPage(
     kind: filters.kind,
     state: filters.state,
     states: filters.states,
+    ofPlan: filters.ofPlan,
     ...(filters.group ? { group: filters.group } : {}),
     kept: filters.kept,
     sections: filters.sections,
