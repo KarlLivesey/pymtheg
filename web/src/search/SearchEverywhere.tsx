@@ -34,7 +34,7 @@ import { commandRow, type FoundRow, type RowKind } from "./found-rows";
 import { noteOpened, recentRows } from "./recent";
 import { FoundWhy, type AskedWhy } from "./FoundWhy";
 import { QuestionSign } from "../questions/QuestionSign";
-import { useFoundList } from "./useFoundList";
+import { useFoundList, type LookIn } from "./useFoundList";
 import "./search.css";
 
 const kinds: readonly (readonly [id: RowKind | "", title: string])[] = [
@@ -55,6 +55,16 @@ const whyRow = (query: string): FoundRow => ({
 });
 const titleOf = (kind: RowKind | "") =>
   kinds.find(([id]) => id === kind)![1].toLowerCase();
+/** The line that goes on from the place one is at to all there is. */
+const everywhereRow = (query: string): FoundRow => ({
+  ...commandRow(`Search everything for “${query}”`, () => {}),
+  key: "everywhere",
+  word: "",
+});
+/** The folder or file of the code that an address shows: none at the top of
+ * the project, which is everything there is of it. */
+const placeInCode = (address: Address | null) =>
+  address?.view === "code" ? (address.file ?? address.folder ?? "") : "";
 /** The kind a word begins to name, when it can be no other. */
 function kindNamed(word: string): RowKind | undefined {
   const named = kinds.filter(
@@ -222,12 +232,20 @@ function SearchPanel({
     recentRows(readAddress(location.hash) ?? { view: "home" }),
   );
   const commands = studioCommands(place, act);
+  /** Where one was when it was opened: that is looked in first. */
+  const [here] = useState(() => placeInCode(readAddress(location.hash)));
+  const hereTitle = here.slice(here.lastIndexOf("/") + 1);
+  const choices: readonly (readonly [id: LookIn, title: string])[] = here
+    ? [["here", `In ${hereTitle}`], ...kinds]
+    : kinds;
+  const inWords = (kind: LookIn) => (kind === "here" ? here : titleOf(kind));
   /** Of what one asked why, and then of which of the several it fits: the
    * answer to the last stands in place of the list. */
   const [asks, setAsks] = useState<AskedWhy[]>([]);
   const asked = asks.at(-1);
   const { typed, list, failed, slow, index, type, again, move, choose, enter } =
     useFoundList({
+      here,
       own: [...designs, ...commands.all],
       start: () => [...recent, ...commands.here],
       lead(query, more, none, silent, only) {
@@ -242,6 +260,7 @@ function SearchPanel({
           ...commandRow(`${name} with “${query}”`, () => {}),
           opens: { address: { view, q: query } },
         });
+        if (only === "here") return [everywhereRow(query)];
         const why = only ? [] : [whyRow(query)];
         return none
           ? [
@@ -259,9 +278,11 @@ function SearchPanel({
       onOpen: (row) =>
         row.key === "why"
           ? setAsks([{ about: typed.query.trim(), title: typed.query.trim() }])
-          : row.leads && row.name.startsWith(retry)
-            ? again()
-            : onDone(row),
+          : row.key === "everywhere"
+            ? narrow("")
+            : row.leads && row.name.startsWith(retry)
+              ? again()
+              : onDone(row),
     });
   const { query, only } = typed;
   const { rows, chosen, waiting, words } = list;
@@ -296,7 +317,7 @@ function SearchPanel({
     setAsks([]);
     type(named ? { query: rest!, only: named } : { query: text, only });
   }
-  function narrow(kind: RowKind | "", text = query) {
+  function narrow(kind: LookIn, text = query) {
     setAsks([]);
     type({ query: text, only: kind });
     input.current?.focus({ preventScroll: true });
@@ -320,11 +341,14 @@ function SearchPanel({
       },
       Escape: asked ? backFromWhy : onClose,
       Tab: () => {
-        const named = !event.shiftKey && !only && kindNamed(query.trim());
+        const named =
+          !event.shiftKey &&
+          (!only || only === "here") &&
+          kindNamed(query.trim());
         if (named) return narrow(named, "");
-        const now = kinds.findIndex(([kind]) => kind === only);
-        const step = event.shiftKey ? kinds.length - 1 : 1;
-        narrow(kinds[(now + step) % kinds.length]![0]);
+        const now = choices.findIndex(([kind]) => kind === only);
+        const step = event.shiftKey ? choices.length - 1 : 1;
+        narrow(choices[(now + step) % choices.length]![0]);
       },
     };
     if (event.key === "Backspace" && only && !query) narrow("");
@@ -355,11 +379,13 @@ function SearchPanel({
   const groups: [string, FoundRow[]][] = [
     ["Opened last", rows.filter((row) => row.kind !== "commands")],
     [
-      only ? "Commands" : "On this screen",
+      only === "commands" ? "Commands" : "On this screen",
       rows.filter((row) => row.kind === "commands"),
     ],
   ];
-  const matches = rows.filter((row) => !row.leads).length;
+  const found = rows.filter((row) => !row.leads),
+    matches = found.length,
+    isSimilar = matches > 0 && found.every((row) => row.similar);
   const done = words.length > 0 && !waiting.length;
   const nothing = done && !matches && !failed.length;
   /** How many kinds were asked. */
@@ -372,16 +398,18 @@ function SearchPanel({
         ? `No answer for ${failed.map(titleOf).join(" and ")}${matches || failed.length === kindsAsked ? "" : "; nothing found in the others"}.`
         : "";
   const said = nothing
-    ? `Nothing ${only ? `in ${titleOf(only)} ` : ""}matches “${query.trim()}”.`
-    : !rows.length
-      ? words.length
-        ? ""
-        : only
-          ? `Type to search in ${titleOf(only)}.`
-          : "Type to find a record, a document, a design, code or a command."
-      : "";
+    ? `Nothing ${only ? `in ${inWords(only)} ` : ""}matches “${query.trim()}”.`
+    : done && isSimilar
+      ? `Nothing is called ${query.trim()}. ${matches === 1 ? "This comes" : "These come"} close:`
+      : !rows.length
+        ? words.length
+          ? ""
+          : only
+            ? `Type to search in ${inWords(only)}.`
+            : "Type to find a record, a document, a design, code or a command."
+        : "";
   const aboutCode =
-    only && only !== "code"
+    only && only !== "code" && only !== "here"
       ? ""
       : index === "updating"
         ? "Code is being indexed: more of it may be found in a moment."
@@ -416,7 +444,7 @@ function SearchPanel({
           enterKeyHint="go"
           maxLength={maxSearchLength}
           placeholder={
-            only ? `Search in ${titleOf(only)}` : "A name, an ID or a path"
+            only ? `Search in ${inWords(only)}` : "A name, an ID or a path"
           }
           value={query}
           onChange={(event) => change(event.target.value)}
@@ -430,7 +458,7 @@ function SearchPanel({
       {!asked && (
         <Segmented
           label="Look in"
-          options={kinds}
+          options={choices}
           value={only}
           onChange={(kind) => narrow(kind)}
         />
@@ -488,7 +516,8 @@ function SearchPanel({
               <kbd>Enter</kbd> open
             </span>
             <span>
-              <kbd>Tab</kbd> look in one kind
+              <kbd>Tab</kbd>{" "}
+              {only === "here" ? "look in everything" : "look in one kind"}
             </span>
           </>
         )}
@@ -499,7 +528,7 @@ function SearchPanel({
           : asking
             ? `${asking} ${matches ? `${matches} found so far` : ""}`
             : done
-              ? nothing
+              ? nothing || isSimilar
                 ? said
                 : `${matches} found`
               : ""}
@@ -525,7 +554,8 @@ function Line({
   onPoint: () => void;
   onPick: () => void;
 }) {
-  const { kind, state, path = "", text, keys, word } = row;
+  const { kind, state, text, keys, word } = row,
+    path = row.where ?? row.path ?? "";
   // Of a long name the part that matches is shown.
   const name =
     row.name.length > 60 ? matchPassage(row.name, words, 200) : row.name;
@@ -543,6 +573,7 @@ function Line({
       role="option"
       aria-selected={chosen}
       className="search-row"
+      data-leads={row.leads}
       // Only a pointer that moves chooses, not a list that moves under it.
       onPointerMove={onPoint}
       onClick={onPick}

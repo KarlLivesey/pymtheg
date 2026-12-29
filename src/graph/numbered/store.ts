@@ -21,6 +21,7 @@ import {
   GraphIndexUnborn,
 } from "../store-errors.js";
 import { storeSettings } from "../store-hooks.js";
+import { withPlainPaths } from "../store-search.js";
 import {
   advanceSequence,
   indexRunMark,
@@ -130,6 +131,7 @@ export function openNumberedStore(
   const readOnly = options.readOnly ?? false;
   const before = fileStatKey(path);
   const db = openDatabase(path, { readOnly });
+  withPlainPaths(db);
   try {
     if (!readOnly) {
       growPageCache(db);

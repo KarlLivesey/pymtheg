@@ -26,6 +26,8 @@ export interface FoundRow extends Findable {
   /** The same thing has the same key, wherever the line comes from. */
   key: string;
   kind: RowKind;
+  /** What is shown for its path: that from where one looks, or its place. */
+  where?: string;
   /** What it is, in a word: requirement, section, function. */
   word: string;
   id?: string;
@@ -40,6 +42,10 @@ export interface FoundRow extends Findable {
   byNote?: boolean;
   /** What was typed is its name with the path to it, or its ticket. */
   exact?: boolean;
+  /** Found at the place that was typed: these stay in the order they have. */
+  byPlace?: true;
+  /** Nothing is called what was typed: this is called nearly so. */
+  similar?: true;
   /** It leads on from the answers: Enter pressed before them does not mean
    * it. */
   leads?: boolean;
@@ -145,6 +151,10 @@ export function codeRow({
   file,
   text,
   exact,
+  similar,
+  at,
+  notRead,
+  byPlace,
 }: FoundCode): FoundRow {
   const last = name.split(/[.:›#\s]+/).at(-1)!;
   return {
@@ -154,8 +164,11 @@ export function codeRow({
     name: id ? name : basename(file),
     names: id ? [name, last] : [basename(file), file],
     path: file,
+    ...(at ? { where: at } : {}),
     ...(text ? { text, byNote: true } : {}),
     ...(exact ? { exact } : {}),
+    ...(byPlace ? { byPlace } : {}),
+    ...(similar ? { similar } : {}),
     part: parts.has(kind),
     opens: {
       address: {
@@ -163,6 +176,8 @@ export function codeRow({
         graph: "file",
         file,
         ...(id ? { at: id, selected: id } : {}),
+        // What kept it from being read is said of the file itself.
+        ...(notRead ? { selected: "@file" } : {}),
       },
     },
   };
@@ -181,11 +196,21 @@ export const rowsOf = <Kind extends SearchedKind>(
   kind: Kind,
   found: FoundOf[Kind],
   words: readonly string[],
+  /** The folder or file of the code that is looked in: paths are said from
+   * there. */
+  from = "",
 ): FoundRow[] =>
-  (found.items as FoundOf[Kind]["items"][number][]).map((item) => ({
-    ...makers[kind](item),
-    foundFor: words.join(" "),
-  }));
+  (found.items as FoundOf[Kind]["items"][number][]).map((item) => {
+    const row = makers[kind](item),
+      { path = "", where = pathFrom(from, path) } = row;
+    return { ...row, where, foundFor: words.join(" ") };
+  });
+const pathFrom = (from: string, path: string) =>
+  path === from
+    ? ""
+    : from && path.startsWith(from + "/")
+      ? path.slice(from.length + 1)
+      : path;
 
 /** Something to do, found by what it is called and by `also`. */
 export const commandRow = (

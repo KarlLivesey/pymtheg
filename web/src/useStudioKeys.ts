@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // The keys that work everywhere: G and a letter for a place, / for the
-// filter, A to ask, ? for the list of keys. Never while someone types, and never with
+// filter or the search, A to ask, ? for the list of keys. Never while someone types, and never with
 // a dialog open.
 import { useEffect, useEffectEvent } from "react";
 import type { Place } from "./address";
 import { isApple } from "./ui/keys";
-import { toFilter } from "./plan/to-filter";
+import { toFilter, toSearch } from "./plan/to-filter";
 
 export const placeKeys: Record<Place, string> = {
   home: "H",
@@ -26,7 +26,7 @@ export const keyList: readonly (readonly [what: string, keys: string])[] = [
   ["Say something, also while you type", "Ctrl / ⌘ ."],
   ["Say something", "F"],
   ["Ask", "A"],
-  ["Filter what is shown", "/"],
+  ["Filter what is shown, or search", "/"],
   ["This list", "?"],
   ["Take back what was just done", "Ctrl / ⌘ Z"],
   ["Check current file", "Ctrl / ⌘ Enter"],
@@ -93,9 +93,10 @@ export function useStudioKeys({
         event.preventDefault();
         say(key === "A" ? "question" : "feedback");
       } else if (key === "/") {
-        if (!toFilter()) return;
         event.preventDefault();
-        (document.activeElement as HTMLInputElement).select();
+        if (toFilter()) (document.activeElement as HTMLInputElement).select();
+        // A place without one of its own has the search over everything.
+        else toSearch();
       }
     };
     document.addEventListener("keydown", press);

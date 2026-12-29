@@ -32,7 +32,7 @@ const FILE_SYMBOL =
 
 /** Match the expression stored in the summary index to avoid reading source. */
 const diagnostic = "json_extract(body,'$.result.diagnostics[0]')";
-export const firstDiagnostic = `json_extract(${diagnostic},'$.message')`;
+const firstDiagnostic = `json_extract(${diagnostic},'$.message')`;
 
 /** `leftOutOf` for a stored record. */
 export const leftOutInBody = `CASE WHEN instr(body,'"leftOut":true') THEN

@@ -261,12 +261,14 @@
 .folder-into {
   margin-top: var(--space-6);
 }
-.folder-records {
+.folder-records,
+.not-read {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.folder-records li {
+.folder-records li,
+.not-read li {
   margin-bottom: var(--space-3);
 }
 .folder-record {
@@ -411,6 +413,21 @@
     display: block;
     grid-column: 1 / -1;
   }
+}
+/* What was said of a file is read whole. */
+.folder-page > aside .not-read {
+  margin-top: var(--space-6);
+}
+.not-read a {
+  font-family: var(--mono);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.not-read small {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
 }
 /* A name in a sentence is on its line; the room for a finger is around it. */
 .folder-page > aside li .text-link {

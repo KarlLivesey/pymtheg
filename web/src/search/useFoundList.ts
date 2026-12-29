@@ -38,17 +38,23 @@ const slowMs = 1000;
 const address = (kind: SearchedKind, asks: [string, string][]) =>
   "search?" + new URLSearchParams([["in", kind], ...asks]).toString();
 
+/** Where is looked: in the place of the code one is at, in one kind, or in
+ * everything. */
+export type LookIn = "here" | RowKind | "";
 export interface Typed {
   query: string;
-  only: RowKind | "";
+  only: LookIn;
 }
 
 export function useFoundList({
+  here,
   own,
   start,
   lead,
   onOpen,
 }: {
+  /** The folder or file of the code one is at, looked in first. */
+  here: string;
   /** What the page can find by itself: its design files and commands. */
   own: readonly FoundRow[];
   /** What is listed before anything is typed. */
@@ -65,7 +71,10 @@ export function useFoundList({
   ) => FoundRow[];
   onOpen: (row: FoundRow) => void;
 }) {
-  const [typed, setTyped] = useState<Typed>({ query: "", only: "" });
+  const [typed, setTyped] = useState<Typed>({
+    query: "",
+    only: here ? "here" : "",
+  });
   const [list, setList] = useState<FoundList>(() => asked([], "", start(), []));
   const [failed, setFailed] = useState<readonly SearchedKind[]>([]);
   const [slow, setSlow] = useState(false);
@@ -75,6 +84,8 @@ export function useFoundList({
   const reads = useRef<AbortController | undefined>(undefined);
   /** The last answer of each kind: the next letter begins with it. */
   const known = useRef(new Map<SearchedKind, FoundRow[]>());
+  /** Where those were looked for. */
+  const knownIn = useRef<LookIn>(here ? "here" : "");
   /** A second has passed: Enter opens the best line there is. */
   const patient = useRef(true);
   /** Enter came before there was a line to open. */
@@ -110,8 +121,12 @@ export function useFoundList({
     setFailed([]);
     setSlow(false);
     const words = searchWords(next.query);
+    const isHere = next.only === "here",
+      kindAsked: RowKind | "" = isHere ? "code" : (next.only as RowKind | "");
+    if (isHere !== (knownIn.current === "here")) known.current.delete("code");
+    knownIn.current = next.only;
     const waiting = words.length
-      ? searchedKinds.filter((kind) => !next.only || kind === next.only)
+      ? searchedKinds.filter((kind) => !kindAsked || kind === kindAsked)
       : [];
     const more = new Set<SearchedKind>();
     const silent: SearchedKind[] = [];
@@ -121,7 +136,13 @@ export function useFoundList({
       if (words.length && !list.waiting.length)
         list = finished(
           list,
-          lead(next.query.trim(), more, !list.rows.length, silent, next.only),
+          lead(
+            next.query.trim(),
+            more,
+            list.rows.every((row) => row.similar),
+            silent,
+            next.only,
+          ),
         );
       // Who pressed Enter already waits for the best line, not for a still one.
       show(
@@ -133,9 +154,13 @@ export function useFoundList({
     place(
       asked(
         words,
-        next.only,
+        words.length ? kindAsked : isHere ? "" : kindAsked,
         words.length
-          ? [...own, ...[...known.current.values()].flat(), ...start()]
+          ? [
+              ...(isHere ? [] : own),
+              ...[...known.current.values()].flat(),
+              ...(isHere ? [] : start()),
+            ]
           : next.only === "commands"
             ? own
             : start(),
@@ -157,11 +182,18 @@ export function useFoundList({
       clearTimeout(wait);
     });
     for (const kind of waiting)
-      api(address(kind, [["q", next.query.trim()]]), undefined, signal)
+      api(
+        address(kind, [
+          ["q", next.query.trim()],
+          ...(isHere ? [["under", here] as [string, string]] : []),
+        ]),
+        undefined,
+        signal,
+      )
         .then((value) => {
           if (signal.aborted) return;
           const found = value as FoundOf[typeof kind];
-          const rows = rowsOf(kind, found, words);
+          const rows = rowsOf(kind, found, words, isHere ? here : "");
           known.current.set(kind, rows);
           if (found.more) more.add(kind);
           if ("index" in found) setIndex(found.index);

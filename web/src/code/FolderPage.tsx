@@ -15,6 +15,7 @@ import { EntryTies } from "./EntryTies";
 import { FolderHead } from "./FolderHead";
 import { FolderRows } from "./FolderRows";
 import { AboutEntry, Differing, FolderSide } from "./FolderSide";
+import { NotReadFiles } from "./NotReadFiles";
 import { nameIn } from "./folder-words";
 import { goingWith } from "./tie-words";
 import { useFolderPages } from "./useFolderPages";
@@ -22,7 +23,8 @@ import "./folder-page.css";
 
 /** What stands beside the rows for who asked for it, chosen as a row is. */
 const differs = "@differs",
-  itself = "@itself";
+  itself = "@itself",
+  notRead = "@not-read";
 
 export function FolderPage({
   dir: askedFor,
@@ -33,7 +35,6 @@ export function FolderPage({
   overlay,
   selected,
   isYours,
-  firstProblem,
   planHere,
   about,
   drift,
@@ -58,7 +59,6 @@ export function FolderPage({
   overlay: PlanOverlay | null;
   selected: string | null;
   isYours: IsYours;
-  firstProblem: string | undefined;
   /** To plan something in this place. */
   planHere: (dir: string) => ReactNode;
   /** All that is known of a planned record. */
@@ -81,7 +81,8 @@ export function FolderPage({
     askedFor,
     round,
   );
-  const isAsked = selected === differs || selected === itself;
+  const isAsked =
+    selected === differs || selected === itself || selected === notRead;
   const list = useRef<HTMLDivElement>(null),
     side = useRef<HTMLElement>(null);
   /** What was pressed for what stands beside the rows. */
@@ -193,32 +194,42 @@ export function FolderPage({
               </>
             ),
           }
-        : selected === itself
+        : selected === notRead
           ? {
-              name: "What goes with it",
+              name: "What could not be read whole",
               shows: (
-                <>
-                  <h2 className="folder-called">{called}/</h2>
-                  <EntryTies
-                    type="dir"
-                    path={dir}
-                    onGo={(level) => onGo(level)}
-                    codeChanges={codeChanges}
-                  />
-                </>
+                <NotReadFiles
+                  dir={dir}
+                  codeChanges={codeChanges}
+                  onOpen={onProblem}
+                />
               ),
             }
-          : null;
+          : selected === itself
+            ? {
+                name: "What goes with it",
+                shows: (
+                  <>
+                    <h2 className="folder-called">{called}/</h2>
+                    <EntryTies
+                      type="dir"
+                      path={dir}
+                      onGo={(level) => onGo(level)}
+                      codeChanges={codeChanges}
+                    />
+                  </>
+                ),
+              }
+            : null;
   return (
     <div className="folder-page" data-beside={inSide ? "" : undefined}>
       <div ref={main} className="folder-main">
         <FolderHead
           page={page}
           order={order}
-          firstProblem={firstProblem}
           planHere={planHere(dir)}
           onOrder={orderBy}
-          onProblem={onProblem}
+          onNotRead={() => ask(notRead)}
           onDiffers={() => ask(differs)}
           onItself={() => ask(itself)}
           onDraw={() =>

@@ -6,6 +6,9 @@ const seen = (what: string) =>
     (one) => one.getClientRects().length > 0,
   );
 
+/** To the search over everything. */
+export const toSearch = () => seen(".search-open")?.click();
+
 /** To the text of the filter that is shown, which a phone has behind a sign.
  * False where there is none. */
 export function toFilter(): boolean {

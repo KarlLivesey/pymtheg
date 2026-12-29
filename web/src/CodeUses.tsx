@@ -154,7 +154,7 @@ export function CodeUses({
   // The list is where one works: the focus comes to it, or back to the line
   // one left, unless it is somewhere already.
   const arrive = useEffectEvent(() => {
-    if (!document.activeElement?.closest(".code-graph-search, dialog"))
+    if (!document.activeElement?.closest(".search-panel, dialog"))
       keys.focus(undefined, { preventScroll: !open });
   });
   // The line one left, or the first there is, may be among those that are read

@@ -18,8 +18,7 @@ const expect = baseExpect.configure({ timeout: 0 }),
     panel,
     inFile,
     search,
-    results,
-    scope,
+    find,
     more,
     withoutClipboard,
   } = await openCodeGraph();
@@ -191,15 +190,9 @@ try {
   await expect(node("service")).toBeVisible();
   const show = graph.getByRole("button", { name: /^Show ?▾?$/ });
   const drawIt = graph.getByRole("button", { name: "Draw it" });
-  // Keep the search open as the index changes under it.
-  await scope.selectOption("notes");
-  await search.fill("adds tax");
-  await expect(results).toContainText("ComputeTotal");
-  await search.press("Enter");
+  await find("adds tax", /ComputeTotal/);
   const excerpt = graph.locator(".code-graph-source");
   await expect(excerpt).toContainText("return sum + taxFor(sum)");
-  await search.fill("adds tax");
-  await expect(results).toContainText("ComputeTotal");
   const totalFile = join(root, "service/pricing/total.go");
   await writeFile(
     totalFile,
@@ -260,33 +253,30 @@ try {
     await expect(told).toContainText(text);
   await page.unroute("**/api/code-index");
   await graph.getByRole("button", { name: "Read it again" }).press("Enter");
-  await search.focus();
-  await expect(graph.getByText("Nothing matches “adds tax”.")).toBeVisible();
-  await expect(search).toBeFocused();
   await expect(excerpt).toContainText(/return sum\n/);
+  await search("adds tax");
+  await expect(
+    page.getByRole("search", { name: "Search everything" }),
+  ).toContainText("Nothing matches “adds tax”.");
+  await page.keyboard.press("Escape");
   await expect(graph.locator(".reindex-code [role=status]")).toContainText(
     "2 files failed in the last Studio run. Check broken.ts. Syntax error at line 1",
   );
+  // The line above the rows opens the list of them, each with what was said.
   await graph
-    .getByRole("button", { name: "Show files with indexing problems (2)" })
-    .press("Enter");
-  await expect(search).toBeFocused();
-  await expect(results.getByRole("option")).toHaveText([
-    /broken\.ts Indexing failed.*Syntax error at line 1/,
-    /second\.ts Indexing failed.*Syntax error at line 2/,
+    .getByRole("navigation", { name: "Graph level" })
+    .getByRole("button", { name: "Project" })
+    .click();
+  await graph.getByRole("button", { name: "Look at them" }).press("Enter");
+  const notRead = graph
+    .getByRole("complementary")
+    .filter({ hasText: "Not read whole" })
+    .getByRole("listitem");
+  await expect(notRead).toHaveText([
+    /^broken\.tsSyntax error at line 1/,
+    /^second\.tsSyntax error at line 2/,
   ]);
-  await scope.selectOption({ label: "Problem messages" });
-  await search.fill("ERROR AT LINE 2");
-  await expect(results.getByRole("option")).toHaveText([
-    /second\.ts Indexing failed.*Syntax error at line 2/,
-  ]);
-  await search.clear();
-  await scope.selectOption("partial");
-  await expect(graph.getByText("No partially indexed files.")).toBeVisible();
-  await scope.selectOption("failed");
-  await search.focus();
-  await expect(results.getByRole("option")).toHaveCount(2);
-  await search.press("Enter");
+  await notRead.first().getByRole("link").press("Enter");
   const problem = graph.getByRole("region", { name: "Indexing problem" });
   await expect(problem).toContainText("Syntax error at line 1");
   await expect(problem).toBeFocused();
@@ -313,16 +303,9 @@ try {
   await expect(problem).toBeFocused();
   await back.click();
   await expect(problem).toContainText("Syntax error at line 2");
-  await search.fill("broken.ts");
-  await expect(results).toContainText("broken.ts Indexing failed");
-  await scope.selectOption("files");
-  await expect(results).toContainText("broken.ts Indexing failed");
-  await search.press("Enter");
+  await find("broken.ts", /^broken\.ts/);
   await expect(problem).toContainText("Syntax error at line 1");
-  await expect(problem).toBeFocused();
-  await search.fill("bundle.js");
-  await expect(results).toContainText("bundle.js");
-  await search.press("Enter");
+  await find("bundle.js", /^bundle\.js/);
   await inFile.filter({ hasText: "The file itself" }).press("Space");
   await expect(graph).toContainText("This file has functions on very long");
   await inFile.filter({ hasText: "f0" }).first().press("Space");
