@@ -15,7 +15,7 @@ export async function changed(
   { start, end }: BlockRange,
   to: { name: string } | { call: string } | { line: MachineLine },
   onRefused: (why: string, part?: LinePart) => void,
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   const done = (await api(
     "step",

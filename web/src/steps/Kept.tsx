@@ -4,20 +4,17 @@ import { useState } from "react";
 import type { KeptName } from "../../../src/studio/block-document";
 import type { BlockCards } from "../BlockEditorContext";
 import { changed } from "./change-step";
-import { useRequest } from "./use-request";
+import { useRefusal } from "./use-request";
 import { isComposing } from "../search-keys";
 
 export function Kept({ cards, kept }: { cards: BlockCards; kept: KeptName }) {
-  const { props, editable } = cards,
-    request = useRequest(cards);
+  const { props, editable, structure } = cards,
+    { refused, refuse, forget } = useRefusal(cards);
   const [name, setName] = useState(kept.name);
-  const [refused, setRefused] = useState("");
   const to = name.trim(),
     isNew = to !== kept.name && (to !== "" || kept.canBeNone);
   const keep = () =>
-    request((doc, signal) =>
-      changed(props, doc, kept.span, { name: to }, setRefused, signal),
-    );
+    structure((doc) => changed(props, doc, kept.span, { name: to }, refuse));
   return (
     <div className="step-kept">
       <label className="visual-field">
@@ -30,7 +27,7 @@ export function Kept({ cards, kept }: { cards: BlockCards; kept: KeptName }) {
           aria-invalid={refused ? true : undefined}
           onChange={(e) => {
             setName(e.target.value);
-            setRefused("");
+            forget();
           }}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || isComposing(e)) return;

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef } from "react";
+// What the forms in Steps share that ask the server for an edit.
+import { useEffect, useRef, useState } from "react";
 import type { BlockDocument } from "../../../src/studio/block-document";
 import type { BlockCards } from "../BlockEditorContext";
 import type { FocusTarget } from "../BlockEditorFocus";
 
-/** An edit that the server makes is wanted as long as what asked for it stands
- * there: whatever takes that away, a Cancel, Escape or another line, ends the
- * request with it. While one is under way another press does nothing. */
+/** Only who says no ends an edit, by Cancel or Escape in its own form (`stop`).
+ * Who goes on to another line has asked for it all the same. While one is
+ * under way another press does nothing. */
 export function useRequest({ structure }: BlockCards) {
   const underWay = useRef<AbortController | null>(null);
-  useEffect(() => () => underWay.current?.abort(), []);
-  return async (
+  const request = async (
     make: (doc: BlockDocument, signal: AbortSignal) => Promise<string | null>,
     target?: FocusTarget,
     format?: boolean,
@@ -28,4 +28,20 @@ export function useRequest({ structure }: BlockCards) {
       underWay.current = null;
     }
   };
+  return { request, stop: () => underWay.current?.abort() };
+}
+
+/** Why an edit cannot be made: said where it was asked for, or above the steps
+ * where that is there no more. */
+export function useRefusal({ setError }: BlockCards) {
+  const [refused, setRefused] = useState("");
+  const isHere = useRef(true);
+  useEffect(() => {
+    isHere.current = true;
+    return () => {
+      isHere.current = false;
+    };
+  }, []);
+  const refuse = (why: string) => (isHere.current ? setRefused : setError)(why);
+  return { refused, refuse, forget: () => setRefused("") };
 }

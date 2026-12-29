@@ -7,7 +7,7 @@ import type { DesignBlock } from "../../../src/studio/block-document";
 import type { BlockCards } from "../BlockEditorContext";
 import { isComposing } from "../search-keys";
 import { changed } from "./change-step";
-import { useRequest } from "./use-request";
+import { useRefusal, useRequest } from "./use-request";
 
 type Kind = Exclude<MachineLine["kind"], "change">;
 
@@ -57,7 +57,7 @@ function LineForm({
   onLeave,
 }: NewLine & { onLeave: (isCancelled: boolean) => void }) {
   const { props, editable } = cards,
-    request = useRequest(cards);
+    { request, stop } = useRequest(cards);
   const [name, setName] = useState("");
   const [range, setRange] = useState<{ min: string; max: string } | null>(null);
   /** Why not, and at which field. */
@@ -73,6 +73,10 @@ function LineForm({
     if (at)
       form.current?.querySelector<HTMLElement>(`[data-part="${at}"]`)?.focus();
   }, [at, refused]);
+  const cancel = () => {
+    stop();
+    onLeave(true);
+  };
   const add = async () => {
     const called = name.trim();
     if (!called) return refuse("Say what it is called.", "name");
@@ -139,7 +143,7 @@ function LineForm({
         if (isComposing(e)) return;
         if (e.key === "Escape") {
           e.stopPropagation();
-          onLeave(true);
+          cancel();
         } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
           e.preventDefault();
           void add();
@@ -186,11 +190,7 @@ function LineForm({
         >
           Add
         </button>
-        <button
-          type="button"
-          className="text-link"
-          onClick={() => onLeave(true)}
-        >
+        <button type="button" className="text-link" onClick={cancel}>
           Cancel
         </button>
       </div>
@@ -235,8 +235,12 @@ function ChangeForm({
   onLeave,
 }: Change & { onLeave: (isCancelled: boolean) => void }) {
   const { props, editable } = cards,
-    request = useRequest(cards);
-  const [refused, setRefused] = useState("");
+    { request, stop } = useRequest(cards),
+    { refused, refuse } = useRefusal(cards);
+  const cancel = () => {
+    stop();
+    onLeave(true);
+  };
   const change = async (name: string) => {
     const isDone = await request(
       (doc, signal) =>
@@ -245,7 +249,7 @@ function ChangeForm({
           doc,
           event.span,
           { line: { kind: "change", name } },
-          setRefused,
+          refuse,
           signal,
         ),
       { blockId: event.id, isLast: true },
@@ -254,7 +258,16 @@ function ChangeForm({
     if (isDone) onLeave(false);
   };
   return (
-    <div className="change-more" role="group" aria-label={question}>
+    <div
+      className="change-more"
+      role="group"
+      aria-label={question}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        cancel();
+      }}
+    >
       <span>{question}</span>
       {event.others?.map((name, i) => (
         <button
@@ -268,7 +281,7 @@ function ChangeForm({
           {name}
         </button>
       ))}
-      <button type="button" className="text-link" onClick={() => onLeave(true)}>
+      <button type="button" className="text-link" onClick={cancel}>
         Cancel
       </button>
       {refused && <small role="alert">{refused}</small>}

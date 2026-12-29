@@ -12,7 +12,21 @@ export type FocusTarget = {
   action?: string;
   /** Its last field: what an edit has added, or chosen by itself. */
   isLast?: boolean;
+  /** So far on among what can be used in it: one is there already, and what is
+   * open stays so. */
+  nth?: number;
 };
+const usable = "button, input, select, textarea, summary";
+/** Where one is among the steps, to be found again when they are drawn anew. */
+export function placeOf(root: HTMLElement, at: Element): FocusTarget | null {
+  const line = at.closest<HTMLElement>("[data-block-id]");
+  return line?.dataset.blockId && root.contains(line)
+    ? {
+        blockId: line.dataset.blockId,
+        nth: [...line.querySelectorAll(usable)].indexOf(at),
+      }
+    : null;
+}
 
 /** Focus target for a step inserted at the end of `section`. */
 export const insertedBlock = (section: BlockSection): FocusTarget => ({
@@ -140,10 +154,10 @@ export function useBlockEditorFocus({
       return;
     }
     if (structuring) return;
-    const { blockId, action } = pending.target;
+    const { blockId, action, nth } = pending.target;
     // What it shows to be changed is drawn first, then the focus goes there.
     const shown = action === "row" ? null : blockId;
-    if (shown !== undefined && shown !== chosen) {
+    if (nth === undefined && shown !== undefined && shown !== chosen) {
       goTo(shown);
       return;
     }
@@ -160,24 +174,27 @@ export function useBlockEditorFocus({
         ].find(
           (element) => element.dataset.sectionId === pending.target.sectionId,
         );
-    const control = action
-      ? // First or last, it can go on only the other way.
-        [action, "up", "down", "row"]
-          .map((one) =>
-            node?.querySelector<HTMLElement>(
-              `[data-block-action="${one}"]:not(:disabled)`,
-            ),
-          )
-          .find((one) => !!one)
-      : pending.target.isLast
-        ? [
-            ...(node?.querySelectorAll<HTMLElement>(
-              ".step-fields input:not(:disabled)",
-            ) ?? []),
-          ].at(-1)
-        : node?.querySelector<HTMLElement>(
-            "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), .visual-add > summary",
-          );
+    const control =
+      nth !== undefined
+        ? node?.querySelectorAll<HTMLElement>(usable)[nth]
+        : action
+          ? // First or last, it can go on only the other way.
+            [action, "up", "down", "row"]
+              .map((one) =>
+                node?.querySelector<HTMLElement>(
+                  `[data-block-action="${one}"]:not(:disabled)`,
+                ),
+              )
+              .find((one) => !!one)
+          : pending.target.isLast
+            ? [
+                ...(node?.querySelectorAll<HTMLElement>(
+                  ".step-fields input:not(:disabled)",
+                ) ?? []),
+              ].at(-1)
+            : node?.querySelector<HTMLElement>(
+                "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), .visual-add > summary",
+              );
     // All of the line where there is room, and its field for certain.
     node?.scrollIntoView({ block: "nearest" });
     (

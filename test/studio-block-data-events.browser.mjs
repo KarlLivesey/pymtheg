@@ -21,7 +21,7 @@ const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-data-events-ui-"));
 const source = `// Preserve this design note.
 type Request = { amount: Nat, label: String };
-flow amount(r: Request) -> Nat { return r.amount; }
+flow amount(r: Request) -> Nat { let all = r.amount; return all; }
 machine Counter {
   state count: Nat in 0..2 = 0;
   event advance when count < 2 { count = count + 1; }
@@ -135,8 +135,8 @@ try {
   const add = (words) =>
     blocks.getByRole("button", { name: words, exact: true });
   const text = await page.locator(".cm-content").innerText();
-  // An edit is wanted as long as what asked for it stands there. `held` keeps
-  // the answer back while `does` runs.
+  // Only Cancel and Escape end an edit that is under way. `held` keeps the
+  // answer back while `does` runs.
   const held = async (does) => {
     const answer = Promise.withResolvers();
     await page.route("**/api/step*", async (route) => {
@@ -148,6 +148,21 @@ try {
     await stepsAreRead(blocks);
     await page.unroute("**/api/step*");
   };
+  // Who goes on to another line has asked for it all the same, and stays there.
+  await openStep(blocks, "Keep r.amount as all");
+  const back = blocks.locator(".step-row").filter({ hasText: "Give back" });
+  await held(async () => {
+    await blocks.getByLabel("Kept as", { exact: true }).fill("every");
+    await page.keyboard.press("Enter");
+    await back.click();
+    await expect(back).toBeFocused();
+  });
+  await expect(back).toHaveText(/Give back every/);
+  await expect(back).toBeFocused();
+  await expect(back).toHaveAttribute("aria-expanded", "true");
+  await add("Undo").click();
+  await expect(back).toHaveText(/Give back all/);
+  assert.equal(await page.locator(".cm-content").innerText(), text);
   const newEvent = add("Add something that can happen").first();
   await held(async () => {
     await newEvent.click();
@@ -171,13 +186,13 @@ try {
   });
   const twice = blocks.locator(".step-row").filter({ hasText: "twice" });
   await expect(twice).toHaveCount(1);
-  // The line that goes takes its change with it.
+  // Escape closes what asked, and not the line.
   await held(async () => {
     await add("Change something").click();
     await add("count").click();
     await blocks.getByRole("button", { name: "Cancel" }).focus();
     await page.keyboard.press("Escape");
-    await expect(twice).toHaveAttribute("aria-expanded", "false");
+    await expect(add("Change something")).toBeFocused();
   });
   await expect(twice).toContainText("nothing changes");
   await add("Undo").click();

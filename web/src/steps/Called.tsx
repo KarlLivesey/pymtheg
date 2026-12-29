@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 // What a step calls. Something else takes over the inputs it has as well.
-import { useState } from "react";
 import type {
   BlockDocument,
   DesignBlock,
 } from "../../../src/studio/block-document";
 import type { BlockCards } from "../BlockEditorContext";
 import { changed } from "./change-step";
-import { useRequest } from "./use-request";
+import { useRefusal } from "./use-request";
 
 export function Called({
   cards,
@@ -20,9 +19,8 @@ export function Called({
   step: DesignBlock;
   called: string;
 }) {
-  const { props, editable } = cards,
-    request = useRequest(cards);
-  const [refused, setRefused] = useState("");
+  const { props, editable, structure } = cards,
+    { refused, refuse, forget } = useRefusal(cards);
   const names = document.calls.map(({ name }) => name);
   return (
     <div>
@@ -34,9 +32,9 @@ export function Called({
           disabled={!editable}
           onChange={({ target }) => {
             const call = target.value;
-            setRefused("");
-            void request((doc, signal) =>
-              changed(props, doc, step.span, { call }, setRefused, signal),
+            forget();
+            void structure((doc) =>
+              changed(props, doc, step.span, { call }, refuse),
             );
           }}
         >
