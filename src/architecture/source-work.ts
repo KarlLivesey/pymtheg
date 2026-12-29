@@ -6,6 +6,7 @@ import type { z } from "zod";
 import type { workIssueSchema } from "./schema.js";
 
 const partOf = (id: string) => id.slice(id.lastIndexOf("#") + 1);
+const fileOf = (id: string) => id.slice("source:".length, id.lastIndexOf("#"));
 
 /** Compare recorded expectations with current source without acknowledging changes. */
 export function sourcePlanningIssues(
@@ -114,6 +115,18 @@ export function sourcePlanningIssues(
         ? `is linked to ${partOf(only!.target)}, which no longer uses ${part} of ${file}`
         : `nothing it is linked to uses ${part} of ${file}`;
     };
+    const isUnread = (file: string) =>
+      !current.missingFiles?.includes(file) &&
+      (current.incompleteFiles.includes(file) ||
+        current.diagnostics.some((d) => d.file === file));
+    /** One of its designs that was not checked whole: what that uses, nobody
+     * knows. */
+    const unsure = links.find(({ target }) => {
+      const entry = entries.get(target);
+      return entry ? entry.modelStatus !== "checked" : isUnread(fileOf(target));
+    })?.target;
+    const inPart = (id: string) =>
+      `the design ${fileOf(id)} could not be checked in full, in ${partOf(id)}`;
     if (!Object.keys(expectations).length) {
       add(
         "unknown-link-review",
@@ -125,7 +138,7 @@ export function sourcePlanningIssues(
     }
     for (const [id, expected] of Object.entries(expectations)) {
       const entry = entries.get(id),
-        file = id.slice("source:".length, id.lastIndexOf("#")),
+        file = fileOf(id),
         part = partOf(id);
       if (!entry) {
         if (
@@ -135,26 +148,30 @@ export function sourcePlanningIssues(
           !options.inspectedFiles?.has(file)
         )
           continue;
-        const incomplete =
-          !current.missingFiles?.includes(file) &&
-          (current.incompleteFiles.includes(file) ||
-            current.diagnostics.some((d) => d.file === file));
+        const unread = isUnread(file),
+          incomplete =
+            unread ||
+            (!!unsure &&
+              !directTargets.has(id) &&
+              !current.missingFiles?.includes(file));
         add(
           incomplete ? "unknown-link-review" : "broken-link",
           incomplete
             ? `Source ${id.slice("source:".length)} could not be resolved because source checking is incomplete.`
             : `Source ${id.slice("source:".length)} is no longer present in the checked project. Its saved snapshot is retained.`,
           id,
-          incomplete
+          unread
             ? `the design ${file} could not be checked`
-            : notFound(id, part, file),
+            : incomplete
+              ? inPart(unsure!)
+              : notFound(id, part, file),
         );
       } else if (entry.modelStatus !== "checked") {
         add(
           "unknown-link-review",
           `Source ${entry.symbolId} is ${entry.modelStatus}; resolve its design errors or open decisions before relying on it.`,
           id,
-          `the design ${file} could not be checked in full, in ${part}`,
+          inPart(id),
         );
       } else if (sourceExpectationHash(entry) !== expected) {
         add(

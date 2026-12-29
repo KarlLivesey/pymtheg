@@ -59,6 +59,8 @@ test("source changes, deletions and parse failures each ask for the right attent
       "quiet.pym": "flow quiet() -> Bool { return true; }",
       // A folder the project reads only where a design names it.
       "vendor/price.pym": "op price() -> Unit stable;",
+      "till.pym":
+        'import "vendor/price.pym"; flow ring() -> Unit { call price(); }',
       "shop.pym":
         'import "vendor/price.pym"; flow sell() -> Unit { call price(); }',
     },
@@ -72,6 +74,7 @@ test("source changes, deletions and parse failures each ask for the right attent
         ["P5", "source:uses.pym#use"],
         ["P6", "source:quiet.pym#quiet"],
         ["P7", "source:shop.pym#sell"],
+        ["P8", "source:till.pym#ring"],
       ])
         revision = (
           await studio.savePlanItem(
@@ -116,6 +119,11 @@ test("source changes, deletions and parse failures each ask for the right attent
       );
       await unlink(join(root, "types.pym"));
       await writeFile(join(root, "shop.pym"), "flow sell() -> Unit { }");
+      // The call is still there, and nobody knows of what.
+      await writeFile(
+        join(root, "till.pym"),
+        "flow ring() -> Unit { call price(); }",
+      );
       const work = await queries.architectureWork(
         service.architecture,
         service.sources,
@@ -162,6 +170,11 @@ test("source changes, deletions and parse failures each ask for the right attent
           "P7",
           "vendor/price.pym#price",
           "is linked to sell, which no longer uses price of vendor/price.pym",
+        ],
+        [
+          "P8",
+          "vendor/price.pym#price",
+          "the design till.pym could not be checked in full, in ring",
         ],
       ])
         assert.equal(
