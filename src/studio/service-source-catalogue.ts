@@ -2,6 +2,7 @@
 // Studio's source-contract catalogues: capture for a project or selected
 // import closures, a small cache of recent snapshots, bounded metadata pages
 // and the source selections a plan review records.
+import { existsSync } from "node:fs";
 import { analyseInWorker } from "../cli/coordinator.js";
 import { loadConfig } from "../project/config.js";
 import { staleSourcesAsync } from "../language/project.js";
@@ -106,7 +107,9 @@ export async function capture(
           sources.files.get(previous.snapshotId)!,
           combined,
         )
-      ).length
+      ).length &&
+      // What was missing can be there by now, also where nothing lists it.
+      !sources.absent.get(previous.snapshotId)?.some((path) => existsSync(path))
     )
       return previous;
     const entry = scopeFile ?? project.files[0]?.path;

@@ -553,19 +553,26 @@ test("each design keeps what its last check of each kind found, until it is mend
     host.project = () => (reads++, project());
     assert.deepEqual(await listed(), ["plan:P1"]);
     assert.equal(reads, 0);
-    // An earlier version of the plan is judged by the designs of now as well.
-    assert.deepEqual(await listed(planned.id), ["plan:P1"]);
     // At once, before any watch has said a word.
     await charge(true);
     assert.deepEqual(await wrong(), [[], []]);
-    assert.deepEqual(await listed(planned.id), []);
-    // What an import did not find can come later.
+    // An earlier version of the plan is judged by the designs of now as well.
+    for (const [answer, found] of [
+      [false, ["plan:P1"]],
+      [true, []],
+    ]) {
+      await charge(answer);
+      assert.deepEqual(await listed(planned.id), found);
+    }
+    // What an import did not find can come later, also to a folder of which
+    // the project's rules read nothing by themselves.
     await put(
       "pay.pym",
-      'import "extra.pym"; flow charge() -> Bool { return true; }',
+      'import "vendor/extra.pym"; flow charge() -> Bool { return true; }',
     );
     assert.deepEqual(await listed(), ["plan:P1"]);
-    await put("extra.pym", "flow extra() -> Bool { return true; }");
+    await mkdir(join(dir, "vendor"));
+    await put("vendor/extra.pym", "flow extra() -> Bool { return true; }");
     assert.deepEqual(await wrong(), [[], []]);
   } finally {
     await app?.close();
