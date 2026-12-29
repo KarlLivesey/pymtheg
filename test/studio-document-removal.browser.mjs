@@ -43,7 +43,10 @@ try {
   reading.setDefaultTimeout(0);
   await reading.goto(app.url + "&view=documents");
   const rows = reading.locator(".document-row");
-  await rows.filter({ hasText: "design.md" }).click();
+  await expect(rows).toHaveCount(1);
+  await reading.evaluate(() => {
+    location.hash += "&doc=docs/design.md&at=design";
+  });
   const text = reading.getByRole("region", { name: "Retained document" });
   await expect(text).toContainText("Original retained text.");
   page.setDefaultTimeout(0);
@@ -102,7 +105,9 @@ try {
     asItWas = reading.getByRole("button", { name: "Show it as it was" });
   await expect(asItWas).toBeVisible();
   await expect(isGone).toBeVisible();
-  // Back leads to the list, and asks for nothing that is not there.
+  // Nothing in the address changed: Back leads to the list, and asks for
+  // nothing that is not there.
+  await expect(reading).toHaveURL(/design\.md&at=design$/);
   let asked = 0;
   await reading.route("**/api/architecture/document?*", (route) => {
     asked++;

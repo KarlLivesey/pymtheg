@@ -8,6 +8,8 @@ import type { Gone } from "../ArchitectureViewData";
 import { listed } from "./documents-of";
 import { useDocumentTitles } from "./useDocumentTitles";
 
+const isLost = () => document.activeElement === document.body;
+
 export function GoneDocument({
   gone: { path, revision },
   onShow,
@@ -34,9 +36,11 @@ export function GoneDocument({
       document.activeElement !== document.body &&
       !document.activeElement?.closest(".architecture-detail"),
   );
+  const isNamed = !!name;
   useEffect(() => {
-    const isLost = () => document.activeElement === document.body;
-    if (isLost()) place.current?.focus();
+    if (isNamed && isLost()) place.current?.focus();
+  }, [isNamed]);
+  useEffect(() => {
     return () => {
       if (isLost())
         document.querySelector<HTMLElement>(".document-reader")?.focus();

@@ -121,6 +121,8 @@ export interface OpenedDocument {
 /** It is no longer there; the revision it was last read at may still have it. */
 export interface Gone {
   path: string;
+  /** The part that was asked for: the address stays as it is. */
+  fragment: string;
   revision: string;
 }
 
@@ -334,8 +336,8 @@ export function useArchitectureOverview({
     return loadAndOpen({ kind: "record", id, label: id, revision: "" });
   }
   /** Shows an earlier version of the plan with this document of it open. */
-  function loadDocument(path: string, revision: string) {
-    return loadAndOpen({ kind: "document", path, fragment: "", revision });
+  function loadDocument({ path, fragment, revision }: Gone) {
+    return loadAndOpen({ kind: "document", path, fragment, revision });
   }
   async function loadAndOpen(target: SelectionTarget) {
     const reading = load(target.revision || undefined);
@@ -492,7 +494,7 @@ export function useArchitectureOverview({
           at?.id === revision &&
           !at.documents.some((one) => one.path === path)
         )
-          return closeGone(path);
+          return closeGone(path, fragment);
         const doc = documentSchema.parse(
           await readUntilAnswered(
             "architecture/document?revision=" +
@@ -529,7 +531,7 @@ export function useArchitectureOverview({
         e.status === 404 &&
         readAt.current.has(target.path)
       )
-        return closeGone(target.path);
+        return closeGone(target.path, target.fragment);
       setOpening({
         ...pending,
         error: e instanceof Error ? e.message : String(e),
@@ -564,10 +566,10 @@ export function useArchitectureOverview({
       });
   }
   /** Says in its place that it is no longer there. */
-  function closeGone(path: string) {
+  function closeGone(path: string, fragment: string) {
     cancelSelection();
     closeOpened();
-    setGone({ path, revision: readAt.current.get(path)! });
+    setGone({ path, fragment, revision: readAt.current.get(path)! });
   }
   /** The version that is shown stays: what is chosen in it opens in it. */
   function dropVersion() {

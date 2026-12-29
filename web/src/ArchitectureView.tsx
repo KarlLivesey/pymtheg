@@ -639,6 +639,8 @@ export function ArchitectureView({
     window.addEventListener("popstate", went);
     return () => window.removeEventListener("popstate", went);
   }, []);
+  // One that is gone keeps its address: Back leads to where one came from.
+  const shownDocument = openedDocument ?? (view === "documents" ? gone : null);
   async function showAddress(to: Address, first: boolean) {
     // Going back is a change of mind about a record still waiting to open.
     if (!first && openRecord && !openRecord.action)
@@ -664,9 +666,8 @@ export function ArchitectureView({
     } else if (to.doc) {
       if (
         at !== index ||
-        (gone?.path !== to.doc &&
-          (openedDocument?.path !== to.doc ||
-            (openedDocument.fragment ?? "") !== (to.at ?? "")))
+        shownDocument?.path !== to.doc ||
+        (shownDocument.fragment ?? "") !== (to.at ?? "")
       )
         await openDocument(to.doc, to.at, at);
     } else if (detail || openedDocument || opening || gone) {
@@ -707,13 +708,8 @@ export function ArchitectureView({
         ? {
             record: detail?.entity.id ?? "",
             // A new record is not of the document that was open.
-            // One that is gone stays where it was: Back leads to the list.
-            doc: planning
-              ? ""
-              : (openedDocument?.path ??
-                (view === "documents" ? gone?.path : undefined) ??
-                ""),
-            at: planning ? "" : (openedDocument?.fragment ?? ""),
+            doc: planning ? "" : (shownDocument?.path ?? ""),
+            at: planning ? "" : (shownDocument?.fragment ?? ""),
           }
         : {}),
       ...(view === "changes" ? { with: baseline } : {}),
@@ -1257,10 +1253,7 @@ export function ArchitectureView({
           ) : (
             <Browser
               shared={{
-                selected:
-                  detail?.entity.id ??
-                  openedDocument?.path ??
-                  (view === "documents" ? gone?.path : undefined),
+                selected: detail?.entity.id ?? shownDocument?.path,
                 wentBack: () => {
                   const back = returning.current;
                   returning.current = false;
@@ -1348,11 +1341,7 @@ export function ArchitectureView({
                     gone && (
                       <GoneDocument
                         gone={gone}
-                        onShow={() =>
-                          void loadDocument(gone.path, gone.revision).catch(
-                            failed,
-                          )
-                        }
+                        onShow={() => void loadDocument(gone).catch(failed)}
                         onList={() => {
                           returning.current = true;
                           closeSelection();
