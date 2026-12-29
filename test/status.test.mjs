@@ -225,6 +225,28 @@ test("what is said of a run is never stronger than what it did", () => {
     ),
     plain + " One thing is still to decide: what then?",
   );
+  // Several of one title are one row of the list, and so one thing here; that
+  // somebody stopped the check is nothing it found.
+  const found = (code, severity = "warning") => ({ code, severity });
+  const twice = emptyReport("verify");
+  twice.session.state = "Cancelled";
+  twice.diagnostics = [
+    ...["T002", "K002"].map((code) => found(code, "error")),
+    ...["W001", "W001", "B018", "B130", "B130"].map((code) => found(code)),
+  ];
+  const { faults, looks } = standing(twice, [], ({ code }) =>
+    code === "K002" ? "T002" : code,
+  );
+  assert.deepEqual([faults, looks], [1, 2]);
+  // What is worth a look does not take back that every state was tried.
+  const all = emptyReport("verify");
+  all.session.state = "Completed";
+  all.results = [every];
+  all.diagnostics = [found("W001"), found("B018")];
+  assert.equal(
+    spoken(standingWords(standing(all)).found),
+    tried + " Two things are worth a look.",
+  );
   // An error that tells of a broken property is one fault, not two.
   const error = { severity: "error" };
   report.diagnostics = [error, { severity: "warning" }];

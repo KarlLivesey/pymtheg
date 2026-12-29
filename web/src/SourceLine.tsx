@@ -2,6 +2,7 @@
 // The editor's part of the bottom line: how many faults the text has, the way
 // from one to the next, and where the caret is.
 import { useMemo, useState } from "react";
+import { countRows, isFound, titlesOf } from "../../src/reporting/finding-list";
 import type { Report } from "../../src/reporting/report";
 import { counted } from "./app-helpers";
 import { Button } from "./ui/Button";
@@ -9,9 +10,10 @@ import { Button } from "./ui/Button";
 /** What a check found in one file; null where it did not read that file. */
 function foundIn(report: Report | null | undefined, path: string) {
   if (!report?.snapshot.files.some(({ file }) => file === path)) return null;
-  const here = report.diagnostics.filter(({ span }) => span.file === path);
-  const faults = here.filter(({ severity }) => severity === "error").length;
-  return { faults, looks: here.length - faults };
+  const here = report.diagnostics.filter(
+    (one) => one.span.file === path && isFound(one),
+  );
+  return countRows(here, titlesOf(report));
 }
 
 export function SourceLine({
@@ -82,7 +84,7 @@ export function SourceLine({
                 <span className={faults ? "line-faults" : ""}>
                   {faults
                     ? counted(faults, "fault", "faults")
-                    : "No faults found"}
+                    : "Nothing wrong found"}
                 </span>
               )}
               {!!faults && !!looks && " · "}
@@ -181,12 +183,14 @@ function Signs({
   return (
     <>
       <span className="sr-only">
-        {counted(faults, "fault", "faults")}, {looks} worth a look
+        {faults || looks
+          ? `${counted(faults, "fault", "faults")}, ${looks} worth a look`
+          : "Nothing wrong found"}
       </span>
       {(!!faults || !looks) && (
         <span className={faults ? "line-faults" : ""} aria-hidden="true">
           {!!faults && <i className={`fault-sign fault ${old}`} />}
-          {faults || "No faults"}
+          {faults || "Nothing wrong"}
         </span>
       )}
       {!!looks && (

@@ -130,11 +130,24 @@ function leftOpen({
   };
 }
 
-const thrownAway = ({ calls, settled }: AboutOf<"thrown-away">): Said => ({
-  title: `What ${calls} gives back is not kept`,
-  why: `It has no name here, and so no step can bring it to ${either(settled)}.`,
-  nextStep: `Keep it under a name, and bring it to ${either(settled)}.`,
-});
+function thrownAway({
+  calls,
+  resource,
+  isSome,
+  inResult,
+  settled,
+}: AboutOf<"thrown-away">): Said {
+  const it = isSome
+    ? `each ${resource} in it`
+    : inResult
+      ? `the ${resource} in it`
+      : "it";
+  return {
+    title: `What ${calls} gives back is not kept`,
+    why: `It has no name here, and so no step can bring ${it} to ${either(settled)}.`,
+    nextStep: `Keep it under a name, and bring ${it} to ${either(settled)}.`,
+  };
+}
 
 /** "3", "30s": a number, and nothing that depends on what is given. */
 const isPlain = (count: string) => /^\d+[a-z]*$/.test(count);

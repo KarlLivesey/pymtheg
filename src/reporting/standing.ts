@@ -3,8 +3,10 @@
 // a look, what is not proven, and how far the rest was tried. No word here is
 // stronger than what the run did.
 import type { AnalysisResult, Report } from "./report.js";
+import { countRows, isFound } from "./finding-list.js";
 import { linesFrom, listed, stoppedBy } from "./explain-about.js";
 import { capital, few } from "../shared/project-sentence.js";
+import type { Finding } from "../shared/identity.js";
 import { uncheckedMachines } from "./status.js";
 
 export interface Unread {
@@ -16,6 +18,8 @@ export interface Unread {
   to: number;
   at: number;
   why: string;
+  /** Nothing else is in the file. */
+  isAll: boolean;
 }
 export interface Standing {
   /** Errors, and properties a run showed to be broken. */
@@ -78,10 +82,10 @@ function unreadOf(diagnostics: Report["diagnostics"]): Unread | undefined {
     end = 0;
   for (const { about, span, message } of diagnostics) {
     if (about?.kind !== "not-read") continue;
-    const { from, to, at, missing } = about;
+    const { from, to, at, missing, isAll = false } = about;
     if (!first) {
       const why = stoppedBy(missing, message);
-      first = { file: span.file, parts: 1, from, to, at, why };
+      first = { file: span.file, parts: 1, from, to, at, why, isAll };
     } else if (first.file !== span.file) continue;
     else if (from > end + 1) first.parts++;
     else if (first.parts === 1) first.to = Math.max(end, to);
@@ -93,10 +97,11 @@ function unreadOf(diagnostics: Report["diagnostics"]): Unread | undefined {
 export function standing(
   report: Report,
   machines: readonly { id: string; name: string }[] = [],
+  /** What the list says of a finding: several of one title are one thing. */
+  titleOf: (finding: Finding) => string = (one) => JSON.stringify(one),
 ): Standing {
   const { diagnostics, session } = report;
   const properties = report.results.filter((result) => !isAdvice(result));
-  const errors = diagnostics.filter(({ severity }) => severity === "error");
   // Most broken properties are told by an error too: they count once.
   const untold = properties.filter(
     (result) =>
@@ -120,10 +125,12 @@ export function standing(
       ["cancelled", "failed"].includes(completion),
     );
   const unread = unreadOf(diagnostics);
+  // That it stopped is said by itself, and is nothing it found.
+  const rows = countRows(diagnostics.filter(isFound), titleOf);
   return {
     ...(unread && { unread }),
-    faults: errors.length + untold.length,
-    looks: diagnostics.length - errors.length,
+    faults: rows.faults + untold.length,
+    looks: rows.looks,
     notTried: [
       ...new Set(
         diagnostics.flatMap(({ about }) =>
@@ -162,8 +169,9 @@ export type Sentence = Piece[];
 /** What ends it: a question that is told has its own sign. */
 export const endOf = (sentence: Sentence) =>
   /[.?!]$/.test(sentence.at(-1)!.text) ? "" : ".";
-/** What is known beside the numbers: what the first fault says, and the only
- * thing worth a look; the file that cannot be read, where another is open. */
+/** What is known beside the numbers. Where the list is not beside it: what the
+ * first fault says, and the only thing worth a look. And the file that cannot
+ * be read, where another is open. */
 interface Told {
   fault?: string | undefined;
   look?: { title: string; what?: string } | undefined;
@@ -175,7 +183,7 @@ export type When = "now" | "before-edit" | "in-short";
 
 /** What the reader could not read, instead of all that follows from it. */
 function unreadWords(
-  { parts, from, to, at, why }: Unread,
+  { parts, from, to, at, why, isAll }: Unread,
   when: When,
   elsewhere: string | undefined,
 ): Sentence[] {
@@ -209,7 +217,7 @@ function unreadWords(
     ...(several
       ? [lost, [{ text: `The first is ${lower}: ` }, reason]]
       : [[...lost, reason]]),
-    ...(isBefore ? [] : [rest]),
+    ...(isBefore || isAll ? [] : [rest]),
   ];
 }
 
@@ -239,7 +247,7 @@ function faultWords(
 /** Never that there is nothing: only that nothing was found, and how far that
  * goes. */
 function cleanWords(stands: Standing, when: When): Sentence {
-  const { by, samples, looks, unproven, untried } = stands;
+  const { by, samples, unproven, untried } = stands;
   if (by === "stopped") return [{ text: "Until then it found nothing wrong" }];
   const found: Piece = {
     text:
@@ -255,7 +263,7 @@ function cleanWords(stands: Standing, when: When): Sentence {
       ? samples
         ? ` in ${samples.toLocaleString("en")} ${samples === 1 ? "sample" : "samples"}`
         : " in the samples tried"
-      : by === "every-state" && !unproven && !untried.length && !looks
+      : by === "every-state" && !unproven && !untried.length
         ? ", and every state was tried"
         : "";
   return how ? [found, { text: how }] : [found];
@@ -309,7 +317,8 @@ export function standingWords(
       : few(looks, `thing ${is[0]}`, `things ${is[1]}`);
     found.push([{ text: `${capital(text)} worth a look`, to: "look" }]);
   }
-  if (notTried.length && !isTold)
+  // Of one thing alone it says no more than that.
+  if (notTried.length && looks !== 1)
     found.push([
       {
         text: `${notTried.length === 1 ? notTried[0]! : capital(few(notTried.length, "part", "parts"))} cannot be tried out yet`,
