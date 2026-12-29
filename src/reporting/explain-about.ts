@@ -104,6 +104,7 @@ function leftOpen({
   name,
   resource,
   within,
+  inResult,
   isSome,
   states,
   settled,
@@ -117,11 +118,15 @@ function leftOpen({
     block: `at the end of the steps in ${within} that have it`,
     round: `at the end of a round of the loop in ${within}`,
   }[at.exit];
-  const it = isSome ? "each of them" : "it";
+  const settle = `${either(settled)} or handed on`;
   return {
-    title: `${isSome ? "Some of " : ""}${name} may still be ${either(states)}`,
-    why: `${name} ${isSome ? `holds more than one ${resource}` : `is ${one(resource)}`}: ${where}, ${it} should be ${either(settled)} or handed on. The check cannot be sure of that.`,
-    nextStep: `Bring ${it} to ${either(settled)} before that, or hand ${it} on to somebody who does.`,
+    title: `${isSome ? `${capital(one(resource))} in ${name}` : inResult ? `The ${resource} in ${name}` : name} may still be ${either(states)}`,
+    why: `${
+      isSome
+        ? `Each ${resource} in ${name} should be ${settle} ${where}.`
+        : `${name} ${inResult ? "can hold" : "is"} ${one(resource)}: ${where}, it should be ${settle}.`
+    } The check cannot be sure of that.`,
+    nextStep: `On each way that still has it, bring it to ${either(settled)}, or hand it on to somebody who does.`,
   };
 }
 
@@ -151,7 +156,7 @@ const overBudget = ({
 });
 
 const undecided = ({ what }: AboutOf<"undecided">): Said => ({
-  title: `Still to decide: ${what}`,
+  title: what ? `Still to decide: ${what}` : "Still to decide",
   why: "Until then the check cannot prove what rests on it.",
   nextStep: "Decide it, and write there what happens.",
 });

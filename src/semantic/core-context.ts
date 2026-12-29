@@ -158,6 +158,15 @@ export function lapseFloors(ctx: CheckContext, name: string): void {
   for (const key of [...ctx.floors.keys()])
     if (key.split(/[^A-Za-z0-9_]+/).includes(name)) ctx.floors.delete(key);
 }
+const rangeText = ({
+  name,
+  min,
+  max,
+}: {
+  name: string;
+  min: bigint;
+  max: bigint;
+}) => `${name} of ${min} to ${max}`;
 /** Two types by their names, and with their files where the names are one. */
 function twoNames(wanted: Type, got: Type) {
   const called = typeName(wanted) === typeName(got) ? typeKey : typeName;
@@ -459,8 +468,10 @@ export function expect(
         "error",
         {
           kind: "wrong-type",
-          wanted: r.name,
-          got: a.range?.name ?? typeName(a),
+          // Of one name, from two files: by what they hold.
+          ...(a.range?.name === r.name
+            ? { wanted: rangeText(r), got: rangeText(a.range) }
+            : { wanted: r.name, got: a.range?.name ?? typeName(a) }),
         },
       );
     else if (!within && (literal! < r.min || literal! > r.max))

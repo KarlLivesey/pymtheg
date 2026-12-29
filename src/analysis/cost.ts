@@ -17,21 +17,30 @@ import { compareBudget, budgetLimits } from "./budget.js";
 import { guaranteeCheck } from "./feasibility.js";
 import { sendsTo, sentChannels } from "./cost-channels.js";
 export type Cost =
-  | { kind: "constant"; value: bigint }
+  /** `ms`: a time as the design states one, and no count of something. */
+  | { kind: "constant"; value: bigint; ms?: true }
   | { kind: "variable"; name: string }
   | { kind: "unknown"; reason: string }
   | { kind: "add" | "multiply" | "maximum"; terms: Cost[] };
-export const constant = (value: bigint): Cost => ({ kind: "constant", value });
+export const constant = (value: bigint, isTime = false): Cost => ({
+  kind: "constant",
+  value,
+  ...(isTime && { ms: true }),
+});
+const isTime = (c: Cost | undefined) => c?.kind === "constant" && !!c.ms;
 const zero = constant(0n);
-/** A cost as text; `constantText` writes its numbers (durations for time). */
+/** A cost as text; `constantText` writes its numbers (durations for time).
+ * In a product only one part is a time, and the others say how often. */
 export function show(
   c: Cost,
   constantText: (value: bigint) => string = String,
+  isInProduct = false,
 ): string {
-  const inner = (t: Cost) => show(t, constantText);
+  const inner = (t: Cost) =>
+    show(t, constantText, isInProduct || c.kind === "multiply");
   switch (c.kind) {
     case "constant":
-      return constantText(c.value);
+      return isInProduct && !c.ms ? String(c.value) : constantText(c.value);
     case "variable":
       return c.name;
     case "unknown":
@@ -48,32 +57,39 @@ export function show(
 }
 export function multiply(...values: Cost[]): Cost {
   const terms: Cost[] = [];
-  let factor = 1n;
+  let factor = 1n,
+    time = false;
   for (const v of values) {
     const a = v.kind === "multiply" ? v.terms : [v];
     for (const t of a)
-      if (t.kind === "constant") factor *= t.value;
-      else terms.push(t);
+      if (t.kind === "constant") {
+        factor *= t.value;
+        time ||= isTime(t);
+      } else terms.push(t);
   }
   if (factor === 0n) return zero;
-  if (factor !== 1n || !terms.length) terms.unshift(constant(factor));
+  if (factor !== 1n || time || !terms.length)
+    terms.unshift(constant(factor, time));
   if (terms.length > 256)
     return { kind: "unknown", reason: "expression size limit" };
   return terms.length === 1 ? terms[0]! : { kind: "multiply", terms };
 }
+/** Of two numbers of one kind. */
+const sum = (a: Cost, b: Cost) =>
+  constant(evaluate(a, {})! + evaluate(b, {})!, isTime(a) || isTime(b));
 export function add(...values: Cost[]): Cost {
-  const groups = new Map<string, { term: Cost; factor: bigint }>();
-  let total = 0n;
+  const groups = new Map<string, { term: Cost; factor: Cost }>();
+  let total = zero;
   for (const v of values)
     for (const t of v.kind === "add" ? v.terms : [v]) {
       if (t.kind === "constant") {
-        total += t.value;
+        total = sum(total, t);
         continue;
       }
-      let factor = 1n;
+      let factor = constant(1n);
       let term: Cost = t;
       if (t.kind === "multiply" && t.terms[0]?.kind === "constant") {
-        factor = t.terms[0].value;
+        factor = t.terms[0];
         term =
           t.terms.length === 2
             ? t.terms[1]!
@@ -81,13 +97,13 @@ export function add(...values: Cost[]): Cost {
       }
       const key = show(term),
         g = groups.get(key);
-      if (g) g.factor += factor;
+      if (g) g.factor = sum(g.factor, factor);
       else groups.set(key, { term, factor });
     }
   const terms: Cost[] = [];
-  if (total) terms.push(constant(total));
+  if (evaluate(total, {})) terms.push(total);
   for (const { term, factor } of groups.values())
-    terms.push(multiply(constant(factor), term));
+    terms.push(multiply(factor, term));
   if (terms.length > 256)
     return { kind: "unknown", reason: "expression size limit" };
   return !terms.length
@@ -108,6 +124,7 @@ export function maximum(...values: Cost[]): Cost {
         (n, t) => (t.kind === "constant" && t.value > n ? t.value : n),
         0n,
       ),
+      terms.some(isTime),
     );
   return terms.length === 1 ? terms[0]! : { kind: "maximum", terms };
 }
@@ -266,7 +283,7 @@ export function size(e: Expr): Cost {
       return constant(BigInt(e.items.length));
     case "literal":
       return typeof e.value === "bigint" && e.value >= 0n
-        ? constant(e.value)
+        ? constant(e.value, e.duration)
         : { kind: "unknown", reason: "not a nonnegative integer" };
     case "name":
       return { kind: "variable", name: e.name };
@@ -1083,7 +1100,7 @@ function backoffWaits(
     }
     // Capped phase: every remaining wait is the cap.
     if (cap) total += cap.value * (waits - done);
-    return total > limit ? tooLarge : constant(total);
+    return total > limit ? tooLarge : constant(total, true);
   }
   return cap
     ? multiply(count, cap)

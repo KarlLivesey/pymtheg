@@ -100,6 +100,7 @@ test("empty loaded source has a real first location while absent source stays un
 // that says more than the check knows would not be true.
 const price = "op price() -> Unit stable;",
   priceOf = "op price(n: Nat) -> Unit stable;",
+  wait = "op wait(d: Duration) -> Unit cost time upper d;",
   source = "interface Source { op read() -> Nat stable; }",
   file =
     "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; }";
@@ -243,6 +244,46 @@ const saidOf = [
     "main may need more than the 2 calls it is allowed",
     "The check counts up to 3, which is more than 2.",
   ],
+  // What is handed on in the arm for Ok is no error.
+  [
+    "O004",
+    `${file} type E = Failed; op look() -> Result<Unit, E>; flow main() -> Result<Unit, E> effects(state.File) { own f: File; call look() as r; match r { Ok(v) => { propagate r; } Failed => { transition f -> Closed; propagate r; } } }`,
+    "f may still be Open",
+    "f is a File: when main gives back r, it should be Closed or handed on. The check cannot be sure of that.",
+  ],
+  [
+    "O004",
+    `${file} type E = Failed; op open() -> Result<File, E> creates result; flow main() -> Result<File, E> effects(state.File) { call open() as r; return r; }`,
+    "The File in r may still be Open",
+    "r can hold a File: when main gives back r, it should be Closed or handed on. The check cannot be sure of that.",
+  ],
+  // There is one at most.
+  [
+    "O004",
+    `${file} flow main(take files: List<File>) -> Unit bound files <= 1 effects(state.File) { return unit; }`,
+    "A File in files may still be Open",
+    "Each File in files should be Closed or handed on when main gives back its result. The check cannot be sure of that.",
+  ],
+  // How often is a number, and only what is waited is a time.
+  [
+    "K002",
+    `${wait} flow main(d: Duration) -> Unit requires d <= 10ms budget time <= 3ms { call wait(d); call wait(d); }`,
+    "main may take longer than the 3ms it is allowed",
+    "The check counts 2 * d, and cannot be sure that this stays within 3ms.",
+  ],
+  [
+    "K002",
+    `${wait} flow main(d: Duration) -> Unit requires d <= 10ms budget time <= d + d { call wait(d); call wait(d); call wait(d); }`,
+    "main may take longer than the 2 * d it is allowed",
+    "The check counts 3 * d, and cannot be sure that this stays within 2 * d.",
+  ],
+  [
+    "K002",
+    "op rest() -> Unit cost time exact 2ms; flow main(n: Nat) -> Unit bound n <= 5 budget time <= 4ms { for i in n { call rest(); } }",
+    "main may take longer than the 4ms it is allowed",
+    "The check counts 2ms * n, and cannot be sure that this stays within 4ms.",
+  ],
+  ["U001", 'flow main() -> Unit { unknown ""; }', "Still to decide"],
   // Both never come to their most in one run.
   [
     "K002",

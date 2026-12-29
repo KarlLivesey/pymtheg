@@ -322,6 +322,9 @@
             },
             "resource": {
               "type": "string"
+            },
+            "inResult": {
+              "const": true
             }
           }
         },

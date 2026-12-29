@@ -79,7 +79,9 @@ interface AboutByCode {
         name: string;
         resource: string;
         within: string;
-        /** Some of several, each of which has to be settled. */
+        /** The name is that of a result, in which it can be. */
+        inResult?: true;
+        /** The name is that of a list, each of which has to be settled. */
         isSome: boolean;
         /** The states it may still be in, as far as the check sees, and those
          * in which it is settled. */

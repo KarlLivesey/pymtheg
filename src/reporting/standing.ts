@@ -284,10 +284,19 @@ export function standingWords(
   else found.push(cleanWords(stands, when));
   const isTold = looks === 1 && !!look && when !== "in-short";
   if (isTold && look.what !== undefined)
-    found.push([
-      { text: `One ${faults ? "more" : "thing"} is still to decide: ` },
-      { text: look.what, to: "look" },
-    ]);
+    found.push(
+      look.what
+        ? [
+            { text: `One ${faults ? "more" : "thing"} is still to decide: ` },
+            { text: look.what, to: "look" },
+          ]
+        : [
+            {
+              text: `One ${faults ? "more" : "thing"} is still to decide`,
+              to: "look",
+            },
+          ],
+    );
   else if (isTold)
     found.push([
       { text: `One ${faults ? "more" : "thing"} is worth a look: ` },

@@ -139,6 +139,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
       kind: "left-open",
       // What a result holds goes by the name of the result.
       name: name.replace(/:Ok$/, ""),
+      ...(name.endsWith(":Ok") && { inResult: true }),
       resource: r.resource.name,
       within: d.name,
       isSome: !!r.collection,
@@ -814,11 +815,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             };
             mark(s.expr);
             exit(state, s.span, inCancel ? "Cancellation return" : "Return", {
-              exit: inCancel
-                ? "cancel"
-                : s.kind === "propagate"
-                  ? "error"
-                  : "return",
+              exit: inCancel ? "cancel" : "return",
               ...((s.expr.kind === "name" ||
                 (s.expr.kind === "call" &&
                   !ir.info.get(nodeKey(s.expr.span))?.target)) && {
