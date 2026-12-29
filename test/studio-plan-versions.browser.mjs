@@ -134,6 +134,34 @@ try {
     [],
     "Home passes the automated accessibility scan",
   );
+  // As many causes as records, and one of the records is in none that is
+  // shown: the way to all of them stays.
+  const line = (id, brief) => ({ id, name: id, brief, more: 0, resting: 1 });
+  await page.route(wrongList, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        total: 3,
+        causes: {
+          lines: [
+            line("plan:R1", "nobody has decided yet"),
+            line("plan:R1", "“Total” changed"),
+            line("plan:R2", "its code changed"),
+          ],
+          counts: { undecided: 1, changed: 1, differs: 1 },
+        },
+      },
+    });
+  });
+  await page.reload();
+  await expect(wrong.getByRole("link")).toHaveCount(3);
+  await expect(wrong.getByRole("button", { name: "See all" })).toBeVisible();
+  await page.unroute(wrongList);
+  await page.reload();
+  await expect(next).toContainText("records do not say when they are done");
+  await expect(wrong.getByRole("button", { name: "See all" })).toHaveCount(0);
   // What happened, in numbers, in the time one asks for; a number pressed
   // shows its days.
   await expect(home.getByRole("region", { name: "Last 7 days" })).toContainText(
