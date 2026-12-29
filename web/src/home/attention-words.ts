@@ -13,6 +13,10 @@ const said: Record<CauseSort, [one: string, more: string]> = {
   broken: ["does not fit its links", "do not fit their links"],
   differs: ["differs between plan and code", "differ between plan and code"],
   changed: ["changed that others rest on", "changed that others rest on"],
+  dropped: [
+    "was dropped that others rest on",
+    "were dropped that others rest on",
+  ],
   other: ["wants a look", "want a look"],
 };
 

@@ -669,6 +669,45 @@ test("each design keeps what its last check of each kind found, until it is mend
     db.exec("DROP TRIGGER temp.full");
     assert.equal((await wrongNow(false)).total, 4);
     await closePlan(held);
+    // What the open version dropped is told to those still to be built that rest
+    // on it: once, where the whole and its part were dropped, and not to what
+    // was dropped with it or only supports it.
+    const version = (action, given) =>
+      changePlanVersion({ root: dir, action, ...given });
+    const on = (kind, ...to) => to.map((target) => ({ kind, to: target }));
+    await version("start", {
+      id: "v1",
+      items: [
+        { title: "Whole", item: "W" },
+        { title: "Piece", item: "W1", parent: "W" },
+        { title: "Left piece", item: "W2", parent: "W" },
+        { title: "Both", item: "X", connections: on("depends-on", "W", "W1") },
+        { title: "Backs", item: "Z", connections: on("supports", "W") },
+      ].map((item) => ({ kind: "module", ...item })),
+    });
+    const toldOf = async () =>
+      (
+        await get("plan-list?view=attention&withCauses=1&limit=20")
+      ).causes.lines.filter(({ brief }) => brief.includes("dropped"));
+    assert.deepEqual(await toldOf(), []);
+    for (const item of ["W", "W1"])
+      await version("drop", { item, reason: "Too much" });
+    assert.deepEqual(await toldOf(), [
+      {
+        id: "plan:W",
+        name: "Left piece",
+        brief: "“Whole” was dropped from the version",
+        more: 0,
+        resting: 2,
+      },
+    ]);
+    await version("replan", { item: "W" });
+    assert.deepEqual(
+      (await toldOf()).map(({ id, brief }) => [id, brief]),
+      [["plan:X", "“Piece” was dropped from the version"]],
+    );
+    await version("drop", { item: "X", reason: "Too much" });
+    assert.deepEqual(await toldOf(), []);
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });

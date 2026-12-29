@@ -109,6 +109,7 @@ const briefs: [kind: WorkIssue["kind"], brief: string][] = [
   ["changed-target", "a linked record changed"],
   ["moved-target", "a linked record moved"],
   ["retitled-target", "a linked record was renamed"],
+  ["dropped-target", "a linked record was dropped"],
   ["diverged-target", "two copies differ"],
   ["missing-evidence", "nobody says how it was tried"],
   ["unknown-evidence", "evidence names no version that is kept"],

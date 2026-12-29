@@ -22,6 +22,12 @@ import type { AttentionCauses } from "../shared/plan-list.js";
 import { openWork } from "../architecture/plan-next.js";
 import type { PlanItem } from "../architecture/schema.js";
 import { shownStates } from "../architecture/plan-shown-state.js";
+import {
+  attempts,
+  pausing,
+  PlanMoved,
+  unsaved,
+} from "../architecture/plan-pieces.js";
 import { withPlan } from "../architecture/plan-snapshot.js";
 import {
   affectedSince,
@@ -179,14 +185,6 @@ export function createPlanStanding(
   };
 }
 
-/** The plan was saved while it was read. */
-class PlanMoved extends Error {}
-/** How often a reading begins again because of that. */
-const attempts = 4;
-/** How long the plan is read before a save may have it: a reader keeps a
- * writer waiting, and the writer the whole server. */
-const pieceMs = 15;
-
 /** Runs `use` with the states brought up to date, all of it from one state of
  * the plan. No transaction is held for long, and none across an await: a
  * save in between is found, and the reading begins again. */
@@ -233,14 +231,7 @@ export function read<T>(
   signal: AbortSignal,
   use: (plan: PlanReading, code: PlanCode, pause: () => void) => T,
 ) {
-  let since = performance.now();
-  const pause = () => {
-    if (!same || performance.now() - since < pieceMs) return;
-    db.exec("COMMIT");
-    db.exec("BEGIN");
-    if (!same()) throw new PlanMoved();
-    since = performance.now();
-  };
+  const pause = pausing(db, same);
   return withPlan(
     { root, storedGraph: true, designLoaded: true, orEmpty: true, signal },
     false,
@@ -523,13 +514,6 @@ export const remarksOf = (
     return remarks;
   });
 
-/** Tells whether nobody has saved anything since. */
-function unsaved(db: Database): () => boolean {
-  const version = db.prepare("PRAGMA data_version");
-  const saves = () => Number(version.get()!.data_version);
-  const before = saves();
-  return () => saves() === before;
-}
 const lookAgainMs = 10_000;
 /** Brings `temp.trouble` up to date: what today's code says is wrong with each
  * record. A check that fails is said (`checked.failed`), not taken for a clean
