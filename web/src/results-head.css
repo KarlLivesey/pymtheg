@@ -55,6 +55,9 @@
     flex-basis: 100%;
     padding-block: var(--space-2);
   }
+  .results-head .not-proven > span {
+    padding-top: 0;
+  }
   .results-head :is(.run-now, .before-run) {
     flex-basis: 100%;
   }

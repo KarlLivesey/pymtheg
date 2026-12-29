@@ -210,19 +210,20 @@ try {
   await expect(recipes).toHaveCount(0);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await showSide(page, "Results");
-  // The head counts what is worth a look too, and leads to it.
+  // The head counts what is worth a look too, as the list has it: ten places
+  // in six rows, as five of them say the same. And it leads there.
   const counted = 10,
     places = page.locator(".finding-rows [data-code]");
   await expect(places).toHaveCount(counted);
   const looks = page
     .locator(".results-head")
-    .getByRole("button", { name: "Ten things are worth a look" });
+    .getByRole("button", { name: "Six things are worth a look" });
   await expect(looks).toBeVisible();
   const search = page.getByLabel("Search findings");
   await search.fill("no matching finding");
   const findings = page.getByRole("region", { name: "Findings analysis" });
   await expect(findings.getByRole("status")).toHaveText(
-    `Matching findings · 0 of ${counted}`,
+    "Matching findings · 0 of 6",
   );
   await findings
     .getByRole("button", { name: "Clear all filters" })

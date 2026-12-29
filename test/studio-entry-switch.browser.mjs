@@ -304,7 +304,7 @@ try {
   await expect(page.locator(".cm-content")).not.toContainText("One more line");
   await head.getByRole("button", { name: "Show the newer result" }).click();
   await expect(page.locator(".cm-content")).toContainText("One more line");
-  await expect(head).toContainText("It stopped before its end");
+  await expect(head).toContainText("The check stopped before its end");
   console.log(
     "Flow and machine switching selects the current entry; an explicit second-flow selection survives rechecking.",
   );

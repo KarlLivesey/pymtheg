@@ -93,7 +93,16 @@ interface AboutByCode {
           gives?: string;
         };
       }
-    | { kind: "thrown-away"; calls: string; settled: string[] };
+    | {
+        kind: "thrown-away";
+        calls: string;
+        /** Of which resource it is, or what it holds: each of a list, or the
+         * one in a result. */
+        resource: string;
+        isSome: boolean;
+        inResult?: true;
+        settled: string[];
+      };
   K002: {
     kind: "over-budget";
     name: string;
@@ -113,6 +122,8 @@ interface AboutByCode {
     at: number;
     /** The one sign that is surely missing, and where. */
     missing?: string;
+    /** Nothing in the file could be read. */
+    isAll?: true;
   };
   T002:
     | {

@@ -3,7 +3,8 @@
 // its places below it, faults first. And which finding of a later run is the
 // one that was open. No screen is needed for any of it.
 import type { Finding, Span } from "../shared/identity.js";
-import type { ExplainedFinding } from "./explain.js";
+import { findingPresenter, type ExplainedFinding } from "./explain.js";
+import type { Report } from "./report.js";
 
 export interface FindingPlace {
   /** Its own in the list, and the same after a check that finds it again. */
@@ -25,6 +26,30 @@ export interface FindingGroup {
   isFault: boolean;
   title: string;
   places: FindingPlace[];
+}
+
+/** What the list shows as one row, wherever it is found: what is said of it,
+ * and whether it is a fault. Whoever counts them counts these. */
+const rowOf = ({ severity }: Finding, title: string) =>
+  `${severity === "error"} ${title}`;
+/** What the list says of each finding of a report. */
+export function titlesOf(report: Report): (finding: Finding) => string {
+  const explain = findingPresenter(report);
+  return (finding) => explain({ ...finding, related: [] }).title;
+}
+/** That somebody stopped the check is a row, and nothing that it found. */
+export const isFound = ({ code }: Finding) => code !== "B130";
+/** How many rows they are in the list: faults, and what else there is. */
+export function countRows(
+  findings: readonly Finding[],
+  titleOf: (finding: Finding) => string,
+) {
+  const rows = { faults: new Set<string>(), looks: new Set<string>() };
+  for (const one of findings)
+    rows[one.severity === "error" ? "faults" : "looks"].add(
+      rowOf(one, titleOf(one)),
+    );
+  return { faults: rows.faults.size, looks: rows.looks.size };
 }
 
 /** Of the same rule, in the same file, in the same words. */
@@ -49,7 +74,7 @@ export function groupFindings(
   for (const finding of sorted) {
     const { title, location } = explain({ ...finding, related: [] });
     const isFault = finding.severity === "error";
-    const key = `${isFault} ${title}`;
+    const key = rowOf(finding, title);
     const group = groups.get(key) ?? { isFault, title, places: [] };
     groups.set(key, group);
     const same = alike(finding),

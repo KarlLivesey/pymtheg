@@ -11,7 +11,7 @@ import {
 } from "react";
 import { standing, type Standing } from "../../src/reporting/standing";
 import type { Report } from "../../src/reporting/report";
-import { findingPresenter } from "../../src/reporting/explain";
+import { isFound, titlesOf } from "../../src/reporting/finding-list";
 import type { Finding, Span } from "../../src/shared/identity";
 import type {
   ProjectView,
@@ -53,7 +53,7 @@ import {
 } from "./useAnalysisSelection";
 import type { Scaffold } from "./useScaffold";
 import { canCopyScenario } from "./useScenarioSettings";
-import { snapshotSource, useSnapshotLocation } from "./useSnapshotLocation";
+import { useSnapshotLocation } from "./useSnapshotLocation";
 import { Button } from "./ui/Button";
 import { Menu } from "./ui/Menu";
 import { Tabs, type TabCount } from "./ui/Tabs";
@@ -244,14 +244,17 @@ export function AnalysisPane({
   }
   const ownActive = active?.request.file === file ? active : undefined;
   const isOlder = isBefore || !!ownActive || !!evidence?.warning;
+  const titleOf = useMemo(() => shown && titlesOf(shown), [shown]);
   const stands = useMemo(
     () =>
       shown &&
+      titleOf &&
       standing(
         shown,
         symbols.filter(({ kind }) => kind === "machine"),
+        titleOf,
       ),
-    [shown, symbols],
+    [shown, symbols, titleOf],
   );
   // Where one side has the window it can stand above what one last saw.
   const pane = useRef<HTMLElement>(null);
@@ -266,7 +269,8 @@ export function AnalysisPane({
    * file, if it has one, and what cannot be read before all else. */
   function firstOf(what: "error" | "other") {
     const all = shown?.diagnostics.filter(
-        ({ severity }) => (severity === "error") === (what === "error"),
+        (one) =>
+          (one.severity === "error") === (what === "error") && isFound(one),
       ),
       // The head tells of one file that cannot be read: to that it leads.
       path =
@@ -280,25 +284,21 @@ export function AnalysisPane({
         (a.span.file === b.span.file ? a.span.start - b.span.start : 0),
     )[0];
   }
-  const explain = useMemo(
-    () =>
-      shown &&
-      findingPresenter(
-        shown,
-        snapshotSource(project?.root, shown.snapshot.files),
-      ),
-    [shown, project?.root],
-  );
-  const titled = (one: Finding | undefined) =>
-    one && explain?.({ ...one, related: [] }).title;
   const theFault = firstOf("error"),
     theLook = firstOf("other");
+  // Beside the list its first row would stand there twice.
+  const said = tab === "findings" ? null : titleOf;
   const told = {
-    fault: titled(theFault),
-    look: theLook && {
-      title: titled(theLook)!,
-      ...(theLook.about?.kind === "undecided" && { what: theLook.about.what }),
-    },
+    fault: theFault && said?.(theFault),
+    look:
+      theLook && said
+        ? {
+            title: said(theLook),
+            ...(theLook.about?.kind === "undecided" && {
+              what: theLook.about.what,
+            }),
+          }
+        : undefined,
     elsewhere:
       stands?.unread && stands.unread.file !== absolutePath(project?.root, file)
         ? relativePath(project?.root, stands.unread.file)

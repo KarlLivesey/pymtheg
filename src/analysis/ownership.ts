@@ -522,6 +522,9 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                   target && {
                     kind: "thrown-away",
                     calls: target.name,
+                    resource: returned.resource.name,
+                    isSome: returned.collection,
+                    ...(returned.wrapped && { inResult: true }),
                     settled: [...returned.resource.terminal],
                   },
                 );

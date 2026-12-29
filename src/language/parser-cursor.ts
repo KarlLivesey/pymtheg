@@ -71,8 +71,11 @@ export function createCursor(tokens: Token[], diagnostics: Finding[]): Cursor {
 export function peek(c: Cursor): Token {
   return c.tokens[c.p]!;
 }
+/** The next word; at the end of the text that is there again and again. */
 export function take(c: Cursor): Token {
-  return c.tokens[c.p++]!;
+  const token = peek(c);
+  if (token.kind !== "eof") c.p++;
+  return token;
 }
 export function is(c: Cursor, s: string): boolean {
   return peek(c).text === s;
@@ -87,16 +90,16 @@ export function need(c: Cursor, s: string): Token {
       throw new ParseError(
         { ...previous, span: { ...previous.span, start: previous.span.end } },
         `Expected ';' after '${previous.text}'. Add ';' at the highlighted position to finish this statement or declaration.`,
-        `a ; is missing after ${previous.text}`,
+        `a “;” is missing after “${previous.text}”`,
       );
     const { kind, text } = peek(c);
     throw new ParseError(
       peek(c),
       `Expected '${s}', found '${text}'`,
       s === "}" && kind === "eof"
-        ? "a } is missing at the end"
+        ? "a “}” is missing at the end"
         : s === "{" && statementStarts.has(text)
-          ? `a { is missing before ${text}`
+          ? `a “{” is missing before “${text}”`
           : undefined,
     );
   }

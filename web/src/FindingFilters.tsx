@@ -20,23 +20,22 @@ const counted = (title: string, n: number) =>
   `${title} ${n.toLocaleString("en")}`;
 
 export function FindingSeverityFilter({
-  rows,
+  counts: { faults, looks },
   value,
   onChange,
 }: {
-  /** All of them, to say how many there are of each. */
-  rows: readonly Finding[];
+  /** How many rows there are of each in the whole list. */
+  counts: { faults: number; looks: number };
   value: string;
   onChange: (severity: string) => void;
 }) {
-  const faults = rows.filter(({ severity }) => severity === "error").length;
   return (
     <Segmented
       label="Finding severity"
       options={[
-        ["all", counted("All", rows.length)],
+        ["all", counted("All", faults + looks)],
         ["error", counted("Faults", faults)],
-        ["look", counted("Worth a look", rows.length - faults)],
+        ["look", counted("Worth a look", looks)],
       ]}
       value={value}
       onChange={onChange}

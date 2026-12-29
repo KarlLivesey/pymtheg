@@ -15,7 +15,9 @@ import {
 } from "../../src/reporting/explain";
 import {
   findingAt,
+  countRows,
   groupFindings,
+  titlesOf,
   type FindingPlace,
 } from "../../src/reporting/finding-list";
 import type { Report } from "../../src/reporting/report";
@@ -113,12 +115,11 @@ export function FindingsView({
     const rows = selectFindings([...all], filter, findingFile);
     return tracedOnly ? rows.filter(traceFor) : rows;
   }, [all, filter, findingFile, tracedOnly, traceFor]);
-  const hasBothKinds = useMemo(
-    () =>
-      all.some(({ severity }) => severity === "error") &&
-      all.some(({ severity }) => severity !== "error"),
-    [all],
+  const counts = useMemo(
+    () => (report ? countRows(all, titlesOf(report)) : { faults: 0, looks: 0 }),
+    [all, report],
   );
+  const hasBothKinds = counts.faults > 0 && counts.looks > 0;
   const openPath = absolutePath(root, file);
   const offerOpenFile = useMemo(
     () =>
@@ -233,7 +234,7 @@ export function FindingsView({
         <div className="filter-bar finding-filters">
           {(hasBothKinds || filter !== "all") && (
             <FindingSeverityFilter
-              rows={all}
+              counts={counts}
               value={filter}
               onChange={onFilter}
             />
@@ -275,7 +276,7 @@ export function FindingsView({
       <div className="muted" role="status">
         {filtered &&
           all.length > 0 &&
-          `Matching findings · ${findings.length} of ${all.length}`}
+          `Matching findings · ${own.length} of ${counts.faults + counts.looks}`}
       </div>
       {own.length > 0 && (
         <FindingRows
@@ -330,8 +331,8 @@ export function FindingsView({
           onToggle={(event) => setUsersOpen(event.currentTarget.open)}
         >
           <summary data-row="">
-            {consumers.diagnostics.length.toLocaleString("en")}{" "}
-            {all.length > 0 && "more "}in files that use this one
+            {ofUsers.length.toLocaleString("en")} {all.length > 0 && "more "}in
+            files that use this one
           </summary>
           <p>
             They import this design, or name something that may be in it. What

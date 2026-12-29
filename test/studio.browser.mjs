@@ -46,9 +46,7 @@ try {
   );
   await page.keyboard.insertText(edited);
   await expect(
-    page.getByText("Before your last edit", {
-      exact: false,
-    }),
+    page.locator(".results-head", { hasText: "Before your last edit" }),
   ).toBeVisible();
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(quoteBudget).toHaveCount(0);
