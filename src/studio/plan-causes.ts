@@ -49,28 +49,29 @@ export function attentionCauses(
   most: number,
 ): AttentionCauses {
   // A question has a place of its own on Home. The ID and the words are those
-  // of the worst: SQLite takes them from the row that MIN is of.
-  const grouped = `WITH caused AS (
-    SELECT c.sort, c.cause, c.id, c.brief, COUNT(DISTINCT c.id) AS n,
-      COUNT(DISTINCT c.brief) - 1 AS more, MIN((c.rank << 40) + c.place) AS first
-    FROM temp.causes AS c LEFT JOIN temp.standing AS s ON s.id = substr(c.id, 6)
-    WHERE IFNULL(s.kind, '') <> 'question' GROUP BY c.sort, c.cause)`;
-  const counts: AttentionCauses["counts"] = {};
-  for (const row of db
-    .prepare(`${grouped} SELECT sort, COUNT(*) AS n FROM caused GROUP BY sort`)
-    .iterate())
-    counts[causeSorts[Number(row.sort)]!] = Number(row.n);
-  // The first of each sort before a second of any: three of one kind would
-  // hide that there is another.
-  const lines = db
+  // of the worst: SQLite takes them from the row that MIN is of. The first of
+  // each sort comes before a second of any: three of one kind would hide that
+  // there is another, and so the first rows also have every sort's count.
+  const rows = db
     .prepare(
-      `${grouped}, turned AS (
-        SELECT *, ROW_NUMBER() OVER (PARTITION BY sort ORDER BY n DESC, first) AS turn FROM caused)
-      SELECT c.*,
-        (SELECT r.title FROM plan_records AS r WHERE r.id = substr(c.id, 6) LIMIT 1) AS title
-      FROM turned AS c ORDER BY c.turn, c.sort LIMIT ?`,
+      `WITH caused AS (
+        SELECT c.sort, c.cause, c.id, c.brief, COUNT(DISTINCT c.id) AS n,
+          COUNT(DISTINCT c.brief) - 1 AS more, MIN((c.rank << 40) + c.place) AS first
+        FROM temp.causes AS c LEFT JOIN temp.standing AS s ON s.id = substr(c.id, 6)
+        WHERE IFNULL(s.kind, '') <> 'question' GROUP BY c.sort, c.cause),
+      turned AS (
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY sort ORDER BY n DESC, first) AS turn,
+          COUNT(*) OVER (PARTITION BY sort) AS among FROM caused)
+      SELECT t.*,
+        (SELECT r.title FROM plan_records AS r WHERE r.id = substr(t.id, 6) LIMIT 1) AS title
+      FROM (SELECT * FROM turned ORDER BY turn, sort LIMIT ?) AS t ORDER BY t.turn, t.sort`,
     )
-    .all(most)
+    .all(Math.max(most, causeSorts.length));
+  const counts: AttentionCauses["counts"] = {};
+  for (const row of rows)
+    counts[causeSorts[Number(row.sort)]!] = Number(row.among);
+  const lines = rows
+    .slice(0, most)
     .toSorted((a, b) => Number(a.sort) - Number(b.sort))
     .map((row) => {
       const id = String(row.id),

@@ -45,7 +45,8 @@ export function NeedsAttention({
   const part = useRef<HTMLElement>(null);
   const moreDesigns = designs.length - designsShown;
   const { lines = [], counts = {} } = value?.causes ?? {},
-    inWords = attentionInWords(counts);
+    inWords = attentionInWords(counts),
+    named = new Set(lines.filter((l) => l.resting < 2).map((l) => l.id)).size;
   if (
     value &&
     !(value.total || value.unread || value.noCode) &&
@@ -95,7 +96,7 @@ export function NeedsAttention({
               ))}
             </ul>
           )}
-          {value.total > lines.length && (
+          {value.total > named && (
             <button type="button" className="text-link" onClick={onAll}>
               See all
             </button>

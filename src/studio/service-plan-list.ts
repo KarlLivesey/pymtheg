@@ -179,7 +179,7 @@ export async function planList(
       ...(current ? { compared: standing.checked?.compared ?? 0 } : {}),
       ...(current ? { designs: standing.wrong!.designs } : {}),
       ...(current && ask.withCauses
-        ? { causes: attentionCauses(db, ask.limit) }
+        ? { causes: causesOf(standing.wrong!, db, ask.limit) }
         : {}),
     };
   } else listed = await recordList(source, reading, signal);
@@ -761,8 +761,21 @@ async function findWrong(
           keep.run(id, brief, more, Number(drift)),
         );
     standing.wrong = { from, key: found, withoutCheck, designs };
-  } else standing.wrong = { ...standing.wrong, from, designs };
+  } else
+    standing.wrong = { ...standing.wrong, from, designs, causes: undefined };
   return found;
+}
+
+/** What needs attention by its causes: asked of the database once, for as long
+ * as what was found stands. */
+function causesOf(
+  wrong: NonNullable<PlanListSource["standing"]["wrong"]>,
+  db: Database,
+  most: number,
+) {
+  if (wrong.causes?.most !== most)
+    wrong.causes = { most, found: attentionCauses(db, most) };
+  return wrong.causes.found;
 }
 
 /** The worst of a record, without the long words that agents read. */
