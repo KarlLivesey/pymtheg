@@ -48,12 +48,14 @@ export function onDoneThings(listener: () => void) {
   };
 }
 
+/** Gives the ID it can be forgotten by. */
 export function tellDone(done: Done) {
   const now = performance.now();
   set([
     ...told.filter((t) => t.until > now || held !== null).slice(1 - most),
     { ...done, id: ++ids, until: (held ?? now) + shownFor },
   ]);
+  return ids;
 }
 export function forgetDone(id: number) {
   set(told.filter((t) => t.id !== id));

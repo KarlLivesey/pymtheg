@@ -98,7 +98,7 @@ export function useKept({
     if (!writing.current) draft.keep();
   };
   /** Opens a document's words in the editor. */
-  async function goOnWith(asNew: boolean) {
+  async function goOnWith(asNew: boolean, isConflict = false) {
     if (!written || isSaving) return;
     draft.dismiss();
     try {
@@ -112,6 +112,7 @@ export function useKept({
         path: asNew ? freePath(path, paths) : path,
         text,
         isNew,
+        isConflict: isConflict && !isNew,
         from: isNew
           ? { revision: current?.id ?? "" }
           : {
@@ -133,8 +134,9 @@ export function useKept({
     isNew: !!written?.createOnly,
     from,
     name: kept && keptName(kept, titles),
-    goOn: () => {
-      if (kept?.kind !== "plan") return void goOnWith(false);
+    /** Where its document was changed since, that is compared at once. */
+    goOn: (isChangedSince = false) => {
+      if (kept?.kind !== "plan") return void goOnWith(false, isChangedSince);
       if (isSaving) return;
       draft.dismiss();
       openPlanEditor(
