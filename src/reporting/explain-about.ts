@@ -2,7 +2,7 @@
 /** What a finding says to a person, made of what it is about: first what is
  * wrong with this thing by its name, then why, then what one can do now. It
  * says what the design says, and no more. */
-import type { FindingAbout } from "../shared/identity.js";
+import type { Finding, FindingAbout } from "../shared/identity.js";
 import { capital, many } from "../shared/project-sentence.js";
 
 interface Said {
@@ -16,7 +16,7 @@ type AboutOf<K extends FindingAbout["kind"]> = Extract<
 >;
 
 /** "a, b and c". */
-const listed = (words: readonly string[]) =>
+export const listed = (words: readonly string[]) =>
   words.length > 1
     ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
     : (words[0] ?? "");
@@ -184,10 +184,29 @@ const outOfRange = ({
   nextStep: `Choose one between ${from} and ${to}, or widen ${range}.`,
 });
 
-/** `path` is the finding's: the steps that lead there. */
+/** "Lines 9 to 12", "Line 9". */
+export const linesFrom = (from: number, to: number) =>
+  from === to ? `Line ${from}` : `Lines ${from} to ${to}`;
+/** What stopped the reader: the sign that is missing, or its own message. */
+export const stoppedBy = (missing: string | undefined, message: string) =>
+  missing ?? message.replace(/\.$/, "");
+function notRead(
+  { from, to, missing }: AboutOf<"not-read">,
+  message: string,
+): Said {
+  const wasNot = from === to ? "was not" : "were not";
+  return {
+    title: capital(stoppedBy(missing, message)),
+    why: `${linesFrom(from, to)} cannot be read, and ${wasNot} checked. Nothing else in this file counts as proven until this is put right.`,
+    nextStep:
+      "Put this right first. “Add a block” gives a shape to begin with.",
+  };
+}
+
+/** Of the finding's steps, those that lead there. */
 export function saidOfAbout(
   about: FindingAbout,
-  path: readonly string[],
+  { path, message }: Pick<Finding, "path" | "message">,
 ): Said {
   switch (about.kind) {
     case "repeated-call":
@@ -210,5 +229,7 @@ export function saidOfAbout(
       return wrongType(about);
     case "out-of-range":
       return outOfRange(about);
+    case "not-read":
+      return notRead(about, message);
   }
 }

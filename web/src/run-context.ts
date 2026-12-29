@@ -50,15 +50,16 @@ export function runContext(
     ...(kind === "verify" || kind === "simulate"
       ? searchCounts(run.report.results.find(isBehaviourSearch))
       : []),
-    count && count + (count === 1 ? " file checked" : " files checked"),
+    count > 1 && `${count} files checked`,
   ]
     .filter(Boolean)
     .join(" · ");
-  if (!previous) return { file, scope, warning: null, detail: "" };
+  const isEdited = run.request.clientId === clientId && historical;
+  const told = { file, scope, isEdited: isEdited && !imported };
+  if (!previous) return { ...told, warning: null, detail: "" };
   if (imported)
     return {
-      file,
-      scope,
+      ...told,
       warning: "Previous run",
       detail:
         "Imported report. Its recorded evidence has not been rerun in this session." +
@@ -79,27 +80,21 @@ export function runContext(
     if (Object.hasOwn(buffers, path) && buffers[path] !== checked.text)
       changed.add(path);
   }
-  const edit = run.request.clientId === clientId && historical;
-  const detail = edit ? "Before your last edit." : "";
-  // That one's own edit is told by that already.
-  if (edit) changed.delete(run.request.file);
+  // One's own edit is told by the sentence itself.
+  if (isEdited) changed.delete(run.request.file);
   if (changed.size) {
     const files = [...changed].slice(0, 3).join(", ");
     const rest = changed.size > 3 ? " and " + (changed.size - 3) + " more" : "";
     return {
-      file,
-      scope,
+      ...told,
       warning: "Source changed",
-      detail: [detail, `Changed since: ${files}${rest}.`]
-        .filter(Boolean)
-        .join(" "),
+      detail: `Changed since: ${files}${rest}.`,
     };
   }
   return {
-    file,
-    scope,
+    ...told,
     warning: "Previous run",
-    detail: detail || "This result was recorded in another session.",
+    detail: isEdited ? "" : "This result was recorded in another session.",
   };
 }
 

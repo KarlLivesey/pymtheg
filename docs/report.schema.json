@@ -416,6 +416,31 @@
               "type": "string"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "from", "to", "at"],
+          "properties": {
+            "kind": {
+              "const": "not-read"
+            },
+            "from": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "to": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "at": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "missing": {
+              "type": "string"
+            }
+          }
         }
       ]
     },

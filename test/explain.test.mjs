@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import Ajv from "ajv";
 import { analyseFile } from "../dist/analysis/index.js";
@@ -14,6 +14,7 @@ import {
   groupFindings,
   sameFinding,
 } from "../dist/reporting/finding-list.js";
+import { standing, standingWords } from "../dist/reporting/standing.js";
 import { linesAround } from "../dist/shared/lines.js";
 import { renderText } from "../dist/reporting/report.js";
 import { parse } from "../dist/language/parser.js";
@@ -311,6 +312,54 @@ test("what a finding is about is said as far as the check knows it", async () =>
     assert.deepEqual(told, saidOf);
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+test("a text that cannot be read costs the part the mistake is in, and nothing else in the file is proven", () => {
+  const before =
+      "op price() -> Unit cost calls exact 1;\n\nflow first() -> Unit budget calls <= 2 {\n  call price();\n}\n",
+    last = "flow last() -> Unit budget calls <= 2 {\n  call price();\n}\n",
+    open = "flow quote(N: Nat) -> Unit bound N <= 200\n",
+    loop = "  for i in N { call price(); }\n";
+  for (const [source, lines, why, read] of [
+    [
+      before + open + loop + "}\n" + last,
+      "6 to 8",
+      "a { is missing before for, in line 7",
+      "price,first,last",
+    ],
+    [
+      before + last + open + loop + "}\n",
+      "9 to 11",
+      "a { is missing before for, in line 10",
+      "price,first,last",
+    ],
+    [
+      before + last + open + "{\n" + loop,
+      "9 to 11",
+      "a } is missing at the end, in line 11",
+      "price,first,last",
+    ],
+    // A word that begins a part stands in it: two parts that are one.
+    [
+      before + open + loop.replace("i in", "type in") + "}\n" + last,
+      "6 to 8",
+      "a { is missing before for, in line 7",
+      "price,first,last",
+    ],
+  ]) {
+    const parsed = parse("first.pym", source);
+    assert.equal(parsed.declarations.map((d) => d.name).join(), read);
+    const { report } = analyseFile("first.pym", () => {}, {
+      buffers: { [resolve("first.pym")]: source },
+    });
+    const [[lost, , reason]] = standingWords(standing(report)).found;
+    assert.deepEqual(
+      [lost.text, reason.text],
+      [`Lines ${lines} cannot be read`, why],
+      source,
+    );
+    assert.ok(report.results.length);
+    assert.ok(report.results.every((r) => r.outcome !== "established"));
   }
 });
 test("budget guidance does not present a conservative work bound as measured runtime", () =>

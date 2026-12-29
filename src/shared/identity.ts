@@ -102,6 +102,16 @@ interface AboutByCode {
     work: string;
   };
   U001: { kind: "undecided"; what: string };
+  P002: {
+    kind: "not-read";
+    /** The first and the last line of what was left out for it. */
+    from: number;
+    to: number;
+    /** The line it is in. */
+    at: number;
+    /** The one sign that is surely missing, and where. */
+    missing?: string;
+  };
   T002:
     | {
         kind: "wrong-type";

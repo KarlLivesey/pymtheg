@@ -11,7 +11,8 @@ import {
 } from "react";
 import { standing, type Standing } from "../../src/reporting/standing";
 import type { Report } from "../../src/reporting/report";
-import type { Span } from "../../src/shared/identity";
+import { findingPresenter } from "../../src/reporting/explain";
+import type { Finding, Span } from "../../src/shared/identity";
 import type {
   ProjectView,
   StudioRun,
@@ -23,6 +24,7 @@ import {
   analysisViews,
   counted,
   object,
+  relativePath,
   reportCounts,
   type RunCheck,
 } from "./app-helpers";
@@ -51,7 +53,7 @@ import {
 } from "./useAnalysisSelection";
 import type { Scaffold } from "./useScaffold";
 import { canCopyScenario } from "./useScenarioSettings";
-import { useSnapshotLocation } from "./useSnapshotLocation";
+import { snapshotSource, useSnapshotLocation } from "./useSnapshotLocation";
 import { Button } from "./ui/Button";
 import { Menu } from "./ui/Menu";
 import { Tabs, type TabCount } from "./ui/Tabs";
@@ -260,14 +262,47 @@ export function AnalysisPane({
         ?.querySelector(".try-inputs")
         ?.scrollIntoView({ block: "start" });
   }, [triesAsked]);
-  /** To the first fault, or the first of what else is worth a look: in the
-   * open file, if it has one. */
-  function goTo(what: "error" | "other") {
+  /** The first fault, or the first of what else is worth a look: in the open
+   * file, if it has one, and what cannot be read before all else. */
+  function firstOf(what: "error" | "other") {
     const all = shown?.diagnostics.filter(
-      ({ severity }) => (severity === "error") === (what === "error"),
-    );
-    const path = absolutePath(project?.root, file);
-    const first = all?.find(({ span }) => span.file === path) ?? all?.[0];
+        ({ severity }) => (severity === "error") === (what === "error"),
+      ),
+      path = absolutePath(project?.root, file);
+    const isUnread = (one: Finding) => one.about?.kind === "not-read";
+    return all?.toSorted(
+      (a, b) =>
+        +isUnread(b) - +isUnread(a) ||
+        +(b.span.file === path) - +(a.span.file === path) ||
+        (a.span.file === b.span.file ? a.span.start - b.span.start : 0),
+    )[0];
+  }
+  const explain = useMemo(
+    () =>
+      shown &&
+      findingPresenter(
+        shown,
+        snapshotSource(project?.root, shown.snapshot.files),
+      ),
+    [shown, project?.root],
+  );
+  const titled = (one: Finding | undefined) =>
+    one && explain?.({ ...one, related: [] }).title;
+  const theFault = firstOf("error"),
+    theLook = firstOf("other");
+  const told = {
+    fault: titled(theFault),
+    look: theLook && {
+      title: titled(theLook)!,
+      ...(theLook.about?.kind === "undecided" && { what: theLook.about.what }),
+    },
+    elsewhere:
+      stands?.unread && stands.unread.file !== absolutePath(project?.root, file)
+        ? relativePath(project?.root, stands.unread.file)
+        : undefined,
+  };
+  function goTo(what: "error" | "other") {
+    const first = what === "error" ? theFault : theLook;
     // A broken property that no finding tells of: its steps do.
     if (!first) return selection.selectTab("trace", true);
     // Its row opens here; to a text that is not beside it one goes from there.
@@ -289,6 +324,7 @@ export function AnalysisPane({
         title={analysisViews.find(([id]) => id === tab)?.[1] ?? "Findings"}
         file={file}
         stands={stands}
+        told={told}
         run={current}
         active={ownActive}
         context={evidence}
