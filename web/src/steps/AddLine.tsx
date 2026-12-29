@@ -70,7 +70,9 @@ function LineForm({
   // While the server looks at it no field can be used: the focus goes back.
   const at = editable ? refused?.at : undefined;
   useEffect(() => {
-    if (at)
+    const active = document.activeElement;
+    // Who has gone on meanwhile stays where they are.
+    if (at && (active === document.body || form.current?.contains(active)))
       form.current?.querySelector<HTMLElement>(`[data-part="${at}"]`)?.focus();
   }, [at, refused]);
   const cancel = () => {
@@ -184,7 +186,7 @@ function LineForm({
         <button
           type="button"
           className="button secondary"
-          disabled={!editable}
+          aria-disabled={!editable}
           onClick={() => void add()}
         >
           Add
@@ -272,7 +274,8 @@ function ChangeForm({
           key={name}
           type="button"
           className="button secondary"
-          disabled={!editable}
+          // It keeps the focus, so that Escape is still heard here.
+          aria-disabled={!editable}
           autoFocus={i === 0}
           onClick={() => void change(name)}
         >

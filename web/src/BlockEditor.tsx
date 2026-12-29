@@ -50,6 +50,7 @@ function goToRange(blocks: HTMLElement, key: string) {
   return true;
 }
 
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function BlockEditor(props: BlockEditorProps) {
   const [document, setDocument] = useState<BlockDocument | null>(null);
   const docRef = useRef(document);
@@ -296,7 +297,7 @@ export function BlockEditor(props: BlockEditorProps) {
       props.onChange(next.text);
       setError("");
     } catch (e) {
-      setError(String(e));
+      setError(messageOf(e));
     }
   }
   async function structure(
@@ -350,7 +351,7 @@ export function BlockEditor(props: BlockEditorProps) {
       props.onCheck();
       return true;
     } catch (e) {
-      if (!signal?.aborted) setError(String(e));
+      if (!signal?.aborted) setError(messageOf(e));
     } finally {
       structureActive.current = false;
       setStructuring(false);

@@ -189,8 +189,7 @@ try {
   // Escape closes what asked, and not the line.
   await held(async () => {
     await add("Change something").click();
-    await add("count").click();
-    await blocks.getByRole("button", { name: "Cancel" }).focus();
+    await add("count").press("Enter");
     await page.keyboard.press("Escape");
     await expect(add("Change something")).toBeFocused();
   });

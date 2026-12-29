@@ -85,11 +85,14 @@ try {
     'flow main() -> Unit {\n unknown "first";\n unknown "third";\n unknown "What should happen here?";\n return unit;\n}\r\nflow later(n: Nat) -> Unit { let kept = n; }\r\n',
     "Every edit is written as the lines around it",
   );
-  // One more edit taken back: the text is the one on disk again, also its
-  // line ends, of which it has both kinds.
+  // One more edit taken back, after one was elsewhere: the text is the one on
+  // disk again, also its line ends, of which it has both kinds.
   await add.click();
   const save = page.getByRole("button", { name: "Save", exact: true });
   await expect(save).toBeVisible();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await expect(page.locator(".cm-content")).toHaveCount(0);
+  await page.getByRole("link", { name: "Designs", exact: true }).click();
   await blocks.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(save).toHaveCount(0);
   // A name is asked of the server: what one writes meanwhile is newer.

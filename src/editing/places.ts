@@ -117,6 +117,32 @@ export function placesIn(text: string, step = stepOf(text)) {
 }
 /** What the first line that is set in is set in by. */
 const stepOf = (text: string) => /\n([ \t]+)[^\s]/.exec(text)?.[1] ?? "  ";
-/** The text with it. */
-export const putInto = (text: string, { start, end, put }: Place): string =>
-  text.slice(0, start) + put + text.slice(end);
+/** What is written in each part, read by itself: words, signs and notes. */
+const written = (...parts: string[]) =>
+  JSON.stringify(
+    parts.flatMap((part) =>
+      (part.match(/\/\/[^\n]*|"(?:\\[^]|[^"\\])*"?|\w+|\S/g) ?? []).map((one) =>
+        one.trimEnd(),
+      ),
+    ),
+  );
+/** The text with it. All that stood there before and after is still written
+ * there, and so is each of the `parts` that are put in: a step that would end
+ * up in a note, or a word that two others would make, is refused. */
+export function putInto(
+  text: string,
+  { start, end, put }: Place,
+  parts: readonly string[] = [put],
+): string {
+  const before = text.slice(0, start),
+    after = text.slice(end),
+    now = before + put + after;
+  if (
+    written(text) !== written(before, text.slice(start, end), after) ||
+    written(now) !== written(before, ...parts, after)
+  )
+    throw Error(
+      "This cannot be done here without changing what stands beside it. Do it in the text.",
+    );
+  return now;
+}

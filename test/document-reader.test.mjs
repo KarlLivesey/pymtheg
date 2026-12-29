@@ -353,6 +353,14 @@ test("what comes out of the editor has every line end that nobody has changed", 
       assert.equal(now(), text.slice(text.indexOf("\n") + 1));
       press(cm.undo);
       assert.equal(now(), text);
+      // One line end taken out and put back, and many edits on top of that.
+      const own = { annotations: cm.isolateHistory.of("full") };
+      put({ changes: { from: 1, to: 2 }, ...own });
+      put({ changes: { from: 1, insert: state.toText("\n") }, ...own });
+      for (let i = 0; i < 60; i++)
+        put({ changes: { from: 0, insert: state.toText("z\n") }, ...own });
+      for (let i = 0; i < 62; i++) press(cm.undo);
+      assert.equal(now(), text);
     }
   } finally {
     await rm(temp, { recursive: true, force: true });

@@ -8,6 +8,7 @@ import { parse } from "../dist/language/parser.js";
 import { typecheck } from "../dist/semantic/core.js";
 import { analyseFile } from "../dist/analysis/index.js";
 import { describeBlocks } from "../dist/studio/block-model.js";
+import { putInto } from "../dist/editing/places.js";
 import {
   addCancellation,
   appendCallOutcome,
@@ -386,11 +387,27 @@ test("an edit in Steps changes its own place only, written as the lines around i
       [1, -1],
       "{\n  return unit;\n  call ask(); // first\n  }",
     ],
+    [
+      "{ // plan\n  call ask(); return unit;\n}",
+      [1, -1],
+      "{ // plan\n  return unit;\n  call ask();\n}",
+    ],
   ]) {
     const flow = (steps) => `op ask() -> Bool;\nflow main() -> Unit ${steps}\n`,
       [, { sections }] = model(flow(body)).blocks;
     assert.equal(moveBlock(flow(body), sections[0], ...by), flow(moved));
   }
+  // Whatever else would lose a step in a note, or make one word of two, is
+  // refused.
+  for (const [before, put] of [
+    ["call ask(); // plan", " call other();"],
+    ["let a = b", "c;"],
+    ["call ask(); /", "/ call other();"],
+  ])
+    assert.throws(
+      () => putInto(before, { start: before.length, end: before.length, put }),
+      /without changing what stands beside it/,
+    );
 });
 
 test("a new line ends as the one beside it, in a file that has both ways", () => {

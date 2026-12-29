@@ -128,12 +128,12 @@ const language = StreamLanguage.define({
   },
 });
 
-// Serialized editor state with its history, keyed by document.
-type SavedEditor = { doc: string; isCaretKept: boolean } & Record<
-  string,
-  unknown
->;
-const savedFields = { history: historyField, said: saidField };
+/** What was done in a document that one comes back to, as the editor had it:
+ * as JSON its history would lose the line ends. */
+interface SavedEditor {
+  state: EditorState;
+  isCaretKept: boolean;
+}
 const historyCache = new Map<string, SavedEditor>();
 export type EditorActions = {
   find: () => void;
@@ -501,10 +501,20 @@ export function Editor(props: {
       ],
     };
     const saved = historyCache.get(documentId);
-    const state =
-      saved && saved.doc === doc.toString()
-        ? EditorState.fromJSON(saved, config, savedFields)
-        : EditorState.create(config);
+    const old = saved?.state.doc.eq(doc) ? saved.state : undefined;
+    const state = EditorState.create(
+      old
+        ? {
+            doc,
+            selection: old.selection,
+            extensions: [
+              historyField.init(() => old.field(historyField)),
+              saidField.init(() => old.field(saidField)),
+              config.extensions,
+            ],
+          }
+        : config,
+    );
     const editor = new EditorView({ parent: parent.current, state });
     editor.scrollDOM.tabIndex = 0;
     editor.scrollDOM.setAttribute("role", "region");
@@ -588,9 +598,9 @@ export function Editor(props: {
       latest.current.onActions?.(null);
       historyCache.delete(documentId);
       historyCache.set(documentId, {
-        ...editor.state.toJSON(savedFields),
+        state: editor.state,
         isCaretKept: isCaretKept.current || isBack,
-      } as SavedEditor);
+      });
       while (historyCache.size > 20)
         historyCache.delete(historyCache.keys().next().value!);
       editor.destroy();

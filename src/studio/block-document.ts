@@ -366,27 +366,20 @@ export function moveBlock(
     a = section.blocks[first]!,
     b = section.blocks[first + 1]!;
   const { places, indent } = stepsIn(text, section),
-    start = places.withNote(
-      section.blocks[first - 1]?.span.end ?? section.span.start + 1,
-    ),
+    before = section.blocks[first - 1]?.span.end ?? section.span.start + 1,
+    start = places.withNote(before),
     middle = places.withNote(a.span.end),
     end = places.withNote(b.span.end);
-  const left = text.slice(start, middle),
-    right = text.slice(middle, end);
+  const line = places.newLineAt(a.span.start) + indent;
   // After a note comes a new line: else what follows would be a part of it.
-  const gap = (hasNote: boolean, next: string) =>
-    hasNote ? /^[ \t]*(?=[^ \t\r\n])/.exec(next)?.[0].length : undefined;
-  const beside = gap(end > b.span.end, left),
-    behind = gap(middle > a.span.end, text.slice(end)),
-    line = places.newLineAt(a.span.start) + indent;
-  return putInto(text, {
-    start,
-    end: end + (behind ?? 0),
-    put:
-      right +
-      (beside === undefined ? left : line + left.slice(beside)) +
-      (behind === undefined ? "" : line),
-  });
+  const behind = (hasNote: boolean, next: string) =>
+    hasNote ? next.replace(/^[ \t]*(?=[^ \t\r\n])/, line) : next;
+  const parts = [
+    behind(start > before, text.slice(middle, end)),
+    behind(end > b.span.end, text.slice(start, middle)),
+    behind(middle > a.span.end, text.slice(end)),
+  ];
+  return putInto(text, { start, end: text.length, put: parts.join("") }, parts);
 }
 
 /** Adds a user-selected outcome action without changing the existing steps. */
