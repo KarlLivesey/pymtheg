@@ -108,8 +108,8 @@ export function whatChanged(
           ? { says: "Only its line breaks and spaces are different." }
           : { of: "Its text", was: one, now: other },
       );
-      // A text is all there is of a document.
-      if (typeof was === typeof now) isMore = false;
+      // It is all there is of a document or a part of one, and of nothing else.
+      if ([before, after].every(isDocument)) isMore = false;
     }
   } else
     told.push(
@@ -196,6 +196,8 @@ function lost(before: Version, after: Version): Difference[] {
     }));
 }
 
+const isDocument = ({ entity, data }: Version) =>
+  typeof data === "string" && ["document", "heading"].includes(entity.kind);
 const planned = ({ entity, data }: Version) =>
   entity.id.startsWith("plan:")
     ? planItemSchema.safeParse(data).data
