@@ -1,5 +1,32 @@
 # Changes
 
+## 0.9.36
+
+Studio explains more of what it finds in a design in plain words. And you can check a design while you are still writing it.
+
+Upgrading from 0.9.35 does not change your planning database, and your code is not indexed again.
+
+### What's new
+
+- In Designs, a short summary says what to put right, what is worth a look, and what was not proven. Several places with the same problem count as one, in the list and in all numbers (#2953).
+- Many findings name the flow, rule or value they are about. For example: "pairs may need more than the 20000 comparisons it is allowed" instead of "This work bound exceeds the budget" (#2953).
+- "Needs attention" on Home sums up what is wrong in the plan in up to three lines. If several records rest on the same change, one line says how many. The list says which connection it is about where it can (#2952).
+- If a record gets another owner, status, connection or evidence, the records linked to it no longer ask you to look at them again. They still do if its title, its text or what counts as done changes (#2956).
+- For agents: many findings have a new `title`, `why` and `nextStep`. Reports and `read_run` can also have a field `about` with the names and numbers (#2953).
+
+### Fixes
+
+- An unfinished line could make the whole check fail, as it does while you type. Now Studio says which lines it cannot read, and checks what it can (#2955).
+- If a "}" is missing before the next flow, that next flow is still read. Before, it was left out too (#2955).
+- A flow that opens a file and gives back the result is no longer said to leave the file open. If a second file takes the name of one that is still open, the check now remembers the first (#2954).
+- The check for repeated calls now tells `a.read()` from `b.read()`, and the number `1` from the text `"1"` (#2953).
+- If a flow waits twice for a time called `d`, the check writes `2 * d`. Before, it wrote `2ms * d` (#2953).
+- In a project with very many designs, Studio could refuse a connection with "Too big". If not all designs fit, it now keeps those that the plan is connected with (#2957).
+
+### Known problem
+
+- In rare designs, `pymtheg check` accepts a budget that can be exceeded. This can happen if a flow and what it calls use the same name for different things, or if a budget depends on one field of a record and the work on another. Earlier versions have the same problem. We are working on it (#2959).
+
 ## 0.9.35
 
 After a save, Studio can show what needs attention much sooner, also in a project with many designs. "Undo" says more about what it takes back.
