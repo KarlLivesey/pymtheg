@@ -8,8 +8,8 @@ import type { WorkIssue } from "../architecture/work.js";
 import { loadConfig } from "../project/config.js";
 import { hash, json } from "../shared/identity.js";
 import {
-  attentionBytes,
   designsMark,
+  hasRoom,
   sourceAttention,
   type Captured,
   type DesignsRead,
@@ -89,7 +89,7 @@ export async function designIssues(
     plans,
     signal,
   );
-  // Near the most that is captured, what else there is decides what is said.
+  // Only what is read whole is kept.
   if (!read || !captured) return { issues, read };
   kept.db.exec("DELETE FROM temp.design_issues");
   keep(kept.db, plans, digests, issues);
@@ -126,29 +126,18 @@ async function savedOnly(
       (isGone && expectedBy(plan).some((file) => !now.linked.has(file))),
   );
   let { read, captured } = on;
-  // Of a file that is not read whole it matters what else is captured with it.
-  const isSame =
-    !changed.length && !isGone && on.linked.size === now.linked.size;
-  if (!isSame && !captured.isWhole) return;
-  if (captured.failed.length) {
-    const failed = new Set(captured.failed);
-    const again = await sourceAttention(
-      sources,
-      plans.filter((plan) =>
-        [...linkedBy(plan), ...expectedBy(plan)].some((f) => failed.has(f)),
-      ),
-      signal,
-    );
-    if (again.captured?.failed.join("\n") !== captured.failed.join("\n"))
-      return;
-  }
   if (changed.length) {
     const found = await sourceAttention(sources, changed, signal);
-    if (!found.read || !found.captured?.isWhole) return;
-    const bytes = captured.bytes + found.captured.bytes;
-    if (bytes > attentionBytes) return;
+    if (!found.read || !found.captured) return;
     const newly = found.read,
       these = found.captured.files;
+    // Counted twice where both hold it: then all is judged anew the sooner.
+    const both: Captured = {
+      files: new Set([...captured.files, ...these]),
+      text: captured.text + found.captured.text,
+      bytes: captured.bytes + found.captured.bytes,
+    };
+    if (!hasRoom(both)) return;
     // Another by now than what the others were found by.
     if (
       Object.entries(newly).some(
@@ -179,12 +168,7 @@ async function savedOnly(
       )
         return;
     }
-    captured = {
-      files: new Set([...captured.files, ...more]),
-      bytes,
-      isWhole: true,
-      failed: [],
-    };
+    captured = both;
     read = { ...read, ...newly };
     // Not to be gone on from until all of it is written.
     kept.on = undefined;
