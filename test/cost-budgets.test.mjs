@@ -149,6 +149,36 @@ test("the maximum of a variable budget is not a lower bound on that budget", () 
     "op five() -> Unit cost calls exact 5; flow main(n: Nat) -> Unit bound n <= 10 budget calls <= n { call five(); }",
   );
   assert.notEqual(main(report).outcome, "established");
+  // An example is one that the flow can be given, or there is none.
+  for (const [says, example] of [
+    ["requires n != 7 budget calls <= 6", null],
+    ["requires n <= limit budget calls <= limit", null],
+    ["requires n * n < 40 budget calls <= 6", null],
+    ["requires n < limit budget calls <= 6", null],
+    ["requires n <= limit budget calls <= 6", "n = 7"],
+    ["requires limit <= n budget calls <= limit", "n = 7, limit = 0"],
+    ["requires n > 2 && ready budget calls <= 1", "n = 3"],
+    ["requires !ready budget calls <= limit", "n = 7, limit = 0"],
+    ["requires n > 7 budget calls <= 6", null],
+    ["requires n < 9 budget calls <= few", null],
+  ]) {
+    const { diagnostics } = main(
+      check(
+        `type Few = Nat in 8..9; op one() -> Unit cost calls exact 1; flow main(n: Nat, limit: Nat, few: Few, ready: Bool) -> Unit bound n <= 7 bound limit <= 7 ${says} { for i in n { call one(); } }`,
+      ),
+    );
+    const found = diagnostics.find(({ code }) => /^K00[26]$/.test(code));
+    assert.deepEqual(
+      [
+        found.code,
+        found.about.example?.inputs
+          .map(({ name, value }) => `${name} = ${value}`)
+          .join(", ") ?? null,
+      ],
+      [example ? "K002" : "K006", example],
+      says,
+    );
+  }
 });
 test("a pointwise symbolic budget can be proved without a numeric population bound", () => {
   const report = check(
