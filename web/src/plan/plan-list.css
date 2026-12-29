@@ -387,28 +387,38 @@
   .plan-list {
     overflow: visible;
   }
-  /* Two rows: which records, then the filter and what can be done. */
-  .tools:has(.plan-which) .tools-filter {
-    display: contents;
+  /* One row: which records, their filter as a sign, and a new one. The names
+     share what room there is; where it is short, "New" gives way. */
+  .tools:has(.plan-which),
+  .tools:has(.plan-which) > .tools-filter {
+    flex-wrap: nowrap;
+  }
+  .tools:has(.plan-which) > .tools-filter {
+    flex: 1 1 auto;
+    min-width: min-content;
+  }
+  .tools:has(.plan-which) > .tools-actions {
+    flex: 0 1 auto;
+    min-width: 44px;
   }
   .tools .plan-which {
-    flex: 1 0 100%;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 0;
   }
   .plan-which button {
-    flex: 1;
-    padding-inline: var(--space-2);
+    flex: 1 1 auto;
+    padding-inline: 3px;
   }
-  .tools:has(.plan-which) .search {
-    flex: 1 1 80px;
-    min-width: 80px;
-  }
-  .tools:has(.plan-which) .tools-actions {
-    flex-wrap: nowrap;
-    margin: 0;
+  .where-slot .segmented {
+    flex: 1 1 auto;
+    gap: 0;
   }
   .where-slot .segmented button {
+    flex: 1 1 auto;
+    max-width: 5.5rem;
     min-height: 44px;
-    padding-inline: var(--space-2);
+    padding-inline: 3px;
   }
   .plan-row-group {
     display: none;

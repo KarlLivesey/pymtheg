@@ -95,7 +95,7 @@ try {
   await expect(workspace).toHaveCSS("color", dark);
   await resize(page, { width: 390, height: 844 });
   await page.getByRole("link", { name: "Documents", exact: true }).click();
-  const actions = page.locator(".tools");
+  const actions = page.locator(".where, .tools");
   await actions.getByRole("button", { name: "More", exact: true }).click();
   await expect(
     actions.getByRole("menuitem", { name: "Add document", exact: true }),
@@ -143,25 +143,13 @@ try {
   await expect(page.locator(".architecture-revision-context")).toContainText(
     "Current saved version",
   );
-  // On a phone the actions of the documents and of the plan each keep one
-  // row, and the menu is reachable from the keyboard.
+  // On a phone the menu of the documents and of the plan is reachable from the
+  // keyboard, and has what there is no other place for.
   await resize(page, { width: 320, height: 844 });
   const more = actions.getByRole("button", { name: "More", exact: true });
-  const sameRow = async (name: string) => {
-    // Both of one moment: what stands above them can come in between.
-    const [action, menu] = await actions.evaluate((tools, name) => {
-      const top = (words: string) =>
-        [...tools.querySelectorAll("button")]
-          .find((b) => b.textContent.trim().startsWith(words))!
-          .getBoundingClientRect().top;
-      return [top(name), top("More")];
-    }, name);
-    assert.equal(action, menu, name);
-  };
-  await sameRow("New record");
   await more.press("Enter");
   await expect(
-    actions.getByRole("menuitem", { name: "History", exact: true }),
+    actions.getByRole("menuitem", { name: "New record", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();

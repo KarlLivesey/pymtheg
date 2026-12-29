@@ -305,6 +305,25 @@ try {
         }),
       );
   const widths = Array.from({ length: 57 }, (_, i) => 320 + i * 20);
+  /** The head's controls line by line, as they are seen, and its menus. */
+  const lines = (part: string) =>
+    page.evaluate((of) => {
+      const seen = [
+        ...document.querySelectorAll<HTMLElement>(
+          `${of} :is(button, select, input)`,
+        ),
+      ].filter((one) => one.getBoundingClientRect().width > 1);
+      const rows: { middle: number; names: string[] }[] = [];
+      for (const one of seen) {
+        const { top, height } = one.getBoundingClientRect(),
+          middle = top + height / 2,
+          name = one.ariaLabel ?? one.textContent.trim();
+        const row = rows.find((other) => Math.abs(other.middle - middle) < 8);
+        if (row) row.names.push(name);
+        else rows.push({ middle, names: [name] });
+      }
+      return rows.map(({ names }) => names);
+    }, part);
   /** With records in the plan the tools may take a second line. */
   const holds = async (width: number, hasRecords = false) => {
     await resize(page, { width, height: 844 });
@@ -330,7 +349,8 @@ try {
       return {
         whereHolds: within(where, ".where"),
         toolsHold: within(tools, ".tools"),
-        inOrder: tools.top >= where.bottom - 1,
+        // An empty plan has none on a phone: no row for one menu.
+        inOrder: !tools.height || tools.top >= where.bottom - 1,
         rows: where.height + tools.height,
         railBottom: box(".rail").bottom,
         places: [...document.querySelectorAll(".rail-places a")].every((el) => {
@@ -384,12 +404,51 @@ try {
     location.hash = "#view=plan";
   });
   await expect(page.locator(".architecture-detail")).toHaveCount(0);
-  for (const view of ["Map", "List"]) {
-    await page.getByRole("button", { name: view, exact: true }).click();
+  /** Widths where the row of tools goes to and fro. */
+  const toAndFro: number[] = [];
+  /** Few lines, none of them for one button, and one menu. */
+  const isTidy = async (width: number, isChosen: boolean) => {
+    // It has decided: where each answer changes what is measured, the row is
+    // another one in every frame.
+    const looks = await page.evaluate(async () => {
+      const seen = new Set<string>();
+      for (let i = 0; i < 4; i++) {
+        await new Promise(requestAnimationFrame);
+        const { inTwo, short } =
+          document.querySelector<HTMLElement>(".tools")!.dataset;
+        seen.add(`${inTwo} ${short}`);
+      }
+      return seen.size;
+    });
+    if (looks > 1) toAndFro.push(width);
+    const tools = await lines(".tools"),
+      all = [...(await lines(".where")), ...tools],
+      said = `${width}${isChosen ? ", filtered" : ""}: ${JSON.stringify(all)}`;
+    assert.ok(width > 700 ? tools.length <= 2 : all.length <= 2, said);
+    if (width >= 920 && !isChosen) assert.equal(tools.length, 1, said);
+    assert.ok(
+      tools.every((row) => row.length > 1),
+      said,
+    );
+    const names = all.flat();
+    assert.equal(names.filter((name) => /^More\b/.test(name)).length, 1, said);
+    for (const name of ["All", "Next", "Attention", "Built", "New record"])
+      assert.ok(names.includes(name), said);
+  };
+  for (const view of ["Map", "List", "List, filtered"]) {
+    const [place, isChosen] = [view.split(",")[0]!, view.includes(",")];
+    if (isChosen) {
+      await resize(page, { width: 1440, height: 844 });
+      await page.getByRole("button", { name: /^Filters/ }).click();
+      await page.getByLabel("Record type").selectOption("requirement");
+      await page.keyboard.press("Escape");
+    } else await page.getByRole("button", { name: place, exact: true }).click();
     for (const width of widths) {
       await resize(page, { width, height: 844 });
       assert.deepEqual(await covered(), [], `${view} at ${width}`);
+      if (place === "List") await isTidy(width, isChosen);
     }
+    assert.deepEqual(toAndFro, [], `${view}: the tools go to and fro`);
   }
   await resize(page, { width: 390, height: 844 });
   await page.screenshot({
@@ -409,6 +468,33 @@ try {
   await expect(page.locator(".where")).toContainText(longFile);
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(page.locator(".statusbar")).toContainText("completed");
+  // Its head has one menu too, and no line for one button.
+  for (const width of widths) {
+    await resize(page, { width, height: 844 });
+    const tools = await lines(".tools"),
+      all = [...(await lines(".where")), ...tools],
+      said = `A checked design at ${width}: ${JSON.stringify(all)}`;
+    assert.ok(tools.length <= (width > 700 ? 2 : 1), said);
+    assert.ok(
+      tools.every((row) => row.length > 1),
+      said,
+    );
+    assert.equal(
+      all.flat().filter((name) => /^More( ▾)?$/.test(name)).length,
+      1,
+      said,
+    );
+  }
+  // On a phone the results are shorter than their menu: all of it is there.
+  await resize(page, { width: 320, height: 844 });
+  await showSide(page, "Results");
+  await page.getByRole("button", { name: /^All results/ }).click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Compare" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await showSide(page, "Text");
+  await resize(page, { width: 1440, height: 900 });
   // The long file's finished check, as the workspace lists it (with the
   // symbols the entry list is made from).
   const real = await page.evaluate(async (file) => {

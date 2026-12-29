@@ -6,6 +6,7 @@ import { useState } from "react";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { ArchitectureExportDialog } from "./ArchitectureExportDialog";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
+import { Dots } from "./ui/Dots";
 import { Menu, type MenuAction } from "./ui/Menu";
 import { Slot } from "./Slots";
 import { usePhone } from "./useCompactArchitecture";
@@ -33,6 +34,7 @@ export function ArchitectureViewHeader({
   view,
   setView,
   onAsk,
+  isAsked,
   isNew,
   onNew,
 }: {
@@ -67,6 +69,8 @@ export function ArchitectureViewHeader({
   view: string;
   setView: (view: string) => void;
   onAsk: () => void;
+  /** One question is open, in the place of the list on a phone. */
+  isAsked: boolean;
 }) {
   const [review, setReview] = useState<"space" | { revision?: string }>();
   const phone = usePhone();
@@ -95,6 +99,85 @@ export function ArchitectureViewHeader({
     },
   ];
 
+  const isOfRecords = view !== "documents" && view !== "questions";
+  // Where a phone has nothing else in that row, it is in the menu.
+  const hasNew = isOfRecords && !empty && (!phone || view === "records");
+  // There and open to a press from the start: nothing moves, and no press is
+  // lost, when the plan comes. Its entries wait for it.
+  const more = (
+    <Menu
+      label={phone ? <Dots /> : "More"}
+      ariaLabel={phone ? "More" : undefined}
+      hasArrow={!phone}
+      className={phone ? "icon-button" : "button secondary in-bar"}
+      buttonRef={moreButton}
+      items={[
+        ...(isOfRecords && !hasNew
+          ? [
+              {
+                label: "New record",
+                disabled: !!planningActionHelp,
+                reason: waits && menuReason,
+                onSelect: onNew,
+              },
+            ]
+          : []),
+        ...(view === "documents" || (empty && view !== "questions")
+          ? documentActions
+              // The bar has room for the one.
+              .slice(0, view !== "documents" || phone || noDocuments ? 2 : 1)
+              .map((action) => ({ ...action, reason: waits && menuReason }))
+          : []),
+        ...(view === "documents" && !noDocuments
+          ? [
+              {
+                label: "Pymtheg\u2019s own files",
+                onSelect: () => onShowPart(ownFiles),
+              },
+              {
+                label: "Counts and imported sections",
+                onSelect: () => onShowPart(designCounts),
+              },
+            ]
+          : []),
+        {
+          label: "History",
+          disabled: !index,
+          onSelect: () => setView("changes"),
+        },
+        {
+          label: "Name current version",
+          reason: waits && menuReason,
+          disabled:
+            busy ||
+            planning ||
+            editing ||
+            !!draft.restored ||
+            index?.id !== activeRevision,
+          onSelect: () => {
+            setNaming(true);
+            setVersionName("");
+          },
+        },
+        {
+          label: "History space",
+          disabled: !index,
+          onSelect: () => setReview("space"),
+        },
+        {
+          label: "Export documents and records",
+          disabled: !index,
+          onSelect: () =>
+            setReview({ ...(index ? { revision: index.id } : {}) }),
+        },
+        {
+          label: "Export all history",
+          disabled: !index,
+          onSelect: () => setReview({}),
+        },
+      ]}
+    />
+  );
   return (
     <>
       <Slot name="actions">
@@ -112,13 +195,13 @@ export function ArchitectureViewHeader({
               {label}
             </SaveButton>
           ))}
-        {/* A phone has it in the first row, everywhere. */}
-        {view === "questions" && !phone && (
+        {/* A phone has it in the first row too, everywhere. */}
+        {view === "questions" && !(phone && isAsked) && (
           <SaveButton bar look="primary" onClick={onAsk}>
             Say something
           </SaveButton>
         )}
-        {view !== "documents" && view !== "questions" && !empty && (
+        {hasNew && (
           <SaveButton
             bar
             look={view === "versions" || isNew ? "secondary" : "primary"}
@@ -127,87 +210,21 @@ export function ArchitectureViewHeader({
               planningActionHelp ? "planning-action-help" : undefined
             }
             title={planningActionHelp || undefined}
+            aria-label={phone ? "New record" : undefined}
             onClick={onNew}
           >
-            New record
+            {phone ? (
+              <span className="short-label">
+                <span>+</span> <span>New</span>
+              </span>
+            ) : (
+              "New record"
+            )}
           </SaveButton>
         )}
-        {/* There and open to a press from the start: nothing moves, and no
-            press is lost, when the plan comes. Its entries wait for it. */}
-        <Menu
-          label="More"
-          className="button secondary in-bar"
-          buttonRef={moreButton}
-          items={[
-            ...(empty && view !== "documents" && view !== "questions"
-              ? [
-                  {
-                    label: "New record",
-                    disabled: !!planningActionHelp,
-                    reason: waits && menuReason,
-                    onSelect: onNew,
-                  },
-                ]
-              : []),
-            ...(view === "documents" || (empty && view !== "questions")
-              ? documentActions
-                  // The bar has room for the one.
-                  .slice(
-                    0,
-                    view !== "documents" || phone || noDocuments ? 2 : 1,
-                  )
-                  .map((action) => ({ ...action, reason: waits && menuReason }))
-              : []),
-            ...(view === "documents" && !noDocuments
-              ? [
-                  {
-                    label: "Pymtheg\u2019s own files",
-                    onSelect: () => onShowPart(ownFiles),
-                  },
-                  {
-                    label: "Counts and imported sections",
-                    onSelect: () => onShowPart(designCounts),
-                  },
-                ]
-              : []),
-            {
-              label: "History",
-              disabled: !index,
-              onSelect: () => setView("changes"),
-            },
-            {
-              label: "Name current version",
-              reason: waits && menuReason,
-              disabled:
-                busy ||
-                planning ||
-                editing ||
-                !!draft.restored ||
-                index?.id !== activeRevision,
-              onSelect: () => {
-                setNaming(true);
-                setVersionName("");
-              },
-            },
-            {
-              label: "History space",
-              disabled: !index,
-              onSelect: () => setReview("space"),
-            },
-            {
-              label: "Export documents and records",
-              disabled: !index,
-              onSelect: () =>
-                setReview({ ...(index ? { revision: index.id } : {}) }),
-            },
-            {
-              label: "Export all history",
-              disabled: !index,
-              onSelect: () => setReview({}),
-            },
-          ]}
-        />
+        {!phone && more}
       </Slot>
+      {phone && <Slot name="more">{more}</Slot>}
       {review === "space" ? (
         <HistorySpaceDialog
           activeRevision={activeRevision}
