@@ -15,6 +15,7 @@ import {
 } from "../language/ast.js";
 import {
   fieldPathType,
+  isOutcomeName,
   type ProjectIR,
   type Type,
 } from "../semantic/core-types.js";
@@ -148,6 +149,8 @@ export function expressionValue(
     case "literal":
       return e.value;
     case "name": {
+      // The frame still has the locals of blocks that have ended.
+      if (isOutcomeName(ir, e)) return { tag: e.name, value: null };
       if (Object.hasOwn(env, e.name)) return env[e.name]!;
       const t = ir.info.get(nodeKey(e.span))?.type;
       if (t?.kind === "nominal" || t?.kind === "result")

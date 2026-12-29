@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import {
   assignedNames,
+  boundNames,
   blocks,
   nodeKey,
   expressions,
@@ -125,6 +126,15 @@ function forget(
         : { ...unknown, bindingId: binding },
     );
   }
+}
+/** What a block has bound is gone where it ends: from there on its name can
+ * mean something else, as an outcome. */
+function afterBlocks(env: Facts, s: Stmt): Facts {
+  for (const name of boundNames([s])) {
+    forgetPaths(env, name);
+    env.delete(name);
+  }
+  return env;
 }
 /** Per local the body assigns: whether every assignment gives it a Nat. */
 function naturalAssignments(ir: ProjectIR, body: Stmt[]): Map<string, boolean> {
@@ -293,13 +303,13 @@ export function walk(
         (facts): facts is Facts => facts !== null,
       );
       if (!surviving.length) return null;
-      env = joinFacts(surviving);
+      env = afterBlocks(joinFacts(surviving), s);
     } else if (s.kind === "match") {
       env.set(conditionalPath, unknown);
       const all = s.arms.map((a) => walk(scope, a.body, new Map(env), cancel));
       const surviving = all.filter((facts): facts is Facts => facts !== null);
       if (all.length && !surviving.length) return null;
-      if (surviving.length) env = joinFacts(surviving);
+      if (surviving.length) env = afterBlocks(joinFacts(surviving), s);
     } else if (s.kind === "while") {
       // Any iteration sees unknown values for what the body assigns; the
       // loop continues only where its test is false.

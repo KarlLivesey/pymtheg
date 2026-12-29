@@ -282,6 +282,46 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
       .outcome,
     "counterexample",
   );
+  // Nor does a local of a block that has ended stand for an outcome of its
+  // name: the same design says the same, whatever the local is called.
+  const decided = async (inner, after) =>
+    Promise.all(
+      ["approved", "other"].map(async (name) => {
+        const { ir, report } = analyseFile("/tmp/decided.pym", () => {}, {
+          buffers: {
+            "/tmp/decided.pym": `type Decision = approved | declined; type Reply = Yes(Decision) | No;
+op ask() -> Reply; op same(a: Decision, b: Decision) -> Unit requires a == b;
+flow main(d: Decision) -> Unit { ${inner.replaceAll("NAME", name)} ${after} }`,
+          },
+        });
+        const verdicts = await run(ir, { entry: "main" });
+        return [
+          ...report.diagnostics.map(({ code }) => code),
+          ...verdicts
+            .filter(({ outcome }) => outcome === "counterexample")
+            .map(({ propertyId }) => propertyId.split("/").at(-1)),
+        ].join();
+      }),
+    );
+  for (const [inner, after, found] of [
+    [
+      "if d == declined { let NAME = d; assert d == NAME; }",
+      "assert d == approved;",
+      "assertionsHold",
+    ],
+    [
+      "call ask() as r; match r { Yes(NAME) => { assert NAME == d || d != NAME; } No => { } }",
+      "assert d == approved;",
+      "assertionsHold",
+    ],
+    // The check of what a call requires, where only one way goes on.
+    [
+      "if d == declined { let NAME = 1; let declined = 1; } else { return unit; }",
+      "call same(approved, declined);",
+      "C004,callContractsHold",
+    ],
+  ])
+    assert.deepEqual(await decided(inner, after), [found, found], inner);
 });
 test("state budget is named and unresolved, not a safety pass", async () => {
   const { ir } = analyseFile(file);
