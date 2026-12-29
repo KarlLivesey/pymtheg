@@ -514,7 +514,9 @@ try {
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
   // An earlier version is listed by its own titles, once they are read.
-  await document("# Told anew\n\nStart counting.\n");
+  await document(
+    "# Told anew\n\nStart counting.\n\n## R20 Export totals\n\nText.\n\n## R21 Import totals\n\nText.\n\n## R22 Check totals\n\nText.\n\n## R23 Sum totals\n\nText.\n\n## R24 Round totals\n\nText.\n\n",
+  );
   const listed = page
     .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "requirements.md" });
@@ -551,6 +553,7 @@ try {
   );
   await goTo(now + "&q=counting");
   await texts.isSent;
+  await expect(page.getByText("Searching the texts…")).toBeVisible();
   await expect(page.getByText("# Design")).toHaveCount(0);
   texts.release();
   await expect(listed).toContainText("# Told anew");
