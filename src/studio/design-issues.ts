@@ -8,8 +8,10 @@ import type { WorkIssue } from "../architecture/work.js";
 import { loadConfig } from "../project/config.js";
 import { hash, json } from "../shared/identity.js";
 import {
+  attentionBytes,
   designsMark,
   sourceAttention,
+  type Captured,
   type DesignsRead,
   type SourcePlans,
 } from "./service-source-attention.js";
@@ -22,8 +24,7 @@ export interface KeptDesignIssues {
     | {
         config: string | null;
         read: DesignsRead;
-        /** The files that were captured, by a connection or an import. */
-        captured: ReadonlySet<string>;
+        captured: Captured;
         /** The files that a connection names. */
         linked: ReadonlySet<string>;
       }
@@ -88,10 +89,10 @@ export async function designIssues(
     plans,
     signal,
   );
-  // What was not read whole is asked again, whatever it says.
+  // Near the most that is captured, what else there is decides what is said.
   if (!read || !captured) return { issues, read };
   kept.db.exec("DELETE FROM temp.design_issues");
-  keep(kept.db, plans, { digests, read, captured }, issues);
+  keep(kept.db, plans, digests, issues);
   kept.on = { config, read, captured, linked };
   return { issues, read };
 }
@@ -125,10 +126,29 @@ async function savedOnly(
       (isGone && expectedBy(plan).some((file) => !now.linked.has(file))),
   );
   let { read, captured } = on;
+  // Of a file that is not read whole it matters what else is captured with it.
+  const isSame =
+    !changed.length && !isGone && on.linked.size === now.linked.size;
+  if (!isSame && !captured.isWhole) return;
+  if (captured.failed.length) {
+    const failed = new Set(captured.failed);
+    const again = await sourceAttention(
+      sources,
+      plans.filter((plan) =>
+        [...linkedBy(plan), ...expectedBy(plan)].some((f) => failed.has(f)),
+      ),
+      signal,
+    );
+    if (again.captured?.failed.join("\n") !== captured.failed.join("\n"))
+      return;
+  }
   if (changed.length) {
     const found = await sourceAttention(sources, changed, signal);
-    if (!found.read || !found.captured) return;
-    const { read: newly, captured: these } = found;
+    if (!found.read || !found.captured?.isWhole) return;
+    const bytes = captured.bytes + found.captured.bytes;
+    if (bytes > attentionBytes) return;
+    const newly = found.read,
+      these = found.captured.files;
     // Another by now than what the others were found by.
     if (
       Object.entries(newly).some(
@@ -142,11 +162,12 @@ async function savedOnly(
         .flatMap(expectedBy)
         .some(
           (file) =>
-            !these.has(file) && (captured.has(file) || now.linked.has(file)),
+            !these.has(file) &&
+            (captured.files.has(file) || now.linked.has(file)),
         )
     )
       return;
-    const more = [...these].filter((file) => !captured.has(file));
+    const more = [...these].filter((file) => !captured.files.has(file));
     if (more.length) {
       const isNew = new Set(more),
         here = new Set(changed);
@@ -157,15 +178,17 @@ async function savedOnly(
         )
       )
         return;
-      captured = new Set([...captured, ...more]);
     }
+    captured = {
+      files: new Set([...captured.files, ...more]),
+      bytes,
+      isWhole: true,
+      failed: [],
+    };
     read = { ...read, ...newly };
-    keep(
-      db,
-      changed,
-      { digests: now.digests, read, captured: these },
-      found.issues,
-    );
+    // Not to be gone on from until all of it is written.
+    kept.on = undefined;
+    keep(db, changed, now.digests, found.issues);
   }
   // One that comes back is looked at again: the others may have changed.
   db.prepare(
@@ -183,11 +206,7 @@ async function savedOnly(
 function keep(
   db: Database,
   plans: SourcePlans,
-  by: {
-    digests: ReadonlyMap<Plan, string>;
-    read: DesignsRead;
-    captured: ReadonlySet<string>;
-  },
+  digests: ReadonlyMap<Plan, string>,
   issues: readonly WorkIssue[],
 ) {
   const of = new Map<string, WorkIssue[]>();
@@ -199,15 +218,10 @@ function keep(
   const put = db.prepare(
     "INSERT OR REPLACE INTO temp.design_issues VALUES (?, ?, ?)",
   );
-  for (const plan of plans) {
-    // There, and yet it could not be captured: that is tried again each time.
-    const isUnsure = linkedBy(plan).some(
-      (file) => !by.captured.has(file) && by.read[file] !== null,
-    );
+  for (const plan of plans)
     put.run(
       keyOf(plan),
-      isUnsure ? "" : by.digests.get(plan)!,
+      digests.get(plan)!,
       JSON.stringify(of.get(plan.entity.id) ?? []),
     );
-  }
 }

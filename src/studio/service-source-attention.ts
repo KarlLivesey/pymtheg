@@ -21,6 +21,19 @@ export const designsMark = (read: DesignsRead) =>
 
 /** The records connected with designs. */
 export type SourcePlans = Parameters<typeof sourcePlanningIssues>[0];
+/** What was captured to judge records by. */
+export interface Captured {
+  files: ReadonlySet<string>;
+  bytes: number;
+  /** Every file was read whole. Where one was not (its syntax, a circle of
+   * imports), what is said of it rests on what else was captured with it. */
+  isWhole: boolean;
+  /** Those that could not be captured. Nothing tells when they can be: they are
+   * to be tried again. */
+  failed: readonly string[];
+}
+/** The most that is captured to judge records by. */
+export const attentionBytes = 32 * 1024 * 1024;
 
 async function sourceAttentionCatalogue(
   sources: SourceCatalogues,
@@ -30,8 +43,8 @@ async function sourceAttentionCatalogue(
   catalogue: SourceCatalogue | { unavailable: string };
   /** None where it has to be asked again, whatever they are then. */
   read?: DesignsRead;
-  /** The files that were captured; none where there was no room for all. */
-  captured?: ReadonlySet<string> | undefined;
+  /** None where there was no room for all. */
+  captured?: Captured | undefined;
 }> {
   const project = await sources.host.project();
   const files = [
@@ -57,7 +70,9 @@ async function sourceAttentionCatalogue(
   const nameOf = (path: string) =>
     relative(sources.root, path).split(sep).join("/");
   const captured = new Set<string>();
+  const failed = new Set<string>();
   let retainedBytes = 0,
+    hasRoom = true,
     isWhole = true;
   // A previously captured import can disappear without being a direct link.
   // Check its identity separately; failure to load a root is not evidence that
@@ -78,11 +93,13 @@ async function sourceAttentionCatalogue(
     } catch (error) {
       if (error instanceof StudioError && error.status === 404)
         missing.add(file);
-      else
+      else {
+        failed.add(file);
         failures.set(
           file,
           error instanceof Error ? error.message : String(error),
         );
+      }
     }
   }
   const capture = async (batch: string[]): Promise<void> => {
@@ -95,11 +112,13 @@ async function sourceAttentionCatalogue(
       } catch (error) {
         if (error instanceof StudioError && error.status === 404)
           missing.add(file);
-        else
+        else {
+          failed.add(file);
           failures.set(
             file,
             error instanceof Error ? error.message : String(error),
           );
+        }
       }
     }
     if (!present.length) return;
@@ -124,8 +143,8 @@ async function sourceAttentionCatalogue(
       const bytes =
         Buffer.byteLength(json(additions)) +
         newEdges.reduce((total, [key]) => total + Buffer.byteLength(key), 0);
-      if (retainedBytes + bytes > 32 * 1024 * 1024) {
-        isWhole = false;
+      if (retainedBytes + bytes > attentionBytes) {
+        hasRoom = false;
         for (const file of present)
           failures.set(
             file,
@@ -152,22 +171,26 @@ async function sourceAttentionCatalogue(
         entries.set(entry.id, entry);
       }
       for (const [key, edge] of newEdges) dependencies.set(key, edge);
+      const before = failures.size;
       for (const file of catalogue.incompleteFiles)
         failures.set(file, "Source syntax is incomplete.");
       for (const diagnostic of catalogue.diagnostics)
         if (diagnostic.code !== "scope" && diagnostic.file !== ".")
           failures.set(diagnostic.file, diagnostic.message);
+      if (failures.size > before) isWhole = false;
     } catch (error) {
       signal.throwIfAborted();
       if (present.length > 1) {
         const middle = Math.floor(present.length / 2);
         await capture(present.slice(0, middle));
         await capture(present.slice(middle));
-      } else
+      } else {
+        failed.add(present[0]!);
         failures.set(
           present[0]!,
           error instanceof Error ? error.message : String(error),
         );
+      }
     }
   };
   for (let offset = 0; offset < files.length; offset += 32)
@@ -218,7 +241,18 @@ async function sourceAttentionCatalogue(
   for (const file of absent) read[file] ??= null;
   // Another while it was read: that is no way for it to be again.
   for (const file of unstable) read[file] = "unstable";
-  return { catalogue, read, captured: isWhole ? captured : undefined };
+  return {
+    catalogue,
+    read,
+    ...(hasRoom && {
+      captured: {
+        files: captured,
+        bytes: retainedBytes,
+        isWhole: isWhole && !failed.size,
+        failed: [...failed],
+      },
+    }),
+  };
 }
 export async function sourceAttention(
   sources: SourceCatalogues,
