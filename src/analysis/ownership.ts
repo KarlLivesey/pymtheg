@@ -36,6 +36,8 @@ interface Owned {
   mutable?: boolean;
   origin: Span;
   guard?: { result: string; tag: string };
+  /** The result it was taken out of: who gives that back, gives back this. */
+  from?: string;
   /** An owned `List<R>`: every element starts in R's initial state and is
    * settled one by one in a `for` loop over it, which consumes the list. */
   collection?: boolean;
@@ -45,12 +47,52 @@ interface Owned {
   element?: string;
 }
 type State = Map<string, Owned>;
+/** What a result holds, by a name of its own. */
+const takenOut = ({ guard, ...held }: Owned): Owned => ({
+  ...held,
+  ...(guard && { from: guard.result }),
+});
+/** The name is of something else from here on: what was taken out of a result
+ * of that name does not go with it. */
+function rebound(s: State, name: string | null): void {
+  for (const r of s.values()) if (name && r.from === name) delete r.from;
+}
+/** The name in the source: another key is that and where it was opened. */
+const nameOf = (key: string) => key.replace(/(:Ok)?(\0.*)?$/, "");
+const settled = (r: Owned) =>
+  r.borrow ||
+  obligationDischarged(r.states, r.resource.terminal, r.moved === "yes");
+/** What is still to be settled and has no name any more stays, under a key that
+ * is no name. */
+function setAside(s: State, key: string, held: Owned): void {
+  if (settled(held)) return;
+  // Nobody can ask any more whether the result holds it.
+  const r = { ...held };
+  delete r.guard;
+  const aside = `${key.split("\0")[0]}\0${r.origin.file}:${r.origin.start}`,
+    other = s.get(aside);
+  s.set(aside, other ? eitherOf(other, r) : r);
+}
+/** From here on the name is of this. */
+function put(s: State, name: string, held: Owned): void {
+  const old = s.get(name);
+  if (old) setAside(s, name, old);
+  s.set(name, held);
+}
+/** One of the two, and not known which. */
+const eitherOf = ({ from, ...a }: Owned, b: Owned): Owned => ({
+  ...a,
+  // Who has it now answers for the state in which it was handed on.
+  states: new Set([
+    ...(a.moved === "yes" && b.moved !== "yes" ? [] : a.states),
+    ...(b.moved === "yes" && a.moved !== "yes" ? [] : b.states),
+  ]),
+  moved: a.moved === b.moved ? a.moved : "maybe",
+  ...(from !== undefined && from === b.from && { from }),
+});
+const isSame = (a: Span, b: Span) => a.file === b.file && a.start === b.start;
 const clone = (s: State): State =>
   new Map([...s].map(([k, v]) => [k, { ...v, states: new Set(v.states) }]));
-function outerOnly(s: State | null, outer: Set<string>): State | null {
-  if (s) for (const name of s.keys()) if (!outer.has(name)) s.delete(name);
-  return s;
-}
 function sameState(a: State, b: State): boolean {
   if (a.size !== b.size) return false;
   for (const [name, x] of a) {
@@ -58,6 +100,7 @@ function sameState(a: State, b: State): boolean {
     if (
       !y ||
       x.moved !== y.moved ||
+      x.from !== y.from ||
       x.states.size !== y.states.size ||
       [...x.states].some((t) => !y.states.has(t))
     )
@@ -71,12 +114,11 @@ function join(a: State | null, b: State | null): State | null {
   const s = clone(a);
   for (const [name, v] of b) {
     const old = s.get(name);
-    if (!old) {
-      s.set(name, { ...v, moved: "maybe" });
-      continue;
-    }
-    for (const t of v.states) old.states.add(t);
-    if (old.moved !== v.moved) old.moved = "maybe";
+    // On the other way there is nothing to settle.
+    if (!old) s.set(name, v.moved === "yes" ? v : { ...v, moved: "maybe" });
+    // Two that only share a name: each answers for itself.
+    else if (!isSame(old.origin, v.origin)) setAside(s, name, v);
+    else s.set(name, eitherOf(old, v));
   }
   return s;
 }
@@ -138,8 +180,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
     ): LeftOpen => ({
       kind: "left-open",
       // What a result holds goes by the name of the result.
-      name: name.replace(/:Ok$/, ""),
-      ...(name.endsWith(":Ok") && { inResult: true }),
+      name: nameOf(name),
+      ...(/:Ok(\0|$)/.test(name) && { inResult: true }),
       resource: r.resource.name,
       within: d.name,
       isSome: !!r.collection,
@@ -208,7 +250,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           )
             emit(
               "O004",
-              `${kind} may leave ${r.collection ? "elements of " : ""}${name} unsettled in ${unfinished.join("|")}`,
+              `${kind} may leave ${r.collection ? "elements of " : ""}${name.split("\0")[0]} unsettled in ${unfinished.join("|")}`,
               span,
               [r.origin],
               "error",
@@ -232,10 +274,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
         if (r.guard) {
           const alias = aliases.get(r.guard.result);
           if (alias) {
-            const copy = { ...r };
-            delete copy.guard;
             cancelled.delete(key);
-            cancelled.set(alias, copy);
+            put(cancelled, alias, takenOut(r));
           }
         }
       const after = walk(d.cancel, cancelled, true);
@@ -250,6 +290,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
         const state: State = current;
         if (!inCancel) cancel(state, s.span);
         for (const e of expressions(s)) checkExpr(e, state);
+        if ("binding" in s) rebound(state, s.binding);
+        else if ("name" in s) rebound(state, s.name);
         switch (s.kind) {
           case "own": {
             used = true;
@@ -270,7 +312,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                   `Owned identity ${s.name} cannot be rebound`,
                   s.span,
                 );
-              state.set(s.name, {
+              put(state, s.name, {
                 resource,
                 states: new Set([resource.initial]),
                 moved: "no",
@@ -484,7 +526,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                   },
                 );
               else
-                state.set(returned.wrapped ? s.binding + ":Ok" : s.binding, {
+                put(state, returned.wrapped ? s.binding + ":Ok" : s.binding, {
                   resource: returned.resource,
                   states: new Set([returned.resource.initial]),
                   moved: "no",
@@ -612,14 +654,13 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             let merged: State | null = null;
             for (const arm of s.arms) {
               const branch = clone(state);
+              rebound(branch, arm.binding);
               if (s.expr.kind === "name") {
                 for (const [key, r] of [...branch])
                   if (r.guard?.result === s.expr.name) {
                     branch.delete(key);
                     if (r.guard.tag === arm.tag && arm.binding) {
-                      const copy = { ...r };
-                      delete copy.guard;
-                      branch.set(arm.binding, copy);
+                      put(branch, arm.binding, takenOut(r));
                     }
                   }
               }
@@ -669,17 +710,27 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             const enter = (e: State): State => {
               if (!element || s.kind !== "for") return e;
               const withElement = clone(e);
-              withElement.set(s.name, {
+              put(withElement, s.name, {
                 ...element,
                 states: new Set(element.states),
               });
               return withElement;
             };
             const outer = new Set(state.keys());
+            // Also what was there before and has lost its name meanwhile.
+            const isOuter = (key: string, { origin }: Owned) =>
+              outer.has(key) ||
+              (key.includes("\0") &&
+                (origin.start < s.span.start || origin.start >= s.span.end));
+            const outerOnly = (after: State | null): State | null => {
+              for (const [key, r] of after ?? [])
+                if (!isOuter(key, r)) after!.delete(key);
+              return after;
+            };
             const height =
               1 +
               [...state.values()].reduce(
-                (n, r) => n + r.resource.states.length + 1,
+                (n, r) => n + r.resource.states.length + 2,
                 0,
               );
             // One iteration from `from`: findings are reported, a body-local
@@ -690,7 +741,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               if (after)
                 for (const [name, r] of after)
                   if (
-                    !outer.has(name) &&
+                    !isOuter(name, r) &&
                     !r.borrow &&
                     !obligationDischarged(
                       r.states,
@@ -700,13 +751,13 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                   )
                     emit(
                       "O004",
-                      `Iteration may leave ${name} unsettled`,
+                      `Iteration may leave ${name.split("\0")[0]} unsettled`,
                       s.span,
                       [r.origin],
                       "error",
                       leftOpen(name, r, { exit: "round" }),
                     );
-              return outerOnly(after, outer);
+              return outerOnly(after);
             };
             // Every later iteration starts from the join of `from` and the
             // states earlier iterations leave behind. The domain is finite
@@ -719,7 +770,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                 quiet++;
                 const next = join(
                   entry,
-                  outerOnly(walk(s.body, enter(entry), inCancel), outer),
+                  outerOnly(walk(s.body, enter(entry), inCancel)),
                 );
                 quiet--;
                 if (!next || sameState(next, entry)) break;
@@ -788,18 +839,22 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             for (const [key, r] of [...state])
               if (r.guard && r.guard.result === result) {
                 state.delete(key);
-                const copy = { ...r };
-                delete copy.guard;
-                state.set(s.name, copy);
+                put(state, s.name, takenOut(r));
               }
             break;
           }
           case "return":
           case "propagate": {
             const mark = (e: Expr): void => {
-              if (e.kind === "name") {
-                const r = state.get(e.name);
-                if (r) {
+              if (e.kind === "name")
+                for (const [key, r] of state) {
+                  // Itself, or a result, and with it what it holds.
+                  if (
+                    key !== e.name &&
+                    r.guard?.result !== e.name &&
+                    r.from !== e.name
+                  )
+                    continue;
                   if (r.borrow)
                     emit(
                       "O005",
@@ -809,7 +864,6 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                     );
                   else r.moved = "yes";
                 }
-              }
               if (e.kind === "call" && !ir.info.get(nodeKey(e.span))?.target)
                 for (const a of e.args) mark(a.expr);
             };
