@@ -8,7 +8,7 @@ import { object, type Detail } from "../ArchitectureViewData";
 import { RecordTitle } from "../RecordTitle";
 import { proseSummary, TextBody } from "../TextGist";
 import { StateMark } from "../ui/StateMark";
-import { saysOnlyWhence, shownState } from "../ui/state";
+import { saysOnlyWhence, shownDesignState, shownState } from "../ui/state";
 import { DefinedTwice } from "./DefinedTwice";
 import { Few } from "./Few";
 import { Named, tellApart } from "./Named";
@@ -129,10 +129,10 @@ export function DesignRecord({
       )}
       {!saysOnlyWhence(status) && (
         <p className="record-state">
-          <StateMark state={shownState(status)} />
-          {data.status === status && (
-            <small className="muted"> as it says itself</small>
-          )}
+          <StateMark state={shownDesignState(status)}>
+            {shownState(status).word +
+              (data.status === status ? ", as it says itself" : "")}
+          </StateMark>
         </p>
       )}
       <RecordIssues read={issues} onOpenCopy={onOpenCopy} />

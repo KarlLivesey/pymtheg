@@ -3341,6 +3341,35 @@ test("a planning record shows its requirement links to code and their state afte
       withCode.code,
       (await ok("architecture/code-links?record=" + withCode.id)).links[0].path,
     );
+    // That a design calls itself accepted is not what the plan has done: it is
+    // in the list, and neither in "Built", whose groups stay, nor counted.
+    const done = async () => {
+      const built = await ok("architecture/plan-list?view=built&limit=1000"),
+        next = await ok("architecture/plan-list?view=next&withRoof=1");
+      return [built.total, built.sections, next.version, next.roof.counts];
+    };
+    const doneByPlan = await done();
+    assert.ok(doneByPlan[0] && doneByPlan[1]);
+    await ok("architecture/import", {
+      label: "A design",
+      documents: [
+        {
+          path: "claims.json",
+          text: JSON.stringify({
+            types: {},
+            functions: [
+              { id: "claims", name: "claims", owner: "x", status: "accepted" },
+            ],
+          }),
+        },
+      ],
+    });
+    assert.equal(
+      (await ok("architecture/plan-list?view=all&kind=function&state=accepted"))
+        .items[0].name,
+      "claims",
+    );
+    assert.deepEqual(await done(), doneByPlan);
     await ok("questions/answer", {
       by: "Sam",
       question: saved.question,

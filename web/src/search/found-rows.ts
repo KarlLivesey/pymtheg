@@ -12,7 +12,7 @@ import type {
 import type { Findable } from "../../../src/shared/search-match";
 import type { Address } from "../address";
 import { basename } from "../app-helpers";
-import { shownItemState, type ShownState } from "../ui/state";
+import { shownRecordState, type ShownState } from "../ui/state";
 
 export type RowKind = SearchedKind | "commands";
 
@@ -72,7 +72,7 @@ export function recordRow({
     ...(ticket ? { path: ticket } : {}),
     ...(exact ? { exact } : {}),
     text: ticket ? `Ticket ${ticket}` : text,
-    ...(status ? { state: shownItemState(status, kind) } : {}),
+    ...(status ? { state: shownRecordState(id, status, kind) } : {}),
     opens: { address: { view: "plan", record: id } },
   };
 }

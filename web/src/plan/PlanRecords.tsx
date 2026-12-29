@@ -27,6 +27,8 @@ import { versionName } from "../../../src/shared/project-sentence";
 import type { IsYours, SaidWaits } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
 import { WhileUnread } from "../StudioAway";
+import { alikeStates } from "../ui/state";
+import { isFocusFree } from "../free-focus";
 
 const noFilters = {
   query: "",
@@ -98,10 +100,15 @@ export function PlanRecords({
   // What was next or built in an earlier version is not kept.
   const notKept = past && !pastViews.includes(filters.view);
   const [start] = useState(() => placeLeft(filters)?.top ?? 0);
+  // Only a page of all records says who owns them and how they stand.
+  const [offer, setOffer] = useState<
+    Pick<Answer, "revision" | "owners" | "statuses" | "groups">
+  >({ revision, owners: [], statuses: [], groups: [] });
   const listing = usePlanList(
     past ? revision : "",
     !notKept,
     filters,
+    filters.state ? alikeStates(filters.state, offer.statuses) : [],
     `${changes} ${revision}`,
     start,
   );
@@ -111,10 +118,6 @@ export function PlanRecords({
   );
   const { listing: shown, own } = listing;
   const head = shown?.head;
-  // Only a page of all records says who owns them and how they stand.
-  const [offer, setOffer] = useState<
-    Pick<Answer, "revision" | "owners" | "statuses" | "groups">
-  >({ revision, owners: [], statuses: [], groups: [] });
   if (
     head &&
     (head.view === "all" || head.view === "built") &&
@@ -156,9 +159,10 @@ export function PlanRecords({
   const leave = toMap ?? onClose;
   useLayoutEffect(() => {
     const list = back.current?.parentElement?.querySelector(".plan-list");
-    // It may be in the record already, where one goes on writing.
-    if (document.activeElement?.closest(".architecture-detail")) return;
-    if (isOpen && !list?.getClientRects().length) back.current?.focus();
+    const button = back.current;
+    if (!isOpen || !button || list?.getClientRects().length) return;
+    // Someone may be writing already, in the record or above it.
+    if (isFocusFree(button)) button.focus();
   }, [isOpen]);
   // From one record to another, forwards or back, the focus goes along where
   // it was on what is gone.
@@ -237,6 +241,7 @@ export function PlanRecords({
         wentBack={wentBack}
         isYours={isYours}
         saidWaits={saidWaits}
+        isFormOpen={!offers}
         version={head?.sectionsOf ? versionName(head.sectionsOf) : ""}
         owned={offer.owners.some(([name]) => name !== "unassigned")}
         onOpen={onOpen}

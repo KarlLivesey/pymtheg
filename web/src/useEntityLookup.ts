@@ -36,9 +36,19 @@ export const lookupEntity = async (
 ) =>
   (await askEntities(revision, id, signal)).find((entity) => entity.id === id);
 
-/** Whether more than one was given this ID, so that none has it alone. */
-export const isThereTwice = async (revision: string, id: string) =>
-  (await askEntities(revision, id)).some((entity) => entity.conflictOf === id);
+/** Whether one has this ID, none, or several that were given it, so that none
+ * of them has it alone. */
+export async function whoHas(
+  revision: string,
+  id: string,
+): Promise<"one" | "several" | "none"> {
+  const found = await askEntities(revision, id);
+  return found.some((entity) => entity.id === id)
+    ? "one"
+    : found.some((entity) => entity.conflictOf === id)
+      ? "several"
+      : "none";
+}
 
 export function useEntityLookup(revision: string | undefined): EntityLookup {
   const [found, setFound] = useState<{

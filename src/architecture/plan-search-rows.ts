@@ -28,6 +28,8 @@ export interface RecordsAsk {
   state?: string | undefined;
   /** Only these shown statuses. */
   states?: readonly string[] | undefined;
+  /** Only records of a plan: what a design says of its own is left out. */
+  ofPlan?: boolean | undefined;
   /** Only the records in this group of a version. */
   group?: { version: string; name: string; has: (id: string) => boolean };
   /** Sections of documents are left out unless they are the kind asked. */
@@ -112,6 +114,7 @@ export function recordMatches(
         (ask.sections !== false || e.kind !== "heading")) &&
     (!ask.state || status === ask.state) &&
     (!ask.states || ask.states.includes(status)) &&
+    (!ask.ofPlan || e.id.startsWith("plan:")) &&
     (!ask.group || ask.group.has(e.id)) &&
     (!ask.conflicts || !!e.conflictOf) &&
     (!ask.query || matchesText(e, status, ask.query))

@@ -162,8 +162,21 @@ try {
   await page.keyboard.press("/");
   const filter = page.getByLabel("Search architecture");
   await expect(filter).toBeFocused();
+  // The rows stay, paler, until those of the words are there.
+  const lists = "**/api/architecture/plan-list?*",
+    answer = Promise.withResolvers();
+  await page.route(lists, async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
   await page.keyboard.type("first g h");
   await expect(page).toHaveURL(/#view=plan&q=first\+g\+h$/);
+  await expect(
+    page.locator('[data-old="text"]').getByText("Second record"),
+  ).toBeVisible();
+  answer.resolve();
+  await expect(row("Second record")).toHaveCount(0);
+  await page.unroute(lists);
   await filter.fill("first");
   await expect(page).toHaveURL(/#view=plan&q=first$/);
   await expect(row("Second record")).toHaveCount(0);

@@ -16,7 +16,7 @@ import { readAddress } from "../address";
 import { recordId } from "../display";
 import { isPlainKey, pageStep } from "../search-keys";
 import { QuestionSign } from "../questions/QuestionSign";
-import { drifted, shownItemState, waitsForYou } from "../ui/state";
+import { drifted, shownRecordState, waitsForYou } from "../ui/state";
 import { listLines, type NamedGroup } from "./list-lines";
 import type { IsYours, SaidWaits } from "./slates";
 import { StateMark } from "../ui/StateMark";
@@ -55,6 +55,7 @@ export function PlanList({
   owned,
   isYours,
   saidWaits,
+  isFormOpen,
   version,
   children,
 }: {
@@ -80,6 +81,8 @@ export function PlanList({
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
   saidWaits: SaidWaits;
+  /** One writes above the list. */
+  isFormOpen: boolean;
   /** What the open version is called. */
   version: string;
   /** Below the lines. */
@@ -111,7 +114,15 @@ export function PlanList({
   // The line follows its record, so that its neighbour is known if it goes.
   if (at.index !== active && at.id !== undefined && row(active)?.id === at.id)
     setAt({ index: active, id: at.id });
-  const { from, to, reveal, begin, note, comeBack } = useRowsInView(
+  const {
+    from,
+    to,
+    first: firstSeen,
+    reveal,
+    begin,
+    note,
+    comeBack,
+  } = useRowsInView(
     list,
     total,
     places,
@@ -123,14 +134,18 @@ export function PlanList({
     // Forward: the address has the record already, the list is still there.
     () => selected === undefined && !!readAddress(location.hash)?.record,
   );
+  // Scrolled away from, that line is not drawn: Tab comes to one that is seen,
+  // or it would pass by them all.
+  const tabStop = active >= from && active <= to ? active : firstSeen;
   const arrivePlace = useEffectEvent(() => {
-    if (left && !settled.current) begin(left.top);
+    // Not from under someone who writes: it is taken once they are done.
+    if (left && !settled.current && !begin(left.top)) return;
     settled.current = true;
     placeShown();
   });
   useLayoutEffect(() => {
     if (own) arrivePlace();
-  }, [own]);
+  }, [own, isFormOpen]);
   // The line the focus is on its way to: it may have to be read first.
   const wanted = useRef<number | null>(null);
   // Beside the list the open record follows once one rests on a line: the
@@ -294,7 +309,7 @@ export function PlanList({
           <button
             type="button"
             className="plan-row"
-            tabIndex={index === active ? 0 : -1}
+            tabIndex={index === tabStop ? 0 : -1}
             aria-current={selected === record.id ? "true" : undefined}
             onFocus={() => {
               focused.current = true;
@@ -433,7 +448,7 @@ function Line({
     gist,
     waitsForAnswers,
   } = record;
-  const plain = shownItemState(status, kind);
+  const plain = shownRecordState(id, status, kind);
   const state = waitsForAnswers?.some(isYours)
     ? waitsForYou
     : trouble?.drift
