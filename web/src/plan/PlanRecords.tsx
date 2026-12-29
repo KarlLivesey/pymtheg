@@ -28,7 +28,7 @@ import type { IsYours, SaidWaits } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
 import { WhileUnread } from "../StudioAway";
 import { alikeStates } from "../ui/state";
-import { isWritingInForm } from "./writing-in-form";
+import { isFocusFree } from "../free-focus";
 
 const noFilters = {
   query: "",
@@ -159,10 +159,10 @@ export function PlanRecords({
   const leave = toMap ?? onClose;
   useLayoutEffect(() => {
     const list = back.current?.parentElement?.querySelector(".plan-list");
-    // It may be in the record already, where one goes on writing.
-    if (document.activeElement?.closest(".architecture-detail")) return;
-    if (isWritingInForm()) return;
-    if (isOpen && !list?.getClientRects().length) back.current?.focus();
+    const button = back.current;
+    if (!isOpen || !button || list?.getClientRects().length) return;
+    // Someone may be writing already, in the record or above it.
+    if (isFocusFree(button)) button.focus();
   }, [isOpen]);
   // From one record to another, forwards or back, the focus goes along where
   // it was on what is gone.
@@ -241,6 +241,7 @@ export function PlanRecords({
         wentBack={wentBack}
         isYours={isYours}
         saidWaits={saidWaits}
+        isFormOpen={!offers}
         version={head?.sectionsOf ? versionName(head.sectionsOf) : ""}
         owned={offer.owners.some(([name]) => name !== "unassigned")}
         onOpen={onOpen}

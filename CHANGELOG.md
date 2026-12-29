@@ -1,5 +1,31 @@
 # Changes
 
+## 0.9.31
+
+You write a document in the place where you read it. Records that come from a design speak in plain words, and "Built" lists only what your plan has done.
+
+Upgrading from 0.9.30 does not change your planning database, and your code is not indexed again.
+
+### What's new
+
+- "Edit" and "Add document" open the text in the place where the document is read. Ctrl+S saves, and you read on in it. You no longer name each revision: it is called after the document (#2931).
+- If you keep typing while Studio saves, the editor stays open with your words. Save again to keep them. If you go to another document meanwhile, you stay there (#2931).
+- If a document already has the path you chose, "Add document" asks for another one. It no longer offers to replace the document; to change it, open it and press "Edit" (#2931).
+- The page of a record from a design has the headings of any other record's page, such as "Connected with" and "Needed by". Lists of connections that are empty are left out. "Everything in the design" shows the full record (#2930).
+- In the list, "from a design" stands for "unspecified", "imported contract" and "imported unverified" (#2930).
+- Where a design calls its own function accepted, the list and the search say "accepted, it says", with a half-filled mark (#2932).
+- The filter by status has each label once. For example, "under-review" and "under_review" both appear as "under review" (#2930, #2932).
+- The Guide says what each place in Studio is for and explains the four most common marks. The keys are under "All keys". What a check does not prove now stands where you read its result (#2930).
+- On the map, "Say what it is" opens a module or a function that has no description yet, ready for you to write one (#2930).
+
+### Fixes
+
+- "Built" lists what your plan has done. Before, a function that an imported design calls accepted, implemented or reviewed was listed there too, and the list lost its groups (#2932).
+- If you open a record by an ID that several records have, Studio says so, and "Show them" lists them. Before, it said that the record was not found, or closed its page if it was open (#2930).
+- "Edit module" and "Edit function" on the map go on with a title that was refused or not finished. Before, they replaced your words with the saved title (#2930).
+- If you go on with a draft before the plan has loaded, the form stays in view and keeps the focus (#2932).
+- On a phone, a long message at the bottom no longer covers the buttons at the end of the page, and the open filter stays inside the window (#2931, #2930).
+
 ## 0.9.30
 
 Everything about a record is changed on its own page now. Documents are listed by their titles, empty pages say what comes there and offer a first step, and "Attention" notices when a design changes.
