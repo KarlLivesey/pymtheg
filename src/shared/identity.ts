@@ -35,41 +35,52 @@ export interface Span {
   start: number;
   end: number;
 }
-/** What a finding is about, as data: what a person reads is made of it
- * (reporting/explain-about.ts). The message is for agents and other tools and
- * is never taken apart for its names. */
-export type FindingAbout =
-  | {
-      kind: "repeated-call";
-      calls: string;
-      /** How often it stands there with the same input. */
-      places: number;
-      /** It stands in a loop, which goes round so often at most, where that is
-       * known. */
-      loop?: { atMost?: number };
-      /** What it is given and what it reads stay the same. */
-      isSame: boolean;
-    }
-  | {
-      kind: "broken-rule";
-      rule: string;
-      /** What happened before, the last one last, and whether no way there is
-       * shorter. */
-      events: string[];
-      isShortest: boolean;
-      /** What the rule speaks of, as it is then. */
-      then: { name: string; value: string | boolean }[];
-    }
-  | {
-      kind: "not-tried";
-      name: string;
-      /** The operation that works outside of the design, a kind of statement,
-       * or the reason in words. */
-      because:
-        | { operation: string }
-        | { statement: string }
-        | { reason: string };
-    };
+/** What a finding is about, as data, by its code: what a person reads is made
+ * of it (reporting/explain-about.ts). It holds only what the finder knows, each
+ * part true wherever it is given; what is not known is left out. The message is
+ * for agents and other tools and is never taken apart for its names. */
+interface AboutByCode {
+  W001: {
+    kind: "repeated-call";
+    calls: string;
+    /** In how many places the flow writes it in the same words. */
+    places: number;
+    /** One of them stands in a loop, and is reached in every round of it. */
+    loop?: { eachRound: boolean };
+    /** The most times that all the places together can ask in one run, where
+     * loops make it more than one for each. */
+    atMost?: number;
+    /** It is given the same and answers the same, each time. */
+    isSame: boolean;
+  };
+  B010: {
+    kind: "broken-rule";
+    rule: string;
+    /** No way there has fewer steps. The steps are the finding's path. */
+    isShortest: boolean;
+    /** What the rule speaks of, as it is then and as the design writes it. */
+    then: { name: string; value: string | boolean }[];
+  };
+  B018:
+    | {
+        kind: "not-tried";
+        name: string;
+        /** The operation that works outside of the design, or the reason in
+         * words. */
+        because: { operation: string } | { reason: string };
+      }
+    | {
+        kind: "stops-at";
+        name: string;
+        /** The kind of statement that cannot be tried out. */
+        statement: string;
+      };
+}
+export type FindingAbout = AboutByCode[keyof AboutByCode];
+/** What a finding of this code can be about: nothing for a code without. */
+type AboutFor<C extends string> = C extends keyof AboutByCode
+  ? AboutByCode[C]
+  : never;
 export interface Finding {
   code: string;
   severity: "error" | "warning" | "info";
@@ -79,14 +90,14 @@ export interface Finding {
   path: string[];
   about?: FindingAbout;
 }
-export function finding(
-  code: string,
+export function finding<C extends string>(
+  code: C,
   message: string,
   span: Span,
   severity: Finding["severity"] = "error",
   related: Span[] = [],
   path: string[] = [],
-  about?: FindingAbout,
+  about?: AboutFor<C>,
 ): Finding {
   const seen = new Set<string>();
   return {

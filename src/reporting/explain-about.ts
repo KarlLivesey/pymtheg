@@ -21,45 +21,43 @@ const listed = (words: readonly string[]) =>
     ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
     : (words[0] ?? "");
 
+const inWords = ["two", "three", "four", "five"];
 function repeatedCall({
   calls,
   places,
   loop,
+  atMost,
   isSame,
 }: AboutOf<"repeated-call">): Said {
-  if (!loop)
-    return {
-      title: `${calls} is asked for ${places === 2 ? "twice" : `${places.toLocaleString("en")} times`} with the same input`,
-      why: isSame
-        ? "Nothing changes between, and the design says that the answer stays the same."
-        : "Something can change between, so each of them may be needed.",
-      nextStep: isSame
-        ? "Ask once and keep the answer."
-        : "Look whether the first answer still holds at the second.",
-    };
+  const one = places === 1;
   const most =
-    loop.atMost === undefined
+    atMost === undefined
       ? ""
-      : `, up to ${many(loop.atMost, "time", "times")}`;
+      : `, up to ${many(atMost, "time", "times")}${one ? "" : " in all"}`;
+  const where = !one
+    ? `in ${inWords[places - 2] ?? places.toLocaleString("en")} places in the same words`
+    : loop?.eachRound
+      ? "again each time round"
+      : "in a loop";
   return {
-    title: `${calls} is asked for again each time round${most}`,
+    title: `${calls} is asked for ${where}${most}`,
     why: isSame
-      ? "What it is given does not change from round to round, and the design says that the answer stays the same."
-      : "What it is given, or what it answers, can change from round to round.",
+      ? "It is given the same each time, and the design says that the answer to the same stays the same."
+      : "The check does not know whether its answers can differ.",
     nextStep: isSame
-      ? "Ask once before the loop and keep the answer."
-      : "Look whether each round needs an answer of its own.",
+      ? one
+        ? "Ask once, outside of the loop, and keep the answer."
+        : "Where more than one of them is reached, ask once and keep the answer."
+      : "Look whether one answer would do.",
   };
 }
 
 /** With more the title would be a table. */
 const mostValues = 3;
-function brokenRule({
-  rule,
-  events,
-  isShortest,
-  then,
-}: AboutOf<"broken-rule">): Said {
+function brokenRule(
+  { rule, isShortest, then }: AboutOf<"broken-rule">,
+  events: readonly string[],
+): Said {
   const last = events.at(-1);
   const values = then
     .slice(0, mostValues)
@@ -87,32 +85,40 @@ function notTried({ name, because }: AboutOf<"not-tried">): Said {
       why: `It uses ${because.operation}, which works outside of the design, and nothing says what can happen meanwhile.`,
       nextStep: `If nothing can happen meanwhile, write atomic at ${because.operation}. Else describe what can, with a protocol.`,
     };
-  if ("reason" in because)
-    return {
-      title,
-      why: `${because.reason.replace(/\.$/, "")}.`,
-      nextStep: "Mend that, then try it out.",
-    };
-  return because.statement === "unknown"
+  return {
+    title,
+    why: `${because.reason.replace(/\.$/, "")}.`,
+    nextStep: "Mend that, then try it out.",
+  };
+}
+
+function stopsAt({ name, statement }: AboutOf<"stops-at">): Said {
+  return statement === "unknown"
     ? {
-        title,
-        why: "Something in it is still to decide.",
+        title: `Where ${name} comes to what is still to decide, trying it out stops`,
+        why: "Nobody has said yet what happens there.",
         nextStep: "Decide it, then try it out.",
       }
     : {
-        title,
-        why: `It has a step that cannot be tried out yet: ${because.statement}.`,
-        nextStep: "All else in it is checked. Look at this step yourself.",
+        title: `Where ${name} comes to ${statement}, trying it out stops`,
+        why: `Trying a design out cannot do ${statement} yet.`,
+        nextStep: "Look at this step yourself.",
       };
 }
 
-export function saidOfAbout(about: FindingAbout): Said {
+/** `path` is the finding's: the steps that lead there. */
+export function saidOfAbout(
+  about: FindingAbout,
+  path: readonly string[],
+): Said {
   switch (about.kind) {
     case "repeated-call":
       return repeatedCall(about);
     case "broken-rule":
-      return brokenRule(about);
+      return brokenRule(about, path);
     case "not-tried":
       return notTried(about);
+    case "stops-at":
+      return stopsAt(about);
   }
 }

@@ -161,6 +161,129 @@
         }
       }
     },
+    "about": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "calls", "places", "isSame"],
+          "properties": {
+            "kind": {
+              "const": "repeated-call"
+            },
+            "calls": {
+              "type": "string"
+            },
+            "places": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "isSame": {
+              "type": "boolean"
+            },
+            "loop": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["eachRound"],
+              "properties": {
+                "eachRound": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "atMost": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "rule", "isShortest", "then"],
+          "properties": {
+            "kind": {
+              "const": "broken-rule"
+            },
+            "rule": {
+              "type": "string"
+            },
+            "isShortest": {
+              "type": "boolean"
+            },
+            "then": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "value"],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "anyOf": [{ "type": "string" }, { "type": "boolean" }]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "because"],
+          "properties": {
+            "kind": {
+              "const": "not-tried"
+            },
+            "name": {
+              "type": "string"
+            },
+            "because": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["operation"],
+                  "properties": {
+                    "operation": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["reason"],
+                  "properties": {
+                    "reason": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "statement"],
+          "properties": {
+            "kind": {
+              "const": "stops-at"
+            },
+            "name": {
+              "type": "string"
+            },
+            "statement": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
     "finding": {
       "type": "object",
       "required": ["code", "severity", "message", "span", "related", "path"],
@@ -190,13 +313,7 @@
           }
         },
         "about": {
-          "type": "object",
-          "required": ["kind"],
-          "properties": {
-            "kind": {
-              "type": "string"
-            }
-          }
+          "$ref": "#/definitions/about"
         }
       }
     },

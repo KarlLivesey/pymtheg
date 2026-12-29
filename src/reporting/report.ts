@@ -258,9 +258,9 @@ function flowLoweringNotes(
             [d.span],
             [d.name],
             {
-              kind: "not-tried",
+              kind: "stops-at",
               name: d.name,
-              because: { statement: s.kind },
+              statement: s.kind,
             },
           ),
         );

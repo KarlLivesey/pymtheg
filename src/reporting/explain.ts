@@ -213,7 +213,7 @@ export function findingPresenter(
         nextStep:
           "Follow the trace to the final event and inspect the related rule. Correct the behaviour, or revise the rule only if it does not describe the intended design.",
       };
-    if (finding.about) help = saidOfAbout(finding.about);
+    if (finding.about) help = saidOfAbout(finding.about, finding.path);
     return {
       ...finding,
       ...help,

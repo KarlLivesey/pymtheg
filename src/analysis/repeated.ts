@@ -21,7 +21,9 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
       target: string;
       loopVars: Set<string>;
       loop: boolean;
-      /** How often the loops round it go at most; null: not known. */
+      /** It is reached in every round of the loop it stands in. */
+      eachRound: boolean;
+      /** How often it is reached at most; null: not known. */
       times: bigint | null;
     }[] = [];
     /** A number, or a size the flow says a bound of. */
@@ -33,12 +35,18 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
           : null;
     const product = (a: bigint | null, b: bigint | null) =>
       a === null || b === null ? null : a * b;
+    /** Nothing in it can leave the round it stands in. */
+    const goesOn = (s: Stmt) =>
+      (s.kind === "let" || s.kind === "assign") &&
+      (s.expr.kind === "name" || s.expr.kind === "literal");
     function walk(
       body: Stmt[],
       loopVars: Set<string>,
       loop = false,
       times: bigint | null = 1n,
+      isRound = false,
     ): void {
+      let eachRound = isRound;
       for (const s of body) {
         if (s.kind === "invoke") {
           const target = ir.info.get(nodeKey(s.span))?.target;
@@ -48,6 +56,7 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
               target,
               loopVars: new Set(loopVars),
               loop,
+              eachRound,
               times,
             });
         }
@@ -57,13 +66,15 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
             typeof s.count.value === "bigint" &&
             s.count.value <= 1n
           ) {
-            if (s.count.value === 1n) walk(s.body, loopVars, loop, times);
+            if (s.count.value === 1n)
+              walk(s.body, loopVars, loop, times, eachRound);
           } else
             walk(
               s.body,
               new Set([...loopVars, s.name]),
               true,
               product(times, most(s.count)),
+              true,
             );
         } else if (s.kind === "retry" || s.kind === "while")
           walk(
@@ -71,8 +82,19 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
             loopVars,
             true,
             product(times, most(s.kind === "retry" ? s.count : s.bound)),
+            true,
           );
-        else for (const b of blocks(s)) walk(b, loopVars, loop, times);
+        else {
+          const each = s.kind === "parallel" ? s.each : undefined;
+          for (const b of blocks(s))
+            walk(
+              b,
+              loopVars,
+              loop,
+              each ? product(times, most(each.count)) : times,
+            );
+        }
+        eachRound &&= goesOn(s);
       }
     }
     walk(flow.body, new Set());
@@ -164,7 +186,11 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
               );
             }));
       mutationCache.set(target.id, mutationAbsent);
-      const inLoop = group.find((e) => e.loop);
+      const loops = group.filter((e) => e.loop),
+        times = group.reduce<bigint | null>(
+          (all, e) => (all === null || e.times === null ? null : all + e.times),
+          0n,
+        );
       const hoist = safeToSuggestHoist(
           target.meta.stable,
           stableArgs,
@@ -194,13 +220,14 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
                   calls: target.name,
                   places: group.length,
                   isSame: hoist,
-                  ...(inLoop && {
-                    loop:
-                      inLoop.times !== null &&
-                      inLoop.times <= BigInt(Number.MAX_SAFE_INTEGER)
-                        ? { atMost: Number(inLoop.times) }
-                        : {},
+                  ...(loops.length && {
+                    loop: { eachRound: loops.some((e) => e.eachRound) },
                   }),
+                  ...(times !== null &&
+                    times > BigInt(group.length) &&
+                    times <= BigInt(Number.MAX_SAFE_INTEGER) && {
+                      atMost: Number(times),
+                    }),
                 },
               ),
             ],

@@ -27,6 +27,7 @@ import {
 import { hash, hashPartsOf, type Span, json } from "../shared/identity.js";
 import { checkedMachine } from "./machine-data.js";
 import { composeMachine, declaredEvents } from "./machine-compose.js";
+import { valuesAsWritten } from "./state-display.js";
 import {
   machinePreflight,
   type MachinePreflight,
@@ -516,9 +517,11 @@ export function sourceMappingValid(
       })
   );
 }
+/** `declared` is the machine as written, with what it is composed of. */
 export function displayTrace(
   model: GeneratedModel,
   trace: TraceState[],
+  declared: Machine | undefined,
 ): unknown {
   return model.flow
     ? trace.map((t) => ({
@@ -530,7 +533,12 @@ export function displayTrace(
                 model.flow!.graph.states[Number(t.values.state) - 1]!,
               ),
       }))
-    : trace;
+    : declared
+      ? trace.map((t) => ({
+          ...t,
+          values: valuesAsWritten(declared, t.values),
+        }))
+      : trace;
 }
 /** The model the built-in engines check, as JSON for `emit --target json`. */
 export function modelDocument(ir: ProjectIR, model: GeneratedModel): string {
