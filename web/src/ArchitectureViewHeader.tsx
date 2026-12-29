@@ -23,6 +23,7 @@ export function ArchitectureViewHeader({
   naming,
   busy,
   planningActionHelp,
+  saysWhy,
   editDocument,
   importing,
   setImporting,
@@ -54,6 +55,9 @@ export function ArchitectureViewHeader({
   naming: boolean;
   busy: boolean;
   planningActionHelp: string;
+  /** A press on "New record" is answered on the page: why not, and what to
+   * do about it. */
+  saysWhy: boolean;
   editDocument: (path: string, text: string, isNew: boolean) => void;
   /** The form for it is open. */
   importing: boolean;
@@ -122,7 +126,8 @@ export function ArchitectureViewHeader({
           <SaveButton
             bar
             look={view === "versions" || isNew ? "secondary" : "primary"}
-            disabled={!!planningActionHelp}
+            disabled={!!planningActionHelp && !saysWhy}
+            aria-disabled={saysWhy || undefined}
             aria-describedby={
               planningActionHelp ? "planning-action-help" : undefined
             }

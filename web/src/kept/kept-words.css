@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: MIT */
+.kept-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  margin: var(--space-2) 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--line);
+  color: var(--ink-2);
+}
+.kept-words > p {
+  margin: 0 var(--space-2) 0 0;
+  overflow-wrap: anywhere;
+}
+/* Above the list the page has no room of its own at its sides. */
+.architecture-workspace:has(> .documents-mode) > .kept-words {
+  margin-inline: var(--space-4);
+}

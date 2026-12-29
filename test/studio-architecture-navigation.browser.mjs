@@ -89,9 +89,7 @@ try {
   await page.goBack();
   await expect(page.getByLabel("Short title")).toHaveCount(0);
   await openList(page);
-  await page
-    .getByRole("button", { name: "Discard recovered draft", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
   // What is shown has an address, and Back and Forward go through it.
   let revision = "";
   for (const [id, title] of [
@@ -354,9 +352,7 @@ try {
   await page.keyboard.press("Enter");
   await expect(opened("First record")).toBeVisible();
   await expect(page.getByLabel("Short title")).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Discard recovered draft", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
   // Addresses from before there were places lead to the right one.
   const shown = async (hash, seen) => {
     await page.evaluate((to) => {
@@ -383,7 +379,7 @@ try {
   const heading = (name) => page.getByRole("heading", { level: 1, name });
   const form = page.getByLabel("Short title");
   const draftLeft = page.getByRole("button", {
-    name: "Discard recovered draft",
+    name: "Discard",
     exact: true,
   });
   const holdSave = async (refusal) => {

@@ -41,7 +41,7 @@ try {
   ).toBeEnabled();
   await expect(
     page.getByRole("button", {
-      name: "Restore architecture draft",
+      name: "Go on with it",
       exact: true,
     }),
   ).toHaveCount(0);
@@ -63,7 +63,7 @@ try {
     page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText(/Unsaved module “Unfinished idea”/),
+    page.getByText("Your new module “Unfinished idea” is kept."),
   ).toBeVisible();
   const addRecord = page.getByRole("button", {
     name: "New record",
@@ -75,13 +75,13 @@ try {
     "planning-action-help",
   );
   await expect(page.locator("#planning-action-help")).toContainText(
-    "Restore or discard",
+    "First go on with your new module “Unfinished idea”, or discard it.",
   );
   await expect(
     page.getByText(/Use Add planning record to describe/),
   ).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Restore architecture draft", exact: true })
+    .getByRole("button", { name: "Go on with it", exact: true })
     .click();
   await expect(form.getByLabel("Short title")).toHaveValue("Unfinished idea");
   await expect(form.getByLabel("What and why")).toHaveValue("");
@@ -96,9 +96,9 @@ try {
     page.getByRole("heading", { level: 1, name: "Plan", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".plan-row")).toContainText("Unfinished idea");
-  await expect(
-    page.getByRole("button", { name: "Restore architecture draft" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Go on with it" })).toHaveCount(
+    0,
+  );
   await page
     .locator(".plan-row")
     .filter({ hasText: "Unfinished idea" })
@@ -107,9 +107,9 @@ try {
   await expect(
     page.getByRole("button", { name: "New record", exact: true }),
   ).toBeEnabled();
-  await expect(
-    page.getByRole("button", { name: "Restore architecture draft" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Go on with it" })).toHaveCount(
+    0,
+  );
   // A draft is kept per tab: a new tab is not blocked by this one's, and
   // may take it over as its own recovered draft.
   await draftInForm(page, app.service, "", { kind: "module" });
@@ -128,19 +128,17 @@ try {
   await expect(
     other.getByRole("button", { name: "New record", exact: true }),
   ).toBeEnabled();
-  const notice = other.getByRole("region", { name: "Draft in another tab" });
+  const notice = other.getByRole("region", { name: "What another tab keeps" });
   await expect(notice).toContainText(
-    "Unsaved module “Left in a tab” is kept for another tab",
+    "Another tab keeps your new module “Left in a tab”.",
   );
   await notice
-    .getByRole("button", { name: "Take over that draft", exact: true })
+    .getByRole("button", { name: "Take it over", exact: true })
     .click();
   await expect(
-    other.getByText(/Unsaved module “Left in a tab”, started from/),
+    other.getByText("Your new module “Left in a tab” is kept."),
   ).toBeVisible();
-  await other
-    .getByRole("button", { name: "Discard recovered draft", exact: true })
-    .click();
+  await other.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(
     other.getByRole("button", { name: "New record", exact: true }),
   ).toBeEnabled();

@@ -7,6 +7,7 @@ import { ArchitectureConflictReview } from "../ArchitectureConflictReview";
 import { HistorySpaceDialog } from "../HistorySpaceDialog";
 import { useSavingWaits } from "../SaveButton";
 import { Button } from "../ui/Button";
+import { focusDocuments } from "./focus-documents";
 import "./document-editor.css";
 
 export interface WrittenDocument {
@@ -68,8 +69,7 @@ export function DocumentEditor({
       // Back to what it was opened from, unless someone has gone on.
       if (!isCancelled.current || document.activeElement !== document.body)
         return;
-      const at = (part: string) => document.querySelector<HTMLElement>(part);
-      (at(".document-top button") ?? at("[data-filter]"))?.focus();
+      focusDocuments();
     };
   }, []);
   useEffect(() => {

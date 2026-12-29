@@ -62,12 +62,12 @@ try {
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(
     page.getByRole("button", {
-      name: "Restore architecture draft",
+      name: "Go on with it",
       exact: true,
     }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Restore architecture draft", exact: true })
+    .getByRole("button", { name: "Go on with it", exact: true })
     .click();
   await expect(form.getByLabel("Short title")).toHaveValue(
     "My recovered decision",
@@ -153,8 +153,8 @@ try {
     ).toBeVisible();
     if (otherDraft)
       await expect(
-        tab.getByRole("region", { name: "Draft in another tab" }),
-      ).toContainText(`“${otherDraft}” is kept for another tab`);
+        tab.getByRole("region", { name: "What another tab keeps" }),
+      ).toContainText(`Another tab keeps what was written on “${otherDraft}”`);
     const editor = await draftInForm(tab, app.service, id);
     // The edit is stored as this tab's draft before the next tab opens.
     const stored = tab.waitForResponse(

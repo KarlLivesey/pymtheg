@@ -26,7 +26,8 @@ import {
 } from "./ArchitectureViewData";
 import { useArchitectureImport } from "./ArchitectureViewImportData";
 import { ArchitectureViewHeader } from "./ArchitectureViewHeader";
-import { ArchitectureViewRecovery } from "./ArchitectureViewRecovery";
+import { KeptElsewhere, KeptWords } from "./kept/KeptWords";
+import { keptName, useKept } from "./kept/useKept";
 import { ArchitectureViewNaming } from "./ArchitectureViewForms";
 import { ArchitectureViewImport } from "./ArchitectureViewImport";
 import {
@@ -451,10 +452,41 @@ export function ArchitectureView({
       setSaved(undefined);
     }
   }
+  const atHead = !index || !activeRevision || index.id === activeRevision;
+  // What the documents read stays while the plan moves on, and is never that
+  // of another version that was chosen.
+  const versionOf = atHead ? "current" : index.id;
+  const titles = useDocumentTitles(
+    view === "documents" || draft.restored?.kind === "document"
+      ? index?.id
+      : undefined,
+    versionOf,
+  );
+  const words = useKept({
+    draft,
+    titles,
+    index,
+    activeRevision,
+    readCurrent: async () => {
+      setBusy(true);
+      try {
+        return (await load()).index;
+      } finally {
+        setBusy(false);
+      }
+    },
+    isWriting: planning || editing,
+    write,
+    openPlanEditor,
+    failed,
+  });
+  const keptFirst = words.name
+    ? `First go on with ${words.name}, or discard it.`
+    : "";
   const planningActionHelp = !draft.ready
     ? "Loading draft recovery before starting another record."
     : draft.restored
-      ? "Restore or discard the recovered draft below before adding another planning record."
+      ? keptFirst
       : planning || editing || naming
         ? "Finish or close the current edit before adding another planning record."
         : importing
@@ -574,14 +606,6 @@ export function ArchitectureView({
   useEffect(() => readAgain(), [planningChange.count]);
   // Another screen's ask (a record, or the Overview's tab) is about the
   // current architecture: a historical revision on show gives way to it.
-  const atHead = !index || !activeRevision || index.id === activeRevision;
-  // What the documents read stays while the plan moves on, and is never that
-  // of another version that was chosen.
-  const versionOf = atHead ? "current" : index.id;
-  const titles = useDocumentTitles(
-    view === "documents" ? index?.id : undefined,
-    versionOf,
-  );
   const toHead = useEffectEvent(() => {
     if (!atHead) void load().catch(failed);
   });
@@ -805,6 +829,43 @@ export function ArchitectureView({
   const openName =
     openTarget?.kind === "record" ? openTarget.label : openTarget?.path;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
+  /** Its own document is on the page, or what is said in its place. */
+  const isKeptOpen =
+    view === "documents" && !!words.path && shownDocument?.path === words.path;
+  /** Words on a document are said with the documents, those on a record in the
+   * plan; where there is neither yet, anywhere. */
+  const isKeptPlace = ({ kind }: { kind: "document" | "plan" }) =>
+    !index || (view === "documents") === (kind === "document");
+  const saysWhy = !!words.kept && !isKeptPlace(words.kept);
+  const other = draft.elsewhere;
+  const isChangedSince =
+    atHead &&
+    words.from !== undefined &&
+    !!openedDocument &&
+    openedDocument.text !== words.from;
+  const keptLine = words.kept && isKeptPlace(words.kept) && (
+    <KeptWords
+      isSaving={busy}
+      onGoOn={words.goOn}
+      onDiscard={words.discard}
+      more={[
+        ...(words.path && !words.isNew
+          ? [{ label: "Go on as a new document", onSelect: words.asNew }]
+          : []),
+        { label: "Download it", onSelect: draft.download },
+      ]}
+    >
+      {isKeptOpen
+        ? `What you wrote is kept.${
+            gone
+              ? " Saved, the document is there again."
+              : isChangedSince
+                ? " Somebody changed the document since."
+                : ""
+          }`
+        : `${words.name!.replace(/^./, (first) => first.toUpperCase())} is kept.`}
+    </KeptWords>
+  );
   /** What was not read yet says so itself. */
   const isAway = !!useContext(StudioAway);
   const isUnread = overviewPending || !!error || !!draft.restored;
@@ -928,6 +989,7 @@ export function ArchitectureView({
         naming={naming}
         busy={busy}
         planningActionHelp={planningActionHelp}
+        saysWhy={saysWhy}
         isNew={!!newLine}
         onNew={() => begin()}
         editDocument={editDocument}
@@ -1077,7 +1139,26 @@ export function ArchitectureView({
           {error}
         </Notice>
       )}
-      {shownNotice && <Notice role="status">{shownNotice}</Notice>}
+      {shownNotice && (
+        <Notice
+          role="status"
+          actions={
+            isHeld &&
+            saysWhy && (
+              <>
+                <Button bar onClick={words.goOn}>
+                  Go on with it
+                </Button>
+                <Button bar onClick={words.discard}>
+                  Discard
+                </Button>
+              </>
+            )
+          }
+        >
+          {shownNotice}
+        </Notice>
+      )}
       {recoveryWarning && (
         <Notice
           level="look"
@@ -1137,18 +1218,20 @@ export function ArchitectureView({
           {draft.error}
         </Notice>
       )}
-      {!planning && !editing && (
-        <ArchitectureViewRecovery
+      {/* At what it is of, where that is open; elsewhere above the list. */}
+      {!isEditing && !isKeptOpen && keptLine}
+      {!isEditing && !words.kept && other && isKeptPlace(other.draft) && (
+        <KeptElsewhere
           isSaving={busy}
-          draft={draft}
-          revisions={revisions}
-          activeRevision={activeRevision}
-          load={load}
-          setError={setError}
-          setRecoveryWarning={setRecoveryWarning}
-          write={write}
-          openPlanEditor={openPlanEditor}
-        />
+          onTake={() => {
+            // What this tab kept was chosen for another record.
+            keepDraftPlace();
+            draft.takeOver().catch(failed);
+          }}
+        >
+          Another tab keeps{" "}
+          {keptName(other.draft, titles).replace("you wrote", "was written")}.
+        </KeptElsewhere>
       )}
       {planning && (
         <PlanEditor
@@ -1461,6 +1544,7 @@ export function ArchitectureView({
                       gone && (
                         <GoneDocument
                           gone={gone}
+                          kept={isKeptOpen && keptLine}
                           onShow={() => void loadDocument(gone).catch(failed)}
                           onList={() => {
                             returning.current = true;
@@ -1486,9 +1570,9 @@ export function ArchitectureView({
                     editWaits={
                       busy
                         ? "Saving…"
-                        : draft.restored
-                          ? "Restore or discard the recovered draft first."
-                          : planBlocked || naming
+                        : words.kept && !isKeptOpen
+                          ? keptFirst
+                          : (planBlocked && !isKeptOpen) || naming
                             ? "Finish or close what is open first."
                             : undefined
                     }
@@ -1501,7 +1585,8 @@ export function ArchitectureView({
                       });
                       begin();
                     }}
-                    editDocument={editDocument}
+                    kept={isKeptOpen && keptLine}
+                    editDocument={isKeptOpen ? words.goOn : editDocument}
                     isYours={isYours}
                     said={{ waits: saidWaits, round: questions.saidRound }}
                     onSay={onAsk}

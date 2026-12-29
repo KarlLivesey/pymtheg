@@ -11,6 +11,7 @@ import {
   draftBlocked,
   draftPending,
   finishCommittedDraft,
+  flushDraft,
   persistDraft,
   type DraftWriter,
 } from "../../src/architecture/draft-writer";
@@ -110,6 +111,15 @@ export function useArchitectureDraft() {
     if (writer.current && (value || writer.current.value))
       persistDraft(writer.current, value);
   }
+  /** Keeps again what was thrown away, as it was. */
+  async function bringBack(value: ArchitectureDraft) {
+    if (!writer.current || writer.current.value)
+      throw Error("Something else is being written now.");
+    persistDraft(writer.current, value);
+    await flushDraft(writer.current);
+    if (writer.current.failure) throw writer.current.failure;
+    setRestored(value);
+  }
   async function clear() {
     if (!writer.current) throw Error("Draft recovery is not ready");
     await clearDraft(writer.current);
@@ -176,11 +186,11 @@ export function useArchitectureDraft() {
     restored,
     elsewhere: tab ? elsewhere : null,
     takeOver,
-    leaveElsewhere: () => setElsewhere(null),
     status,
     error,
     persist,
     clear,
+    bringBack,
     afterCommit,
     download,
     dismiss: () => setRestored(null),

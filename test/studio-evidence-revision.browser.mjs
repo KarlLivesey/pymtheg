@@ -65,7 +65,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await page
-    .getByRole("button", { name: "Restore architecture draft", exact: true })
+    .getByRole("button", { name: "Go on with it", exact: true })
     .click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByText("Record supporting evidence", { exact: true }).click();

@@ -173,11 +173,8 @@ export function ArchitectureViewUnread({
         </p>
       ) : (
         <>
-          <h2>Continue your unfinished architecture work</h2>
-          <p>
-            Restore or discard the recovered draft above. Its fields are kept
-            until you choose.
-          </p>
+          <h2>You have begun something</h2>
+          <p>Go on with it, or discard it: the line above has both.</p>
         </>
       )}
     </div>

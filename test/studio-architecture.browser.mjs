@@ -56,7 +56,7 @@ try {
     written = page.getByLabel("Document text"),
     edit = page.getByRole("button", { name: "Edit", exact: true }),
     leave = page.getByRole("button", { name: "Cancel", exact: true }),
-    recovered = page.getByRole("heading", { name: /^Recover an unfinished/ });
+    recovered = page.getByRole("region", { name: "What you wrote" });
   await expect(reader).toContainText("Writes are acknowledged after fsync.");
   await edit.click();
   await expect(written).toBeFocused();
@@ -70,9 +70,23 @@ try {
   await written.fill("# Storage\n\nWrites are acknowledged after sync.\n");
   await leave.click();
   await expect(recovered).toBeVisible();
+  // Thrown away it can be taken back, as it was.
+  await recovered.getByRole("button", { name: "Discard" }).click();
+  await expect(recovered).toHaveCount(0);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(recovered).toContainText("What you wrote is kept.");
+  // In the plan it is only in the way of a new record, which says so.
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await expect(recovered).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Restore architecture draft" })
+    .getByRole("button", { name: /^(New record|Write the first record)$/ })
+    .first()
     .click();
+  await expect(
+    page.getByText("First go on with what you wrote on “Storage”, or discard"),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await page.getByRole("button", { name: "Go on with it" }).click();
   await expect(written).toHaveValue(/after sync/);
   await written.press("Control+s");
   await expect(reader).toContainText("Writes are acknowledged after sync.");
@@ -161,9 +175,7 @@ try {
   await expect(reader).toContainText("first second");
   // Nothing else is begun or thrown away before it is known.
   await expect(edit).toHaveAttribute("title", "Saving…");
-  await expect(
-    page.getByRole("button", { name: "Discard recovered draft" }),
-  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Discard" })).toBeDisabled();
   second.letGo();
   await expect(rows.filter({ hasText: "design/limits.md" })).toBeVisible();
   await expect(recovered).toHaveCount(0);
@@ -375,7 +387,7 @@ try {
       exact: true,
     }),
     restore = page.getByRole("button", {
-      name: "Restore architecture draft",
+      name: "Go on with it",
       exact: true,
     });
   await editRecord();
