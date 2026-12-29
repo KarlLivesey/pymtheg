@@ -57,8 +57,8 @@ const resolutionOf = (
       .sort(),
   );
 /** Whether a linked target changed since a retained snapshot of it: its own
- * text (by its relationship hash when both record one, which leaves review
- * bookkeeping out, else its content), or what its own relationships
+ * text (by its relationship hash when both record one, which is what a record
+ * says, else its content), or what its own relationships
  * resolve to, when the snapshot recorded that (a callee removed). The one
  * comparison a link review and evidence staleness read; only for evidence
  * is an answer a change of the question. */
@@ -138,7 +138,10 @@ export function projectEvidenceSnapshot(
         document,
         ...(relationshipHash ? { relationshipHash } : {}),
         ...(linkHash ? { linkHash } : {}),
-        resolution: resolutionOf(from.get(id)!, document),
+        // What a record is connected with is its own affair.
+        ...(one.planning
+          ? {}
+          : { resolution: resolutionOf(from.get(id)!, document) }),
       });
     }
   }

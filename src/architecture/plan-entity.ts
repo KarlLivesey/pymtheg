@@ -30,8 +30,19 @@ export const lifecycleFields = new Set([
   "previousDecision",
   "tickets",
 ]);
-/** What is no change of a record for those that are linked to it. */
-const notCompared = new Set([...reviewBookkeeping, "tickets"]);
+/** What is no change of a record for those that are linked to it: who does it,
+ * how far it is, what it is connected with itself and what was tried. */
+const notCompared = new Set([
+  ...reviewBookkeeping,
+  ...lifecycleFields,
+  "owner",
+  "links",
+  "parent",
+  "requires",
+  "evidence",
+  "evidenceRevision",
+  "originRevision",
+]);
 
 /** A record's hash over everything it says (the entity's `contentHash`). */
 export const contentHash = (item: PlanItem): string =>
@@ -47,38 +58,26 @@ export const reviewHash = (item: PlanItem): string => {
   return hash(JSON.stringify(said));
 };
 
-/** A record's hash as link change detection reads it: without its review
- * and baseline bookkeeping, and its tickets. With none of those fields of its own, that is
- * the same text as the whole record's, so its `content` hash is it. */
-function relationshipHash(item: PlanItem, content: string): string {
-  let bookkeeping = false;
-  for (const key of notCompared)
-    if (Object.hasOwn(item, key)) {
-      bookkeeping = true;
-      break;
-    }
-  if (!bookkeeping) return content;
-  return hash(
-    JSON.stringify(
-      Object.fromEntries(
-        Object.entries(item).filter(([key]) => !notCompared.has(key)),
-      ),
-    ),
-  );
-}
-
 /** What a question says of its answers. */
-const answerFields = new Set(["asked", "answers", "status"]);
-/** For a question, its relationship hash without its answers: somebody
- * answered, and that is no change of what is linked to it. Evidence reads the
- * whole: what was tried can have been tried for another answer. */
-function linkHash(item: PlanItem): string | undefined {
-  if (item.kind !== "question") return undefined;
-  const said = Object.entries(item).filter(
-    ([key]) => !notCompared.has(key) && !answerFields.has(key),
+const answerFields = new Set(["asked", "answers"]);
+/** A record's hash as those that are linked to it read it: what it says, and
+ * whether another took its place. */
+const saidHash = (item: PlanItem, isAnswer?: (field: string) => boolean) =>
+  hash(
+    JSON.stringify([
+      Object.entries(item).filter(
+        ([field]) => !notCompared.has(field) && !isAnswer?.(field),
+      ),
+      item.status === "superseded",
+    ]),
   );
-  return hash(JSON.stringify(Object.fromEntries(said)));
-}
+/** For a question, its hash without its answers: somebody answered, and that is
+ * no change of what is linked to it. Evidence reads the whole: what was tried
+ * can have been tried for another answer. */
+const linkHash = (item: PlanItem): string | undefined =>
+  item.kind === "question"
+    ? saidHash(item, (field) => answerFields.has(field))
+    : undefined;
 
 /** The earlier revisions a planning record names: its evidence's (when it
  * has evidence), the one its links were reviewed or made against, and each
@@ -209,7 +208,7 @@ export function planEntity(
     planning: listing.planning,
     contentHash: content,
     reviewHash: reviewHash(item),
-    relationshipHash: relationshipHash(item, content),
+    relationshipHash: saidHash(item),
     searchText: recordText(item, visit),
     document: listing.document,
     pointer: listing.pointer,
