@@ -44,6 +44,7 @@ export function DocumentEditor({
   setError,
   activeRevision,
   onSaved,
+  onRefused,
   onCancel,
 }: {
   written: WrittenDocument;
@@ -59,6 +60,9 @@ export function DocumentEditor({
   activeRevision: string;
   /** It is saved as `revision`. More can have been written since. */
   onSaved: (written: WrittenDocument, revision: string) => Promise<void>;
+  /** It is not saved, for whatever reason: the editor says it here, and
+   * whoever has left it is to hear it as well. */
+  onRefused: (reason: string) => void;
   /** Closes it. What was changed is kept as a draft. */
   onCancel: () => void;
 }) {
@@ -84,7 +88,10 @@ export function DocumentEditor({
   }, [limitError]);
   const area = useRef<HTMLTextAreaElement>(null);
   const [tries, setTries] = useState(0);
-  const { theirs, error } = useTheirs(written, changes + tries);
+  const { theirs, error } = useTheirs(
+    written,
+    changes + tries + (isConflict ? 1 : 0),
+  );
   /** From here on it is a change of what they made of it. Where they removed
    * it, it is new again. */
   const goOnFrom = ({ revision, text }: Theirs) => {
@@ -121,6 +128,7 @@ export function DocumentEditor({
       await onSaved(written, (saved as { id: string }).id);
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;
+      onRefused(e instanceof Error ? e.message : String(e));
       if (e instanceof ApiError && e.status === 507) {
         setLimitError(e.message);
         return;

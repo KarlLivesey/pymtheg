@@ -31,7 +31,7 @@ export function useTheirs(
     const textAt = async (revision: string) => {
       try {
         const { text } = (await readUntilAnswered(
-          "architecture/document?" + new URLSearchParams({ revision, path }),
+          `architecture/document?${new URLSearchParams({ revision, path })}`,
           signal,
         )) as { text: string };
         return text;
