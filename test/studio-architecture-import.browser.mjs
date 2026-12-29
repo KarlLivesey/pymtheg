@@ -89,7 +89,10 @@ try {
     true,
   );
   await page.setViewportSize({ width: 1500, height: 1050 });
-  await expect(page.getByText("2 records", { exact: true })).toBeVisible();
+  // In the row, that is: for a moment the phone's panel says it as well.
+  await expect(
+    page.getByRole("status").filter({ hasText: /^2 records$/ }),
+  ).toBeVisible();
   // So it is with one state that a design writes in two ways.
   await standing.selectOption({ label: "under review" });
   await expect(page.locator(".plan-row")).toHaveText([/^one/, /^two/]);
