@@ -3,6 +3,7 @@
  * design keeps only what changes on the way or what the rule speaks of. */
 import { isSpan, object } from "../shared/guards.js";
 import type { Span } from "../shared/identity.js";
+import { saidAt, type Sentence } from "./sentence.js";
 import { traceEnding, traceValues } from "./trace.js";
 
 type Values = Readonly<Record<string, unknown>>;
@@ -13,6 +14,8 @@ export interface WayStep {
   /** Null: nothing could happen, and only the time goes on; undefined: the
    * report does not say which it was. */
   event: string | null | undefined;
+  /** What a statement says, and what became of it here. */
+  says: Sentence | undefined;
   /** Which way a statement goes that has more than one. */
   went: string | undefined;
   /** What it is where it does not run its statement ("cancelled"), as the
@@ -113,6 +116,7 @@ export function wayOf(witness: unknown): Way | null {
     const operation = object(event) ? event.operation : undefined;
     return {
       index,
+      says: saidAt(witness, index),
       went: wordAt(witness.went, index),
       kind: wordAt(witness.kind, index),
       gives: wordAt(witness.gives, index),

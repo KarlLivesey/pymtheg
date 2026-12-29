@@ -17,7 +17,8 @@ import {
   replaceBlockField,
 } from "../dist/studio/block-document.js";
 import { callableSnippet } from "../dist/studio/completion.js";
-import { sentencesOf, sentenceText } from "../dist/reporting/step-sentence.js";
+import { sentenceText } from "../dist/reporting/sentence.js";
+import { sentencesOf } from "../dist/reporting/step-sentence.js";
 
 const file = "/tmp/blocks.pym";
 const checked = (text) =>
@@ -122,6 +123,7 @@ rule fits(n: Nat) -> Bool = n < 3;
       "Give back *r* as it came",
     ],
     ["assert", "assert n == 3;", "Here it must hold: *n* is *3*"],
+    ["assert", "assert false;", "This must never be reached"],
     ["parallel", "parallel { call ask(); call ask(); }", "At the same time:"],
     [
       "parallel",

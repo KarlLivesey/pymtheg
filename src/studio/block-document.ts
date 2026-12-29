@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
-import type { Sentence } from "../reporting/step-sentence.js";
+import type { Sentence } from "../reporting/sentence.js";
 import { numericRangeSchema } from "./range-data.js";
 
 const range = z.object({

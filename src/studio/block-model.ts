@@ -6,7 +6,8 @@ import { callable, variants, compatible } from "../semantic/core.js";
 import { nodeKey, wildcard, type Stmt } from "../language/ast.js";
 import { calledBy } from "../editing/flow-step.js";
 import { ownedPlaces, type NotOwned } from "../analysis/ownership.js";
-import { sentencesOf, type Sentence } from "../reporting/step-sentence.js";
+import type { Sentence } from "../reporting/sentence.js";
+import { sentencesOf } from "../reporting/step-sentence.js";
 import type { Span } from "../shared/identity.js";
 import type {
   BlockDocument,
