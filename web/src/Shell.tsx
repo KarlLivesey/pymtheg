@@ -4,6 +4,7 @@
 // the rows through their slots.
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -86,6 +87,20 @@ export function Shell({
     }),
     [where, views, filter, actions, last, group, run, notices],
   );
+  // What lies over the view begins where the view does: the tools above it take
+  // as many lines as they need, and the view gives up the room for them.
+  useLayoutEffect(() => {
+    const view = main.current;
+    if (!view) return;
+    const room = new ResizeObserver(() =>
+      view.style.setProperty(
+        "--bars-above",
+        `${view.getBoundingClientRect().top}px`,
+      ),
+    );
+    room.observe(view);
+    return () => room.disconnect();
+  }, [main]);
   // Gone to by key, a place is heard by its name and read from its start.
   const [byKey, setByKey] = useState(0);
   useStudioKeys({

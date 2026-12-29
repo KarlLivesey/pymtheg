@@ -79,7 +79,7 @@
   .plan-records.record-reader > .architecture-detail {
     position: fixed;
     /* Never over what has to be said, nor over its way out. */
-    inset: 88px 0 var(--bar-below, 0px) auto;
+    inset: var(--bars-above, 88px) 0 var(--bar-below, 0px) auto;
     z-index: 12;
     display: block;
     width: min(var(--inspector), calc(100vw - 320px));
@@ -105,7 +105,7 @@
 @media (min-width: 701px) {
   .plan-records > .architecture-back {
     position: fixed;
-    top: 104px;
+    top: calc(var(--bars-above, 88px) + var(--space-4));
     right: var(--space-4);
     z-index: 13;
     display: block;
