@@ -864,7 +864,7 @@ export function ArchitectureView({
   const keptLine = words.kept && isKeptPlace(words.kept) && (
     <KeptWords
       waits={words.waits}
-      onGoOn={words.goOn}
+      onGoOn={() => words.goOn(isKeptOpen && !gone && isChangedSince)}
       onDiscard={words.discard}
       more={[
         ...(words.path && !words.isNew
@@ -963,6 +963,7 @@ export function ArchitectureView({
     <DocumentEditor
       written={written}
       title={nameOf(written)}
+      changes={hasMoved ? planningChange.count : 0}
       onChange={(change) =>
         setWritten((old) =>
           old?.edit === written.edit ? { ...old, ...change } : old,
@@ -971,10 +972,10 @@ export function ArchitectureView({
       draftStatus={draft.status}
       busy={busy}
       setBusy={setSaving}
-      setError={(message) => {
-        setError(message);
-        if (message && isLeft())
-          setRefused({ title: written.path, reason: message });
+      setError={setError}
+      onRefused={(reason, isSaidHere) => {
+        if (isLeft()) setRefused({ title: written.path, reason });
+        else if (!isSaidHere) setError(reason);
       }}
       activeRevision={activeRevision}
       onSaved={(saved, revision) => {
@@ -1103,7 +1104,7 @@ export function ArchitectureView({
           private source and import that source again.
         </Notice>
       )}
-      {hasMoved && editOpen && (
+      {hasMoved && editOpen && !written && (
         <Notice role="status">
           Planning records changed elsewhere (CLI, MCP or another Studio). This
           view refreshes when you close the editor; saving checks your edit
@@ -1176,7 +1177,7 @@ export function ArchitectureView({
             isHeld &&
             saysWhy && (
               <>
-                <Button bar reason={words.waits} onClick={words.goOn}>
+                <Button bar reason={words.waits} onClick={() => words.goOn()}>
                   Go on with it
                 </Button>
                 <Button bar reason={words.waits} onClick={words.discard}>
@@ -1621,7 +1622,11 @@ export function ArchitectureView({
                       begin();
                     }}
                     kept={isKeptOpen && keptLine}
-                    editDocument={isKeptOpen ? words.goOn : editDocument}
+                    editDocument={
+                      isKeptOpen
+                        ? () => words.goOn(isChangedSince)
+                        : editDocument
+                    }
                     isYours={isYours}
                     said={{ waits: saidWaits, round: questions.saidRound }}
                     onSay={onAsk}

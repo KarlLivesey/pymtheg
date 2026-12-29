@@ -4,7 +4,11 @@ import { ZodError } from "zod";
 import { CodeLinkError } from "../architecture/code-links-types.js";
 import { HistoryLimitError } from "../architecture/history-space.js";
 import { sqliteFailure } from "../storage/sqlite-errors.js";
-import { ArchitectureConflict } from "../architecture/import-merge.js";
+import {
+  ArchitectureConflict,
+  DocumentChanged,
+  DocumentRemoved,
+} from "../architecture/import-merge.js";
 import { json } from "../shared/identity.js";
 import { StudioError, type StudioService } from "./service.js";
 import { runBuffersHeader, type RunRequest } from "./protocol.js";
@@ -191,7 +195,10 @@ export function sendError(res: ServerResponse, error: unknown): void {
             error instanceof ArchitectureConflict
               ? error.ofDesignFiles
                 ? "design-files"
-                : "architecture"
+                : error instanceof DocumentChanged ||
+                    error instanceof DocumentRemoved
+                  ? "document"
+                  : "architecture"
               : (error instanceof StudioError && error.conflict) || "request",
         }
       : {}),

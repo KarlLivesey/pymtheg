@@ -9,6 +9,7 @@ import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import { architectureHead } from "../dist/architecture/access.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
 import {
   addAndGoOn,
   connectWith,
@@ -156,18 +157,30 @@ try {
   await written.fill("# Storage\n\nMine.\n");
   await changedElsewhere("# Storage\n\nTheirs.\n");
   await keep.click();
-  const compare = (name) =>
-    page.getByRole("button", { name, exact: true }).click();
-  // On a phone what the line below says takes no control away.
+  // It is said in one place, with the lines that they changed.
+  const asked = page.getByRole("alert", { name: "Changed by somebody else" });
+  await expect(asked).toContainText("+ Theirs.");
+  await expect(page.locator(".notice.danger")).toHaveCount(0);
+  // On a phone every control can be reached.
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("region", { name: "Notices" })).toBeVisible();
   await leave.click({ trial: true });
   await page.setViewportSize(wide);
-  await compare("Review current version");
-  await compare("Continue with stored version");
+  await asked.getByRole("button", { name: "Take theirs" }).click();
   await expect(written).toHaveValue("# Storage\n\nTheirs.\n");
   await expect(keep).toHaveAttribute("title", "Nothing is changed yet");
+  const undo = page.getByRole("button", { name: /^Undo/ });
+  await undo.click();
+  await expect(written).toHaveValue("# Storage\n\nMine.\n");
+  await expect(written).toBeFocused();
+  // With the first key after it the way back goes: it would take that along.
+  await changedElsewhere("# Storage\n\nTheirs again.\n");
+  await keep.click();
+  await asked.getByRole("button", { name: "Take theirs" }).click();
+  await expect(undo).toBeVisible();
+  await written.press("End");
+  await written.pressSequentially("!");
+  await expect(undo).toHaveCount(0);
   await written.fill(before);
   await keep.click();
   await expect(reader).toContainText("first second");
@@ -526,6 +539,35 @@ try {
   await expect(page.getByRole("region", { name: "Parts" })).toContainText(
     "Cart store",
   );
+  // Refused for what it says itself: that is read, corrected and saved.
+  await edits.editArchitectureDocument(
+    app.service.architecture,
+    await architectureHead(app.service.architecture),
+    "design/small.json",
+    JSON.stringify({
+      schema: "pymtheg.plan/v1",
+      items: ["S1", "S2"].map((id) => ({ ...newPlanItem(id), title: id })),
+    }),
+    "Two records in a document",
+    signal,
+    true,
+    undefined,
+    "Test",
+  );
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await page.getByText(/own files \(/).click();
+  await page.getByRole("button", { name: "design/small.json" }).click();
+  await edit.click();
+  const two = await written.inputValue();
+  await written.fill(two.replace('"id":"S2"', '"id":"S1"'));
+  await keep.click();
+  await expect(page.locator(".notice.danger")).toContainText(
+    "The ID S1 is already used",
+  );
+  await expect(asked).toHaveCount(0);
+  await written.fill(two.replace('"id":"S2"', '"id":"S3"'));
+  await keep.click();
+  await expect(written).toHaveCount(0);
   console.log(
     "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; a value-equal change is no edit; accessibility passed.",
   );

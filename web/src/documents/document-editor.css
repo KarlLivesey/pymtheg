@@ -35,9 +35,13 @@
   color: var(--ink-2);
   font-size: var(--text-caption);
 }
-/* Two versions are compared below the text: there is room for both. */
+/* What somebody else changed stands above the text: there is room for both. */
 .document-editor[data-conflict] > textarea {
   height: 30vh;
+}
+/* What can be undone stands above Save and Cancel. */
+:root:has(.document-editor:not([data-conflict])) .undo-line {
+  margin-bottom: 57px;
 }
 @media (max-width: 700px) {
   .document-editor:not([data-conflict]) > .document-editor-end {
