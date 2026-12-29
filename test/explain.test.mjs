@@ -253,9 +253,9 @@ const saidOf = [
   ],
   [
     "O004",
-    `${file} type E = Failed; op open() -> Result<File, E> creates result; flow main() -> Result<File, E> effects(state.File) { call open() as r; return r; }`,
+    `${file} type E = Failed; op open() -> Result<File, E> creates result; flow main() -> Unit effects(state.File) { call open() as r; return unit; }`,
     "The File in r may still be Open",
-    "r can hold a File: when main gives back r, it should be Closed or handed on. The check cannot be sure of that.",
+    "r can hold a File: when main gives back its result, it should be Closed or handed on. The check cannot be sure of that.",
   ],
   // There is one at most.
   [
