@@ -8,7 +8,7 @@ import { object, type Detail } from "../ArchitectureViewData";
 import { RecordTitle } from "../RecordTitle";
 import { proseSummary, TextBody } from "../TextGist";
 import { StateMark } from "../ui/StateMark";
-import { shownState } from "../ui/state";
+import { saysOnlyWhence, shownState } from "../ui/state";
 import { DefinedTwice } from "./DefinedTwice";
 import { Few } from "./Few";
 import { Named } from "./NextStep";
@@ -16,12 +16,6 @@ import { RecordIssues, useRecordIssues } from "./RecordIssues";
 import { verbOf } from "./verb-of";
 import "./inspector.css";
 
-/** They say how it came here, and nothing of how it stands. */
-const saysNothing = new Set([
-  "unspecified",
-  "imported-contract",
-  "imported-unverified",
-]);
 /** Those that are shown as they were written. */
 const asWritten = new Set([
   "type",
@@ -123,7 +117,7 @@ export function DesignRecord({
       ) : (
         <p className="record-summary">{entity.summary}</p>
       )}
-      {!saysNothing.has(status) && (
+      {!saysOnlyWhence(status) && (
         <p className="record-state">
           <StateMark state={shownState(status)} />
         </p>

@@ -25,6 +25,9 @@ const shown = (
   tone: ShownState["tone"] = "",
 ): ShownState => ({ mark, word, tone });
 
+/** What a design says of itself only by being one. */
+const fromDesign = shown("unchecked", "from a design");
+
 const states: Record<string, ShownState> = {
   // A record's own status, or the one its linked code gives it.
   proposed: shown("proposed", "proposed"),
@@ -38,6 +41,10 @@ const states: Record<string, ShownState> = {
   unverified: shown("unchecked", "not checked", "look"),
   // A section of an imported document: its text is kept, nothing is claimed.
   "retained-unverified": shown("unchecked", "not checked"),
+  // How a design's records come in: nothing is said of how they stand.
+  unspecified: fromDesign,
+  "imported-contract": fromDesign,
+  "imported-unverified": fromDesign,
   // A record in a version.
   dropped: shown("dropped", "dropped"),
   carried: shown("dropped", "carried to next"),
@@ -63,6 +70,26 @@ export function shownState(state: string): ShownState {
     shown("unchecked", name.replaceAll("-", " "))
   );
 }
+
+/** It says where the record is from, and nothing of how it stands. */
+export const saysOnlyWhence = (state: string) =>
+  shownState(state) === fromDesign;
+
+/** The states that are said with the same word, this one first. */
+export function alikeStates(state: string): string[] {
+  const { word } = shownState(state);
+  const alike = Object.keys(states).filter((one) => states[one]!.word === word);
+  return [state, ...alike.filter((one) => one !== state)];
+}
+
+/** One state for each word, in the order of the words. */
+export const oneForEachWord = (names: readonly string[]): string[] =>
+  names
+    .filter(
+      (name, i) =>
+        !names.slice(0, i).some((one) => alikeStates(one).includes(name)),
+    )
+    .sort((a, b) => shownState(a).word.localeCompare(shownState(b).word));
 
 /** Done, but its code and the plan have come apart since. */
 export const drifted = (state: ShownState): ShownState =>

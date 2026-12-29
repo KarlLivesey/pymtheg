@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PlanList, PlanListView } from "../../../src/shared/plan-list";
 import { readUntilAnswered } from "../api";
+import { alikeStates } from "../ui/state";
 
 export interface PlanFilters {
   view: PlanListView;
@@ -44,7 +45,8 @@ export function lineOf(listing: Listing, id: string): number | undefined {
 }
 
 const pathOf = (past: string, filters: PlanFilters, page: number) => {
-  const { conflicts, withoutCheck, withoutQuestions, ...named } = filters;
+  const { conflicts, withoutCheck, withoutQuestions, state, ...named } =
+    filters;
   const asks = new URLSearchParams({
     offset: String(page * pageSize),
     limit: String(pageSize),
@@ -52,6 +54,8 @@ const pathOf = (past: string, filters: PlanFilters, page: number) => {
   if (past) asks.set("revision", past);
   for (const [name, value] of Object.entries(named))
     if (value) asks.set(name, value);
+  // All that the list says with the word that was chosen.
+  if (state) for (const one of alikeStates(state)) asks.append("state", one);
   if (conflicts) asks.set("conflicts", "1");
   if (withoutCheck) asks.set("withoutCheck", "1");
   if (withoutQuestions) asks.set("withoutQuestions", "1");

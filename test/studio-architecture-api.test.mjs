@@ -2744,6 +2744,20 @@ test("a planning record shows its requirement links to code and their state afte
       assert.equal(lines.length, 1);
       assert.equal(lines[0].trouble.brief, "its code changed");
     }
+    // Several states are asked for as one: the rows and their count are of all.
+    const standing = (...some) =>
+      ok(
+        "architecture/plan-list?view=all" +
+          some.map((state) => "&state=" + state).join(""),
+      );
+    const [one, other] = (await standing()).statuses,
+      both = await standing(one, other);
+    assert.ok(other);
+    assert.equal(
+      both.total,
+      (await standing(one)).total + (await standing(other)).total,
+    );
+    assert.equal(both.items.length, both.total);
     // In full on the record, and nothing of another one's.
     const ofR1 = await ok("architecture/record-issues?id=plan:R1");
     assert.deepEqual(

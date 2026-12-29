@@ -402,7 +402,7 @@ export async function architectureReadRoutes({
           query: param("query"),
           kind: param("kind"),
           owner: param("owner"),
-          state: param("state"),
+          states: param("state") ? url.searchParams.getAll("state") : undefined,
           group: param("group"),
           conflicts: param("conflicts") === "1",
           withoutCheck: param("withoutCheck") === "1",
