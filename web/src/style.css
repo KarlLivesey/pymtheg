@@ -1027,28 +1027,12 @@
   overflow: auto;
   white-space: pre-wrap;
 }
-.finding-details {
-  border-top: 1px solid var(--line);
-  padding-top: var(--space-2);
-}
 .finding-details summary {
-  color: var(--action);
-  font-weight: 600;
+  color: var(--ink-2);
   cursor: pointer;
 }
 .finding-details h4 {
   margin: var(--space-4) 0 var(--space-2);
-  font-size: var(--text-body);
-}
-.finding-details p {
-  margin: 0;
-}
-.finding-details pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  background: var(--surface-2);
-  padding: var(--space-2);
-  border-radius: var(--corner);
   font-size: var(--text-body);
 }
 .connection-config {

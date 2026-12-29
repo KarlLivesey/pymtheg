@@ -2,6 +2,7 @@
 // Expression and call typing.
 import type { Arg, Decl, Expr, Machine } from "../language/ast.js";
 import { nodeKey, wildcard } from "../language/ast.js";
+import { finding } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
 import {
   add,
@@ -210,14 +211,33 @@ export function invocation(
       target: d.id,
       local: null,
     });
-  if (pure && d.kind !== "rule")
-    add(
-      ctx,
-      "E001",
-      `Only rules can be called inside an expression; ${name} is ${d.kind === "flow" ? "a flow" : "an operation"}. In a flow, use call ${ctx.sourcesByFile.get(span.file)?.text.slice(span.start, span.end).slice(0, 160) || name + "(input)"} as result; then use result in the expression.`,
-      span,
-      [d.span],
+  if (pure && d.kind !== "rule") {
+    const written = ctx.sourcesByFile
+      .get(span.file)
+      ?.text.slice(span.start, span.end);
+    const isStep =
+      owner.kind === "flow" &&
+      !owner.meta.clauses?.some(
+        (c) => c.span.start <= span.start && span.end <= c.span.end,
+      );
+    ctx.ir.diagnostics.push(
+      finding(
+        "E001",
+        `Only rules can be called inside an expression; ${name} is ${d.kind === "flow" ? "a flow" : "an operation"}. In a flow, use call ${written?.slice(0, 160) || name + "(input)"} as result; then use result in the expression.`,
+        span,
+        "error",
+        [d.span],
+        [],
+        {
+          kind: "not-in-expression",
+          name,
+          isFlow: d.kind === "flow",
+          ...(owner.kind === "rule" && { rule: owner.name }),
+          ...(isStep && written && written.length <= 160 && { step: written }),
+        },
+      ),
     );
+  }
   return hasParam(result) ? errorType : result;
 }
 export function variantOrigins(ctx: CheckContext, t: Type | undefined): Span[] {
