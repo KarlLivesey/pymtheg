@@ -190,22 +190,6 @@ export function findingPresenter(
           nextStep: `For ${operation}, model request/effect/response with a protocol if they can interleave. Only if treating the call as one indivisible step is intended, add atomic before its semicolon; this is an environment assumption.`,
         };
     }
-    if (finding.code === "T002") {
-      const subtraction =
-        /^Expected Nat, got Int\. (Subtracting from a Nat|The result of this subtraction)/.exec(
-          finding.message,
-        )?.[1];
-      if (subtraction)
-        help = {
-          title:
-            subtraction === "Subtracting from a Nat"
-              ? "Subtracting from a Nat can go below zero"
-              : "This subtraction gives an Int where a Nat is needed",
-          why: "Nat has no negative values, so a subtraction result is typed Int. The checker cannot assume a guard keeps it at zero or above.",
-          nextStep:
-            "If the value can go below zero, change Nat to Int in its declaration; for machine state keep the same finite range. Keep Nat only where the value can never decrease.",
-        };
-    }
     if (finding.code === "B010" && finding.message.startsWith("Invariant "))
       help = {
         title: "A modelled safety rule can fail",

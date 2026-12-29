@@ -67,7 +67,7 @@ test("what is said of a run is never stronger than what it did", () => {
   });
   const advice = property("heuristic", "complete", "inconclusive");
   const machine = [{ id: "m.pym#M", name: "M" }];
-  const tried = "No faults found · every state tried",
+  const tried = "No faults found, and every state tried",
     plain = "No faults found",
     samples = "No fault in 1,000 samples";
   // What was run, its results, and what may be said: of all, and of what is
@@ -158,7 +158,7 @@ test("what is said of a run is never stronger than what it did", () => {
       Number.parseInt(unproven || "0"),
       label,
     );
-    assert.equal(words.faults, rest ? "" : "1 fault", label);
+    assert.equal(words.faults, rest ? "" : "one fault", label);
   }
   // A plain check of a machine has tried none of its states.
   const report = emptyReport("check");
@@ -178,7 +178,7 @@ test("what is said of a run is never stronger than what it did", () => {
   const both = standingWords(standing(stopped));
   assert.deepEqual(
     [both.faults, both.rest],
-    ["1 fault", "It stopped before its end"],
+    ["one fault", "It stopped before its end"],
   );
   // An error that tells of a broken property is one fault, not two.
   const error = { severity: "error" };
@@ -198,6 +198,7 @@ test("what is said of a run is never stronger than what it did", () => {
     {
       faults: 1,
       looks: 1,
+      notTried: [],
       unproven: 0,
       untried: [],
       by: undefined,

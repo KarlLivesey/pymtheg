@@ -4,6 +4,7 @@
 // to what it counts.
 import type { ReactNode } from "react";
 import { standingWords, type Standing } from "../../src/reporting/standing";
+import { capital } from "../../src/shared/project-sentence";
 import type { StudioRun } from "../../src/studio/protocol";
 import { runProgress } from "./app-helpers";
 import type { RunContext } from "./run-context";
@@ -58,8 +59,10 @@ export function ResultsHead({
       {text}
     </button>
   );
+  /** As a sentence begins, but after "Before this run:". */
+  const first = (text: string) => (active || isBefore ? text : capital(text));
   const found = words && [
-    ...(words.faults ? [link(words.faults, onFaults, "faults")] : []),
+    ...(words.faults ? [link(first(words.faults), onFaults, "faults")] : []),
     ...(words.rest
       ? [
           <strong key="rest">
@@ -69,7 +72,15 @@ export function ResultsHead({
           </strong>,
         ]
       : []),
-    ...(words.looks ? [link(words.looks, onLooks)] : []),
+    ...(words.looks
+      ? [
+          <>
+            {link(capital(words.looks), onLooks)}
+            {words.notTried &&
+              `${stands.looks > 1 ? ", " : ": "}${words.notTried}`}
+          </>,
+        ]
+      : []),
     ...(words.proven ? [link(words.proven, onProven)] : []),
   ];
   const open = words && [
@@ -94,7 +105,7 @@ export function ResultsHead({
               (!active && run
                 ? `${run.request.file} · before this run: `
                 : "Before this run: ")}
-            <Dotted parts={found} />
+            <Dotted parts={found} between=". " />.
           </span>
         ) : (
           !active && "Not checked yet"
@@ -139,11 +150,17 @@ export function ResultsHead({
   );
 }
 
-const Dotted = ({ parts }: { parts: readonly ReactNode[] }) => (
+const Dotted = ({
+  parts,
+  between = " · ",
+}: {
+  parts: readonly ReactNode[];
+  between?: string;
+}) => (
   <span>
     {parts.map((part, i) => (
       <span key={i}>
-        {i > 0 && " · "}
+        {i > 0 && between}
         {part}
       </span>
     ))}

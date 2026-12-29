@@ -3,7 +3,7 @@
  * wrong with this thing by its name, then why, then what one can do now. It
  * says what the design says, and no more. */
 import type { FindingAbout } from "../shared/identity.js";
-import { many } from "../shared/project-sentence.js";
+import { capital, many } from "../shared/project-sentence.js";
 
 interface Said {
   title: string;
@@ -90,6 +90,94 @@ function stopsAt({ name, statement }: AboutOf<"stops-at">): Said {
       };
 }
 
+/** "a, b or c". */
+const either = (words: readonly string[]) =>
+  words.length > 1
+    ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`
+    : (words[0] ?? "");
+
+function leftOpen({
+  name,
+  resource,
+  within,
+  isSome,
+  states,
+  settled,
+  at,
+}: AboutOf<"left-open">): Said {
+  const where = {
+    return: `when ${within} gives back ${at.gives ?? "its result"}`,
+    error: `when ${within} hands an error on`,
+    cancel: `when ${within} is cancelled`,
+    end: `at the end of ${within}`,
+    block: `at the end of the steps in ${within} that have it`,
+    round: `at the end of a round of the loop in ${within}`,
+  }[at.exit];
+  const it = isSome ? "each of them" : "it";
+  return {
+    title: `${isSome ? "Some of " : ""}${name} may still be ${either(states)}`,
+    why: `${name} ${isSome ? "holds more than one" : "is a"} ${resource}: ${where}, ${it} should be ${either(settled)} or handed on. The check cannot be sure of that.`,
+    nextStep: `Bring ${it} to ${either(settled)} before that, or hand ${it} on to somebody who does.`,
+  };
+}
+
+const thrownAway = ({ calls, settled }: AboutOf<"thrown-away">): Said => ({
+  title: `What ${calls} gives back is not kept`,
+  why: `It has no name here, and so no step can bring it to ${either(settled)}.`,
+  nextStep: `Keep it under a name, and bring it to ${either(settled)}.`,
+});
+
+const overBudget = ({
+  name,
+  metric,
+  allowed,
+  work,
+}: AboutOf<"over-budget">): Said => ({
+  title:
+    metric === "time"
+      ? `${name} may take longer than the ${allowed} it is allowed`
+      : `${name} may need more than the ${allowed} ${metric} it is allowed`,
+  why: `The check counts ${work}, and cannot be sure that this stays within ${allowed}.`,
+  nextStep: `${metric === "time" ? "Take less time" : "Do less"}, or give it a larger budget.`,
+});
+
+const undecided = ({ what }: AboutOf<"undecided">): Said => ({
+  title: `Still to decide: ${what}`,
+  why: "Until then the check cannot prove what rests on it.",
+  nextStep: "Decide it, and write there what happens.",
+});
+
+/** "a Nat", "an Int". */
+const one = (type: string) =>
+  `${/^([AEIO]|U(?!ni|s))/.test(type) ? "an" : "a"} ${type}`;
+const wrongType = ({
+  wanted,
+  got,
+  isSubtraction,
+}: AboutOf<"wrong-type">): Said =>
+  isSubtraction
+    ? {
+        title: `Here ${one(wanted)} is needed, and a subtraction gives ${one(got)}`,
+        why: `${capital(one(wanted))} is a whole number that is never below zero. A subtraction can go below zero, and the check cannot be sure that this one never does.`,
+        nextStep: `If it can go below zero, change ${wanted} to ${got} where it is declared, and keep its range if it has one.`,
+      }
+    : {
+        title: `Here ${one(wanted)} is needed, and this is ${one(got)}`,
+        why: "What is handed over and what is asked for do not agree.",
+        nextStep: `Give it ${one(wanted)}, or ask for ${one(got)} there, whichever you mean.`,
+      };
+
+const outOfRange = ({
+  value,
+  range,
+  from,
+  to,
+}: AboutOf<"out-of-range">): Said => ({
+  title: `${value} is no ${range}: that goes from ${from} to ${to}`,
+  why: `${capital(one(range))} is always one of those.`,
+  nextStep: `Choose one between ${from} and ${to}, or widen ${range}.`,
+});
+
 /** `path` is the finding's: the steps that lead there. */
 export function saidOfAbout(
   about: FindingAbout,
@@ -104,5 +192,17 @@ export function saidOfAbout(
       return notTried(about);
     case "stops-at":
       return stopsAt(about);
+    case "left-open":
+      return leftOpen(about);
+    case "thrown-away":
+      return thrownAway(about);
+    case "over-budget":
+      return overBudget(about);
+    case "undecided":
+      return undecided(about);
+    case "wrong-type":
+      return wrongType(about);
+    case "out-of-range":
+      return outOfRange(about);
   }
 }

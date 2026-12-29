@@ -3,13 +3,15 @@
 // a look, what is not proven, and how far the rest was tried. No word here is
 // stronger than what the run did.
 import type { AnalysisResult, Report } from "./report.js";
+import { few } from "../shared/project-sentence.js";
 import { uncheckedMachines } from "./status.js";
 
 export interface Standing {
   /** Errors, and properties a run showed to be broken. */
   faults: number;
-  /** What else it found. */
+  /** What else it found, and what among that cannot be tried out yet. */
   looks: number;
+  notTried: readonly string[];
   /** Properties it was asked for and could not settle. */
   unproven: number;
   /** Machines it read without trying their events or invariants. */
@@ -88,6 +90,13 @@ export function standing(
   return {
     faults: errors.length + untold.length,
     looks: diagnostics.length - errors.length,
+    notTried: [
+      ...new Set(
+        diagnostics.flatMap(({ about }) =>
+          about?.kind === "not-tried" ? [about.name] : [],
+        ),
+      ),
+    ],
     unproven: properties.filter(isUnproven).length,
     untried: machines.filter(({ id }) => untried.has(id)).map((m) => m.name),
     by: isStopped
@@ -115,7 +124,8 @@ const counted = (n: number, one: string, more: string) =>
 /** The same in words. Where a fault was found, `rest` says only that the run
  * did not come to its end. */
 export function standingWords(stands: Standing) {
-  const { faults, looks, unproven, untried, by, samples, proven } = stands;
+  const { faults, looks, notTried, unproven, untried, by, samples, proven } =
+    stands;
   const isOpen = unproven > 0 || untried.length > 0;
   const rest =
     by === "stopped"
@@ -125,12 +135,16 @@ export function standingWords(stands: Standing) {
           ? `No fault in ${counted(samples, "sample", "samples")}`
           : "No fault in the samples tried"
         : by === "every-state" && !isOpen && !looks
-          ? "No faults found · every state tried"
+          ? "No faults found, and every state tried"
           : "No faults found";
   const isProven = by === "derivation" && proven > 0 && !isOpen && !looks;
   return {
-    faults: faults ? counted(faults, "fault", "faults") : "",
-    looks: looks ? `${looks.toLocaleString("en")} worth a look` : "",
+    faults: faults ? few(faults, "fault", "faults") : "",
+    looks: looks ? `${few(looks, "thing", "things")} worth a look` : "",
+    /** Said after those worth a look: it is among them. */
+    notTried: notTried.length
+      ? `${looks > 1 ? "among them: " : ""}${notTried.length === 1 ? notTried[0] : few(notTried.length, "part", "parts")} cannot be tried out yet`
+      : "",
     rest: faults && by !== "stopped" ? "" : rest,
     proven: isProven && !faults ? `${proven.toLocaleString("en")} proven` : "",
     unproven: unproven ? `${unproven.toLocaleString("en")} not proven` : "",

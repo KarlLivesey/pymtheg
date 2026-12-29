@@ -26,15 +26,11 @@ try {
   });
   await page.goto(app.url + "&view=editor");
   const wrong = finding(page, "T002");
-  await expect(wrong).toContainText(
-    "This value does not match the required type",
-  );
+  await expect(wrong).toContainText("Here a Nat is needed, and this is a Bool");
   await wrong.click();
-  await expect(page.locator(".finding-detail")).toContainText("caller");
+  await expect(page.locator(".finding-detail")).toContainText("do not agree");
   await page.getByText("What to do next & evidence", { exact: true }).click();
-  await expect(page.locator(".finding-details")).toContainText(
-    "Compare the argument",
-  );
+  await expect(page.locator(".finding-details")).toContainText("Give it a Nat");
   await mkdir(browserEvidence("rework"), { recursive: true });
   await page.screenshot({
     path: browserEvidence("rework/finding-explanation.png"),

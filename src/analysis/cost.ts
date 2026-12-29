@@ -983,6 +983,13 @@ export function analyseCosts(
                 "error",
                 [],
                 [d.name],
+                {
+                  kind: "over-budget",
+                  name: d.name,
+                  metric,
+                  allowed: display(constraint),
+                  work: display(s.cost),
+                },
               ),
             );
         }

@@ -452,7 +452,10 @@ export function expression(
       break;
     case "unknown":
       ctx.ir.holes.add(owner.id);
-      add(ctx, "U001", `Unknown decision: ${e.reason}`, e.span, [], "warning");
+      add(ctx, "U001", `Unknown decision: ${e.reason}`, e.span, [], "warning", {
+        kind: "undecided",
+        what: e.reason,
+      });
       break;
     case "name": {
       const v = env.get(e.name);

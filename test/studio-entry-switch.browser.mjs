@@ -267,21 +267,21 @@ try {
   const entry = page.getByLabel("Behaviour entry point");
   await entry.selectOption("Small");
   await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(head).toContainText("1 fault");
+  await expect(head).toContainText("One fault");
   // An edit above it: what was found is of the text before, and leads there.
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+Home");
   await page.keyboard.insertText("// One more line above.\n");
   await entry.selectOption("Big");
   await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(head).toContainText(/Exploring.*Before this run: 1 fault/);
+  await expect(head).toContainText(/Exploring.*Before this run: one fault/);
   await expect(
     page.getByRole("button", { name: "Findings", exact: true }),
   ).toHaveAccessibleDescription("1 fault");
   // Also where a link of the results has opened another file.
   await openView(page, "Structure");
   await page.getByRole("button", { name: /^Open one source/ }).click();
-  await expect(head).toContainText("1 fault");
+  await expect(head).toContainText("One fault");
   await expect(head).toContainText("c.pym · before this run: ");
   await page.getByRole("button", { name: "Trace", exact: true }).click();
   await expect(page.locator(".analysis-content")).toContainText(
@@ -293,7 +293,7 @@ try {
   await page.locator(".button.stop").click();
   // The text one reads stays, with its results, until one goes back.
   await expect(page.locator(".button.stop")).toHaveCount(0);
-  await expect(head).toContainText("1 fault");
+  await expect(head).toContainText("One fault");
   await expect(head).toContainText("Before your last edit.");
   await expect(page.locator(".cm-content")).not.toContainText("One more line");
   await head.getByRole("button", { name: "Show the newer result" }).click();

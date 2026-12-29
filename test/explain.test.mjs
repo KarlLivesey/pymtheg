@@ -40,11 +40,10 @@ test("a wrong argument is explained with the call, expected interface and a deci
       const explanation = findingPresenter(report)(diagnostic);
       assert.equal(
         explanation.title,
-        "This value does not match the required type",
+        "Here a Nat is needed, and this is a Bool",
       );
       assert.match(explanation.message, /Expected Nat, got Bool/);
-      assert.match(explanation.why, /caller/);
-      assert.match(explanation.nextStep, /argument/);
+      assert.match(explanation.nextStep, /Give it a Nat/);
       assert.equal(explanation.location.line, 2);
       assert.ok(
         explanation.relatedLocations.some((s) => s.excerpt.includes("op save")),
@@ -185,6 +184,44 @@ const saidOf = [
     "machine Wait { clock 5min; timer since upto 10min; state on: Bool = true; event stop when on { on = false; } invariant soon = since <= 10min || !on; }",
     "soon can be broken: after clock tick, since is more than 10min and on is yes",
   ],
+  // It is closed on one way, which the check joins with the other.
+  [
+    "O004",
+    `${file} flow keep(ok: Bool) -> Unit effects(state.File) { own f: File; if ok { transition f -> Closed; } return unit; }`,
+    "f may still be Open",
+    "f is a File: when keep gives back its result, it should be Closed or handed on. The check cannot be sure of that.",
+  ],
+  // What is left ends with the steps that have it, and not with the flow.
+  [
+    "O004",
+    `${file} flow keep(ok: Bool) -> Unit effects(state.File) { if ok { own f: File; } }`,
+    "f may still be Open",
+    "f is a File: at the end of the steps in keep that have it, it should be Closed or handed on. The check cannot be sure of that.",
+  ],
+  // Both never come to their most in one run.
+  [
+    "K002",
+    "op read() -> Unit cost calls exact 1; flow main(n: Nat, m: Nat) -> Unit bound n <= 5 bound m <= 9 requires n + m <= 9 budget calls <= 10 { for i in n { call read(); } for j in m { call read(); } }",
+    "main may need more than the 10 calls it is allowed",
+    "The check counts n + m, and cannot be sure that this stays within 10.",
+  ],
+  // One is taken off where there is one, which the check sees, and then two.
+  [
+    "T002",
+    "op save(n: Nat) -> Unit; flow main(n: Nat) -> Unit { if n > 0 { call save(n - 1); call save(n - 2); } }",
+    "Here a Nat is needed, and a subtraction gives an Int",
+    "A Nat is a whole number that is never below zero. A subtraction can go below zero, and the check cannot be sure that this one never does.",
+  ],
+  [
+    "T002",
+    "type Small = Nat in 0..7; op save(n: Small) -> Unit; flow main() -> Unit { call save(9); }",
+    "9 is no Small: that goes from 0 to 7",
+  ],
+  [
+    "U001",
+    'flow main(ok: Bool) -> Unit { if ok { unknown "what then?"; } }',
+    "Still to decide: what then?",
+  ],
 ];
 test("what a finding is about is said as far as the check knows it", async () => {
   const valid = new Ajv().compile(
@@ -231,7 +268,7 @@ test("what a finding is about is said as far as the check knows it", async () =>
       // The report keeps the states as they were tried: two steps of 5min.
       const [state] =
         report.results.find((r) => r.outcome === "counterexample")
-          ?.witnessOrDerivation.states ?? [];
+          ?.witnessOrDerivation?.states ?? [];
       if (state?.values.delay) assert.equal(state.values.delay, 2n);
     }
     assert.deepEqual(told, saidOf);
@@ -246,8 +283,11 @@ test("budget guidance does not present a conservative work bound as measured run
       const diagnostic = report.diagnostics.find((d) => d.code === "K002");
       assert.ok(diagnostic);
       const explanation = findingPresenter(report)(diagnostic);
-      assert.match(explanation.why, /calculated work bound/);
-      assert.match(explanation.nextStep, /contributing calls/);
+      assert.equal(
+        explanation.title,
+        "main may need more than the 2 calls it is allowed",
+      );
+      assert.match(explanation.why, /cannot be sure/);
       assert.doesNotMatch(explanation.why, /measured|milliseconds/);
     },
   ));
@@ -257,8 +297,11 @@ test("missing decisions remain unresolved in the explanation", () =>
     (report) => {
       const diagnostic = report.diagnostics.find((d) => d.code === "U001");
       const explanation = findingPresenter(report)(diagnostic);
-      assert.match(explanation.why, /cannot establish/);
-      assert.match(explanation.nextStep, /decision/);
+      assert.equal(
+        explanation.title,
+        "Still to decide: what happens on failure?",
+      );
+      assert.match(explanation.why, /cannot prove what rests on it/);
       assert.match(explanation.evidenceNote, /incomplete/);
     },
   ));

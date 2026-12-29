@@ -481,6 +481,7 @@ export function statements(
           s.span,
           [],
           "warning",
+          { kind: "undecided", what: s.reason },
         );
         break;
     }

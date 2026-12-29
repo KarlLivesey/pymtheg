@@ -216,7 +216,7 @@ try {
   await expect(places).toHaveCount(counted);
   const looks = page
     .locator(".results-head")
-    .getByRole("button", { name: `${counted} worth a look` });
+    .getByRole("button", { name: "Ten things worth a look" });
   await expect(looks).toBeVisible();
   const search = page.getByLabel("Search findings");
   await search.fill("no matching finding");

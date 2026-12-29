@@ -243,16 +243,16 @@ flow spend() -> Nat {
       const explain = findingPresenter(report);
       assert.equal(
         explain(pred).title,
-        "Subtracting from a Nat can go below zero",
+        "Here a Nat is needed, and a subtraction gives an Int",
       );
       assert.equal(
         explain(lower).title,
-        "This subtraction gives an Int where a Nat is needed",
+        "Here a Nat is needed, and a subtraction gives an Int",
       );
       assert.match(explain(pred).nextStep, /change Nat to Int/);
       assert.equal(
         explain(widen).title,
-        "This value does not match the required type",
+        "Here a Nat is needed, and this is an Int",
       );
       // The example declaration in the advice is itself valid source.
       writeFileSync(

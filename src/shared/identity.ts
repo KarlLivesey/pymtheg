@@ -71,10 +71,56 @@ interface AboutByCode {
         /** The kind of statement that cannot be tried out. */
         statement: string;
       };
+  O004:
+    | {
+        kind: "left-open";
+        /** What it is called and of which resource it is, and in what it
+         * lives. */
+        name: string;
+        resource: string;
+        within: string;
+        /** Some of several, each of which has to be settled. */
+        isSome: boolean;
+        /** The states it may still be in, as far as the check sees, and those
+         * in which it is settled. */
+        states: string[];
+        settled: string[];
+        /** Where that is: what is given back there, where that has a name. */
+        at: {
+          exit: "return" | "error" | "cancel" | "end" | "block" | "round";
+          gives?: string;
+        };
+      }
+    | { kind: "thrown-away"; calls: string; settled: string[] };
+  K002: {
+    kind: "over-budget";
+    name: string;
+    metric: string;
+    /** As the design writes it, and what the check counts, which the work never
+     * exceeds and need not reach; times with their units. */
+    allowed: string;
+    work: string;
+  };
+  U001: { kind: "undecided"; what: string };
+  T002:
+    | {
+        kind: "wrong-type";
+        wanted: string;
+        got: string;
+        /** It is what a subtraction gives. */
+        isSubtraction?: true;
+      }
+    | {
+        kind: "out-of-range";
+        value: string;
+        range: string;
+        from: string;
+        to: string;
+      };
 }
 export type FindingAbout = AboutByCode[keyof AboutByCode];
 /** What a finding of this code can be about: nothing for a code without. */
-type AboutFor<C extends string> = C extends keyof AboutByCode
+export type AboutFor<C extends string> = C extends keyof AboutByCode
   ? AboutByCode[C]
   : never;
 export interface Finding {
