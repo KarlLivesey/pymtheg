@@ -141,7 +141,7 @@ export function codeIndexRoutes(
     // One run at a time: a second click shows the run already going.
     if (!graphJobs.activeId(index.jobs)) {
       const release = await hold();
-      if (graphJobs.activeId(index.jobs)) await release();
+      if (index.closed || graphJobs.activeId(index.jobs)) await release();
       else {
         index.last = graphJobs.start(index.jobs, { command: "index" });
         void index.last.done.finally(release);
