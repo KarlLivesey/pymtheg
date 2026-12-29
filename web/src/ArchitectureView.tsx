@@ -963,6 +963,7 @@ export function ArchitectureView({
     <DocumentEditor
       written={written}
       title={nameOf(written)}
+      changes={hasMoved ? planningChange.count : 0}
       onChange={(change) =>
         setWritten((old) =>
           old?.edit === written.edit ? { ...old, ...change } : old,
@@ -1102,7 +1103,7 @@ export function ArchitectureView({
           private source and import that source again.
         </Notice>
       )}
-      {hasMoved && editOpen && (
+      {hasMoved && editOpen && !written && (
         <Notice role="status">
           Planning records changed elsewhere (CLI, MCP or another Studio). This
           view refreshes when you close the editor; saving checks your edit

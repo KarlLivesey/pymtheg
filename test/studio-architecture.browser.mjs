@@ -156,18 +156,20 @@ try {
   await written.fill("# Storage\n\nMine.\n");
   await changedElsewhere("# Storage\n\nTheirs.\n");
   await keep.click();
-  const compare = (name) =>
-    page.getByRole("button", { name, exact: true }).click();
-  // On a phone what the line below says takes no control away.
+  // It is said in one place, with the lines that they changed.
+  const asked = page.getByRole("alert", { name: "Changed by somebody else" });
+  await expect(asked).toContainText("+ Theirs.");
+  await expect(page.locator(".notice")).toHaveCount(0);
+  // On a phone every control can be reached.
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("region", { name: "Notices" })).toBeVisible();
   await leave.click({ trial: true });
   await page.setViewportSize(wide);
-  await compare("Review current version");
-  await compare("Continue with stored version");
+  await asked.getByRole("button", { name: "Take theirs" }).click();
   await expect(written).toHaveValue("# Storage\n\nTheirs.\n");
   await expect(keep).toHaveAttribute("title", "Nothing is changed yet");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(written).toHaveValue("# Storage\n\nMine.\n");
   await written.fill(before);
   await keep.click();
   await expect(reader).toContainText("first second");

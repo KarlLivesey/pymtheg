@@ -35,7 +35,7 @@
   color: var(--ink-2);
   font-size: var(--text-caption);
 }
-/* Two versions are compared below the text: there is room for both. */
+/* What somebody else changed stands above the text: there is room for both. */
 .document-editor[data-conflict] > textarea {
   height: 30vh;
 }

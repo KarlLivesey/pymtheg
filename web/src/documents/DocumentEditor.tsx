@@ -3,11 +3,13 @@
 // new revision; one that somebody else changed meanwhile is reviewed first.
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
-import { ArchitectureConflictReview } from "../ArchitectureConflictReview";
 import { HistorySpaceDialog } from "../HistorySpaceDialog";
 import { useSavingWaits } from "../SaveButton";
 import { Button } from "../ui/Button";
 import { focusDocuments } from "./focus-documents";
+import { ChangedByAnother } from "./ChangedByAnother";
+import { useTheirs, type Theirs } from "./useTheirs";
+import { tellDone } from "../ui/undo";
 import "./document-editor.css";
 
 export interface WrittenDocument {
@@ -34,6 +36,7 @@ export const revisionName = ({ isNew }: WrittenDocument, title: string) =>
 export function DocumentEditor({
   written,
   title,
+  changes,
   onChange,
   draftStatus,
   busy,
@@ -46,6 +49,8 @@ export function DocumentEditor({
   written: WrittenDocument;
   /** What it is called in the list; its revision is named by it. */
   title: string;
+  /** Counts the changes of the plan that are not shown yet; 0 is none. */
+  changes: number;
   onChange: (change: Partial<WrittenDocument>) => void;
   draftStatus: string;
   busy: boolean;
@@ -77,6 +82,19 @@ export function DocumentEditor({
     if (limitError && document.activeElement === document.body)
       review.current?.focus();
   }, [limitError]);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [tries, setTries] = useState(0);
+  const { theirs, error } = useTheirs(written, changes + tries);
+  /** From here on it is a change of what they made of it. Where they removed
+   * it, it is new again. */
+  const goOnFrom = ({ revision, text }: Theirs) => {
+    onChange({
+      from: { revision, ...(text !== undefined && { path, text }) },
+      isNew: text === undefined,
+      isConflict: false,
+    });
+    area.current?.focus();
+  };
   const waits = useSavingWaits();
   const reason =
     waits ??
@@ -107,10 +125,12 @@ export function DocumentEditor({
         setLimitError(e.message);
         return;
       }
-      setError(String(e));
-      // A new one only needs another path: there is nothing to compare.
-      if (e instanceof ApiError && e.status === 409 && !isNew)
+      // Said at the text, with what was changed. A new one only needs another
+      // path: there is nothing to compare.
+      if (e instanceof ApiError && e.status === 409 && !isNew) {
+        setTries(tries + 1);
         onChange({ isConflict: true });
+      } else setError(String(e));
     } finally {
       setBusy(false);
     }
@@ -161,34 +181,37 @@ export function DocumentEditor({
             <code title={path}>{path}</code>
           </div>
         )}
+        <ChangedByAnother
+          theirs={theirs}
+          error={error}
+          isAsked={!!isConflict}
+          onAgain={() => setTries(tries + 1)}
+          onMine={goOnFrom}
+          onTheirs={(theirText, theirs) => {
+            goOnFrom(theirs);
+            onChange({ text: theirText });
+            tellDone({
+              text: "Took what somebody else wrote",
+              here: () => !!area.current?.isConnected,
+              undo: () => {
+                if (!area.current?.isConnected)
+                  return Promise.reject(Error("It is not being written now."));
+                onChange({ text });
+                return Promise.resolve();
+              },
+            });
+          }}
+        />
         <textarea
-          ref={(area) => {
-            first.current ??= area;
+          ref={(element) => {
+            area.current = element;
+            first.current ??= element;
           }}
           aria-label="Document text"
           spellCheck
           value={text}
           onChange={(event) => onChange({ text: event.target.value })}
         />
-        {isConflict && (
-          <ArchitectureConflictReview
-            path={path}
-            baseRevision={from.revision}
-            local={text}
-            onChoose={(revision, current, useCurrent) => {
-              // From here on it is a change of what it was compared with. Where
-              // that is gone it is new again.
-              const isThere = typeof current === "string";
-              onChange({
-                from: { revision, ...(isThere && { path, text: current }) },
-                isNew: !isThere,
-                isConflict: false,
-                ...(isThere && useCurrent && { text: current }),
-              });
-              setError("");
-            }}
-          />
-        )}
         {limitError && (
           <p className="message error-message" role="alert">
             {limitError}
