@@ -74,6 +74,7 @@ import { Shell } from "./Shell";
 import { ShownSlots, Slot } from "./Slots";
 import { Menu, type MenuAction } from "./ui/Menu";
 import { footSigns, placeNames } from "./Rail";
+import { GuideDialog } from "./GuideDialog";
 import { KeysDialog, SettingsDialog } from "./StudioDialogs";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { browsed } from "./useAddress";
@@ -110,7 +111,6 @@ import { useTypeForm } from "./useTypeForm";
 import { useWorkspaceSession } from "./useWorkspaceSession";
 import {
   AgentConnectionDialog,
-  GuideDialog,
   RecoveryReviewDialog,
 } from "./WorkspaceDialogs";
 import { WorkspaceNotices } from "./WorkspaceNotices";
@@ -1651,7 +1651,15 @@ function App() {
           }}
         />
       )}
-      {help && <GuideDialog onClose={() => setHelp(false)} />}
+      {help && (
+        <GuideDialog
+          onKeys={() => {
+            setHelp(false);
+            setKeysOpen(true);
+          }}
+          onClose={() => setHelp(false)}
+        />
+      )}
       <FormDialogs
         project={project}
         runs={runs}

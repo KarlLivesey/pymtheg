@@ -35,6 +35,7 @@ import { findingTraces, TraceLink, traceTargets } from "./TraceLink";
 import { Empty } from "./ui/Empty";
 import { useOpenFinding } from "./useOpenFinding";
 import { snapshotSource } from "./useSnapshotLocation";
+import { ResultLimits } from "./ResultLimits";
 import "./finding-rows.css";
 
 /** Fewer are seen as they are, without a filter. */
@@ -356,6 +357,7 @@ export function FindingsView({
           )}
         </details>
       )}
+      {report && <ResultLimits of={["check", "gone"]} />}
     </div>
   );
 }

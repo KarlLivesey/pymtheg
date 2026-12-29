@@ -130,6 +130,9 @@ export function DesignRecord({
       {!saysOnlyWhence(status) && (
         <p className="record-state">
           <StateMark state={shownState(status)} />
+          {data.status === status && (
+            <small className="muted"> as it says itself</small>
+          )}
         </p>
       )}
       <RecordIssues read={issues} onOpenCopy={onOpenCopy} />
