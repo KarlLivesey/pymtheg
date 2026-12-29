@@ -530,6 +530,9 @@ export function* workIssues(
                 : "These links were never reviewed. Their original comparison history is missing.") +
               " Import a history archive containing the missing revisions to compare changes, or review the current targets.",
             linkReview,
+            ...(linkReview === "reviewed" && {
+              brief: "the plan its links were reviewed in is missing",
+            }),
           };
           issues.push(issue);
           missing.set(linkReview, {
@@ -548,6 +551,9 @@ export function* workIssues(
           `Comparison unavailable: linked target “${after.name.slice(0, 240)}” is not in the revision ${linkReview === "reviewed" ? "this plan reviewed" : "recorded when this link was added (never reviewed)"}. Review the current target.`,
           link.to,
           linkReview,
+          linkReview === "reviewed"
+            ? `“${after.name.slice(0, 240)}” was not there when its links were reviewed`
+            : undefined,
         );
         continue;
       }
@@ -637,7 +643,7 @@ export function* workIssues(
               : "broken-link",
           origin,
           message: `The target ${edge.targetName} is missing or ambiguous.`,
-          brief: `needs “${edge.targetName}”, and that leads nowhere`,
+          brief: `is linked to “${edge.targetName}”, which was not found or is there twice`,
           target: edge.to,
         };
   }

@@ -5,6 +5,8 @@ import { sourceExpectationHash } from "./source-contracts.js";
 import type { z } from "zod";
 import type { workIssueSchema } from "./schema.js";
 
+const partOf = (id: string) => id.slice(id.lastIndexOf("#") + 1);
+
 /** Compare recorded expectations with current source without acknowledging changes. */
 export function sourcePlanningIssues(
   plans: {
@@ -86,28 +88,45 @@ export function sourcePlanningIssues(
       add(
         "unknown-link-review",
         "This older plan has conservative dependency attribution. Its recorded expectations are retained; review the remaining source components to establish precise ownership.",
+        undefined,
+        "what each of its links rests on is not known exactly",
       );
     if ("unavailable" in current) {
       add(
         "unknown-link-review",
         `Current source could not be checked: ${current.unavailable.replace(/[.]+$/, "")}. The captured contract remains available.`,
+        undefined,
+        "the design it is linked to could not be checked",
       );
       continue;
     }
     const expectations = record.sourceExpectations ?? {};
     const directTargets = new Set(links.map((link) => link.target));
     const unavailableRoot = links.some((link) => !entries.has(link.target));
+    /** What it is linked to is gone, or the file of what that rested on; else
+     * all that is known is that nothing it is linked to uses it. */
+    const notFound = (id: string, part: string, file: string) => {
+      const gone = `${part} of ${file}, which is not there any more`;
+      if (directTargets.has(id)) return `is linked to ${gone}`;
+      if (current.missingFiles?.includes(file)) return `rested on ${gone}`;
+      const [only, another] = links;
+      return precise && !unavailableRoot && !another
+        ? `is linked to ${partOf(only!.target)}, which no longer uses ${part} of ${file}`
+        : `nothing it is linked to uses ${part} of ${file}`;
+    };
     if (!Object.keys(expectations).length) {
       add(
         "unknown-link-review",
         "This source link has no captured expectation. Review the current source and save the plan.",
+        undefined,
+        "nothing is kept to compare its link with",
       );
       continue;
     }
     for (const [id, expected] of Object.entries(expectations)) {
       const entry = entries.get(id),
         file = id.slice("source:".length, id.lastIndexOf("#")),
-        part = id.slice(id.lastIndexOf("#") + 1);
+        part = partOf(id);
       if (!entry) {
         if (
           unavailableRoot &&
@@ -127,14 +146,15 @@ export function sourcePlanningIssues(
             : `Source ${id.slice("source:".length)} is no longer present in the checked project. Its saved snapshot is retained.`,
           id,
           incomplete
-            ? undefined
-            : `needs ${part} of ${file}, which is not there any more`,
+            ? `the design ${file} could not be checked`
+            : notFound(id, part, file),
         );
       } else if (entry.modelStatus !== "checked") {
         add(
           "unknown-link-review",
           `Source ${entry.symbolId} is ${entry.modelStatus}; resolve its design errors or open decisions before relying on it.`,
           id,
+          `the design ${file} could not be checked in full, in ${part}`,
         );
       } else if (sourceExpectationHash(entry) !== expected) {
         add(

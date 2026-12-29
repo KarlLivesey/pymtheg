@@ -102,7 +102,7 @@ export const doneStatuses = [
 const briefs: [kind: WorkIssue["kind"], brief: string][] = [
   ["linked-code", "its code changed"],
   ["plan-drift", "code and plan differ"],
-  ["broken-link", "needs something that is not there any more"],
+  ["broken-link", "something it is linked to was not found"],
   ["stale-evidence", "evidence is out of date"],
   ["changed-target", "a linked record changed"],
   ["moved-target", "a linked record moved"],

@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   access,
+  mkdir,
   mkdtemp,
   readFile,
   rm,
@@ -13,7 +14,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
@@ -27,8 +28,10 @@ async function project(files, run) {
   const root = await mkdtemp(join(tmpdir(), "pym-source-attention-"));
   const service = { current: studio.createStudioService(root) };
   try {
-    for (const [name, text] of Object.entries(files))
+    for (const [name, text] of Object.entries(files)) {
+      await mkdir(dirname(join(root, name)), { recursive: true });
       await writeFile(join(root, name), text);
+    }
     await run(root, service);
   } finally {
     await studio.close(service.current);
@@ -54,6 +57,10 @@ test("source changes, deletions and parse failures each ask for the right attent
       "uses.pym":
         'import "types.pym"; flow use(money: Money) -> Bool { return true; }',
       "quiet.pym": "flow quiet() -> Bool { return true; }",
+      // A folder the project reads only where a design names it.
+      "vendor/price.pym": "op price() -> Unit stable;",
+      "shop.pym":
+        'import "vendor/price.pym"; flow sell() -> Unit { call price(); }',
     },
     async (root, { current: service }) => {
       let revision = "";
@@ -64,6 +71,7 @@ test("source changes, deletions and parse failures each ask for the right attent
         ["P4", "source:pay.pym#refund"],
         ["P5", "source:uses.pym#use"],
         ["P6", "source:quiet.pym#quiet"],
+        ["P7", "source:shop.pym#sell"],
       ])
         revision = (
           await studio.savePlanItem(
@@ -107,6 +115,7 @@ test("source changes, deletions and parse failures each ask for the right attent
         "flow keep() -> Bool { return true; } flow refundOnce() -> Bool { return false; }",
       );
       await unlink(join(root, "types.pym"));
+      await writeFile(join(root, "shop.pym"), "flow sell() -> Unit { }");
       const work = await queries.architectureWork(
         service.architecture,
         service.sources,
@@ -132,6 +141,35 @@ test("source changes, deletions and parse failures each ask for the right attent
         ),
       );
       assert.deepEqual(kinds("P6"), []);
+      // What is gone is said to be gone, and what is only not used as that.
+      for (const [id, target, brief] of [
+        [
+          "P2",
+          "deleted.pym#gone",
+          "is linked to gone of deleted.pym, which is not there any more",
+        ],
+        [
+          "P3",
+          "broken.pym#broken",
+          "the design broken.pym could not be checked",
+        ],
+        [
+          "P5",
+          "types.pym#Money",
+          "rested on Money of types.pym, which is not there any more",
+        ],
+        [
+          "P7",
+          "vendor/price.pym#price",
+          "is linked to sell, which no longer uses price of vendor/price.pym",
+        ],
+      ])
+        assert.equal(
+          work.find(
+            (w) => w.id === `plan:${id}` && w.target === `source:${target}`,
+          )?.brief,
+          brief,
+        );
 
       const record = await queries.architectureRecord(
         service.architecture,

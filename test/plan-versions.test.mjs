@@ -5017,6 +5017,17 @@ test("drift compares planned connections by kind, and a record's parent with the
     );
     assert.deepEqual(drift.unplanned, []);
     assert.equal(drift.compared, 5);
+    // Each is said as it was planned: Load does use Save, only not as a type.
+    const { codeAttention } = await import("../dist/studio/code-attention.js");
+    assert.deepEqual(
+      (await codeAttention(root))
+        .filter((i) => i.kind === "plan-drift")
+        .map((i) => [i.id, i.brief]),
+      [
+        ["plan:L", "should use “Save” as a type, and does not"],
+        ["plan:S", "should call “Load”, and does not"],
+      ],
+    );
     // Read from the records with code alone, as from every planned
     // connection: the same answer.
     driftHooks.everyConnection = true;

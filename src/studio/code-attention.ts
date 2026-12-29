@@ -368,11 +368,19 @@ const verbs: Record<string, string> = {
   implements: "implement",
   tests: "test",
 };
-const uses = new Set(["depends-on", "calls", "uses-type", "imports"]);
+/** What is not done has to be said as it was planned: code that does not call
+ * something can use it all the same. */
+const planned: Record<string, string> = {
+  ...verbs,
+  "depends-on": "use",
+  calls: "call",
+  imports: "import",
+};
 /** A planned connection that the code does not show. */
 function unseen(kind: string, to: string) {
   if (kind === "part-of") return `should be in ${to}, and is not`;
-  const verb = uses.has(kind) ? "use" : verbs[kind];
+  if (kind === "uses-type") return `should use ${to} as a type, and does not`;
+  const verb = planned[kind];
   return verb
     ? `should ${verb} ${to}, and does not`
     : `should go with ${to}, and does not`;

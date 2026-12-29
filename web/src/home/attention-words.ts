@@ -10,7 +10,7 @@ import { capital, few } from "../../../src/shared/project-sentence";
 
 const said: Record<CauseSort, [one: string, more: string]> = {
   undecided: ["has to be decided", "have to be decided"],
-  broken: ["leads nowhere", "lead nowhere"],
+  broken: ["does not fit its links", "do not fit their links"],
   differs: ["differs between plan and code", "differ between plan and code"],
   changed: ["changed that others rest on", "changed that others rest on"],
   other: ["wants a look", "want a look"],
