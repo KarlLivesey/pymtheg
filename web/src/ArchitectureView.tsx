@@ -858,7 +858,7 @@ export function ArchitectureView({
       {isKeptOpen
         ? `What you wrote is kept.${
             gone
-              ? " Saved, the document is there again."
+              ? " The document was removed meanwhile; saving puts it back."
               : isChangedSince
                 ? " Somebody changed the document since."
                 : ""

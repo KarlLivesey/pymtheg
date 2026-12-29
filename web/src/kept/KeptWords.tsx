@@ -60,9 +60,17 @@ export function KeptElsewhere({
   onTake: () => void;
 }) {
   return (
-    <section className="kept-words" aria-label="What another tab keeps">
+    <section
+      className="kept-words elsewhere"
+      aria-label="What another tab keeps"
+    >
       <p>{children}</p>
-      <Button bar reason={isSaving ? "Saving…" : undefined} onClick={onTake}>
+      <Button
+        bar
+        look="quiet"
+        reason={isSaving ? "Saving…" : undefined}
+        onClick={onTake}
+      >
         Take it over
       </Button>
     </section>

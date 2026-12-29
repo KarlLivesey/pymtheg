@@ -13,6 +13,12 @@
   margin: 0 var(--space-2) 0 0;
   overflow-wrap: anywhere;
 }
+/* It cannot be put away, so it asks for nothing. */
+.kept-words.elsewhere {
+  margin-block: var(--space-1);
+  border-color: transparent;
+  font-size: var(--text-caption);
+}
 /* Above the list the page has no room of its own at its sides. */
 .architecture-workspace:has(> .documents-mode) > .kept-words {
   margin-inline: var(--space-4);
