@@ -4,6 +4,7 @@ import { browserEvidence } from "./browser-evidence.ts";
 // Browser readiness and intercepted request completion determine ordering; no startup sleeps.
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import * as edits from "../dist/architecture/edits.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
@@ -46,14 +47,127 @@ try {
   await expect(page.getByLabel("Document path")).toBeFocused();
   await page.getByLabel("Document path").fill("design/storage.md");
   await page
-    .getByLabel("Decision or document text")
+    .getByLabel("Document text")
     .fill("# Storage\n\nWrites are acknowledged after fsync.\n");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("design/storage.md is saved.")).toBeVisible();
+  // Whoever saved it reads on in it, and writes on in its place.
+  const reader = page.getByRole("region", { name: "Retained document" }),
+    written = page.getByLabel("Document text"),
+    edit = page.getByRole("button", { name: "Edit", exact: true }),
+    leave = page.getByRole("button", { name: "Cancel", exact: true }),
+    recovered = page.getByRole("heading", { name: /^Recover an unfinished/ });
+  await expect(reader).toContainText("Writes are acknowledged after fsync.");
+  await edit.click();
+  await expect(written).toBeFocused();
+  // With nothing changed there is nothing to save, and nothing to recover.
+  await written.press("Control+s");
+  await leave.click();
+  await expect(edit).toBeFocused();
+  await expect(recovered).toHaveCount(0);
+  // What was changed is kept when it is left, and saved with a key.
+  await edit.click();
+  await written.fill("# Storage\n\nWrites are acknowledged after sync.\n");
+  await leave.click();
+  await expect(recovered).toBeVisible();
   await page
-    .getByRole("button", { name: "Save new architecture revision" })
+    .getByRole("button", { name: "Restore architecture draft" })
     .click();
+  await expect(written).toHaveValue(/after sync/);
+  await written.press("Control+s");
+  await expect(reader).toContainText("Writes are acknowledged after sync.");
+  await expect(recovered).toHaveCount(0);
+  // What is written while the answer is on its way stays to be saved.
+  const keep = page.getByRole("button", { name: "Save", exact: true });
+  const holdSave = async () => {
+    let sent, letGo;
+    const isSent = new Promise((resolve) => (sent = resolve)),
+      mayAnswer = new Promise((resolve) => (letGo = resolve));
+    await page.route(
+      "**/api/architecture/document",
+      async (route) => {
+        sent();
+        await mayAnswer;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    return { isSent, letGo };
+  };
+  const first = await holdSave();
+  await edit.click();
+  await written.press("End");
+  await written.pressSequentially(" first");
+  await written.press("Control+s");
+  await first.isSent;
+  await written.pressSequentially(" second");
+  await expect(keep).toBeDisabled();
+  first.letGo();
+  await expect(keep).toBeEnabled();
+  await expect(written).toBeFocused();
+  await expect(written).toHaveValue(/ first second/);
+  await written.press("Control+s");
+  await expect(written).toHaveCount(0);
+  await expect(reader).toContainText("first second");
+  // Chosen after another's change, it is a change of what that one saved:
+  // with nothing of one's own there is nothing to save.
+  const changedElsewhere = async (text) => {
+    const { index } = await queries.architectureOverview(
+      app.service.architecture,
+    );
+    await edits.editArchitectureDocument(
+      app.service.architecture,
+      index.id,
+      "design/storage.md",
+      text,
+      "Other editor",
+      new AbortController().signal,
+      false,
+      undefined,
+      "Test",
+    );
+  };
+  await edit.click();
+  const before = await written.inputValue();
+  await written.fill("# Storage\n\nMine.\n");
+  await changedElsewhere("# Storage\n\nTheirs.\n");
+  await keep.click();
+  const compare = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await compare("Review current version");
+  await compare("Continue with stored version");
+  await expect(written).toHaveValue("# Storage\n\nTheirs.\n");
+  await expect(keep).toHaveAttribute("title", "Nothing is changed yet");
+  await written.fill(before);
+  await keep.click();
+  await expect(reader).toContainText("first second");
+  // A new one at the path of this: it stays new, and needs its own.
+  await page.getByRole("button", { name: "Add document" }).click();
+  const where = page.getByLabel("Document path");
+  await where.fill("design/storage.md");
+  await written.fill("# Limits\n\nTen a second.\n");
+  await written.press("Control+s");
   await expect(
-    page.getByText("Saved a new architecture revision."),
+    page.getByText("A document already exists at this path."),
   ).toBeVisible();
+  await where.fill("design/limits.md");
+  // Whoever opens another while the answer is on its way stays with that.
+  const second = await holdSave();
+  await written.press("Control+s");
+  await second.isSent;
+  await expect(where).toHaveAttribute("readonly");
+  const rows = page.locator(".document-row");
+  await rows.filter({ hasText: "design/storage.md" }).click();
+  await expect(reader).toContainText("first second");
+  // Nothing else is begun or thrown away before it is known.
+  await expect(edit).toHaveAttribute("title", "Saving…");
+  await expect(
+    page.getByRole("button", { name: "Discard recovered draft" }),
+  ).toBeDisabled();
+  second.letGo();
+  await expect(rows.filter({ hasText: "design/limits.md" })).toBeVisible();
+  await expect(recovered).toHaveCount(0);
+  await expect(reader).toContainText("first second");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await (
     await addAndGoOn(page, "Keep accepted writes")

@@ -106,7 +106,9 @@ export function useArchitectureDraft() {
     return () => window.removeEventListener("beforeunload", guard);
   }, []);
   function persist(value: ArchitectureDraft | null) {
-    if (writer.current) persistDraft(writer.current, value);
+    // Nothing to keep, and nothing kept: nothing to write.
+    if (writer.current && (value || writer.current.value))
+      persistDraft(writer.current, value);
   }
   async function clear() {
     if (!writer.current) throw Error("Draft recovery is not ready");
