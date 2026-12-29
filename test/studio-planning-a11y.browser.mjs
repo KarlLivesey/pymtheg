@@ -74,6 +74,9 @@ try {
     ],
     new AbortController().signal,
   );
+  // The form's own step in the history is gone back over first.
+  const isBack = () => expect(page).not.toHaveURL(/edit=1/);
+  await isBack();
   await page.reload();
   const detail = page.locator(".architecture-detail"),
     edit = detail.getByRole("button", { name: "Edit planning record" }),
@@ -92,6 +95,7 @@ try {
   await title.fill("Another title");
   await expect(save).toBeDisabled();
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await isBack();
   await page.reload();
   await expect(edit).toBeVisible();
   await expect(restore).toHaveCount(0);
