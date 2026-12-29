@@ -20,6 +20,7 @@ import {
   pathFact,
   conditionalPath,
   expressionAssumptions,
+  type Fact,
   type Facts,
   withinType,
 } from "./facts.js";
@@ -34,6 +35,7 @@ import { relateDefinition } from "./facts-affine.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
 import {
   checkDefined,
@@ -239,6 +241,72 @@ export function checkReturn(
       );
   }
 }
+/** What is known in a round over `count`, which is held as `name`; null where
+ * there is none. */
+function roundOf(
+  ir: ProjectIR,
+  env: Facts,
+  name: string,
+  count: Expr,
+  { body, span }: { body: Stmt[]; span: Span },
+): Facts | null {
+  const child = new Map(env),
+    type = ir.info.get(nodeKey(count.span))?.type;
+  let value: Fact = unknown;
+  if (type?.kind === "list") {
+    if (count.kind === "list" && !count.items.length) return null;
+    const { element } = type;
+    if (element.kind === "primitive")
+      value = typeFact({ name: element.name, args: [], span: count.span });
+  } else if (type?.kind === "primitive" && type.name === "Nat") {
+    const known = fact(ir, count, env),
+      max = known.kind === "integer" ? known.max : null;
+    if (max !== null && max <= 0n) return null;
+    value = {
+      kind: "integer",
+      min: 0n,
+      max: max !== null ? max - 1n : null,
+      ...(known.assumptions ? { assumptions: known.assumptions } : {}),
+    };
+  }
+  bindFact(child, name, span, value);
+  // `for i in n` (a name or a field path): i < n, the count when the loop
+  // began. A body that assigns n's value (`xs = []` for `xs.count`) leaves no
+  // such bound on what n names later.
+  const counted = fieldPathsAsNames(count);
+  if (
+    type?.kind === "primitive" &&
+    counted.kind === "name" &&
+    !assignedNames(body).has(counted.name.split(".")[0]!)
+  )
+    relateBelow(child, name, counted.name);
+  return child;
+}
+/** A `parallel` block: each call and each branch begins with what is known
+ * before it. No branch can give another value to a local from outside, nor
+ * leave the flow (C015), so all of that holds after it as well. */
+function atOnce(
+  scope: ContractScope,
+  s: Extract<Stmt, { kind: "parallel" }>,
+  env: Facts,
+  cancel: boolean,
+): void {
+  const before = new Map(env);
+  if (s.each) {
+    before.set(conditionalPath, unknown);
+    const round = roundOf(scope.ir, before, s.each.name, s.each.count, s);
+    if (round) walk(scope, s.body, round, cancel);
+  }
+  for (const b of s.body) {
+    const after = s.each
+      ? null
+      : walk(scope, b.kind === "branch" ? b.body : [b], before, cancel);
+    if (b.kind === "invoke" && b.binding)
+      bindFact(env, b.binding, b.span, after?.get(b.binding));
+    // Not all of them surely come to their end.
+    if (!after || after.has(conditionalPath)) env.set(conditionalPath, unknown);
+  }
+}
 /** Walk a statement list; returns the surviving facts, or null if no path continues. */
 export function walk(
   scope: ContractScope,
@@ -304,10 +372,10 @@ export function walk(
       bindFact(env, s.name, s.span);
     }
     if (s.kind === "own" || s.kind === "recv") bindFact(env, s.name, s.span);
-    // Each call of it has given its value once all of them have ended.
-    if (s.kind === "parallel")
-      for (const b of s.body)
-        if (b.kind === "invoke" && b.binding) bindFact(env, b.binding, b.span);
+    // It may wait there for ever, for another branch.
+    if (s.kind === "send" || s.kind === "recv")
+      env.set(conditionalPath, unknown);
+    if (s.kind === "parallel") atOnce(scope, s, env, cancel);
     // A typed let's conversion to a ranged type fits it; past here it does.
     const converted =
       s.kind === "let" && s.type ? narrowing(ir, s.expr, s.type.span) : null;
@@ -343,9 +411,17 @@ export function walk(
       );
       if (!surviving.length) return null;
       env = joinFacts(surviving, s.span);
-    } else if (s.kind === "match") {
+    } else if (s.kind === "match" || s.kind === "select") {
       env.set(conditionalPath, unknown);
-      const all = s.arms.map((a) => {
+      const arms =
+        s.kind === "match"
+          ? s.arms.map(({ binding, body, span }) => ({ binding, body, span }))
+          : s.arms.map((a) => ({
+              binding: a.op === "recv" ? a.name : null,
+              body: a.body,
+              span: a.span,
+            }));
+      const all = arms.map((a) => {
         const inner = new Map(env);
         if (a.binding) bindFact(inner, a.binding, a.span);
         return walk(scope, a.body, inner, cancel);
@@ -381,48 +457,9 @@ export function walk(
       env.set(conditionalPath, unknown);
       // A local the body assigns may hold any value on any iteration.
       forget(ir, env, s);
-      const child = new Map(env);
-      if (s.kind === "for") {
-        const type = ir.info.get(nodeKey(s.count.span))?.type;
-        if (type?.kind === "list") {
-          if (s.count.kind === "list" && !s.count.items.length) continue;
-          const element = type.element;
-          child.set(
-            s.name,
-            element.kind === "primitive"
-              ? typeFact({
-                  name: element.name,
-                  args: [],
-                  span: s.count.span,
-                })
-              : unknown,
-          );
-        } else if (type?.kind === "primitive" && type.name === "Nat") {
-          const count = fact(ir, s.count, env);
-          if (count.kind === "integer" && count.max !== null && count.max <= 0n)
-            continue;
-          child.set(s.name, {
-            kind: "integer",
-            min: 0n,
-            max:
-              count.kind === "integer" && count.max !== null
-                ? count.max - 1n
-                : null,
-            ...(count.assumptions ? { assumptions: count.assumptions } : {}),
-          });
-        } else child.set(s.name, unknown);
-        bindFact(child, s.name, s.span, child.get(s.name));
-        // `for i in n` (a name or a field path): i < n, the count when the
-        // loop began. A body that assigns n's value (`xs = []` for
-        // `xs.count`) leaves no such bound on what n names later.
-        const counted = fieldPathsAsNames(s.count);
-        if (
-          type?.kind === "primitive" &&
-          counted.kind === "name" &&
-          !assignedNames(s.body).has(counted.name.split(".")[0]!)
-        )
-          relateBelow(child, s.name, counted.name);
-      }
+      const child =
+        s.kind === "for" ? roundOf(ir, env, s.name, s.count, s) : new Map(env);
+      if (!child) continue;
       walk(scope, s.body, child, cancel);
     } else if (s.kind === "return" || s.kind === "propagate") {
       if (!cancel) checkReturn(scope, env, s.expr);

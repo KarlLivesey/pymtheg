@@ -569,3 +569,68 @@ rule big(n: Nat) -> Nat requires n > 2 = n; resource Door { states Open, Shut; i
     [],
   );
 });
+test("what a call requires is asked in a parallel block as it is one after the other", () => {
+  const ops = `op need(ok: Bool) -> Unit requires ok; op above(n: Nat) -> Unit requires n > 2;
+op give() -> Nat ensures result > 4; rule first(xs: List<Nat>) -> Nat requires xs.count > 0 = xs[0];
+`;
+  const says = (body) => {
+    const path = "/tmp/at-once.pym";
+    const { report } = analyseFile(path, () => {}, {
+      buffers: {
+        [path]: `${ops}flow f(c: Bool, n: Nat, xs: List<Nat>) -> Unit { ${body} }`,
+      },
+    });
+    return report.results
+      .filter(({ propertyId }) =>
+        /#f\/(call-contract|defined|index|arith)/.test(propertyId),
+      )
+      .map(({ outcome, diagnostics }) =>
+        [outcome, ...diagnostics.map(({ code }) => code)].join(" "),
+      );
+  };
+  // Each says at once what it says alone, as calls and as branches; only an
+  // example of the inputs is not played back inside a block.
+  const broken = "counterexample C004";
+  for (const [calls, alone, atOnce = alone] of [
+    [["need(true)", "above(3)"], "established"],
+    [["need(false)", "above(1)"], broken],
+    [["need(c)", "above(n)"], broken, "inconclusive C006"],
+  ]) {
+    const steps = calls.map((one) => `call ${one};`);
+    const branches = steps.map((one) => `branch { ${one} }`).join(" ");
+    assert.deepEqual(steps.flatMap(says), [alone, alone], calls.join());
+    for (const block of [steps.join(" "), branches])
+      assert.deepEqual(says(`parallel { ${block} }`), [atOnce, atOnce], block);
+  }
+  const same = [
+    [
+      "for i in 3 { call above(i); }",
+      "parallel for i in 3 { call above(i); }",
+      1,
+    ],
+    [
+      "if n > 2 { call above(n); }",
+      "if n > 2 { parallel { call above(n); } }",
+      0,
+    ],
+    // What a call promises holds after the block, and so does what was known.
+    [
+      "let k = 5; call give() as x; call above(x); call above(k);",
+      "let k = 5; parallel { call give() as x; call need(true); } call above(x); call above(k);",
+      0,
+    ],
+  ];
+  const open = (body) =>
+    says(body).filter((said) => !said.startsWith("established")).length;
+  for (const [one, atOnce, left] of same)
+    assert.deepEqual([open(one), open(atOnce)], [left, left], atOnce);
+  // What another branch sends is not known, and may never come.
+  const waits = says(
+    "let ch: Channel<Nat> = channel(1); parallel { branch { send ch(n); } branch { recv ch as got; call above(1); match got { Some(v) => { call above(v); } None => { } } } }",
+  );
+  assert.equal(waits.length, 2);
+  assert.ok(
+    waits.every((said) => !said.startsWith("established")),
+    waits.join(),
+  );
+});
