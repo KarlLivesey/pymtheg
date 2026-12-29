@@ -654,7 +654,8 @@ async function checkSaved(
 }
 /** Writes to the temporary tables as one: each write by itself ends with a walk
  * over all of them that is in memory. */
-export function atOnce<T>(db: Database, write: () => T): T {
+function atOnce<T>(db: Database, write: () => T): T {
+  if (db.isTransaction) return write();
   db.exec("BEGIN");
   try {
     const written = write();
@@ -664,6 +665,25 @@ export function atOnce<T>(db: Database, write: () => T): T {
     if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
   }
+}
+/** The same for rows that come while the plan is read: a page of them at a
+ * time, as a transaction that is open for all of the reading would keep a save
+ * waiting for its end. */
+export function pagedWrites(db: Database) {
+  let rows: (() => void)[] = [];
+  const write = () => {
+    atOnce(db, () => {
+      for (const row of rows) row();
+    });
+    rows = [];
+  };
+  return {
+    add: (row: () => void) => {
+      if (rows.push(row) === pageRows) write();
+    },
+    /** Writes those that are left. */
+    end: write,
+  };
 }
 /** Adds these to what is known to be wrong, and says all of it in short. */
 function keepIssues(db: Database, issues: readonly WorkIssue[]) {
