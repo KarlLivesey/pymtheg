@@ -35,6 +35,41 @@ export interface Span {
   start: number;
   end: number;
 }
+/** What a finding is about, as data: what a person reads is made of it
+ * (reporting/explain-about.ts). The message is for agents and other tools and
+ * is never taken apart for its names. */
+export type FindingAbout =
+  | {
+      kind: "repeated-call";
+      calls: string;
+      /** How often it stands there with the same input. */
+      places: number;
+      /** It stands in a loop, which goes round so often at most, where that is
+       * known. */
+      loop?: { atMost?: number };
+      /** What it is given and what it reads stay the same. */
+      isSame: boolean;
+    }
+  | {
+      kind: "broken-rule";
+      rule: string;
+      /** What happened before, the last one last, and whether no way there is
+       * shorter. */
+      events: string[];
+      isShortest: boolean;
+      /** What the rule speaks of, as it is then. */
+      then: { name: string; value: string | boolean }[];
+    }
+  | {
+      kind: "not-tried";
+      name: string;
+      /** The operation that works outside of the design, a kind of statement,
+       * or the reason in words. */
+      because:
+        | { operation: string }
+        | { statement: string }
+        | { reason: string };
+    };
 export interface Finding {
   code: string;
   severity: "error" | "warning" | "info";
@@ -42,6 +77,7 @@ export interface Finding {
   span: Span;
   related: Span[];
   path: string[];
+  about?: FindingAbout;
 }
 export function finding(
   code: string,
@@ -50,6 +86,7 @@ export function finding(
   severity: Finding["severity"] = "error",
   related: Span[] = [],
   path: string[] = [],
+  about?: FindingAbout,
 ): Finding {
   const seen = new Set<string>();
   return {
@@ -64,6 +101,7 @@ export function finding(
       return true;
     }),
     path,
+    ...(about && { about }),
   };
 }
 export function assertNever(x: never): never {

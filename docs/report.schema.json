@@ -188,6 +188,15 @@
           "items": {
             "type": "string"
           }
+        },
+        "about": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "type": "string"
+            }
+          }
         }
       }
     },
