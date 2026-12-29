@@ -45,6 +45,7 @@ export function ArchitectureViewDetail({
   onOpenCode,
   planningChanges,
   planBlocked,
+  isSaving,
   offers,
   revisions,
   past,
@@ -86,6 +87,8 @@ export function ArchitectureViewDetail({
   planningChanges: number;
   /** Whether another edit or draft recovery prevents planning. */
   planBlocked: boolean;
+  /** No form is opened until that is answered. */
+  isSaving: boolean;
   /** Owners and groups there are. */
   offers: { owners: string[]; groups: string[] };
   revisions: ComponentProps<typeof Inspector>["revisions"];
@@ -108,12 +111,7 @@ export function ArchitectureViewDetail({
     /** What it was read from, where that is not the revision shown. */
     revision?: string,
   ) => void;
-  editDocument: (
-    path: string,
-    text: string,
-    label: string,
-    createOnly: boolean,
-  ) => void;
+  editDocument: (path: string, text: string, isNew: boolean) => void;
 }) {
   const state = useShownState(
     past ? index.id : "",
@@ -176,7 +174,7 @@ export function ArchitectureViewDetail({
           onOpenDesign={onOpenSource}
           onOpenCopy={openCopy}
           changes={planningChanges}
-          blocked={planBlocked || stale}
+          blocked={planBlocked || isSaving || stale}
           // What is written in its place is checked against what stood there,
           // so it need not wait while the record is read again.
           fieldsBlocked={planBlocked || (stale && !reading)}
@@ -202,7 +200,7 @@ export function ArchitectureViewDetail({
           byId={byId}
           impactCount={impactCount}
           setImpactCount={setImpactCount}
-          blocked={planBlocked || stale}
+          blocked={planBlocked || isSaving || stale}
           inspect={inspect}
           openDocument={openDocument}
           onOpenCopy={openCopy}
@@ -223,12 +221,7 @@ export function ArchitectureViewDetail({
           past={past}
           changes={planningChanges}
           onEdit={() =>
-            editDocument(
-              openedDocument.path,
-              openedDocument.text,
-              "Update " + openedDocument.path,
-              false,
-            )
+            editDocument(openedDocument.path, openedDocument.text, false)
           }
           onOpen={(path, fragment) => void openDocument(path, fragment)}
         />

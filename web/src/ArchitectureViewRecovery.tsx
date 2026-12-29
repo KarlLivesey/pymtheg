@@ -2,6 +2,7 @@
 import { draftPlace, keepDraftPlace, type NewPlace } from "./plan/draft-place";
 import type { revisionSchema, PlanItem } from "../../src/architecture/schema";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
+import type { WrittenDocument } from "./documents/DocumentEditor";
 import type { ArchitectureDraft } from "../../src/architecture/draft";
 import {
   status,
@@ -23,27 +24,25 @@ const draftSummary = (d: ArchitectureDraft) =>
  */
 export function ArchitectureViewRecovery({
   draft,
+  isSaving,
   revisions,
   activeRevision,
   load,
   setError,
   setRecoveryWarning,
-  openDocumentEditor,
+  write,
   openPlanEditor,
 }: {
   draft: ReturnType<typeof useArchitectureDraft>;
+  /** It may be this very draft: what becomes of it is known by the answer. */
+  isSaving: boolean;
   revisions: import("zod").infer<typeof revisionSchema>[];
   activeRevision: string;
   load: ReturnType<typeof useArchitectureOverview>["load"];
   setError: (message: string) => void;
   setRecoveryWarning: (warning: string) => void;
-  openDocumentEditor: (
-    path: string,
-    text: string,
-    label: string,
-    base: string,
-    createOnly: boolean,
-  ) => void;
+  /** Opens the editor on a document's text. */
+  write: (document: WrittenDocument) => void;
   openPlanEditor: (
     base: string,
     initial: PlanItem | undefined,
@@ -52,6 +51,7 @@ export function ArchitectureViewRecovery({
     place: NewPlace | undefined,
   ) => void;
 }) {
+  const waits = isSaving && { disabled: true, title: "Saving…" };
   if (!draft.restored) {
     if (!draft.elsewhere) return null;
     return (
@@ -65,6 +65,7 @@ export function ArchitectureViewRecovery({
         </p>
         <button
           className="button secondary"
+          {...waits}
           onClick={() => {
             // What this tab kept was chosen for another record.
             keepDraftPlace();
@@ -112,6 +113,7 @@ export function ArchitectureViewRecovery({
       {draft.restored.kind === "document" && (
         <button
           className="button secondary"
+          {...waits}
           onClick={() => {
             const saved = draft.restored;
             if (!saved || saved.kind !== "document" || !activeRevision) return;
@@ -134,13 +136,12 @@ export function ArchitectureViewRecovery({
                   n = 2;
                 while (existing.has(path))
                   path = base + "-recovered-" + n++ + ext;
-                openDocumentEditor(
+                write({
                   path,
-                  saved.document.text,
-                  saved.label || "Recovered document",
-                  current.index.id,
-                  true,
-                );
+                  text: saved.document.text,
+                  from: { revision: current.index.id },
+                  isNew: true,
+                });
                 draft.dismiss();
                 setRecoveryWarning(
                   "Recovered text is a new document. Review its path and save explicitly; existing architecture documents have not changed.",
@@ -154,6 +155,7 @@ export function ArchitectureViewRecovery({
       )}
       <button
         className="button primary"
+        {...waits}
         onClick={() => {
           const saved = draft.restored!;
           if (saved.kind === "plan")
@@ -165,13 +167,11 @@ export function ArchitectureViewRecovery({
               saved.target ? undefined : draftPlace(),
             );
           else
-            openDocumentEditor(
-              saved.document.path,
-              saved.document.text,
-              saved.label,
-              saved.baseRevision,
-              saved.createOnly ?? false,
-            );
+            write({
+              ...saved.document,
+              from: { revision: saved.baseRevision },
+              isNew: saved.createOnly ?? false,
+            });
           draft.dismiss();
         }}
       >
@@ -179,6 +179,7 @@ export function ArchitectureViewRecovery({
       </button>
       <button
         className="button secondary"
+        {...waits}
         onClick={() => {
           keepDraftPlace();
           void draft.clear().catch((e) => setError(String(e)));

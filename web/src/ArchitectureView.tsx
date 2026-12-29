@@ -27,10 +27,7 @@ import {
 import { useArchitectureImport } from "./ArchitectureViewImportData";
 import { ArchitectureViewHeader } from "./ArchitectureViewHeader";
 import { ArchitectureViewRecovery } from "./ArchitectureViewRecovery";
-import {
-  ArchitectureViewDocumentEditor,
-  ArchitectureViewNaming,
-} from "./ArchitectureViewForms";
+import { ArchitectureViewNaming } from "./ArchitectureViewForms";
 import { ArchitectureViewImport } from "./ArchitectureViewImport";
 import {
   ArchitectureViewUnread,
@@ -68,7 +65,20 @@ import { Slot } from "./Slots";
 import { StudioAway } from "./StudioAway";
 import { saidId } from "../../src/shared/said-id";
 import { GoneDocument } from "./documents/GoneDocument";
-import { useDocumentTitles } from "./documents/useDocumentTitles";
+import {
+  DocumentEditor,
+  isChanged,
+  revisionName,
+  type WrittenDocument,
+} from "./documents/DocumentEditor";
+import { listed } from "./documents/documents-of";
+import { noTitles, useDocumentTitles } from "./documents/useDocumentTitles";
+
+/** A document that was saved, with what was written since it was sent. */
+interface SavedDocument {
+  path: string;
+  rest?: WrittenDocument;
+}
 
 /**
  * The architecture workspace. This component owns the edit, filter and view
@@ -171,12 +181,9 @@ export function ArchitectureView({
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
     [label, setLabel] = useState("Architecture snapshot"),
-    [editing, setEditing] = useState(false),
-    [createOnly, setCreateOnly] = useState(true),
-    [path, setPath] = useState("notes/decision.md"),
-    [text, setText] = useState(
-      "# New decision\n\nStatus: proposed\n\nReason and consequences:\n",
-    );
+    /** The document that is being written. */
+    [written, setWritten] = useState<WrittenDocument>();
+  const editing = !!written;
   const {
     index,
     summary,
@@ -236,17 +243,30 @@ export function ArchitectureView({
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>(),
     [planRecovered, setPlanRecovered] = useState(false),
     [planPlace, setPlanPlace] = useState<NewPlace>();
-  const persistDraft = useEffectEvent(draft.persist);
+  /** What is written by now, for an answer that comes after more words. It is
+   * always what was sent: nothing else is begun until that is answered. */
+  const newest = useRef<WrittenDocument>(undefined);
   useEffect(() => {
-    if (editing && draft.ready)
-      persistDraft({
-        kind: "document",
-        createOnly,
-        baseRevision: draftBase,
-        label,
-        document: { path, text },
-      });
-  }, [editing, path, text, label, draft.ready, draftBase, createOnly]);
+    if (written) newest.current = written;
+  }, [written]);
+  const persistWritten = (written: WrittenDocument) => {
+    const { path, text, from, isNew } = written;
+    draft.persist(
+      isChanged(written)
+        ? {
+            kind: "document",
+            createOnly: isNew,
+            baseRevision: from.revision,
+            label: revisionName(written, nameOf(written)),
+            document: { path, text },
+          }
+        : null,
+    );
+  };
+  const keepWritten = useEffectEvent(persistWritten);
+  useEffect(() => {
+    if (written && draft.ready) keepWritten(written);
+  }, [written, draft.ready]);
   const indexId = index?.id;
   const conflictCount = summary?.conflictCount ?? 0;
   const selectedRevision = revisions.find((r) => r.id === index?.id);
@@ -279,31 +299,23 @@ export function ArchitectureView({
   // Records are paged and looked up by ID: the overview carries counts.
   const lookup = useEntityLookup(index?.id);
   const byId = lookup.byId;
-  // Opens the document editor on the given text and base revision.
-  function openDocumentEditor(
-    path: string,
-    text: string,
-    label: string,
-    base: string,
-    createOnly: boolean,
-  ) {
-    setPath(path);
-    setText(text);
-    setLabel(label);
-    setDraftBase(base);
-    setCreateOnly(createOnly);
-    setEditing(true);
-  }
-  // Starts editing a document of the shown revision.
-  function editDocument(
-    path: string,
-    text: string,
-    label: string,
-    createOnly: boolean,
-  ) {
+  /** What it is called: a new one by its path. */
+  const nameOf = ({ path, isNew }: WrittenDocument) =>
+    isNew ? path : listed(path, titles ?? noTitles).title;
+  /** Opens the editor, in the place of the documents where there is one. */
+  function write(document: WrittenDocument) {
     setDocumentConflict(false);
-    openDocumentEditor(path, text, label, index?.id ?? "", createOnly);
+    setWritten(document);
+    if (index) setView("documents");
   }
+  /** Begins an edit of a document of the shown revision, or a new one. */
+  const editDocument = (path: string, text: string, isNew: boolean) =>
+    write({
+      path,
+      text,
+      isNew,
+      from: { revision: index?.id ?? "", path, text },
+    });
   function openPlanEditor(
     base: string,
     initial: PlanItem | undefined,
@@ -326,6 +338,11 @@ export function ArchitectureView({
   ) {
     openPlanEditor(revision, initial, target);
   }
+  /** What someone last asked to see, by its name: a reload opens it again. */
+  const wantedName = () => {
+    const target = wanted();
+    return target?.kind === "record" ? target.id : target?.path;
+  };
   // Where the form was saved from. Someone who has gone on by the time of the
   // answer stays where they are, and hears of a refusal there.
   const savedAt = useRef(0);
@@ -333,17 +350,31 @@ export function ArchitectureView({
     title: string;
     reason: string;
   } | null>(null);
-  const isLeft = () => moves() !== savedAt.current;
+  const openAtSave = useRef<string>(undefined);
+  /** The form was left since it was sent, also for what lay under it. */
+  const isFormLeft = useRef(false);
+  /** Another place, or another record or document in this one. */
+  const isLeft = () => {
+    const open = wantedName();
+    return (
+      isFormLeft.current ||
+      moves() !== savedAt.current ||
+      (!!open && open !== openAtSave.current)
+    );
+  };
   function setSaving(saving: boolean) {
     setBusy(saving);
     if (!saving) return;
     savedAt.current = moves();
+    openAtSave.current = wantedName();
+    isFormLeft.current = false;
     setRefused(null);
   }
   async function finishSavedEdit(
     message: string,
     id?: string,
     left = isLeft(),
+    doc?: SavedDocument,
   ) {
     // Busy until the saved revision is shown: a reload for a planning change
     // (this save's, announced before its answer, or the draft cleared below)
@@ -351,30 +382,55 @@ export function ArchitectureView({
     // never open. Once no longer busy, a newer change reloads as usual.
     setBusy(true);
     try {
-      await showSavedEdit(message, id, left);
+      await showSavedEdit(message, id, left, doc);
     } finally {
       setBusy(false);
     }
   }
+  // Whoever saved a document reads on in it.
+  const readOn = useRef<string>(undefined);
+  useEffect(() => {
+    if (!openedDocument || openedDocument.path !== readOn.current) return;
+    readOn.current = undefined;
+    if (document.activeElement === document.body)
+      document.querySelector<HTMLElement>(".document-reader")?.focus();
+  }, [openedDocument]);
+  /** The document that was just saved, until it is open again. */
+  const [saved, setSaved] = useState<string>();
   async function showSavedEdit(
     message: string,
     id: string | undefined,
     left: boolean,
+    doc: SavedDocument | undefined,
   ) {
     // Persistence is already confirmed. Close the saved form regardless of
     // follow-up recovery/network failures, and never label it an unsaved edit.
     const before = moves();
+    const rest = doc?.rest;
     setPlanning(false);
-    setEditing(false);
-    if (openedDocument) closeSelection();
+    setWritten(left ? undefined : rest);
+    if (rest && left) {
+      persistWritten(rest);
+      draft.keep();
+    }
+    // Who has opened another by now keeps it.
+    const isElsewhere = left && !!wantedName();
+    if (openedDocument && !isElsewhere) closeSelection();
+    if (!left) setSaved(doc?.path);
+    readOn.current = left ? undefined : doc?.path;
     setNotice(message);
     setError("");
     setRecoveryWarning("");
+    if (isElsewhere) {
+      const warning = rest ? null : await draft.afterCommit();
+      if (warning) setRecoveryWarning(warning);
+      return showNewest();
+    }
     // Read at once: what is on screen is the revision before, and an edit
     // begun there would open the record as it was.
     const reading = load();
     reading.catch(() => {}); // said below
-    const warning = await draft.afterCommit();
+    const warning = rest ? null : await draft.afterCommit();
     try {
       const loaded = await reading;
       // Someone who has gone on meanwhile, or chosen another, stays there.
@@ -383,12 +439,16 @@ export function ArchitectureView({
         setView("records");
         await inspect(id, loaded.index);
       }
+      if (doc && !left && moves() === before && !wanted())
+        await openDocument(doc.path, undefined, loaded.index);
       if (warning) setRecoveryWarning(warning);
     } catch (error) {
       setError(
         "The design was saved, but this view could not refresh. Reload to view it. " +
           String(error),
       );
+    } finally {
+      setSaved(undefined);
     }
   }
   const planningActionHelp = !draft.ready
@@ -424,11 +484,6 @@ export function ArchitectureView({
   if (isHeld && !planningActionHelp) setHeld(false);
   /** What was open, or being opened, as a new record was sent. */
   const openAtAdd = useRef<string>(undefined);
-  /** What someone last asked to see, by its name: a reload opens it again. */
-  const wantedName = () => {
-    const target = wanted();
-    return target?.kind === "record" ? target.id : target?.path;
-  };
   /** Begins a new record, in the line above the list: now, or not at all. */
   function begin(ofMap?: RecordRequest) {
     if (planningActionHelp) return setHeld(true);
@@ -626,10 +681,18 @@ export function ArchitectureView({
   // Going back from an editor closes it as Cancel does: its draft is kept.
   const leaveEditors = () => {
     if (planning || editing) draft.keep();
+    isFormLeft.current = true;
     setPlanning(false);
-    setEditing(false);
+    setWritten(undefined);
     setNaming(false);
   };
+  // Written where the documents are read, it is left with them.
+  const leaveWritten = useEffectEvent(() => {
+    if (written && index && view !== "documents") leaveEditors();
+  });
+  useEffect(() => {
+    void Promise.resolve().then(leaveWritten);
+  }, [view]);
   const returning = useRef(false);
   // Going along the list with a record open is one step, not one for each.
   const following = useRef(false);
@@ -801,6 +864,51 @@ export function ArchitectureView({
       // Nothing is added to an earlier version of the plan.
       past: atHead ? undefined : () => goToCurrent(),
     };
+  // Where the documents are listed it stands where they are read.
+  const isInPlace = !!index && view === "documents";
+  const beingWritten = isInPlace
+    ? written
+      ? // The path of a new one is still being typed.
+        written.isNew
+        ? ""
+        : written.path
+      : saved
+    : undefined;
+  const documentEditor = written && (
+    <DocumentEditor
+      written={written}
+      title={nameOf(written)}
+      onChange={(change) => setWritten((old) => old && { ...old, ...change })}
+      isConflict={documentConflict}
+      onConflict={setDocumentConflict}
+      draftStatus={draft.status}
+      busy={busy}
+      setBusy={setSaving}
+      setError={(message) => {
+        setError(message);
+        if (message && isLeft())
+          setRefused({ title: written.path, reason: message });
+      }}
+      activeRevision={activeRevision}
+      onSaved={(saved, revision) => {
+        const { path, text } = saved;
+        const now = newest.current?.text ?? text;
+        return finishSavedEdit(`${path} is saved.`, undefined, undefined, {
+          path,
+          // What was written since stays, as a change of what is saved.
+          ...(now !== text && {
+            rest: {
+              path,
+              text: now,
+              isNew: false,
+              from: { revision, path, text },
+            },
+          }),
+        });
+      }}
+      onCancel={leaveEditors}
+    />
+  );
   return (
     <section
       ref={workspace}
@@ -991,12 +1099,6 @@ export function ArchitectureView({
           {recoveryWarning}
         </Notice>
       )}
-      {editing && (
-        <p role="status" className="graph-draft">
-          <span>{draft.status}</span>
-          <span> · Closing the editor keeps your unfinished draft.</span>
-        </p>
-      )}
       {conflictCount > 0 && (
         <Notice
           level="danger"
@@ -1037,13 +1139,14 @@ export function ArchitectureView({
       )}
       {!planning && !editing && (
         <ArchitectureViewRecovery
+          isSaving={busy}
           draft={draft}
           revisions={revisions}
           activeRevision={activeRevision}
           load={load}
           setError={setError}
           setRecoveryWarning={setRecoveryWarning}
-          openDocumentEditor={openDocumentEditor}
+          write={write}
           openPlanEditor={openPlanEditor}
         />
       )}
@@ -1139,35 +1242,7 @@ export function ArchitectureView({
           }}
         />
       )}
-      {editing && (
-        <ArchitectureViewDocumentEditor
-          path={path}
-          setPath={setPath}
-          label={label}
-          setLabel={setLabel}
-          text={text}
-          setText={setText}
-          createOnly={createOnly}
-          setCreateOnly={setCreateOnly}
-          draftBase={draftBase}
-          setDraftBase={setDraftBase}
-          documentConflict={documentConflict}
-          setDocumentConflict={setDocumentConflict}
-          busy={busy}
-          setError={(message) => {
-            setError(message);
-            if (message && isLeft())
-              setRefused({ title: path, reason: message });
-          }}
-          setBusy={setSaving}
-          activeRevision={activeRevision}
-          finishSavedEdit={finishSavedEdit}
-          onCancel={() => {
-            draft.keep();
-            setEditing(false);
-          }}
-        />
-      )}
+      {!isInPlace && documentEditor}
       <PlanViews
         current={view}
         waits={questions.count}
@@ -1286,7 +1361,8 @@ export function ArchitectureView({
           ) : (
             <Browser
               shared={{
-                selected: detail?.entity.id ?? shownDocument?.path,
+                selected:
+                  beingWritten ?? detail?.entity.id ?? shownDocument?.path,
                 wentBack: () => {
                   const back = returning.current;
                   returning.current = false;
@@ -1321,7 +1397,10 @@ export function ArchitectureView({
               documents={{
                 of: versionOf,
                 titles,
-                onBack: closeSelection,
+                onBack: () => {
+                  leaveEditors();
+                  closeSelection();
+                },
                 offers: offers && {
                   ...offers,
                   disabled: busy || !!draft.restored,
@@ -1340,7 +1419,10 @@ export function ArchitectureView({
                 localDocuments,
                 workspaceFileLimit,
                 setWorkspaceFileLimit,
-                openDocument,
+                openDocument: (path) => {
+                  if (editing) leaveEditors();
+                  return openDocument(path);
+                },
                 end: (
                   <ArchitectureViewOverview
                     index={index}
@@ -1356,75 +1438,84 @@ export function ArchitectureView({
                 ),
               }}
             >
-              {(row, offers) => (
-                <ArchitectureViewDetail
-                  offers={offers}
-                  revisions={revisions}
-                  past={!atHead}
-                  began={detail?.revision === activeRevision ? activeSince : 0}
-                  onAnswer={() => setAnsweredAt(nextMoment())}
-                  rowStatus={row?.status}
-                  drifted={!!row?.trouble?.drift}
-                  onReturnToDesign={onReturnToDesign}
-                  index={index}
-                  view={view}
-                  detail={detail}
-                  openedDocument={openedDocument}
-                  gone={
-                    gone && (
-                      <GoneDocument
-                        gone={gone}
-                        onShow={() => void loadDocument(gone).catch(failed)}
-                        onList={() => {
-                          returning.current = true;
-                          closeSelection();
-                        }}
-                      />
-                    )
-                  }
-                  reading={!!renewing || (!!opening && !opening.error)}
-                  titles={titles}
-                  documentQuery={view === "documents" ? query : ""}
-                  byId={byId}
-                  need={lookup.need}
-                  impactCount={impactCount}
-                  setImpactCount={setImpactCount}
-                  inspect={inspect}
-                  openDocument={openDocument}
-                  onOpenSource={onOpenSource}
-                  onOpenCode={onOpenCode}
-                  planningChanges={planningChange.count}
-                  planBlocked={planBlocked}
-                  editWaits={
-                    draft.restored
-                      ? "Restore or discard the recovered draft first."
-                      : planBlocked || naming
-                        ? "Finish or close what is open first."
-                        : undefined
-                  }
-                  startPlanning={startPlanning}
-                  onPropose={({ id, key, owner }) => {
-                    // Refused, it leaves no words for the next one.
-                    if (planningActionHelp) return begin();
-                    beginNewDraft(`Change ${key}`, "decision", {
-                      changes: { id, name: key, owner, revision: index.id },
-                    });
-                    begin();
-                  }}
-                  editDocument={editDocument}
-                  isYours={isYours}
-                  said={{ waits: saidWaits, round: questions.saidRound }}
-                  onSay={onAsk}
-                  onRecordRemoved={(id) => {
-                    closeSelection();
-                    setError("");
-                    setNotice(
-                      `Deleted planning record ${shownRecordId(id)} in a new revision; earlier revisions keep it.`,
-                    );
-                    void load().catch(failed);
-                  }}
-                />
-              )}
+              {(row, offers) =>
+                isInPlace && documentEditor ? (
+                  <div className="architecture-detail">{documentEditor}</div>
+                ) : (
+                  <ArchitectureViewDetail
+                    offers={offers}
+                    revisions={revisions}
+                    past={!atHead}
+                    began={
+                      detail?.revision === activeRevision ? activeSince : 0
+                    }
+                    onAnswer={() => setAnsweredAt(nextMoment())}
+                    rowStatus={row?.status}
+                    drifted={!!row?.trouble?.drift}
+                    onReturnToDesign={onReturnToDesign}
+                    index={index}
+                    view={view}
+                    detail={detail}
+                    openedDocument={openedDocument}
+                    gone={
+                      gone && (
+                        <GoneDocument
+                          gone={gone}
+                          onShow={() => void loadDocument(gone).catch(failed)}
+                          onList={() => {
+                            returning.current = true;
+                            closeSelection();
+                          }}
+                        />
+                      )
+                    }
+                    reading={!!renewing || (!!opening && !opening.error)}
+                    titles={titles}
+                    documentQuery={view === "documents" ? query : ""}
+                    byId={byId}
+                    need={lookup.need}
+                    impactCount={impactCount}
+                    setImpactCount={setImpactCount}
+                    inspect={inspect}
+                    openDocument={openDocument}
+                    onOpenSource={onOpenSource}
+                    onOpenCode={onOpenCode}
+                    planningChanges={planningChange.count}
+                    planBlocked={planBlocked}
+                    isSaving={busy}
+                    editWaits={
+                      busy
+                        ? "Saving…"
+                        : draft.restored
+                          ? "Restore or discard the recovered draft first."
+                          : planBlocked || naming
+                            ? "Finish or close what is open first."
+                            : undefined
+                    }
+                    startPlanning={startPlanning}
+                    onPropose={({ id, key, owner }) => {
+                      // Refused, it leaves no words for the next one.
+                      if (planningActionHelp) return begin();
+                      beginNewDraft(`Change ${key}`, "decision", {
+                        changes: { id, name: key, owner, revision: index.id },
+                      });
+                      begin();
+                    }}
+                    editDocument={editDocument}
+                    isYours={isYours}
+                    said={{ waits: saidWaits, round: questions.saidRound }}
+                    onSay={onAsk}
+                    onRecordRemoved={(id) => {
+                      closeSelection();
+                      setError("");
+                      setNotice(
+                        `Deleted planning record ${shownRecordId(id)} in a new revision; earlier revisions keep it.`,
+                      );
+                      void load().catch(failed);
+                    }}
+                  />
+                )
+              }
             </Browser>
           )}
         </>
