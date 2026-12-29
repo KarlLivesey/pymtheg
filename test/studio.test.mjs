@@ -706,6 +706,13 @@ test("each design keeps what its last check of each kind found, until it is mend
       (await toldOf()).map(({ id, brief }) => [id, brief]),
       [["plan:X", "“Piece” was dropped from the version"]],
     );
+    // A whole that another took the place of does not speak for its part.
+    await version("plan", { items: [{ item: "W", status: "superseded" }] });
+    await version("drop", { item: "W", reason: "Too much" });
+    assert.deepEqual(
+      (await toldOf()).map(({ id, brief }) => [id, brief]),
+      [["plan:X", "“Piece” was dropped from the version"]],
+    );
     await version("drop", { item: "X", reason: "Too much" });
     assert.deepEqual(await toldOf(), []);
   } finally {

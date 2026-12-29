@@ -79,16 +79,22 @@ export async function droppedLinks(
         if (!known.has(item)) known.set(item, records.record(item));
         return known.get(item);
       };
-      /** Whether it is within another of these: that one says enough. */
+      /** That another took its place is told as a change of it. */
+      const isTold = (item: string) =>
+        (recordOf(item)?.status ?? "superseded") !== "superseded";
+      /** Whether it is within another of these that is told: that one says
+       * enough. Of some that are within each other the first is told. */
       const isWithin = (item: string, others: ReadonlyMap<string, unknown>) => {
-        const seen = new Set<string>();
-        for (let at: string | undefined = item; at && !seen.has(at); ) {
-          seen.add(at);
-          const parent: string | undefined = recordOf(at)?.parent;
-          at = parent && bare(parent);
-          if (at && at !== item && others.has(at)) return true;
+        const above = new Set<string>();
+        for (let at = item; ; ) {
+          const parent = recordOf(at)?.parent;
+          if (!parent || above.has(bare(parent))) break;
+          above.add((at = bare(parent)));
         }
-        return false;
+        return [...above].some(
+          (at) =>
+            others.has(at) && isTold(at) && (!above.has(item) || at < item),
+        );
       };
       const issues: WorkIssue[] = [];
       for (const [id, on] of rests) {
@@ -97,15 +103,8 @@ export async function droppedLinks(
           ? "authored"
           : "imported";
         for (const [dropped, { kind, why }] of on) {
-          const record = recordOf(dropped);
-          // That another took its place is told as a change of it.
-          if (
-            !record ||
-            record.status === "superseded" ||
-            isWithin(dropped, on)
-          )
-            continue;
-          const name = `“${record.title.slice(0, 240)}”`,
+          if (!isTold(dropped) || isWithin(dropped, on)) continue;
+          const name = `“${recordOf(dropped)!.title.slice(0, 240)}”`,
             isPart = kind === "part-of";
           issues.push({
             id: "plan:" + id,
