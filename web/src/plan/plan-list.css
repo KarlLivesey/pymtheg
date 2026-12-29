@@ -63,7 +63,7 @@
     display: none;
   }
   .architecture-workspace:has(> .record-reader)
-    > :is(.message, .architecture-import) {
+    > :is(.message, .architecture-import, .kept-words) {
     margin-right: calc(
       min(var(--inspector), calc(100vw - 320px)) + var(--space-4)
     );

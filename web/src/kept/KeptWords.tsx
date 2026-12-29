@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One quiet line: what was written is kept, and how to go on with it. It
 // stands at what it belongs to, or above the list where that is not open.
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { focusDocuments } from "../documents/focus-documents";
 import { Button } from "../ui/Button";
 import { Menu, type MenuAction } from "../ui/Menu";
@@ -22,20 +22,26 @@ export function KeptWords({
   onGoOn: () => void;
   onDiscard: () => void;
 }) {
+  const isPressed = useRef(false);
   useEffect(
     () => () => {
       // The button that was pressed goes with the line.
-      if (document.activeElement === document.body) focusDocuments();
+      if (isPressed.current && document.activeElement === document.body)
+        focusDocuments();
     },
     [],
   );
+  const press = (act: () => void) => () => {
+    isPressed.current = true;
+    act();
+  };
   return (
     <section className="kept-words" aria-label="What you wrote">
       <p>{children}</p>
-      <Button bar reason={waits} onClick={onGoOn}>
+      <Button bar reason={waits} onClick={press(onGoOn)}>
         Go on with it
       </Button>
-      <Button bar look="quiet" reason={waits} onClick={onDiscard}>
+      <Button bar look="quiet" reason={waits} onClick={press(onDiscard)}>
         Discard
       </Button>
       <Menu

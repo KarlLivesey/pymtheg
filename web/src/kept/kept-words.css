@@ -23,3 +23,9 @@
 .architecture-workspace:has(> .documents-mode) > .kept-words {
   margin-inline: var(--space-4);
 }
+@media (max-width: 700px) {
+  /* What is said, then what can be done, in one row. */
+  .kept-words > p {
+    flex: 1 0 100%;
+  }
+}

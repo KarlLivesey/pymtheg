@@ -107,9 +107,9 @@ try {
     .getByRole("button", { name: /^(New record|Write the first record)$/ })
     .first()
     .click();
-  await expect(
-    page.getByText("First go on with what you wrote on “Storage”, or discard"),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Notices" })).toContainText(
+    "First go on with what you wrote on “Storage”, or discard",
+  );
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page.getByRole("button", { name: "Go on with it" }).click();
   await expect(written).toHaveValue(/after sync/);

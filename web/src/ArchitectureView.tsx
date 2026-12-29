@@ -1159,6 +1159,8 @@ export function ArchitectureView({
       )}
       {shownNotice && (
         <Notice
+          // What someone has to act on is said whole, on a phone too.
+          level={isHeld && saysWhy ? "look" : "info"}
           role="status"
           actions={
             isHeld &&
