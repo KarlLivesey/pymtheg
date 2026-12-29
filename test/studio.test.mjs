@@ -42,6 +42,7 @@ import {
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
+import { findingPresenter } from "../dist/reporting/explain.js";
 
 const source =
   "op read() -> Unit cost calls exact 1; flow f() -> Unit { call read(); }";
@@ -339,7 +340,15 @@ test("each design keeps what its last check of each kind found, until it is mend
       );
     const { symbols } = await run("m.pym");
     const entry = symbols.find((s) => s.kind === "machine").id;
-    await run("m.pym", { kind: "verify", entry });
+    const { report } = await run("m.pym", { kind: "verify", entry });
+    const { title, why } = findingPresenter(report)(report.diagnostics[0]);
+    assert.deepEqual(
+      [title, why],
+      [
+        "terminalReleasesStock can be broken: after cancel, phase is 4 and reserved is yes",
+        "The shortest way there has 1 step: cancel.",
+      ],
+    );
     // Met by another kind of check, it is the same finding.
     await run("m.pym", { kind: "simulate", entry, maxSamples: 100 });
     // Another kind of check of it does not take that back, nor do ten runs of
@@ -579,6 +588,28 @@ test("each design keeps what its last check of each kind found, until it is mend
     await mkdir(join(dir, "vendor"));
     await put("vendor/extra.pym", "flow extra() -> Bool { return true; }");
     assert.deepEqual(await wrong(), [[], []]);
+    // What several rest on is one cause, by its name, however many they are.
+    const { revision } = await get("plan-list?view=all");
+    await save(revision, "P3", [
+      { kind: "depends-on", target: "source:pay.pym#charge" },
+    ]);
+    await charge(false);
+    const { total, causes } = await get(
+      "plan-list?view=attention&withCauses=1&limit=3",
+    );
+    assert.equal(total, 2);
+    assert.deepEqual(causes, {
+      lines: [
+        {
+          id: "plan:P1",
+          name: "P1",
+          brief: "the design pay.pym changed, in charge",
+          more: 0,
+          resting: 2,
+        },
+      ],
+      counts: { changed: 1 },
+    });
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });

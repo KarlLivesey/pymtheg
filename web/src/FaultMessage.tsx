@@ -46,7 +46,7 @@ export function FaultMessage({
           )}
           {finding.title}.
         </strong>{" "}
-        {finding.message}{" "}
+        {finding.about ? null : `${finding.message} `}
         <button
           type="button"
           className="text-link"
@@ -70,6 +70,9 @@ export function FaultMessage({
           <p>{finding.nextStep}</p>
           <p>
             <code>{finding.code}</code>
+            {finding.about && (
+              <small className="muted"> {finding.message}</small>
+            )}
           </p>
         </>
       )}

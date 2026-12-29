@@ -88,11 +88,11 @@ export function DayByDay({
     <section className="day-by-day" aria-labelledby="day-by-day-title">
       <header>
         <a
-          className="text-link"
+          className="button way-back"
           href={writeAddress({ view: "home" })}
           onClick={(event) => follow(event, onHome)}
         >
-          ‹ Home
+          ← Home
         </a>
         <h2 id="day-by-day-title">What happened, day by day</h2>
         <Segmented

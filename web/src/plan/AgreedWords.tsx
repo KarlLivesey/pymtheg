@@ -64,6 +64,27 @@ export function AgreedWords({
   return (
     <section className="next-step agreed-words" aria-label="Its accepted words">
       <strong>It was accepted in other words</strong>
+      {/* Before the words, which come later: nothing moves under a press. */}
+      <div className="agreed-actions">
+        <Button look="primary" reason={waits} onClick={onAccept}>
+          Accept it again
+        </Button>
+        <Button
+          reason={
+            waits ??
+            (isSaving
+              ? "They are being put back"
+              : old
+                ? undefined
+                : "The old words are not read yet")
+          }
+          onClick={() => {
+            if (old) void putBack(old);
+          }}
+        >
+          Put the old words back
+        </Button>
+      </div>
       {!old ? (
         !data && !error ? (
           <p role="status">Reading them…</p>
@@ -114,19 +135,6 @@ export function AgreedWords({
           })}
         </dl>
       )}
-      <div className="agreed-actions">
-        <Button look="primary" reason={waits} onClick={onAccept}>
-          Accept it again
-        </Button>
-        <Button
-          reason={waits ?? (old && !isSaving ? undefined : "Not now")}
-          onClick={() => {
-            if (old) void putBack(old);
-          }}
-        >
-          Put the old words back
-        </Button>
-      </div>
       {trouble && <p role="alert">{trouble}</p>}
     </section>
   );

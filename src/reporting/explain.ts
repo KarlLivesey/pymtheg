@@ -3,6 +3,7 @@ import type { Finding, Span } from "../shared/identity.js";
 import { lineOf, lineStarts } from "../shared/lines.js";
 import type { Report } from "./report.js";
 import type { ProjectIR } from "../semantic/core.js";
+import { saidOfAbout } from "./explain-about.js";
 import { guidance } from "./explain-guidance.js";
 export interface SourceLocation extends Span {
   line: number | null;
@@ -212,6 +213,7 @@ export function findingPresenter(
         nextStep:
           "Follow the trace to the final event and inspect the related rule. Correct the behaviour, or revise the rule only if it does not describe the intended design.",
       };
+    if (finding.about) help = saidOfAbout(finding.about);
     return {
       ...finding,
       ...help,

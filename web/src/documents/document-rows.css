@@ -86,11 +86,8 @@
     justify-self: start;
     min-height: 36px;
     margin: 0;
-    padding: 0 var(--space-4);
-    border-color: transparent;
-    background: none;
-    color: var(--action);
-    font-weight: 500;
+    /* Its words begin where those of the document do. */
+    padding: 0 var(--space-6);
     outline-offset: -2px;
   }
   .documents-mode > .architecture-detail {
@@ -98,6 +95,9 @@
   }
 }
 @media (max-width: 700px) {
+  .documents-mode > .architecture-back {
+    padding-inline: var(--space-4);
+  }
   .architecture-row.document-row,
   .document-folder {
     padding-inline: var(--space-4);

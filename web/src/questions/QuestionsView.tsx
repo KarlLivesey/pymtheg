@@ -98,10 +98,10 @@ export function QuestionsView({
           <>
             <button
               type="button"
-              className="text-link questions-back"
+              className="button way-back questions-back"
               onClick={() => onSelect("")}
             >
-              ‹ All talk
+              ← All talk
             </button>
             {one.value?.kind === "feedback" ? (
               <FeedbackDetail

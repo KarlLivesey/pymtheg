@@ -4,6 +4,7 @@ import { searchSettingsDigest } from "./search-settings.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { readFile, stat } from "node:fs/promises";
 import { hash, finding, json } from "../shared/identity.js";
+import { exprChildren, type Expr } from "../language/ast.js";
 import { parseIntegerJson } from "../shared/integer-json.js";
 import { decodeUtf8 } from "../shared/text.js";
 import { packageVersion } from "../shared/package-version.js";
@@ -27,6 +28,23 @@ import {
 import { lowerInWorker } from "../behaviour/runner.js";
 import { replayLiveness } from "../behaviour/explore-liveness.js";
 import { lengthProof } from "../behaviour/machine-list-proof.js";
+
+/** What an expression speaks of, as it is in this state. */
+function namedValues(expr: Expr, state: TraceState["values"]) {
+  const names = new Set<string>();
+  const visit = (e: Expr) => {
+    if (e.kind === "name" && Object.hasOwn(state, e.name)) names.add(e.name);
+    for (const child of exprChildren(e)) visit(child);
+  };
+  visit(expr);
+  return [...names].map((name) => {
+    const value = state[name]!;
+    return {
+      name,
+      value: typeof value === "bigint" ? value.toString() : value,
+    };
+  });
+}
 
 // Verdicts refer to rules by name. Keep the first match in declaration order.
 function rulesByName<T extends { name: string }>(rules: readonly T[]) {
@@ -369,6 +387,22 @@ export async function runBackend(
                   "error",
                   validation!.events.map((e) => e.span),
                   validation!.events.map((e) => e.operation),
+                  // The states of a flow have no names of its own, and what
+                  // left its range is to be mended first.
+                  invariant &&
+                    !model.flow &&
+                    !validation!.domainViolations.length
+                    ? {
+                        kind: "broken-rule",
+                        rule: verdict.property,
+                        events: validation!.events.map((e) => e.operation),
+                        isShortest: method === "exhaustive",
+                        then: namedValues(
+                          invariant.expr,
+                          verdict.trace!.at(-1)!.values,
+                        ),
+                      }
+                    : undefined,
                 ),
               ]
           : unresolved

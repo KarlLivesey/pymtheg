@@ -321,7 +321,7 @@ export function ArchitectureViewBrowser({
       </div>
       {selected !== undefined && (
         <button
-          className="button secondary architecture-back"
+          className="button way-back architecture-back"
           ref={back}
           aria-label="Back to documents"
           onClick={returnToList}

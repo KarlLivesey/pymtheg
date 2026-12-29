@@ -54,8 +54,8 @@ export function FoundWhy({
         if (address) follow(event, () => onFollow(address));
       }}
     >
-      <button type="button" className="text-link" onClick={onBack}>
-        ‹ Back
+      <button type="button" className="button way-back" onClick={onBack}>
+        ← Back
       </button>
       <h2 id={id}>Why “{title}”</h2>
       <WhyPart

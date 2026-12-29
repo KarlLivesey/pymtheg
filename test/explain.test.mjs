@@ -93,6 +93,27 @@ test("empty loaded source has a real first location while absent source stays un
       null,
     );
   }));
+test("what a finding is about is said by its name, and how often at most", () =>
+  fixture(
+    `op price() -> Unit effects(remote.Prices) cost calls exact 1;
+flow quote(N: Nat) -> Unit bound N <= 200 effects(remote.Prices) {
+  for i in N { for j in 3 { call price(); } }
+}`,
+    (report) => {
+      const present = findingPresenter(report),
+        titles = report.diagnostics.map((one) => present(one).title);
+      assert.deepEqual(titles.toSorted(), [
+        "price is asked for again each time round, up to 600 times",
+        "quote cannot be tried out yet",
+      ]);
+      // The message is the agents' own, in the words they know.
+      const { about, message } = report.diagnostics.find(
+        ({ code }) => code === "B018",
+      );
+      assert.deepEqual(about.because, { operation: "price" });
+      assert.match(message, /^verify cannot check quote yet: Operation price/);
+    },
+  ));
 test("budget guidance does not present a conservative work bound as measured runtime", () =>
   fixture(
     "op read() -> Unit cost calls exact 1; flow main(N: Nat) -> Unit bound N <= 5 budget calls <= 2 { for i in N { call read(); } }",

@@ -16,7 +16,15 @@ import { composeMachine } from "./machine-compose.js";
 import type { PendingCall } from "./flow-protocol.js";
 import { parseFlowScope, type FlowScope } from "./flow-scope.js";
 export type { FlowScope } from "./flow-scope.js";
-export class FlowUnsupported extends Error {}
+export class FlowUnsupported extends Error {
+  constructor(
+    message: string,
+    /** The operation it is because of, where it asks something outside. */
+    readonly operation?: string,
+  ) {
+    super(message);
+  }
+}
 /** Statement kinds flow execution does not run yet: the stepper refuses
  * them where they are reached. */
 export const unrunStatements: ReadonlySet<Stmt["kind"]> = new Set([
@@ -336,12 +344,12 @@ export function flowLoweringRefusal(
   ir: ProjectIR,
   flow: Callable,
   checks: ProtocolChecks,
-): string | null {
+): FlowUnsupported | null {
   try {
     linkedProtocols(ir, flow, {}, checks);
     return null;
   } catch (error) {
-    if (error instanceof FlowUnsupported) return error.message;
+    if (error instanceof FlowUnsupported) return error;
     throw error;
   }
 }
@@ -403,6 +411,7 @@ function linkedProtocols(
     if (reachable.has(d.id))
       throw new FlowUnsupported(
         `Operation ${d.name} has external effects: declare an explicit atomic assumption or link a protocol before behavioural checking`,
+        d.name,
       );
   const expansions =
     checks.expansions ?? new Map<string, Machine | FlowUnsupported>();

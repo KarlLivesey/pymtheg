@@ -150,8 +150,6 @@
     min-height: 44px;
     margin: 4px 0 -48px var(--space-1);
     padding: 0;
-    border-color: transparent;
-    background: none;
   }
   /* The way back above says it. */
   .plan-records .return-to-map {
@@ -442,8 +440,10 @@
     width: auto;
     clip-path: none;
   }
-  .plan-row-trouble {
+  /* It has the rest of its line. */
+  .plan-list > ul .plan-row > .plan-row-trouble {
     grid-area: 2 / 3;
+    max-width: none;
   }
   .plan-row-owner {
     display: none;

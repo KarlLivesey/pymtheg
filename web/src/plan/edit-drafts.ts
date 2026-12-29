@@ -2,6 +2,7 @@
 // What is being written in a record's own place, by record and field, until it
 // is kept or thrown away.
 import { draftsIn } from "../drafts";
+import { countSaving } from "../ui/saving";
 
 export interface Edit {
   words: string;
@@ -69,6 +70,7 @@ export function beginEdit(of: string, stands: string) {
 const underWay = new Set<Promise<unknown>>();
 /** Counts as unsaved until it is known what became of it. */
 export function holdUntilKnown(saving: Promise<unknown>) {
+  void countSaving(saving);
   underWay.add(saving);
   guard();
   const end = () => {

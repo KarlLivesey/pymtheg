@@ -408,6 +408,7 @@ export async function architectureReadRoutes({
           withoutCheck: param("withoutCheck") === "1",
           withoutQuestions: param("withoutQuestions") === "1",
           withRoof: param("withRoof") === "1",
+          withCauses: param("withCauses") === "1",
           designs,
           offset: number("offset", 0, Number.MAX_SAFE_INTEGER),
           limit: Math.max(1, number("limit", 100, 1000)),

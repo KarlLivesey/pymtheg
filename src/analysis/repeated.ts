@@ -21,8 +21,24 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
       target: string;
       loopVars: Set<string>;
       loop: boolean;
+      /** How often the loops round it go at most; null: not known. */
+      times: bigint | null;
     }[] = [];
-    function walk(body: Stmt[], loopVars: Set<string>, loop = false): void {
+    /** A number, or a size the flow says a bound of. */
+    const most = (count: Expr | null): bigint | null =>
+      count?.kind === "literal" && typeof count.value === "bigint"
+        ? count.value
+        : count?.kind === "name" && Object.hasOwn(flow.meta.bounds, count.name)
+          ? flow.meta.bounds[count.name]!
+          : null;
+    const product = (a: bigint | null, b: bigint | null) =>
+      a === null || b === null ? null : a * b;
+    function walk(
+      body: Stmt[],
+      loopVars: Set<string>,
+      loop = false,
+      times: bigint | null = 1n,
+    ): void {
       for (const s of body) {
         if (s.kind === "invoke") {
           const target = ir.info.get(nodeKey(s.span))?.target;
@@ -32,6 +48,7 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
               target,
               loopVars: new Set(loopVars),
               loop,
+              times,
             });
         }
         if (s.kind === "for") {
@@ -40,11 +57,22 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
             typeof s.count.value === "bigint" &&
             s.count.value <= 1n
           ) {
-            if (s.count.value === 1n) walk(s.body, loopVars, loop);
-          } else walk(s.body, new Set([...loopVars, s.name]), true);
+            if (s.count.value === 1n) walk(s.body, loopVars, loop, times);
+          } else
+            walk(
+              s.body,
+              new Set([...loopVars, s.name]),
+              true,
+              product(times, most(s.count)),
+            );
         } else if (s.kind === "retry" || s.kind === "while")
-          walk(s.body, loopVars, true);
-        else for (const b of blocks(s)) walk(b, loopVars, loop);
+          walk(
+            s.body,
+            loopVars,
+            true,
+            product(times, most(s.kind === "retry" ? s.count : s.bound)),
+          );
+        else for (const b of blocks(s)) walk(b, loopVars, loop, times);
       }
     }
     walk(flow.body, new Set());
@@ -136,6 +164,7 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
               );
             }));
       mutationCache.set(target.id, mutationAbsent);
+      const inLoop = group.find((e) => e.loop);
       const hoist = safeToSuggestHoist(
           target.meta.stable,
           stableArgs,
@@ -160,6 +189,19 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
                 hoist ? "warning" : "info",
                 group.slice(1).map((e) => e.stmt.span),
                 [flow.name, target.name],
+                {
+                  kind: "repeated-call",
+                  calls: target.name,
+                  places: group.length,
+                  isSame: hoist,
+                  ...(inLoop && {
+                    loop:
+                      inLoop.times !== null &&
+                      inLoop.times <= BigInt(Number.MAX_SAFE_INTEGER)
+                        ? { atMost: Number(inLoop.times) }
+                        : {},
+                  }),
+                },
               ),
             ],
             witnessOrDerivation: {

@@ -51,6 +51,7 @@ import {
 } from "./plan-standing.js";
 import { isBuiltKnown } from "../architecture/plan-code.js";
 import { groupStanding } from "./plan-list-groups.js";
+import { attentionCauses, causeOf } from "./plan-causes.js";
 import { counting, planRoof } from "./plan-roof.js";
 import { architectureWorkIssues } from "./service-architecture-queries.js";
 import { architectureRecordsPage } from "./service-architecture-records.js";
@@ -74,6 +75,8 @@ export interface PlanListAsk {
   withoutQuestions?: boolean;
   /** Next: with the whole version by its groups. */
   withRoof?: boolean;
+  /** Attention: with what it comes from, one line for each. */
+  withCauses?: boolean;
   /** Attention: how the designs are by now (`designsMark`). */
   designs?: string | undefined;
   offset: number;
@@ -99,19 +102,19 @@ export const doneStatuses = [
 const briefs: [kind: WorkIssue["kind"], brief: string][] = [
   ["linked-code", "its code changed"],
   ["plan-drift", "code and plan differ"],
-  ["broken-link", "a link leads nowhere"],
+  ["broken-link", "needs something that is not there any more"],
   ["stale-evidence", "evidence is out of date"],
   ["changed-target", "a linked record changed"],
   ["moved-target", "a linked record moved"],
   ["retitled-target", "a linked record was renamed"],
   ["diverged-target", "two copies differ"],
-  ["missing-evidence", "no evidence"],
+  ["missing-evidence", "nobody says how it was tried"],
   ["unknown-evidence", "evidence names no version that is kept"],
   ["unscoped-evidence", "evidence of what is not said"],
   ["unknown-link-review", "a link was never reviewed"],
   ["unresolved-type", "a type is not known"],
-  ["open-decision", "to be decided"],
-  ["open-question", "not answered"],
+  ["open-decision", "nobody has decided yet"],
+  ["open-question", "nobody has answered yet"],
   ["missing-criteria", "does not say when it is done"],
 ];
 // What the code says comes worst first by itself (`codeChecks`).
@@ -175,6 +178,9 @@ export async function planList(
       withoutCheck: standing.wrong!.withoutCheck,
       ...(current ? { compared: standing.checked?.compared ?? 0 } : {}),
       ...(current ? { designs: standing.wrong!.designs } : {}),
+      ...(current && ask.withCauses
+        ? { causes: attentionCauses(db, ask.limit) }
+        : {}),
     };
   } else listed = await recordList(source, reading, signal);
   const { failed, found } = standing.checked ?? {};
@@ -745,28 +751,34 @@ async function findWrong(
   const found = key + String(!!ask.withoutCheck);
   if (standing.wrong?.key !== found) {
     db.exec(
-      "CREATE TEMP TABLE IF NOT EXISTS wrong (place INTEGER PRIMARY KEY, id TEXT NOT NULL, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS temp.wrong_id ON wrong (id); DELETE FROM temp.wrong;",
+      "CREATE TEMP TABLE IF NOT EXISTS wrong (place INTEGER PRIMARY KEY, id TEXT NOT NULL, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL, sort INTEGER NOT NULL, cause TEXT NOT NULL); CREATE INDEX IF NOT EXISTS temp.wrong_id ON wrong (id); DELETE FROM temp.wrong;",
     );
-    const keep = db.prepare("INSERT INTO temp.wrong VALUES (NULL, ?, ?, ?, ?)");
+    const keep = db.prepare(
+      "INSERT INTO temp.wrong VALUES (NULL, ?, ?, ?, ?, ?, ?)",
+    );
     const withoutCheck = ask.withoutCheck
-      ? keepUnsaid(issues, (id) => keep.run(id, briefs.at(-1)![1], 0, 0))
-      : keepWrong(issues, (id, brief, more, drift) =>
-          keep.run(id, brief, more, Number(drift)),
-        );
+      ? keepUnsaid(issues, (id) => keep.run(id, briefs.at(-1)![1], 0, 0, 0, id))
+      : keepWrong(issues, (issue, more, drift) => {
+          const { sort, cause } = causeOf(issue);
+          keep.run(issue.id, issue.brief, more, Number(drift), sort, cause);
+        });
     standing.wrong = { from, key: found, withoutCheck, designs };
   } else standing.wrong = { ...standing.wrong, from, designs };
   return found;
 }
 
+/** The worst of a record, without the long words that agents read. */
+type Worst = Pick<WorkIssue, "id" | "kind" | "target"> & { brief: string };
+
 /** The issues of `items`, without walking a document that has only records
  * without a check: those are counted. */
 function keepWrong(
   items: Iterable<WorkItem>,
-  keep: (id: string, brief: string, more: number, drift: boolean) => void,
+  keep: (worst: Worst, more: number, drift: boolean) => void,
 ): number {
   const rows = new Map<
     string,
-    { rank: number; brief: string; briefs: Set<string>; drift: boolean }
+    { rank: number; worst: Worst; briefs: Set<string>; drift: boolean }
   >();
   let withoutCheck = 0;
   const take = (issue: WorkIssue) => {
@@ -774,15 +786,22 @@ function keepWrong(
     const rank =
       rankOf.get(issue.kind)! +
       (issue.origin === "imported" ? briefs.length : 0);
-    const brief = briefOf(issue);
-    const row = rows.get(issue.id);
+    const { id, kind, target } = issue,
+      brief = briefOf(issue),
+      worst: Worst = { id, kind, target, brief };
+    const row = rows.get(id);
     const drift = drifts.has(issue.kind);
     if (!row)
-      rows.set(issue.id, { rank, brief, briefs: new Set([brief]), drift });
+      rows.set(id, {
+        rank,
+        worst,
+        briefs: new Set([brief]),
+        drift,
+      });
     else {
       row.briefs.add(brief);
       row.drift ||= drift;
-      if (rank < row.rank) Object.assign(row, { rank, brief });
+      if (rank < row.rank) Object.assign(row, { rank, worst });
     }
   };
   for (const item of items) {
@@ -797,10 +816,10 @@ function keepWrong(
       for (const issue of item.issues()) take(issue);
   }
   // Among equals as the plan has them.
-  for (const [id, { brief, briefs, drift }] of [...rows].sort(
-    ([, a], [, b]) => a.rank - b.rank,
+  for (const { worst, briefs, drift } of [...rows.values()].sort(
+    (a, b) => a.rank - b.rank,
   ))
-    keep(id, brief, briefs.size - 1, drift);
+    keep(worst, briefs.size - 1, drift);
   return withoutCheck;
 }
 function keepUnsaid(items: Iterable<WorkItem>, keep: (id: string) => void) {

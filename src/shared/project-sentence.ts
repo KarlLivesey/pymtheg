@@ -82,6 +82,7 @@ const words =
     " ",
   );
 /** A small number as a word. */
-const few = (n: number, one: string, more: string) =>
+export const few = (n: number, one: string, more: string) =>
   `${words[n] ?? n.toLocaleString("en")} ${n === 1 ? one : more}`;
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const capital = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1);
