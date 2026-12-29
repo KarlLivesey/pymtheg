@@ -378,9 +378,9 @@ If Studio cannot read an older graph, **Re-index code** can upgrade it.
 To find code, use the search at the top (Ctrl/⌘ K, or `/` where the page has
 no filter). Opened from a folder or a file, it looks there first and says paths
 from there; Tab, a click on **All** or the last line goes on to everything. It
-finds files and declarations by their names, also without accents, and
-declarations by what their notes say. After a miss it offers what is called
-nearly so.
+finds files by their names, also without accents, and declarations by their
+names and by what their notes say. After a miss it offers what is called nearly
+so.
 Paste a `symbol:` ID or a `path:line[:column]` from a graph command to go
 there, from wherever you are. The first line and column are both 1. The whole
 path means that file alone; of a part, its end will do, and where several files
