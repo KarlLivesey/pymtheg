@@ -24,6 +24,7 @@ import {
   withinType,
 } from "./facts.js";
 import {
+  bindFact,
   fieldPathsAsNames,
   forgetPaths,
   mapFactChildren,
@@ -81,9 +82,16 @@ export function checkExpression(
     for (const arm of e.arms) {
       const path = new Map(env);
       path.set(conditionalPath, unknown);
-      if (arm.binding) path.set(arm.binding, unknown);
+      if (arm.binding) bindFact(path, arm.binding, arm.span);
       checkExpression(scope, arm.value, path);
     }
+    return;
+  }
+  if (e.kind === "quantifier") {
+    checkExpression(scope, e.binder.size, env);
+    const each = new Map(env);
+    bindFact(each, e.binder.name, e.binder.span);
+    checkExpression(scope, e.body, each);
     return;
   }
   if (e.kind === "call") checkCall(scope, e.span, e.args, env);
@@ -254,26 +262,28 @@ export function walk(
       // The error leaves the flow here; the Ok payload is an unknown value.
       env.set(conditionalPath, unknown);
       if (!cancel) checkReturn(scope, env, s.expr);
-      env.set(s.name, { ...unknown, bindingId: nodeKey(s.span) });
+      bindFact(env, s.name, s.span);
     }
+    if (s.kind === "own" || s.kind === "recv") bindFact(env, s.name, s.span);
+    // Each call of it has given its value once all of them have ended.
+    if (s.kind === "parallel")
+      for (const b of s.body)
+        if (b.kind === "invoke" && b.binding) bindFact(env, b.binding, b.span);
     // A typed let's conversion to a ranged type fits it; past here it does.
     const converted =
       s.kind === "let" && s.type ? narrowing(ir, s.expr, s.type.span) : null;
     if (converted) checkDefined(scope, converted, s.span, env);
     if (s.kind === "assign" || s.kind === "let") {
       const size = sizeFact(ir, s.expr, env);
-      forgetPaths(env, s.name);
-      env.set(s.name, {
-        ...rememberPredicate(fact(ir, s.expr, env), s.expr, env),
-        bindingId: nodeKey(s.span),
-      });
+      const value = rememberPredicate(fact(ir, s.expr, env), s.expr, env);
+      bindFact(env, s.name, s.span, value);
       relateDefinition(env, s.name, s.expr);
       if (size) env.set(`${s.name}.${size.field}`, size.fact);
       if (s.kind === "let" && s.type)
         withinType(env, s.name, ir.types.get(nodeKey(s.type.span)));
     }
     if (s.kind === "invoke" && s.binding)
-      env.set(s.binding, { ...returned, bindingId: nodeKey(s.span) });
+      bindFact(env, s.binding, s.span, returned);
     if (s.kind === "if") {
       const valid = truth(ir, s.test, env),
         yes = new Map(env),
@@ -296,7 +306,11 @@ export function walk(
       env = joinFacts(surviving);
     } else if (s.kind === "match") {
       env.set(conditionalPath, unknown);
-      const all = s.arms.map((a) => walk(scope, a.body, new Map(env), cancel));
+      const all = s.arms.map((a) => {
+        const inner = new Map(env);
+        if (a.binding) bindFact(inner, a.binding, a.span);
+        return walk(scope, a.body, inner, cancel);
+      });
       const surviving = all.filter((facts): facts is Facts => facts !== null);
       if (all.length && !surviving.length) return null;
       if (surviving.length) env = joinFacts(surviving);
@@ -346,10 +360,7 @@ export function walk(
             ...(count.assumptions ? { assumptions: count.assumptions } : {}),
           });
         } else child.set(s.name, unknown);
-        child.set(s.name, {
-          ...(child.get(s.name) ?? unknown),
-          bindingId: nodeKey(s.span),
-        });
+        bindFact(child, s.name, s.span, child.get(s.name));
         // `for i in n` (a name or a field path): i < n, the count when the
         // loop began. A body that assigns n's value (`xs = []` for
         // `xs.count`) leaves no such bound on what n names later.

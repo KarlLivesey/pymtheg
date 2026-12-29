@@ -365,3 +365,123 @@ test("a file in a result goes with the result, and whoever gets that answers for
       source,
     );
 });
+test("a name that is bound again has nothing of what was known of it before", () => {
+  // Each design keeps something as NAME in one block, and in the next binds it
+  // again: it says the same as with two names, whatever binds it.
+  const ops = `type E = Failed; op need(ok: Bool) -> Unit requires ok; op above(n: Nat) -> Unit requires n > 2;
+op few(xs: List<Nat>) -> Unit requires xs.count >= 3; op atMost(a: Nat, b: Nat) -> Unit requires a <= b;
+op load() -> Result<List<Nat>, E>; op give() -> List<Nat>; op tick() -> Unit cost ticks exact 1;
+rule big(n: Nat) -> Nat requires n > 2 = n; resource Door { states Open, Shut; initial Open; terminal Shut; Open -> Shut; }
+`;
+  const given =
+    "c: Bool, n: Nat, xs: List<Nat>, xss: List<List<Nat>>, b: Option<Bool>, m: Option<Nat>, l: Option<List<Nat>>";
+  const known = {
+    truth: "let NAME = true;",
+    number: "let NAME = 5;",
+    list: "let NAME = [1, 2, 3];",
+    relation: "let NAME = n;",
+  };
+  const kinds = [
+    ["let", "truth", "let NAME = !c; call need(NAME);"],
+    [
+      "what a ? leaves",
+      "list",
+      "call load() as r; let NAME = r?; call few(NAME);",
+    ],
+    ["as", "list", "call give() as NAME; call few(NAME);"],
+    [
+      "as, of calls at once",
+      "list",
+      "parallel { call give() as NAME; call give() as other; } call few(NAME);",
+    ],
+    [
+      "an arm",
+      "truth",
+      "match b { Some(NAME) => { call need(NAME); } None => { } }",
+    ],
+    [
+      "an arm that holds a list",
+      "list",
+      "match l { Some(NAME) => { call few(NAME); } None => { } }",
+    ],
+    [
+      "an arm, and what others say of it",
+      "relation",
+      "match m { Some(NAME) => { call atMost(NAME, n); } None => { } }",
+    ],
+    [
+      "an arm of an expression",
+      "list",
+      "let v = match l { Some(NAME) => NAME.count >= 3, None => true }; call need(v);",
+    ],
+    [
+      "a call in an arm of an expression",
+      "number",
+      "let v = match m { Some(NAME) => big(NAME), None => 3 };",
+    ],
+    [
+      "an arm that is given back",
+      "truth",
+      "match b { Some(NAME) => { return Ok(NAME); } None => { } }",
+    ],
+    ["a loop over a list", "list", "for NAME in xss { call few(NAME); }"],
+    ["a loop that counts", "number", "for NAME in n { call above(NAME); }"],
+    ["all", "number", "let v = all(NAME in xs, big(NAME) > 0);"],
+    ["any", "number", "let v = any(NAME in n, big(NAME) > 0);"],
+  ];
+  const says = (first, then, name) => {
+    const path = "/tmp/bound-again.pym";
+    const { report } = analyseFile(path, () => {}, {
+      buffers: {
+        [path]: `${ops}flow f(${given}) -> Result<Bool, E> ensures match result { Ok(it) => it, Failed => true } { if c { ${first.replaceAll("NAME", "same")} } else { return Ok(true); } ${then.replaceAll("NAME", name)} return Ok(true); }`,
+      },
+    });
+    return [
+      ...report.diagnostics.map(({ code }) => code),
+      ...report.results.map(
+        ({ propertyId, outcome }) =>
+          `${propertyId
+            .split("#")
+            .at(-1)
+            .replace(/repeated\/\w+/, "repeated")
+            .replaceAll(/\d+/g, "")} ${outcome}`,
+      ),
+    ];
+  };
+  for (const [kind, what, then] of kinds) {
+    const twice = says(known[what], then, "same"),
+      two = says(known[what], then, "it2");
+    assert.deepEqual(twice, two, kind);
+    // And it is not held to be shown, as it would be of the one before.
+    assert.ok(
+      two.some((one) => /^C0|inconclusive|counterexample/.test(one)),
+      kind,
+    );
+  }
+  // What an arm gives back is what the flow promises, or it is not.
+  const promised = (name) =>
+    analyseFile("/tmp/promised.pym", () => {}, {
+      buffers: {
+        "/tmp/promised.pym": `flow f(c: Bool, b: Option<Bool>) -> Bool ensures result { if c { let same = true; } else { return true; } match b { Some(${name}) => { return ${name}; } None => { return true; } } }`,
+      },
+    }).report.results.map(({ propertyId, outcome }) => [
+      propertyId.split("#").at(-1),
+      outcome,
+    ]);
+  assert.deepEqual(promised("same"), promised("it2"));
+  assert.ok(
+    !promised("same").some(
+      ([id, outcome]) => /post/.test(id) && outcome === "established",
+    ),
+  );
+  // What is known of another name stays, also by way of one that has ended.
+  const kept = analyseFile("/tmp/kept-known.pym", () => {}, {
+    buffers: {
+      "/tmp/kept-known.pym": `${ops}flow f(n: Nat) -> Unit { let mut ok = false; if n > 0 { let positive = n > 3; ok = positive; } else { return unit; } if ok { call above(n); } }`,
+    },
+  });
+  assert.deepEqual(
+    kept.report.diagnostics.map(({ code }) => code),
+    [],
+  );
+});

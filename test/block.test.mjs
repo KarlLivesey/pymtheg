@@ -324,6 +324,24 @@ op askAll(n: Nat) -> Result<Nat, Answer>;
     ),
     "With left the check finds: left is an outcome of Side. Give this value another name. (line 9)",
   );
+  // One that has such a name gets another, whatever that brings to light.
+  const covers =
+    "type Side = left | right;\nop need(d: Side) -> Unit requires d == left;\nflow f() -> Unit {\n  let left = right;\n  call need(left);\n}";
+  assert.deepEqual(
+    renameLocal(
+      checked(covers).ir,
+      {
+        file,
+        start: covers.indexOf("left = right;\n  call"),
+        end: covers.indexOf("left = right;\n  call") + 4,
+      },
+      "mine",
+    ).edits?.map(({ before, text }) => [before, text]),
+    [
+      ["left", "mine"],
+      ["left", "mine"],
+    ],
+  );
   // What a call gives back gets a first name, or none.
   const calls = (as) =>
     start +

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { Expr, TypeRef } from "../language/ast.js";
-import { exprChildren } from "../language/ast.js";
+import { exprChildren, nodeKey } from "../language/ast.js";
+import type { Span } from "../shared/identity.js";
 import { relate, relations } from "./facts-relations.js";
 export type Fact = (
   | {
@@ -140,6 +141,19 @@ export function argumentFacts(
       relate(facts, x, y, r.min, r.max);
   }
   return facts;
+}
+/** What binds a name, or gives it another value, begins with no more than is
+ * known of that value: what was kept under the name goes, and what other facts
+ * say by it is of the binding before (`bindingId`). Two blocks one after the
+ * other can both keep something as `ok`. */
+export function bindFact(
+  env: Facts,
+  name: string,
+  at: Span,
+  value: Fact = unknown,
+): void {
+  forgetPaths(env, name);
+  env.set(name, { ...value, bindingId: nodeKey(at) });
 }
 /** Drop the facts of a value's paths (`xs.count`) when it is rebound. */
 export function forgetPaths(env: Facts, name: string): void {

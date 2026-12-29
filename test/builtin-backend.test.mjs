@@ -351,6 +351,8 @@ resource Door { states Open, Shut; initial Open; terminal Shut; Open -> Shut; } 
   for (const text of [
     "rule of(later: Nat) -> Nat = later;",
     "flow f(d: Decision) -> Unit { let mine = d; }",
+    // What the language binds by itself is not asked.
+    "type Audience = self | team; interface Stor { op put(n: Nat) -> Unit; flow twice(n: Nat) -> Unit { call self.put(n); } }",
   ])
     assert.deepEqual(
       covering(text).report.diagnostics.map(({ code }) => code),
