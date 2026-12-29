@@ -671,6 +671,20 @@
     .app-shell:has(.work-area) .tools-views + .tools-filter:not(:empty) {
       padding-left: var(--space-1);
     }
+    /* So are the signs of the first line, and no place is kept for Cancel:
+       beside "Save" there is still room for a name. */
+    .where:has(.current-file-name)
+      > .where-end:has(> .run-slot:empty:only-child) {
+      display: none;
+    }
+    .where:has(.current-file-name)
+      > :is(.where-search, .where-say, .where-more) {
+      flex: none;
+      width: 36px;
+    }
+    .where:has(.current-file-name) :is(.search-open, .where-more .icon-button) {
+      width: 100%;
+    }
   }
   .main-workspace:has(> .work-area[data-side="text"]) {
     display: flex;

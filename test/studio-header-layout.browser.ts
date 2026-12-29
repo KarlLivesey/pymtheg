@@ -349,7 +349,8 @@ try {
       return {
         whereHolds: within(where, ".where"),
         toolsHold: within(tools, ".tools"),
-        inOrder: tools.top >= where.bottom - 1,
+        // An empty plan has none on a phone: no row for one menu.
+        inOrder: !tools.height || tools.top >= where.bottom - 1,
         rows: where.height + tools.height,
         railBottom: box(".rail").bottom,
         places: [...document.querySelectorAll(".rail-places a")].every((el) => {
@@ -403,16 +404,23 @@ try {
     location.hash = "#view=plan";
   });
   await expect(page.locator(".architecture-detail")).toHaveCount(0);
+  /** Widths where the row of tools goes to and fro. */
+  const toAndFro: number[] = [];
   /** Few lines, none of them for one button, and one menu. */
   const isTidy = async (width: number, isChosen: boolean) => {
-    // It has decided, and does not go to and fro.
-    const turns = await page.evaluate(async () => {
-      const watch = new MutationObserver(() => {});
-      watch.observe(document.querySelector(".tools")!, { attributes: true });
-      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
-      return watch.takeRecords().length;
+    // It has decided: where each answer changes what is measured, the row is
+    // another one in every frame.
+    const looks = await page.evaluate(async () => {
+      const seen = new Set<string>();
+      for (let i = 0; i < 4; i++) {
+        await new Promise(requestAnimationFrame);
+        const { inTwo, short } =
+          document.querySelector<HTMLElement>(".tools")!.dataset;
+        seen.add(`${inTwo} ${short}`);
+      }
+      return seen.size;
     });
-    assert.equal(turns, 0, `the tools at ${width}`);
+    if (looks > 1) toAndFro.push(width);
     const tools = await lines(".tools"),
       all = [...(await lines(".where")), ...tools],
       said = `${width}${isChosen ? ", filtered" : ""}: ${JSON.stringify(all)}`;
@@ -440,6 +448,7 @@ try {
       assert.deepEqual(await covered(), [], `${view} at ${width}`);
       if (place === "List") await isTidy(width, isChosen);
     }
+    assert.deepEqual(toAndFro, [], `${view}: the tools go to and fro`);
   }
   await resize(page, { width: 390, height: 844 });
   await page.screenshot({
@@ -477,12 +486,14 @@ try {
     );
   }
   // On a phone the results are shorter than their menu: all of it is there.
-  await resize(page, { width: 390, height: 844 });
+  await resize(page, { width: 320, height: 844 });
+  await showSide(page, "Results");
   await page.getByRole("button", { name: /^All results/ }).click();
   await expect(
     page.getByRole("menuitemradio", { name: "Compare" }),
   ).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
+  await showSide(page, "Text");
   await resize(page, { width: 1440, height: 900 });
   // The long file's finished check, as the workspace lists it (with the
   // symbols the entry list is made from).
