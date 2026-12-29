@@ -444,7 +444,8 @@ try {
   await expect(compareAgain).toBeVisible();
   await expect(differs).toHaveCount(0);
   await page.unroute("**/api/code-graph/drift");
-  await compareAgain.click();
+  // The news of it can still begin a read, which takes the button away itself.
+  await compareAgain.evaluateAll(([button]) => button?.click());
   await expect(compareAgain).toHaveCount(0);
   await expect(differs).toHaveCount(0);
   // A change read at an older plan revision is refused, changing nothing.
