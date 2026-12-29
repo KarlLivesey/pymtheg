@@ -13,7 +13,7 @@ let app, browser;
 try {
   await writeFile(
     join(root, "main.pym"),
-    'flow main() -> Unit {\n unknown "first";\n unknown "second";\n unknown "third";\n return unit;\n}\nflow later(n: Nat) -> Unit { let kept = n; }',
+    'flow main() -> Unit {\n unknown "first";\n unknown "second";\n unknown "third";\n return unit;\n}\r\nflow later(n: Nat) -> Unit { let kept = n; }\r\n',
   );
   app = await startStudio({ path: root });
   browser = await browserType().launch({
@@ -82,9 +82,16 @@ try {
   const written = await readFile(join(root, "main.pym"), "utf8");
   assert.equal(
     written,
-    'flow main() -> Unit {\n unknown "first";\n unknown "third";\n unknown "What should happen here?";\n return unit;\n}\nflow later(n: Nat) -> Unit { let kept = n; }',
+    'flow main() -> Unit {\n unknown "first";\n unknown "third";\n unknown "What should happen here?";\n return unit;\n}\r\nflow later(n: Nat) -> Unit { let kept = n; }\r\n',
     "Every edit is written as the lines around it",
   );
+  // One more edit taken back: the text is the one on disk again, also its
+  // line ends, of which it has both kinds.
+  await add.click();
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeVisible();
+  await blocks.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(save).toHaveCount(0);
   // A name is asked of the server: what one writes meanwhile is newer.
   let release, started;
   const held = new Promise((resolve) => {

@@ -294,3 +294,67 @@ test("what changed in a record is told by what each field is, and what has no wo
     await rm(temp, { recursive: true, force: true });
   }
 });
+
+// ---- line-ends
+test("what comes out of the editor has every line end that nobody has changed", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "pym-line-ends-"));
+  try {
+    const outfile = join(temp, "line-ends.mjs");
+    await build({
+      stdin: {
+        contents:
+          'export * from "./web/src/line-ends"; export { EditorState } from "@codemirror/state"; export { history, undo, redo, isolateHistory } from "@codemirror/commands";',
+        resolveDir: resolve("."),
+      },
+      outfile,
+      bundle: true,
+      platform: "node",
+      format: "esm",
+    });
+    const cm = await import(pathToFileURL(outfile).href);
+    for (const [text, typed] of [
+      ["a\r\nb\r\nc\r\n", "a\r\nx\r\nyb\r\nc\r\n"],
+      ["a\nb\nc", "a\nx\nyb\nc"],
+      // One that has both: a new line ends as the one before it.
+      ["a\r\nb\nc\r\nd\n", "a\r\nx\r\nyb\nc\r\nd\n"],
+      ["a\nb\r\nc\r\nd", "a\nx\nyb\r\nc\r\nd"],
+    ]) {
+      const lines = text.split(/\r\n|\n/);
+      let state = cm.EditorState.create({
+        doc: lines.join("\n"),
+        extensions: [cm.withLineEnds(text), cm.history()],
+      });
+      const now = () => cm.exactText(state),
+        put = (change) => (state = state.update(change).state),
+        press = (does) => does({ state, dispatch: (tr) => (state = tr.state) });
+      assert.equal(now(), text);
+      put({ changes: { from: 2, insert: state.toText("x\ny") } });
+      assert.equal(now(), typed);
+      press(cm.undo);
+      assert.equal(now(), text);
+      // An edit from outside, that ends its lines in another way.
+      const other = "a\nnew\nc\r\n";
+      put({
+        changes: {
+          from: 0,
+          to: state.doc.length,
+          insert: state.toText(other),
+        },
+        effects: cm.lineEndsOf(other),
+        annotations: cm.isolateHistory.of("full"),
+      });
+      assert.equal(now(), other);
+      press(cm.undo);
+      assert.equal(now(), text);
+      press(cm.redo);
+      assert.equal(now(), other);
+      press(cm.undo);
+      put({ changes: { from: 0, to: 2 } });
+      assert.equal(now(), text.slice(text.indexOf("\n") + 1));
+      press(cm.undo);
+      assert.equal(now(), text);
+    }
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});
