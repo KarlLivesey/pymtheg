@@ -61,6 +61,7 @@ export function searchRoutes(
           similar,
           at,
           notRead,
+          byPlace,
         }) => ({
           ...(node.type === "symbol" ? { id: node.id } : {}),
           name,
@@ -69,8 +70,9 @@ export function searchRoutes(
           ...(placed ? { exact: true as const } : {}),
           ...(similar ? { similar } : {}),
           ...(notRead ? { notRead } : {}),
+          ...(byPlace ? { byPlace } : {}),
           // Without the column, as "Copy location" gives it.
-          ...(placed && at ? { at: at.replace(/:\d+$/, "") } : {}),
+          ...((byPlace || placed) && at ? { at: at.replace(/:\d+$/, "") } : {}),
           ...(noteExcerpt === undefined ? {} : { text: noteExcerpt }),
         }),
       ),

@@ -375,47 +375,31 @@ processed in that pass.
 Your selection and search refresh when indexing finishes.
 If Studio cannot read an older graph, **Re-index code** can upgrade it.
 **Retry status** checks again without starting an index.
-Search everything or choose Names, Files or Notes to narrow the search.
-Choose **This folder** to search names and notes in the current folder and
-its subfolders, or **This file** to search across all pages of the open file.
-Studio shows up to 40 name matches and 20 note matches. If more match in
-**This folder** or **This file**, type more of the name or note. In a project
-search, choose **Filter names by path** or **Filter notes by path** and type
-part of a file or folder path. This searches all matching paths, including files
-outside the first results. Both filters are also available when linking code
-to a planning record.
-Below the project root, **Files in this folder** shows up to 40 matching paths
-in the current folder and its subfolders, including files with no declarations.
-It marks failed and partially indexed files, as do **All** and **Files**.
-Open a marked file to focus its indexing problem. Choose **Problems** to list
-up to 40 such files with a preview of the first diagnostic, when available.
-Choose **Failed** or **Partial** to list just those files, even if they fall
-outside the first 40 problems. Filter by path, or choose **Problem messages**
-to search the first diagnostic of each failed or partially indexed file.
-Press Enter to read the full diagnostic. When it has a location, Studio
+To find code, use the search at the top (Ctrl/⌘ K, or `/` where the page has
+no filter). Opened from a folder or a file, it looks there first and says paths
+from there; Tab, a click on **All** or the last line goes on to everything. It
+finds files and declarations by their names, also without accents, and
+declarations by what their notes say. After a miss it offers what is called
+nearly so.
+Paste a `symbol:` ID or a `path:line[:column]` from a graph command to go
+there, from wherever you are. The first line and column are both 1. The whole
+path means that file alone; of a part, its end will do, and where several files
+end so, they are listed, the shortest path first.
+Where files could not be read whole, a line above the entries says how many:
+**Look at them** lists them with what was said of each. Open one, there or from
+the search, to read the full diagnostic. When it has a location, Studio
 shows the reported line and nearby code from the index. Long lines are shortened.
 Use **Copy location** to copy the file path and line number.
 **Previous problem** and **Next problem** move through all problem files in
-project path order, including those outside the search results.
-If a search fails, **Retry search** keeps your text and search scope.
-Choose **Selector** to paste a `symbol:` ID, an exact or qualified name,
-or a project-relative `path:line[:column]` from a graph command. The first
-line and column are both 1. Studio shows the first 40 matching declarations
-and tells you when more match. If a name has no match, **Show suggestions**
-offers up to five nearby declarations. Click one or choose it with ↑ or ↓
-and press Enter.
+project path order.
 Use **Copy selector** under **More** beside a declaration's name to reuse its exact symbol ID
-in this search, a graph command or an MCP request. **Copy location** copies
+in the search, a graph command or an MCP request. **Copy location** copies
 the project-relative path and first line of the indexed declaration as
 `path:line`. Several declarations can share a line.
 **Copy excerpt** copies the displayed source without line numbers, up to
 400 lines. If clipboard access is blocked, Studio selects the text for you.
-An exact project-relative path comes first. Files shows up to 40 matching
-paths. File graph opens the diagram. Where available, File source opens
-the stored code.
-Use ↑ and ↓ to choose a result, Enter to open it and Esc to clear the search.
-Page Up and Page Down move ten results at a time, stopping at the first or
-last result.
+Linking code to a planning record has a search of its own: choose **Filter names
+by path** or **Filter notes by path** there where more match than are shown.
 Tab and Shift+Tab bring the focused node into view without changing the
 zoom or selection. Press Space to select it or Esc to clear the selection.
 Folders show up to 80 entries per page, largest first by declaration count.

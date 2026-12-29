@@ -331,6 +331,28 @@ try {
   await expect(answer).toHaveCount(0);
   await back.click();
   await expect(node("service")).toBeVisible();
+  // While the next answer is awaited, and after it, nothing found for other
+  // words is offered.
+  await node("service").click();
+  await search("sums item prices");
+  await expect(found.first()).toContainText("ComputeTotal");
+  let letGo;
+  const held = new Promise((resolve) => (letGo = resolve));
+  await page.route("**/api/search?in=code&q=nowhere*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await everything.fill("nowhere at all");
+  await expect(answer).toContainText("Still searching in");
+  await expect(found).toHaveCount(0);
+  letGo();
+  await expect(answer).toContainText("Nothing matches “nowhere at all”.");
+  await expect(answer.getByRole("status")).toHaveText(/^Nothing matches/);
+  await expect(answer.locator('[aria-selected="true"]')).toContainText(
+    "New record",
+  );
+  await page.unroute("**/api/search?in=code&q=nowhere*");
+  await page.keyboard.press("Escape");
   // By what a note says, by a name that is nearly so, and by a place.
   await search("sums item prices");
   await expect(found.first()).toContainText("ComputeTotal");

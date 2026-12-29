@@ -42,6 +42,8 @@ export interface FoundRow extends Findable {
   byNote?: boolean;
   /** What was typed is its name with the path to it, or its ticket. */
   exact?: boolean;
+  /** Found at the place that was typed: these stay in the order they have. */
+  byPlace?: true;
   /** Nothing is called what was typed: this is called nearly so. */
   similar?: true;
   /** It leads on from the answers: Enter pressed before them does not mean
@@ -152,6 +154,7 @@ export function codeRow({
   similar,
   at,
   notRead,
+  byPlace,
 }: FoundCode): FoundRow {
   const last = name.split(/[.:›#\s]+/).at(-1)!;
   return {
@@ -164,6 +167,7 @@ export function codeRow({
     ...(at ? { where: at } : {}),
     ...(text ? { text, byNote: true } : {}),
     ...(exact ? { exact } : {}),
+    ...(byPlace ? { byPlace } : {}),
     ...(similar ? { similar } : {}),
     part: parts.has(kind),
     opens: {

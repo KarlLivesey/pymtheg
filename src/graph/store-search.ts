@@ -2,6 +2,7 @@
 // Studio's searches of the graph: declarations by name in tiers, files by
 // path or problem, and declarations by their notes. Each reads one page.
 import type { DatabaseSync } from "node:sqlite";
+import { plainText } from "../shared/search-match.js";
 import type { SqliteGraphStore } from "./store-connection.js";
 import { folderRange } from "./store-folders.js";
 import { hasNotes } from "./store-notes.js";
@@ -186,6 +187,12 @@ export const matchingFiles = (
   );
 };
 
+/** A path as names are compared, for the searches of a connection. */
+export const withPlainPaths = (db: DatabaseSync) =>
+  db.function("pym_plain", { deterministic: true }, (path) =>
+    typeof path === "string" ? plainText(path) : null,
+  );
+
 /** `matchingFiles` over the tables of either layout: what has every file's
  * `path`, and the same for looking up one. */
 export function matchFiles(
@@ -196,6 +203,9 @@ export function matchFiles(
   limit: number,
   folder: string | undefined,
 ): { path: string }[] {
+  // As names are compared: `cafe` finds `café.ts`. The scan asks only of a
+  // path with a letter outside ASCII for its plain letters.
+  const plain = plainText(text);
   // Look up the exact path by key even when the substring scan stops early.
   // UNION removes a duplicate. Both are kept to the folder before the limit.
   const range = folder ? folderRange(folder) : undefined;
@@ -204,23 +214,48 @@ export function matchFiles(
   // LIKE folds ASCII without copying each path to lower case. SQLite
   // stops patterns at NUL, limits them to 50,000 bytes by default and
   // can treat distinct Unicode characters as the replacement character.
-  const pattern = literalPattern(text);
+  const pattern = literalPattern(plain);
   const useLike =
     pattern.length <= 50_000 &&
-    !text.includes("\0") &&
-    /^\p{ASCII}*$/u.test(text);
+    !plain.includes("\0") &&
+    /^\p{ASCII}*$/u.test(plain);
+  const isPlain = "instr(pym_plain(path),:plain)>0";
   const match = useLike
-    ? "path LIKE :pattern ESCAPE '\\'"
-    : "instr(lower(path),lower(:text))>0";
+    ? `(path LIKE :pattern ESCAPE '\\' OR (octet_length(path)<>length(path) AND ${isPlain}))`
+    : isPlain;
   return db
     .prepare(
       `${select(exact)} path=:text
        UNION SELECT * FROM (${select(files)} ${match} ORDER BY path LIMIT :limit)
        ORDER BY path`,
     )
-    .all({ text, limit, ...range, ...(useLike && { pattern }) })
+    .all({ text, limit, plain, ...range, ...(useLike && { pattern }) })
     .map((row) => ({ path: row.path as string }));
 }
+
+/** The files whose path ends with this one, the shortest first. */
+export const filesEndingWith = (
+  store: SqliteGraphStore,
+  path: string,
+  limit: number,
+): { path: string }[] => {
+  store.readCheckpoint?.();
+  return endingFiles(store.db, "graph_files", path, limit);
+};
+/** `filesEndingWith` over the table of either layout. */
+export const endingFiles = (
+  db: DatabaseSync,
+  files: string,
+  path: string,
+  limit: number,
+) =>
+  db
+    .prepare(
+      `SELECT path FROM ${files} WHERE substr(path,-length(:end))=:end
+       ORDER BY length(path),path LIMIT :limit`,
+    )
+    .all({ end: "/" + path, limit })
+    .map((row) => ({ path: row.path as string }));
 
 // SQLite counts code points from one. Keep the match in view even near
 // the end of a long note, and read one extra character to detect clipping.

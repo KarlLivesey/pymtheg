@@ -397,6 +397,10 @@ function questionsFor(
         inside.map((folder): [string, number, string] => [text, 41, folder]),
       ),
     ],
+    filesEndingWith: paths.flatMap((path): [string, number][] => [
+      [path, 3],
+      [path.slice(path.lastIndexOf("/") + 1), 3],
+    ]),
     matchingNotes: [
       ...searched.map(([text, path]): [string, number, string[], string] => [
         text,

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Studio's searches and folder levels over a graph stored by number
 // (store-search.ts and store-folders.ts say what each answer is).
-import { MEMBER_KINDS, matchFiles, noteQuery } from "../store-search.js";
+import {
+  MEMBER_KINDS,
+  endingFiles,
+  matchFiles,
+  noteQuery,
+} from "../store-search.js";
 import type * as search from "../store-search.js";
 import { STRUCTURE } from "../store-rollup.js";
 import { folderRange, type FolderRollup } from "../store-folders.js";
@@ -157,6 +162,13 @@ export const matchingFiles = (
   folder?: string,
 ): { path: string }[] =>
   read(store, () => matchFiles(store.db, "file", "file", text, limit, folder));
+
+export const filesEndingWith = (
+  store: NumberedStore,
+  path: string,
+  limit: number,
+): { path: string }[] =>
+  read(store, () => endingFiles(store.db, "file", path, limit));
 
 export const matchingNotes = (
   store: NumberedStore,

@@ -48,6 +48,8 @@ export interface FoundCode {
   similar?: true;
   /** A file that could not be read whole. */
   notRead?: true;
+  /** Found at the place that was typed: these come in the order they have. */
+  byPlace?: true;
   /** Its place, `path:line`, where a place or an ID was typed. */
   at?: string;
   /** What its note says, when only that matched. */
