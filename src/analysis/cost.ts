@@ -451,16 +451,30 @@ export function analyseCosts(
         ...exprChildren(e).map((child) => expression(child, bindings)),
       );
     }
-    function substitute(c: Cost, values: Map<string, Cost>): Cost {
+    /** A cost of `callee` as its caller counts it: `values` are those of its
+     * inputs. Any other name in it is something of its own. The caller cannot
+     * know that, and may call something else the same. */
+    function asCalled(
+      c: Cost,
+      callee: Callable,
+      values: ReadonlyMap<string, Cost>,
+    ): Cost {
+      const of = (terms: Cost[]) =>
+        terms.map((t) => asCalled(t, callee, values));
       switch (c.kind) {
         case "variable":
-          return values.get(c.name) ?? c;
+          return (
+            values.get(c.name) ?? {
+              kind: "unknown",
+              reason: `size of ${c.name} in ${callee.name}`,
+            }
+          );
         case "add":
-          return add(...c.terms.map((t) => substitute(t, values)));
+          return add(...of(c.terms));
         case "multiply":
-          return multiply(...c.terms.map((t) => substitute(t, values)));
+          return multiply(...of(c.terms));
         case "maximum":
-          return maximum(...c.terms.map((t) => substitute(t, values)));
+          return maximum(...of(c.terms));
         default:
           return c;
       }
@@ -478,8 +492,9 @@ export function analyseCosts(
       upper ||= summary.upper;
       for (const a of summary.assumptions) assumptions.add(a);
       path.push(...summary.path);
-      return substitute(
+      return asCalled(
         summary.cost,
+        callee,
         new Map(
           callee.params.map((p, i) => [
             p.name,
@@ -542,7 +557,7 @@ export function analyseCosts(
         assumptions.add(
           `Result size of ${callee.id} assumes its declared postcondition`,
         );
-        sizes.set(path, substitute(bound, values));
+        sizes.set(path, asCalled(bound, callee, values));
       };
       // An impossible contract sizes nothing: no result satisfies it.
       const possible = guaranteesPossible(callee);
@@ -880,7 +895,23 @@ export function analyseCosts(
           };
         } else {
           const each = impls.map((m) => infer(m, metric));
-          cost = maximum(...each.map((s) => s.cost));
+          // Each has the inputs of this one, in names of its own.
+          cost = maximum(
+            ...each.map((s, i) =>
+              asCalled(
+                s.cost,
+                impls[i]!,
+                new Map(
+                  impls[i]!.params.map(({ name }, at) => [
+                    name,
+                    d.params[at]
+                      ? { kind: "variable", name: d.params[at].name }
+                      : { kind: "unknown", reason: "missing argument" },
+                  ]),
+                ),
+              ),
+            ),
+          );
           upper ||= impls.length > 1 || each.some((s) => s.upper);
           for (const s of each) {
             for (const a of s.assumptions) assumptions.add(a);

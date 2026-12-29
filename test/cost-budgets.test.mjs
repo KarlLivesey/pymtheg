@@ -24,6 +24,39 @@ test("an unconstrained work variable cannot establish a constant budget", () => 
   assert.notEqual(main(report).outcome, "established");
   assert.equal(main(report).completion, "incomplete");
   assert.ok(main(report).outstandingObligations.length);
+  // What a called flow has of its own is not the caller's input of that name;
+  // nor is the input of an implementation, which may call it otherwise.
+  const ops =
+    "op read() -> Unit cost calls exact 1; op get() -> Nat cost calls exact 0; interface Store { op load(n: Nat) -> Unit; } type Disk = { id: Nat }; impl Store for Disk { op load(c: Nat) -> Unit cost calls upper c; } ";
+  const inner =
+    "flow inner() -> Unit { call get() as c; for i in c { call read(); } } ";
+  for (const [source, outcome, maximum] of [
+    [
+      inner +
+        "flow main(c: Nat) -> Unit bound c <= 1 budget calls <= 2 { call inner(); }",
+      "inconclusive",
+      null,
+    ],
+    [
+      "flow main(s: Store, c: Nat, n: Nat) -> Unit bound c <= 1 bound n <= 9 budget calls <= 9 { call s.load(n); }",
+      "established",
+      "9",
+    ],
+  ]) {
+    const result = main(check(ops + source));
+    assert.deepEqual(
+      [result.outcome, result.witnessOrDerivation.maximum],
+      [outcome, maximum],
+      source,
+    );
+  }
+  assert.ok(
+    main(
+      check(
+        ops + inner + "flow main() -> Unit budget calls <= 2 { call inner(); }",
+      ),
+    ).outstandingObligations.some((o) => o.includes("size of c in inner")),
+  );
 });
 test("the maximum of a variable budget is not a lower bound on that budget", () => {
   // n=0 is permitted: five calls violate a budget of zero.
