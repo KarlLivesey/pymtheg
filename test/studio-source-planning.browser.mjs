@@ -112,9 +112,9 @@ try {
     await expect(needsCharge).toHaveCount(0);
     if (isGone) await rename(join(root, "pay.pym"), join(root, "pay.away"));
     await undo.click();
-    await expect(page.getByRole("button", { name: /charge$/ })).not.toHaveCount(
-      0,
-    );
+    // The line above the connections names it a little longer: only its own is
+    // there again once that is saved.
+    await expect(needsCharge).toHaveCount(1);
     assert.deepEqual(await stored(), linked);
     if (isGone) {
       await rename(join(root, "pay.away"), join(root, "pay.pym"));
