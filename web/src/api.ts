@@ -254,6 +254,7 @@ export async function readUntilAnswered(path: string, signal: AbortSignal) {
 const conflictKinds = [
   "architecture",
   "design-files",
+  "document",
   "source-file",
   "request",
 ] as const;
@@ -262,9 +263,9 @@ export class ApiError extends SaidError {
   constructor(
     readonly status: number,
     message: string,
-    /** Of a 409: what it is about was changed, the design files cannot be
-     * loaded, a source file was changed on disk, or the request cannot be
-     * done now. */
+    /** Of a 409: what it is about was changed (`document`: the text of the
+     * document that was sent), the design files cannot be loaded, a source
+     * file was changed on disk, or the request cannot be done now. */
     readonly conflictKind?: ConflictKind | undefined,
     /** The file it is about is not there: when the server saw that. */
     readonly goneAt?: number | undefined,

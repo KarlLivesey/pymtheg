@@ -9,7 +9,7 @@ import { Button } from "../ui/Button";
 import { focusDocuments } from "./focus-documents";
 import { ChangedByAnother } from "./ChangedByAnother";
 import { useTheirs, type Theirs } from "./useTheirs";
-import { tellDone } from "../ui/undo";
+import { forgetDone, tellDone } from "../ui/undo";
 import "./document-editor.css";
 
 export interface WrittenDocument {
@@ -60,9 +60,9 @@ export function DocumentEditor({
   activeRevision: string;
   /** It is saved as `revision`. More can have been written since. */
   onSaved: (written: WrittenDocument, revision: string) => Promise<void>;
-  /** It is not saved, for whatever reason: the editor says it here, and
-   * whoever has left it is to hear it as well. */
-  onRefused: (reason: string) => void;
+  /** It is not saved, for whatever reason. `isSaidHere`: the editor says it
+   * to whoever is still at it. */
+  onRefused: (reason: string, isSaidHere: boolean) => void;
   /** Closes it. What was changed is kept as a draft. */
   onCancel: () => void;
 }) {
@@ -91,7 +91,22 @@ export function DocumentEditor({
   const { theirs, error } = useTheirs(
     written,
     changes + tries + (isConflict ? 1 : 0),
+    // What they changed was put back: there is nothing to choose.
+    () => {
+      if (!isConflict) return;
+      if (document.activeElement?.closest(".changed-by-another"))
+        area.current?.focus();
+      onChange({ isConflict: false });
+    },
   );
+  /** The way back from what was taken goes with the first key: it would take
+   * that along. */
+  const taken = useRef<number>(undefined);
+  const forgetTaken = () => {
+    if (taken.current !== undefined) forgetDone(taken.current);
+    taken.current = undefined;
+  };
+  useEffect(() => forgetTaken, []);
   /** From here on it is a change of what they made of it. Where they removed
    * it, it is new again. */
   const goOnFrom = ({ revision, text }: Theirs) => {
@@ -128,17 +143,17 @@ export function DocumentEditor({
       await onSaved(written, (saved as { id: string }).id);
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;
-      onRefused(e instanceof Error ? e.message : String(e));
-      if (e instanceof ApiError && e.status === 507) {
-        setLimitError(e.message);
-        return;
-      }
+      const isFull = e instanceof ApiError && e.status === 507;
       // Said at the text, with what was changed. A new one only needs another
       // path: there is nothing to compare.
-      if (e instanceof ApiError && e.status === 409 && !isNew) {
+      const isTheirs =
+        !isNew && e instanceof ApiError && e.conflictKind === "document";
+      if (isFull) setLimitError(e.message);
+      if (isTheirs) {
         setTries(tries + 1);
         onChange({ isConflict: true });
-      } else setError(String(e));
+      }
+      onRefused(e instanceof Error ? e.message : String(e), isFull || isTheirs);
     } finally {
       setBusy(false);
     }
@@ -198,15 +213,16 @@ export function DocumentEditor({
           onTheirs={(theirText, theirs) => {
             goOnFrom(theirs);
             onChange({ text: theirText });
-            tellDone({
+            taken.current = tellDone({
               text: "Took what somebody else wrote",
               here: () => !!area.current?.isConnected,
               undo: () => {
-                if (!area.current?.isConnected)
-                  return Promise.reject(Error("It is not being written now."));
                 onChange({ text });
+                // Also where something done before it stands there next.
+                area.current?.focus();
                 return Promise.resolve();
               },
+              focus: () => area.current?.focus(),
             });
           }}
         />
@@ -218,7 +234,10 @@ export function DocumentEditor({
           aria-label="Document text"
           spellCheck
           value={text}
-          onChange={(event) => onChange({ text: event.target.value })}
+          onChange={(event) => {
+            forgetTaken();
+            onChange({ text: event.target.value });
+          }}
         />
         {limitError && (
           <p className="message error-message" role="alert">

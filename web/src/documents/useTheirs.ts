@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { ApiError, readUntilAnswered } from "../api";
 import type { WrittenDocument } from "./DocumentEditor";
 
@@ -13,10 +13,12 @@ export interface Theirs {
 }
 
 /** Reads it once there may be something: `round` counts the changes of the
- * plan since the document was begun, and 0 is none. */
+ * plan since the document was begun, and 0 is none. `onSame` is told when what
+ * was read is what the writing began with. */
 export function useTheirs(
   { path, from, isNew }: WrittenDocument,
   round: number,
+  onSame: () => void,
 ): { theirs: Theirs | null; error: string } {
   const of = `${from.revision} ${path}`;
   const [read, setRead] = useState<{
@@ -24,6 +26,7 @@ export function useTheirs(
     theirs: Theirs | null;
     error: string;
   }>();
+  const tellSame = useEffectEvent(onSame);
   useEffect(() => {
     if (!round || isNew) return;
     const request = new AbortController(),
@@ -53,7 +56,9 @@ export function useTheirs(
         was === text
           ? null
           : { revision, was: was ?? "", ...(text !== undefined && { text }) };
-      if (!signal.aborted) setRead({ of, theirs, error: "" });
+      if (signal.aborted) return;
+      setRead({ of, theirs, error: "" });
+      if (!theirs) tellSame();
     })().catch((error: unknown) => {
       if (!signal.aborted)
         setRead({

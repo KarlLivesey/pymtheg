@@ -973,8 +973,9 @@ export function ArchitectureView({
       busy={busy}
       setBusy={setSaving}
       setError={setError}
-      onRefused={(reason) => {
+      onRefused={(reason, isSaidHere) => {
         if (isLeft()) setRefused({ title: written.path, reason });
+        else if (!isSaidHere) setError(reason);
       }}
       activeRevision={activeRevision}
       onSaved={(saved, revision) => {

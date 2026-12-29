@@ -8,6 +8,7 @@ import { sourceContractsPath } from "../shared/source-contracts.js";
 import {
   ArchitectureConflict,
   DocumentChanged,
+  DocumentRemoved,
   withNativeDocuments,
   sourceRegistry,
   sourceRegistryPath,
@@ -150,7 +151,7 @@ export async function editArchitectureDocument(
         ? new DocumentChanged(
             "This document changed since your edit began. Your draft is preserved. Review the current document before applying your changes.",
           )
-        : new ArchitectureConflict(
+        : new DocumentRemoved(
             "This draft's document is absent from the current architecture. Your text is preserved. Restore it as a new document, or review the deletion before applying it.",
           );
     const read = head ? storeDocumentReader(store, head.id) : null;
