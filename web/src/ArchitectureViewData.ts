@@ -210,6 +210,8 @@ export function useArchitectureOverview({
    * open, someone goes on (`cancelSelection`) or no reading brings it. */
   const underWay = useRef<SelectionTarget | null>(null);
   const opened = useRef<SelectionTarget | null>(null);
+  /** What was asked for by an ID that several have, as long as that is said. */
+  const unclear = useRef<(SelectionTarget & { kind: "record" }) | null>(null);
   /** The reading of another version that was begun only to open something of
    * it: who asks for anything else has let go of it. */
   const carrying = useRef<AbortController | null>(null);
@@ -461,6 +463,7 @@ export function useArchitectureOverview({
     selection.current = request;
     const { signal } = request;
     underWay.current = target;
+    unclear.current = null;
     setError("");
     // Keep the message clear of the focused result on a long page.
     const above =
@@ -534,10 +537,12 @@ export function useArchitectureOverview({
         readAt.current.has(target.path)
       )
         return closeGone(target.path, target.fragment);
+      const several = e instanceof ApiError ? e.several : undefined;
+      if (several && target.kind === "record") unclear.current = target;
       setOpening({
         ...pending,
         error: e instanceof Error ? e.message : String(e),
-        several: e instanceof ApiError ? e.several : undefined,
+        several,
       });
     }
   }
@@ -586,6 +591,7 @@ export function useArchitectureOverview({
     dropVersion();
     selection.current?.abort();
     underWay.current = null;
+    unclear.current = null;
     setOpening(null);
   }
   /** Appends the next page of older revisions to the picker. */
@@ -628,6 +634,7 @@ export function useArchitectureOverview({
     hideOpened,
     /** What someone last asked to see, and has not closed. */
     wanted: () => underWay.current ?? opened.current,
+    unclear: () => unclear.current,
     baseline,
     difference,
     impactCount,

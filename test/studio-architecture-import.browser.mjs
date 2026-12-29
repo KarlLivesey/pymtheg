@@ -51,7 +51,7 @@ try {
     null,
   );
   const original =
-    '\uFEFF{"types":{"Money":{}},"functions":[{"id":"service.run","name":"run","owner":"service","metadata":"Retain café exactly"}]}';
+    '\uFEFF{"types":{"Money":{}},"functions":[{"id":"service.run","name":"run","owner":"service","metadata":"Retain café exactly"},{"id":"one","name":"one","owner":"service","status":"under_review"},{"id":"two","name":"two","owner":"service","status":"under-review"}]}';
   await files.setInputFiles({
     name: "bom.json",
     mimeType: "application/json",
@@ -90,6 +90,10 @@ try {
   );
   await page.setViewportSize({ width: 1500, height: 1050 });
   await expect(page.getByText("2 records", { exact: true })).toBeVisible();
+  // So it is with one state that a design writes in two ways.
+  await standing.selectOption({ label: "under review" });
+  await expect(page.locator(".plan-row")).toHaveText([/^one/, /^two/]);
+  await expect(standing.getByRole("option")).toHaveCount(3);
   await standing.selectOption("");
   await page.keyboard.press("Escape");
   const state = await queries.architectureOverview(app.service.architecture);

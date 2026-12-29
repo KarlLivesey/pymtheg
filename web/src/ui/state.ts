@@ -75,21 +75,26 @@ export function shownState(state: string): ShownState {
 export const saysOnlyWhence = (state: string) =>
   shownState(state) === fromDesign;
 
-/** The states that are said with the same word, this one first. */
-export function alikeStates(state: string): string[] {
+const isSaidAs = (state: string) => {
   const { word } = shownState(state);
-  const alike = Object.keys(states).filter((one) => states[one]!.word === word);
-  return [state, ...alike.filter((one) => one !== state)];
-}
+  return (other: string) => shownState(other).word === word;
+};
+/** Every state that is said with the word of this one: those known here, and
+ * those `there`, however they are written. */
+export const alikeStates = (state: string, there: readonly string[]) =>
+  [...new Set([state, ...Object.keys(states), ...there])]
+    .filter(isSaidAs(state))
+    .sort();
 
 /** One state for each word, in the order of the words. */
 export const oneForEachWord = (names: readonly string[]): string[] =>
-  names
-    .filter(
-      (name, i) =>
-        !names.slice(0, i).some((one) => alikeStates(one).includes(name)),
-    )
-    .sort((a, b) => shownState(a).word.localeCompare(shownState(b).word));
+  [...new Map(names.map((name) => [shownState(name).word, name]))]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, name]) => name);
+
+/** The one of `names` that stands for the word of this state. */
+export const sameWord = (state: string, names: readonly string[]) =>
+  names.find(isSaidAs(state));
 
 /** Done, but its code and the plan have come apart since. */
 export const drifted = (state: ShownState): ShownState =>

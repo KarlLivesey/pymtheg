@@ -38,23 +38,25 @@ export function tellApart(
   ids: Iterable<string>,
   byId: ReadonlyMap<string, CalledRecord>,
 ) {
-  const byName = new Map<string, CalledRecord[]>();
+  const counts = new Map<string, number>(),
+    of = ({ name }: CalledRecord, ...more: (string | undefined)[]) =>
+      JSON.stringify([name, ...more]),
+    count = (what: string) => counts.set(what, (counts.get(what) ?? 0) + 1),
+    keyOf = (record: CalledRecord) => of(record, "key", record.key),
+    documentOf = (record: CalledRecord) =>
+      of(record, "document", record.document);
   for (const id of new Set(ids)) {
     const record = byId.get(id);
-    if (!record?.name) continue;
-    const alike = byName.get(record.name);
-    if (alike) alike.push(record);
-    else byName.set(record.name, [record]);
+    if (record?.name)
+      for (const what of [of(record), keyOf(record), documentOf(record)])
+        count(what);
   }
   return (id: string): string | undefined => {
-    const record = byId.get(id),
-      alike = byName.get(record?.name ?? "") ?? [];
-    if (!record || alike.length < 2) return;
-    const isAlone = (what: "key" | "document") =>
-      alike.filter((other) => other[what] === record[what]).length === 1;
-    return isAlone("key")
+    const record = byId.get(id);
+    if (!record || (counts.get(of(record)) ?? 0) < 2) return;
+    return counts.get(keyOf(record)) === 1
       ? record.key
-      : isAlone("document")
+      : counts.get(documentOf(record)) === 1
         ? record.document
         : id;
   };
