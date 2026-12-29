@@ -18,6 +18,9 @@ function focusList() {
   );
 }
 
+/** Where they stand in the list of documents. */
+export const designCounts = "design-counts";
+
 /** What the stored design holds: counts, planning categories and imports. */
 export function ArchitectureViewOverview({
   index,
@@ -54,7 +57,7 @@ export function ArchitectureViewOverview({
           {designDocumentCount === 1 ? "document" : "documents"}.
         </section>
       )}
-      <details className="architecture-import-scope">
+      <details id={designCounts} className="architecture-import-scope">
         <summary>Design counts and imported sections</summary>
         {hasContracts && (
           <div className="architecture-summary">

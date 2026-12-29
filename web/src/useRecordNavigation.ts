@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isPlainKey, pageStep } from "./search-keys";
-import type { useDocumentSearch } from "./useDocumentSearch";
+import type { useSearchSubmission } from "./useSearchSubmission";
 import {
   useEffectEvent,
   useLayoutEffect,
@@ -26,7 +26,11 @@ function movePage(row: Element, forward: boolean) {
 export function useRecordNavigation(
   selected: string | undefined,
   close: () => void,
-  listing?: ReturnType<typeof useDocumentSearch>,
+  /** A key that is pressed before the rows are there waits for them. */
+  listing: { isAwaited: boolean } & Pick<
+    ReturnType<typeof useSearchSubmission>,
+    "submittedKey" | "setSubmittedKey"
+  >,
   /** Whether the browser's Back closed the reader; asked once. */
   wentBack?: () => boolean,
 ) {
@@ -74,13 +78,12 @@ export function useRecordNavigation(
 
   // Enter or Down can precede the results. The search owns the submission
   // so changing filters or leaving the field cancels it.
-  const page = listing?.page;
-  const key = listing?.submittedKey;
+  const { isAwaited, submittedKey: key } = listing;
   useLayoutEffect(() => {
-    if (!key || !page || document.activeElement !== search.current) return;
+    if (!key || isAwaited || document.activeElement !== search.current) return;
     const row = results.current?.querySelector("button");
     row?.focus();
-  }, [key, page]);
+  }, [key, isAwaited]);
 
   // Jump past the filters without changing normal Tab order.
   function navigate(event: KeyboardEvent) {
@@ -89,7 +92,7 @@ export function useRecordNavigation(
     let target: HTMLElement | null | undefined;
     if (fromSearch) {
       if (event.key !== "ArrowDown" && event.key !== "Enter") return;
-      if (listing && !listing.page && listing.pending) {
+      if (isAwaited) {
         event.preventDefault();
         listing.setSubmittedKey(event.key);
         return;
