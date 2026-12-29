@@ -51,6 +51,13 @@ interface AboutByCode {
     /** What the rule speaks of, as it is then and as the design writes it. */
     then: { name: string; value: string | boolean }[];
   };
+  B015: {
+    kind: "never-comes";
+    rule: string;
+    /** So many steps, the last ones, come again and again; without it nothing
+     * more can happen after the last. */
+    repeats?: number;
+  };
   B018:
     | NotTried
     | {

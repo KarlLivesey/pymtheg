@@ -81,28 +81,17 @@ try {
     page.getByText(/Backend witness failed source replay/),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Trace", exact: true }).click();
-  const timeline = page.getByRole("toolbar", { name: "Trace steps" });
-  await page.getByRole("button", { name: "Pin step 0", exact: true }).click();
-  const step = (n) =>
-    timeline.getByRole("button", {
-      name: `Go to trace step ${n}`,
-      exact: true,
-    });
-  const stepTwo = step(2);
-  await stepTwo.click();
-  await stepTwo.press("ArrowRight");
-  await expect(step(3)).toBeFocused();
-  const cells = page
-    .getByRole("row")
-    .filter({ hasText: "count" })
-    .getByRole("cell");
-  await expect(cells).toHaveText(["0", "3"]);
+  // Each step stands beside the others, with what the value is after it.
+  await expect(page.locator(".trace-way").getByRole("cell")).toHaveText([
+    "0",
+    "1",
+    "2",
+    "3",
+  ]);
   await page.screenshot({
     path: browserEvidence("product-audit/domain-counterexample.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Swap steps", exact: true }).click();
-  await expect(cells).toHaveText(["3", "0"]);
   const machine = blocks.getByRole("article", { name: "Counter", exact: true });
   const guard = machine.getByLabel("When this can happen", { exact: true });
   if (!(await guard.isVisible()))

@@ -288,10 +288,8 @@ try {
   await expect(head).toContainText(/one thing to put right/i);
   await expect(head).toContainText("c.pym · before this run: ");
   await page.getByRole("button", { name: "Trace", exact: true }).click();
-  await expect(page.locator(".analysis-content")).toContainText(
-    "Invariant open violated",
-  );
-  await page.getByRole("button", { name: "Show where it fails" }).click();
+  await expect(page.locator(".trace-way")).toContainText("open says !done.");
+  await page.locator(".trace-way .is-end").getByRole("button").click();
   await expect(page.locator(".cm-content")).toContainText("machine Small");
   await expect(page.locator(".cm-content")).not.toContainText("One more line");
   await page.locator(".button.stop").click();

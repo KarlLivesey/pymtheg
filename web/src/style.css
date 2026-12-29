@@ -499,15 +499,6 @@
   font-size: var(--text-body);
   color: var(--lichen);
 }
-.trace-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  justify-content: space-between;
-  align-items: center;
-  margin: var(--space-4) 0 var(--space-3);
-  font-size: var(--text-body);
-}
 .trace-jump,
 .trace-jump label,
 .graph-page-jump {
@@ -526,44 +517,6 @@
 .trace-jump .text-input,
 .graph-page-jump .text-input {
   width: 8rem;
-}
-.trace-timeline {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  border-bottom: 1px solid var(--line);
-  padding: var(--space-2) 0 var(--space-4);
-}
-.trace-timeline button {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink-2);
-  min-width: 30px;
-  min-height: 30px;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--corner);
-  font-size: var(--text-body);
-}
-.trace-timeline button.selected {
-  background: var(--action);
-  color: var(--on-action);
-  border-color: var(--action);
-}
-.trace-event {
-  padding: var(--space-4) 0;
-}
-.trace-event > .text-link,
-.trace-event > p {
-  display: block;
-  margin: var(--space-2) 0 0;
-  overflow-wrap: anywhere;
-  text-align: left;
-}
-.trace-event h3 {
-  font-size: var(--text-lead);
-  color: var(--ink-2);
-  margin: var(--space-2) 0 var(--space-3);
-  overflow-wrap: anywhere;
 }
 .data-table {
   width: 100%;
@@ -586,18 +539,6 @@
 .data-table tbody th {
   font-family: var(--mono);
   font-weight: 400;
-}
-.data-table .changed th small {
-  display: block;
-  font:
-    600 12px/1.5 system-ui,
-    sans-serif;
-  color: var(--ink-2);
-}
-.data-table .changed td:last-child {
-  background: var(--built-bg);
-  color: var(--built);
-  font-weight: 600;
 }
 .symbol-card {
   border: 1px solid var(--line);
@@ -1005,9 +946,6 @@
   font-size: var(--text-body);
   color: var(--ink-2);
 }
-.trace-controls {
-  font-size: var(--text-body);
-}
 .data-table {
   font-size: var(--text-body);
 }
@@ -1233,36 +1171,6 @@
   color: var(--ink-2);
   font-size: var(--text-body);
   text-align: center;
-}
-.trace-summary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: start;
-  gap: var(--space-4);
-  background: var(--lichen-bg);
-  border: 1px solid var(--lichen-line);
-  border-radius: var(--corner-panel);
-  margin: var(--space-4) 0;
-  padding: var(--space-3);
-}
-.trace-summary > :first-child {
-  flex: 1 1 16rem;
-  overflow-wrap: anywhere;
-}
-.trace-targets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.trace-summary strong {
-  font-size: var(--text-body);
-}
-.trace-summary p {
-  margin: var(--space-2) 0;
-}
-.trace-summary small {
-  color: var(--lichen);
 }
 .dependency-node strong {
   font-size: var(--text-body);

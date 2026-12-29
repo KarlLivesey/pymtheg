@@ -138,11 +138,7 @@ try {
   await expect(
     page.getByRole("region", { name: "Trace analysis" }),
   ).toBeFocused();
-  await page.getByRole("button", { name: "Show where it fails" }).click();
-  await expect(page.locator(".trace-summary")).toContainText(/precondition/i);
-  await expect(
-    page.getByRole("row", { name: /violation Added/i }),
-  ).toContainText(/precondition/i);
+  await expect(page.locator(".trace-way")).toContainText(/precondition/i);
   await page.screenshot({
     path: browserEvidence("product-audit/unused-scope-trace.png"),
     fullPage: true,
