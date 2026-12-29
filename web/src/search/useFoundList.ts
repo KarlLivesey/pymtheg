@@ -121,7 +121,13 @@ export function useFoundList({
       if (words.length && !list.waiting.length)
         list = finished(
           list,
-          lead(next.query.trim(), more, !list.rows.length, silent, next.only),
+          lead(
+            next.query.trim(),
+            more,
+            list.rows.every((row) => row.similar),
+            silent,
+            next.only,
+          ),
         );
       // Who pressed Enter already waits for the best line, not for a still one.
       show(

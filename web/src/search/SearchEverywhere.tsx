@@ -359,7 +359,9 @@ function SearchPanel({
       rows.filter((row) => row.kind === "commands"),
     ],
   ];
-  const matches = rows.filter((row) => !row.leads).length;
+  const found = rows.filter((row) => !row.leads),
+    matches = found.length,
+    isSimilar = matches > 0 && found.every((row) => row.similar);
   const done = words.length > 0 && !waiting.length;
   const nothing = done && !matches && !failed.length;
   /** How many kinds were asked. */
@@ -373,13 +375,15 @@ function SearchPanel({
         : "";
   const said = nothing
     ? `Nothing ${only ? `in ${titleOf(only)} ` : ""}matches “${query.trim()}”.`
-    : !rows.length
-      ? words.length
-        ? ""
-        : only
-          ? `Type to search in ${titleOf(only)}.`
-          : "Type to find a record, a document, a design, code or a command."
-      : "";
+    : done && isSimilar
+      ? "No exact match. Choose a suggested declaration to open it."
+      : !rows.length
+        ? words.length
+          ? ""
+          : only
+            ? `Type to search in ${titleOf(only)}.`
+            : "Type to find a record, a document, a design, code or a command."
+        : "";
   const aboutCode =
     only && only !== "code"
       ? ""
@@ -499,7 +503,7 @@ function SearchPanel({
           : asking
             ? `${asking} ${matches ? `${matches} found so far` : ""}`
             : done
-              ? nothing
+              ? nothing || isSimilar
                 ? said
                 : `${matches} found`
               : ""}

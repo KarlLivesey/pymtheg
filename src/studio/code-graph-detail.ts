@@ -4,6 +4,7 @@
 import { shownName } from "../shared/symbol-names.js";
 import { sourceDigestOf } from "../architecture/code-links-fingerprint.js";
 import { isProblemScope, type ProblemScope } from "../shared/graph-problems.js";
+import { canSuggestSelector } from "../shared/selector-suggestions.js";
 import { linesOfWords, wordsOf } from "../shared/line-words.js";
 import { lineOf } from "../shared/lines.js";
 import { matchRank, plainText, searchWords } from "../shared/search-match.js";
@@ -98,6 +99,8 @@ export interface SearchHit {
   problem?: "failed" | "partial";
   /** The text is its name with the path to it, as its language writes it. */
   placed?: true;
+  /** Nothing is called what was typed: this is called nearly so. */
+  similar?: true;
   /** Excerpt from the first diagnostic in problem results. */
   diagnosticExcerpt?: string;
   /** Set on the last hit of a limited group, e.g. the last file in All. */
@@ -256,22 +259,8 @@ export function searchNodes(
   if (isProblemScope(scope))
     return fileHits(store, text.trim(), SEARCH_LIMIT, { problems: scope });
   if (!text.trim()) return [];
-  if (scope === "selector" || scope === "suggestions") {
-    const view = queryView(store, SEARCH_LIMIT);
-    const matches =
-      scope === "suggestions"
-        ? nearMatches(store, view, text)
-        : selectSymbols(store, view, text, SEARCH_LIMIT);
-    const hits: SearchHit[] = matches.slice(0, SEARCH_LIMIT).map((s) => ({
-      node: { type: "symbol", id: s.id },
-      name: shownName(s),
-      kind: s.kind,
-      file: s.file,
-      at: `${s.file}:${s.line}:${s.column}`,
-    }));
-    if (matches.length > hits.length) hits.at(-1)!.moreMatches = true;
-    return hits;
-  }
+  if (scope === "selector") return selected(store, text);
+  if (scope === "suggestions") return similar(store, text);
   if (scope === "everywhere") return bestHits(store, text.trim());
   if (scope === "files") return fileHits(store, text, SEARCH_LIMIT);
   if (scope === "folder-files")
@@ -291,6 +280,52 @@ export function searchNodes(
     ...noteHits(store, text, within, names),
   ];
 }
+
+/** What a pasted text names by itself: a declaration's ID, a place in a file
+ * (`path:line`, `path:line:column`), or its name with the way to it. */
+const selected = (store: SqliteGraphStore, text: string) =>
+  locatedHits(
+    selectSymbols(store, queryView(store, SEARCH_LIMIT), text, SEARCH_LIMIT),
+  );
+/** What is called nearly so, where nothing has that name. */
+const similar = (store: SqliteGraphStore, text: string) =>
+  locatedHits(nearMatches(store, queryView(store, SEARCH_LIMIT), text));
+
+function locatedHits(matches: ReturnType<typeof selectSymbols>): SearchHit[] {
+  const hits: SearchHit[] = matches.slice(0, SEARCH_LIMIT).map((s) => ({
+    node: { type: "symbol", id: s.id },
+    name: shownName(s),
+    kind: s.kind,
+    file: s.file,
+    at: `${s.file}:${s.line}:${s.column}`,
+  }));
+  if (matches.length > hits.length) hits.at(-1)!.moreMatches = true;
+  return hits;
+}
+
+/** What an ID or a place names, and nothing else: no other name holds one. Of
+ * a file the end of its path will do; where nothing is declared in that place,
+ * it is the file. */
+function pastedHits(store: SqliteGraphStore, text: string): SearchHit[] {
+  if (text.startsWith("symbol:")) return selected(store, text);
+  // There is no line 0, nor a column.
+  const [, path, place] = /^(.+?)((?::[1-9]\d{0,8}){1,2})$/.exec(text) ?? [];
+  if (path === undefined) return [];
+  const files = graphStore
+    .matchingFiles(store, path, FILES_RANKED)
+    .filter((file) => file.path === path || file.path.endsWith("/" + path))
+    .slice(0, FILES_FOUND);
+  return files.flatMap(({ path }) => {
+    const there = selected(store, path + place);
+    return there.length ? there : [fileHit(path)];
+  });
+}
+const fileHit = (path: string): SearchHit => ({
+  node: { type: "file", path },
+  name: path,
+  kind: "file",
+  file: path,
+});
 
 /** The first of `nameTiers`, which are looked up and not searched for: the
  * whole name, the whole identity, the beginning of the name. */
@@ -341,8 +376,10 @@ function placedHits(store: SqliteGraphStore, typed: string): SearchHit[] {
 
 /** Files whose path holds every word, the best first, then declarations by
  * name (`place order` finds `placeOrder` and `PLACE_ORDER`), and by their
- * notes when there are few of either. */
+ * notes when there are few of either. After a miss, what is called nearly so. */
 function bestHits(store: SqliteGraphStore, typed: string): SearchHit[] {
+  if (!canSuggestSelector(typed))
+    return pastedHits(store, typed).map((hit) => ({ ...hit, placed: true }));
   const words = searchWords(typed);
   if (!words.length) return [];
   const longest = words.reduce((a, b) => (b.length > a.length ? b : a));
@@ -355,14 +392,7 @@ function bestHits(store: SqliteGraphStore, typed: string): SearchHit[] {
     })
     .sort((a, b) => a.rank - b.rank || a.path.length - b.path.length)
     .slice(0, FILES_FOUND)
-    .map(
-      ({ path }): SearchHit => ({
-        node: { type: "file", path },
-        name: path,
-        kind: "file",
-        file: path,
-      }),
-    );
+    .map(({ path }) => fileHit(path));
   const text = typed.replace(/\s+/g, "");
   const first = text[0]!;
   const names = matchingNames(store, text, "", [
@@ -379,9 +409,11 @@ function bestHits(store: SqliteGraphStore, typed: string): SearchHit[] {
   for (const [id, { kind, name, file }] of names)
     if (kind === "file" || name === file) names.delete(id);
   const found = [...files, ...names.values()];
-  return found.length >= FILES_FOUND
-    ? found
-    : [...found, ...noteHits(store, words.join(" "), "", names)];
+  if (found.length >= FILES_FOUND) return found;
+  const all = [...found, ...noteHits(store, words.join(" "), "", names)];
+  return all.length
+    ? all
+    : similar(store, typed).map((hit) => ({ ...hit, similar: true }));
 }
 
 function matchingNames(

@@ -49,14 +49,17 @@ export function searchRoutes(
     );
     const found = Array.isArray(hits) ? (hits as SearchHit[]) : [];
     return {
-      items: found.map(({ node, name, kind, file, noteExcerpt, placed }) => ({
-        ...(node.type === "symbol" ? { id: node.id } : {}),
-        name,
-        kind: kind.replace(/, note mentions it$/, ""),
-        file,
-        ...(placed ? { exact: true as const } : {}),
-        ...(noteExcerpt === undefined ? {} : { text: noteExcerpt }),
-      })),
+      items: found.map(
+        ({ node, name, kind, file, noteExcerpt, placed, similar }) => ({
+          ...(node.type === "symbol" ? { id: node.id } : {}),
+          name,
+          kind: kind.replace(/, note mentions it$/, ""),
+          file,
+          ...(placed ? { exact: true as const } : {}),
+          ...(similar ? { similar } : {}),
+          ...(noteExcerpt === undefined ? {} : { text: noteExcerpt }),
+        }),
+      ),
       more: found.some((hit) => hit.moreMatches),
       index: updating ? "updating" : exists ? "current" : "none",
     };

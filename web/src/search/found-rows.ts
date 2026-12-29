@@ -40,6 +40,8 @@ export interface FoundRow extends Findable {
   byNote?: boolean;
   /** What was typed is its name with the path to it, or its ticket. */
   exact?: boolean;
+  /** Nothing is called what was typed: this is called nearly so. */
+  similar?: true;
   /** It leads on from the answers: Enter pressed before them does not mean
    * it. */
   leads?: boolean;
@@ -145,6 +147,7 @@ export function codeRow({
   file,
   text,
   exact,
+  similar,
 }: FoundCode): FoundRow {
   const last = name.split(/[.:›#\s]+/).at(-1)!;
   return {
@@ -156,6 +159,7 @@ export function codeRow({
     path: file,
     ...(text ? { text, byNote: true } : {}),
     ...(exact ? { exact } : {}),
+    ...(similar ? { similar } : {}),
     part: parts.has(kind),
     opens: {
       address: {

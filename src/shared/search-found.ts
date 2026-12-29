@@ -42,8 +42,10 @@ export interface FoundCode {
   name: string;
   kind: string;
   file: string;
-  /** What was typed is its name with the path to it. */
+  /** What was typed is its name with the path to it, its place or its ID. */
   exact?: true;
+  /** Nothing is called what was typed: this is called nearly so. */
+  similar?: true;
   /** What its note says, when only that matched. */
   text?: string;
 }

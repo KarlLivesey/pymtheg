@@ -2360,6 +2360,29 @@ test("a planning record shows its requirement links to code and their state afte
         )?.id,
         hit.node.id,
       );
+    // Its place, as it is copied or with the end of its path, and its ID name
+    // it as well. Where nothing is declared it is the file, and no file has a
+    // line 0.
+    const [{ at }] = await ok(
+      "code-graph/search?scope=selector&text=" + hit.node.id,
+    );
+    const pasted = async (typed) =>
+      (await ok("search?in=code&q=" + encodeURIComponent(typed))).items.map(
+        ({ id, file, exact }) => [id ?? file, exact],
+      );
+    assert.match(at, /^total\.ts:\d+:\d+$/);
+    for (const typed of [at, at.replace(/:\d+$/, ""), hit.node.id])
+      assert.deepEqual(await pasted(typed), [[hit.node.id, true]], typed);
+    assert.deepEqual(await pasted("total.ts:9999"), [["total.ts", true]]);
+    assert.deepEqual(await pasted("total.ts:0"), []);
+    // After a miss, what is called nearly so.
+    assert.deepEqual(
+      (await ok("search?in=code&q=old.total")).items.map((h) => [
+        h.id,
+        h.similar,
+      ]),
+      [[hit.node.id, true]],
+    );
     // The search over everything: the ID, the declaration and its file.
     const found = async (kind, q) => ok(`search?in=${kind}&q=${q}`);
     assert.equal((await found("records", "r1")).items[0].id, "plan:R1");
