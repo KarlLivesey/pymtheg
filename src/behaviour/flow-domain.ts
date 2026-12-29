@@ -7,7 +7,7 @@ import { mapOf } from "./map-values.js";
 import { mapInputEntries } from "./map-input.js";
 import { integerDomain } from "./integer-domain.js";
 import { setOf } from "./set-values.js";
-import type { Widest } from "../shared/finding.js";
+import type { Untried, Widest } from "../shared/finding.js";
 import { valueKey } from "./value-identity.js";
 import {
   exceedsBound,
@@ -195,23 +195,19 @@ export function widestOf(all: Widest[]): { widest?: Widest } {
   );
   return widest ? { widest } : {};
 }
-/** `names` are those of the inputs, if that is what they are. */
-export function product(parts: Value[][], names?: string[]): Value[][] {
+const mostRows = 10000;
+/** Every way to put them together; `why` says of what they are too many. */
+export function product(
+  parts: Value[][],
+  why: (limit: number) => Untried,
+): Value[][] {
   let count = 1;
   for (const values of parts) {
     count *= values.length;
-    if (count > 10000)
+    if (count > mostRows)
       throw new FlowUnsupported(
         "Finite input product exceeds 10000 combinations",
-        {
-          inputs: 10000,
-          ...widestOf(
-            (names ?? []).map((name, i) => ({
-              name,
-              values: parts[i]!.length,
-            })),
-          ),
-        },
+        why(mostRows),
       );
   }
   // Build each row once. The last input varies fastest, as in nested loops.
@@ -242,6 +238,8 @@ export function domain(
   key: string,
   bound?: bigint,
   origin: "inputs" | "results" = "results",
+  /** The input or the operation that `key` is a part of. */
+  of = key,
 ): Value[] {
   const supplied = plan.scope[origin]?.[key];
   if (supplied) {
@@ -318,13 +316,15 @@ export function domain(
       return [{ tag: "Ok", value: null }]
         .flatMap(() =>
           // A bound on a Result value bounds its Ok payload.
-          domain(plan, type.ok, key + ".Ok", bound, origin).map((value) => ({
-            tag: "Ok",
-            value,
-          })),
+          domain(plan, type.ok, key + ".Ok", bound, origin, of).map(
+            (value) => ({
+              tag: "Ok",
+              value,
+            }),
+          ),
         )
         .concat(
-          domain(plan, type.error, key, undefined, origin) as {
+          domain(plan, type.error, key, undefined, origin, of) as {
             tag: string;
             value: Value;
           }[],
@@ -346,8 +346,10 @@ export function domain(
                   ? plan.entry.meta.bounds[key + "." + f.name]
                   : undefined,
                 origin,
+                of,
               ),
             ),
+            (things) => ({ things, of, isGivenBack: origin === "results" }),
           ).map((values) => ({
             record: d.name,
             fields: Object.fromEntries(
@@ -362,6 +364,7 @@ export function domain(
                 key + "." + v.name,
                 undefined,
                 origin,
+                of,
               ).map((value) => ({ tag: v.name, value }))
             : [{ tag: v.name, value: null }],
         );

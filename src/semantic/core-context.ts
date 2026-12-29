@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Shared state of one typecheck run and the name, type and diagnostic
 // helpers every checking phase uses.
-import { basename } from "node:path";
+import { dirname, relative } from "node:path";
 import { nearbyName } from "../shared/names.js";
 import type { Decl, Expr, TypeDecl, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
@@ -9,6 +9,7 @@ import type { Snapshot } from "../language/project.js";
 import { finding, type Finding, type AboutFor } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
 import {
+  callable,
   compatible,
   implementsInterface,
   errorType,
@@ -182,8 +183,18 @@ export function add<C extends string>(
     finding(code, msg, span, severity, related, [], about),
   );
 }
-/** Nothing is called so there. One that is close is named, and where another
- * file that was read declares it. */
+/** Whether a file has another among all that it imports: that one cannot
+ * import it too. */
+function leadsTo(ctx: CheckContext, from: string, to: string): boolean {
+  const files = new Set([from]);
+  for (const file of files)
+    for (const imported of ctx.sourcesByFile.get(file)?.imports ?? [])
+      files.add(imported);
+  return files.has(to);
+}
+/** Nothing is called so there. One that is close is named, and another file
+ * that was read where that has what is looked for: `isWanted`; without it only
+ * a name of this place would do. */
 export function notDeclared(
   ctx: CheckContext,
   what: string,
@@ -191,13 +202,20 @@ export function notDeclared(
   span: Span,
   candidates: Iterable<string> = [],
   related: Span[] = [],
+  isWanted?: (d: Decl) => boolean,
 ) {
   const limit = Math.max(0, Math.min(128, ctx.nameHintBudget));
   ctx.nameHintBudget -= limit;
   const near = limit ? nearbyName(name, candidates, limit) : null;
-  const other = ctx.ir.declarations.find(
-    (d) => d.name === name && d.span.file !== span.file,
-  );
+  const other =
+    isWanted &&
+    ctx.ir.declarations.find(
+      (d) =>
+        d.name === name &&
+        d.span.file !== span.file &&
+        isWanted(d) &&
+        !leadsTo(ctx, d.span.file, span.file),
+    );
   add(
     ctx,
     "N002",
@@ -209,7 +227,11 @@ export function notDeclared(
       kind: "not-declared",
       name,
       ...(near && { near }),
-      ...(other && { file: basename(other.span.file) }),
+      ...(other && {
+        file: relative(dirname(span.file), other.span.file)
+          .split("\\")
+          .join("/"),
+      }),
     },
   );
 }
@@ -221,10 +243,17 @@ export function lookup(
   kind: Edge["kind"] = "type",
   quiet = false,
 ): Decl | undefined {
+  const isWanted = (d: Decl) =>
+    kind === "type"
+      ? !callable(d) && d.kind !== "machine"
+      : kind === "assumption"
+        ? d.kind === "machine"
+        : callable(d);
   function* candidates() {
     if (kind === "type")
       yield* ["Int", "Nat", "Bool", "String", "Unit", "List", "Result"];
-    yield* ctx.visible.get(span.file)?.keys() ?? [];
+    for (const [other, ds] of ctx.visible.get(span.file) ?? [])
+      if (ds.some(isWanted)) yield other;
   }
   const ds = ctx.visible.get(span.file)?.get(name) ?? [];
   if (ds.length !== 1) {
@@ -250,7 +279,8 @@ export function lookup(
         "error",
         { kind: "not-found-yet", name },
       );
-    else notDeclared(ctx, "Unknown name", name, span, candidates());
+    else
+      notDeclared(ctx, "Unknown name", name, span, candidates(), [], isWanted);
     return undefined;
   }
   const d = ds[0]!;

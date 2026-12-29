@@ -29,6 +29,7 @@ import {
   resourceResult,
   substitute,
   typeKey,
+  typeName,
   variants,
   type Type,
 } from "./core-types.js";
@@ -474,8 +475,20 @@ export function expression(
         const vs = expected
           ? variants(ctx.ir, expected)
           : new Map<string, Type | null>();
-        if (vs.has(e.name) && vs.get(e.name) === null) t = expected!;
-        else
+        const held = vs.get(e.name);
+        if (held === null) t = expected!;
+        else if (held) {
+          t = expected!;
+          add(
+            ctx,
+            "N002",
+            `Variant ${e.name} needs a value of ${typeName(held)}`,
+            e.span,
+            variantOrigins(ctx, expected),
+            "error",
+            { kind: "needs-value", name: e.name, type: typeName(held) },
+          );
+        } else
           notDeclared(
             ctx,
             "Unknown value or variant",

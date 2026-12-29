@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import Ajv from "ajv";
@@ -303,13 +303,46 @@ const saidOf = [
     "N002",
     "op price() -> Unit stable; flow quote() -> Unit { call warehouse(); }",
     "warehouse is not declared here",
-    "Nothing that can be used here is called warehouse, or nearly so.",
+    "Nothing that can be used here is called warehouse.",
+  ],
+  // Two that are close: none is told, and nothing is said of it.
+  [
+    "N002",
+    "op save() -> Unit; op safe() -> Unit; flow main() -> Unit { call sale(); }",
+    "sale is not declared here",
+    "Nothing that can be used here is called sale.",
+  ],
+  // Only what can be called would do.
+  [
+    "N002",
+    "type Price = Nat in 0..5; flow main() -> Unit { call Prcie(); }",
+    "Prcie is not declared here",
+  ],
+  [
+    "N002",
+    "type Flag = Done | Error(Nat); flow main() -> Flag { return Error; }",
+    "Error needs a value here: Error(…)",
+    "Each Error holds a Nat.",
   ],
   [
     "E002",
     "op price() -> Unit effects(remote.Prices); flow quote() -> Unit { call price(); }",
     "quote uses remote.Prices and does not say so",
     "It has that from price. Whoever calls it relies on what its effects say.",
+  ],
+  // It says so, and may not have one.
+  [
+    "E002",
+    "op price() -> Nat effects(remote.Prices); rule charge() -> Nat effects(remote.Prices) = price();",
+    "charge is a rule, and uses remote.Prices",
+    "It has that from price. A rule has no effects.",
+  ],
+  // Its type says how large it can be.
+  [
+    "K006",
+    "type Count = Nat in 0..7; op read() -> Unit cost calls exact 1; flow main(n: Count) -> Unit budget calls <= 2 { for i in n { call read(); } }",
+    "The check cannot hold main to 2 calls",
+    "It counts n, and does not take for a bound what a type says.",
   ],
   // A sound design in which a bound is missing.
   [
@@ -337,6 +370,19 @@ const saidOf = [
     "op read() -> Unit; flow main(a: Nat, b: Nat, c: Nat) -> Unit bound a <= 9 bound b <= 29 bound c <= 99 { call read(); }",
     "main has too many inputs to be tried out",
     "There are more than 10,000 ways to put them together. c alone has 100 values to try. What the check found without trying it out holds all the same.",
+  ],
+  // Not its inputs: it has none.
+  [
+    "B001",
+    "type Ticket = Nat in 0..100; type Pair = { a: Ticket, b: Ticket }; op get() -> Pair; flow main() -> Unit { call get() as pair; assert true; }",
+    "main is too large to be tried out",
+    "get can give back more than 10,000 different things. What the check found without trying it out holds all the same.",
+  ],
+  [
+    "B001",
+    "op read() -> Unit; flow main() -> Unit { for i in 100 { for j in 100 { call read(); } } }",
+    "main is too large to be tried out",
+    "It can be in more than 5,000 states, and the check goes through all of them or none. What the check found without trying it out holds all the same.",
   ],
   [
     "B001",
@@ -425,11 +471,50 @@ test("what a finding is about is said as far as the check knows it", async () =>
       if (state?.values.delay) assert.equal(state.values.delay, 2n);
     }
     assert.deepEqual(told, saidOf);
+    // Several files: the import as it has to be written from here; and what
+    // was read of a caller that is not whole counts.
+    const put = async (name, text) => {
+      await writeFile(join(root, name), text);
+      return join(root, name);
+    };
+    const saysOf = (code, file, options) => {
+      const { report } = analyseFile(file, () => {}, { root, ...options });
+      const present = findingPresenter(report);
+      return report.diagnostics
+        .filter((one) => one.code === code)
+        .map((one) => present(one));
+    };
+    await mkdir(join(root, "lib"));
+    await put("lib/prices.pym", "op price() -> Unit;");
+    await put("main.pym", "flow main() -> Unit { call price(); }");
+    assert.match(
+      saysOf("N002", path, { projectWide: true })[0].nextStep,
+      /or import lib\/prices\.pym, which has one\.$/,
+    );
+    // One that has this file among its own imports cannot be imported.
+    await put("lib/prices.pym", 'import "../main.pym"; op price() -> Unit;');
+    assert.match(
+      saysOf("N002", path, { projectWide: true })[0].nextStep,
+      /or import the file that has it\.$/,
+    );
+    const sub = await put("sub.pym", "op sub(x: Nat) -> Unit;");
+    await put(
+      "caller.pym",
+      'import "sub.pym";\nflow use() -> Unit { call sub(true); }\nflow unfinished(\n',
+    );
+    const [part] = saysOf("L003", sub, { related: true });
+    assert.deepEqual(
+      [part.title, part.why],
+      [
+        "caller.pym could not be read whole",
+        "What is in the rest of it that uses this is not known.",
+      ],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
-test("what is there only for another fault says so, and is not counted with the others", () => {
+test("what may follow from a fault in the same file is not counted with the others", () => {
   const read = "op read() -> Unit cost calls exact 1; ";
   for (const [source, follows, faults, looks] of [
     [
@@ -446,6 +531,13 @@ test("what is there only for another fault says so, and is not counted with the 
       1,
       0,
     ],
+    // The fault is in another file: here nobody would see it otherwise.
+    [
+      'import "second.pym"; flow main() -> Unit budget calls <= 2 { call inner(); }',
+      [true],
+      1,
+      1,
+    ],
     // Beside a fault that it does not rest on it stands by itself.
     [
       read +
@@ -456,7 +548,10 @@ test("what is there only for another fault says so, and is not counted with the 
     ],
   ]) {
     const { report } = analyseFile("first.pym", () => {}, {
-      buffers: { [resolve("first.pym")]: source },
+      buffers: {
+        [resolve("first.pym")]: source,
+        [resolve("second.pym")]: read + "flow inner() -> Unit { call raed(); }",
+      },
     });
     assert.deepEqual(
       report.diagnostics.filter((d) => d.code === "K006").map((d) => d.follows),

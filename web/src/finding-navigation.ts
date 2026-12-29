@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useMemo } from "react";
-import { foundIn, standsAlone } from "../../src/reporting/finding-list";
+import { foldedOf, foundIn } from "../../src/reporting/finding-list";
 import type { Report } from "../../src/reporting/report";
 import { snapshotSources } from "../../src/reporting/snapshot-source";
 import type { Finding } from "../../src/shared/finding";
@@ -35,8 +35,9 @@ export function useFindingNavigation(
     const source = snapshotSources(report.snapshot.files);
     // A missing or duplicated path has no reliable source locations.
     if (source({ file: path, start: 0, end: 0 })?.text !== value) return;
+    const isFolded = foldedOf(report);
     return (foundIn(report, path) ?? [])
-      .filter((one) => standsAlone(one) && source(one.span))
+      .filter((one) => !isFolded(one) && source(one.span))
       .sort((a, b) => a.span.start - b.span.start);
   }, [report, path, value]);
 

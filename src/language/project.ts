@@ -247,7 +247,8 @@ export function loadProject(
       entries = new Set<string>(Object.keys(options.buffers ?? {}));
     let scannedBytes = 0,
       limited = false;
-    const warn = (file: string, reason: string) =>
+    /** `isPart`: some of it was read, and what was found there counts. */
+    const warn = (file: string, reason: string, isPart = false) =>
       diagnostics.push(
         finding(
           "L003",
@@ -256,7 +257,12 @@ export function loadProject(
           "warning",
           [],
           [],
-          { kind: "file-left-out", file: basename(file), because: reason },
+          {
+            kind: "file-left-out",
+            file: basename(file),
+            because: reason,
+            ...(isPart && { isPart }),
+          },
         ),
       );
     const directories = [root];
@@ -335,6 +341,7 @@ export function loadProject(
       warn(
         root,
         "inventory limit reached; configure sources.include/exclude to narrow discovery",
+        true,
       );
     const queue = [...sources.keys()],
       seen = new Set(queue);
@@ -350,6 +357,7 @@ export function loadProject(
         warn(
           file,
           "syntax errors may hide declarations or dependencies; repair this file for complete caller discovery",
+          cached.result.declarations.length > 0,
         );
   }
   if (options.projectWide) {

@@ -20,6 +20,7 @@ import {
   initialFlowStates,
 } from "./flow-state.js";
 import { ordinarySuccessors } from "./flow-step.js";
+import type { Untried } from "../shared/finding.js";
 import { unusedScopeKeys, widestOf } from "./flow-domain.js";
 import { callRuns } from "./flow-runs.js";
 import { cancelFrame, interruptFrame } from "./flow-protocol.js";
@@ -217,6 +218,17 @@ export function flowGraph(
       name,
       values: new Set(starts.map((s) => json(s.frames[0]!.env[name]))).size,
     }));
+  const tooManyStates = (): Untried => {
+    const widest = widestOf(started()),
+      hasLoops = [...plan.programs.values()].some(({ code }) =>
+        code.some(({ op }) => /^(?:for|while|retry)-/.test(op)),
+      );
+    return {
+      states: limit,
+      ...widest,
+      ...(!widest.widest && hasLoops && { hasLoops }),
+    };
+  };
   let held = 0;
   const put = (s: FlowState): number => {
     const key = valueKey(s),
@@ -225,7 +237,7 @@ export function flowGraph(
     if (states.length >= limit)
       throw new FlowUnsupported(
         `Flow graph exceeds maxStates=${limit}; no truncated check was performed`,
-        { states: limit, ...widestOf(started()) },
+        tooManyStates(),
       );
     held += key.length * 2;
     if (held > byteBudget)

@@ -108,7 +108,15 @@ export function statements(
         const local = env.get(s.name),
           at = s.nameSpan ?? s.span;
         const t = expression(ctx, s.expr, env, owner, local?.type);
-        if (!local) notDeclared(ctx, "Unknown local", s.name, at, env.keys());
+        if (!local)
+          notDeclared(
+            ctx,
+            "Unknown local",
+            s.name,
+            at,
+            // Only one that may be given another value would do.
+            [...env].flatMap(([name, one]) => (one.mutable ? name : [])),
+          );
         else if (!local.mutable)
           add(
             ctx,

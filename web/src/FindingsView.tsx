@@ -17,7 +17,7 @@ import {
   findingAt,
   countRows,
   groupFindings,
-  standsAlone,
+  foldedOf,
   titlesOf,
   type FindingPlace,
 } from "../../src/reporting/finding-list";
@@ -108,10 +108,11 @@ export function FindingsView({
   onCheck: () => void;
 }) {
   const [all, following] = useMemo(() => {
-    const every = report?.diagnostics ?? none;
+    if (!report) return [none, none] as const;
+    const isFolded = foldedOf(report);
     return [
-      every.filter(standsAlone),
-      every.filter((one) => !standsAlone(one)),
+      report.diagnostics.filter((one) => !isFolded(one)),
+      report.diagnostics.filter(isFolded),
     ] as const;
   }, [report]);
   const results = report?.results;
@@ -301,14 +302,12 @@ export function FindingsView({
       {thatFollow.length > 0 && !filtered && (
         <details className="findings-follow">
           <summary data-row="">
-            {thatFollow.length === 1
-              ? "1 more follows"
-              : `${thatFollow.length.toLocaleString("en")} more follow`}{" "}
-            from what is wrong here.
+            {thatFollow.length.toLocaleString("en")} more may follow from what
+            is wrong here.
           </summary>
           <FindingRows
             {...rows}
-            label="Findings that follow from others"
+            label="Findings that may follow from others"
             groups={thatFollow}
             detail={(place) => detail(true, place)}
           />

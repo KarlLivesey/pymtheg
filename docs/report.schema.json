@@ -267,6 +267,26 @@
                           "minimum": 1
                         }
                       }
+                    },
+                    "hasLoops": {
+                      "const": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["things", "of", "isGivenBack"],
+                  "properties": {
+                    "things": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "of": {
+                      "type": "string"
+                    },
+                    "isGivenBack": {
+                      "type": "boolean"
                     }
                   }
                 },
@@ -539,6 +559,22 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["kind", "name", "type"],
+          "properties": {
+            "kind": {
+              "const": "needs-value"
+            },
+            "name": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": ["kind", "name", "times"],
           "properties": {
             "kind": {
@@ -588,6 +624,22 @@
             },
             "open": {
               "$ref": "#/definitions/strings"
+            },
+            "byType": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "most"],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "most": {
+                    "type": "string"
+                  }
+                }
+              }
             }
           }
         },
@@ -626,6 +678,9 @@
             },
             "because": {
               "type": "string"
+            },
+            "isPart": {
+              "const": true
             }
           }
         }

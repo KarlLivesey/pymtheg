@@ -10,22 +10,30 @@ import {
   type FlowProgram,
   type FlowState,
 } from "./flow-program.js";
-import { domain, product, someImplementation } from "./flow-domain.js";
+import {
+  domain,
+  product,
+  someImplementation,
+  widestOf,
+} from "./flow-domain.js";
 export function initialFlowStates(plan: FlowProgram): FlowState[] {
   const entry = plan.entry,
     p = plan.programs.get(entry.id)!;
-  const rows = product(
-    entry.params.map((param) =>
-      domain(
-        plan,
-        plan.ir.types.get(nodeKey(param.type.span))!,
-        param.name,
-        entry.meta.bounds[param.name],
-        "inputs",
-      ),
+  const inputs = entry.params.map((param) =>
+    domain(
+      plan,
+      plan.ir.types.get(nodeKey(param.type.span))!,
+      param.name,
+      entry.meta.bounds[param.name],
+      "inputs",
     ),
-    entry.params.map((param) => param.name),
   );
+  const rows = product(inputs, (limit) => ({
+    inputs: limit,
+    ...widestOf(
+      entry.params.map(({ name }, i) => ({ name, values: inputs[i]!.length })),
+    ),
+  }));
   const states: FlowState[] = rows.map((values) => ({
     protocols: Object.fromEntries(
       [...plan.protocols].map(([id, { machine }]) => [

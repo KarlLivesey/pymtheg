@@ -11,6 +11,7 @@ import {
 import { formatDuration } from "../language/lexer.js";
 import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import { implementationsOf } from "../semantic/core-interfaces.js";
+import { fieldPathType } from "../semantic/core-types.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/finding.js";
 import { compareBudget, budgetLimits } from "./budget.js";
@@ -996,6 +997,13 @@ export function analyseCosts(
           if (comparison.status === "unresolved") {
             const reason = `${d.name}: ${metric} budget ${display(constraint)} remains unresolved: ${comparison.reason}`;
             pendingBudgets.push(reason);
+            const unbounded = namesIn(s.cost).filter(
+                (name) => !Object.hasOwn(bounds, name),
+              ),
+              byType = unbounded.flatMap((name) => {
+                const most = mostOfType(ir, d, name);
+                return most === undefined ? [] : { name, most };
+              });
             diagnostics.push({
               ...finding("K006", reason, b.span, "warning", [], [d.name], {
                 kind: "not-compared",
@@ -1003,9 +1011,10 @@ export function analyseCosts(
                 metric,
                 allowed: display(constraint),
                 work: display(s.cost),
-                open: namesIn(s.cost).filter(
-                  (name) => !Object.hasOwn(bounds, name),
+                open: unbounded.filter(
+                  (name) => !byType.some((one) => one.name === name),
                 ),
+                ...(byType.length && { byType }),
               }),
               ...(restsOnWrong(s.cost) && { follows: true as const }),
             });
@@ -1183,6 +1192,19 @@ function statedOverTimeout(d: Callable): Finding | null {
     [],
     [d.name],
   );
+}
+/** The most that the type of an input, or of a field of one, lets it be. */
+function mostOfType(
+  ir: ProjectIR,
+  d: Callable,
+  name: string,
+): string | undefined {
+  const [input, ...fields] = name.split("."),
+    param = d.params.find((p) => p.name === input);
+  const type =
+    param && fieldPathType(ir, ir.types.get(nodeKey(param.type.span)), fields);
+  if (type?.kind !== "primitive" || !type.range) return undefined;
+  return type.range.max.toString();
 }
 /** The largest value of each input a budget may assume: `bound p <= N`, and
  * `requires p <= N` (or `p < N`, or the mirrored form, also inside `&&`) on a
