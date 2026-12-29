@@ -14,10 +14,19 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as sourceCatalogues from "../dist/studio/service-source-catalogue.js";
+import {
+  designIssues,
+  keepDesignIssues,
+} from "../dist/studio/design-issues.js";
+import {
+  designsMark,
+  sourceAttention,
+} from "../dist/studio/service-source-attention.js";
 import * as edits from "../dist/architecture/edits.js";
 import { architectureDocument } from "../dist/architecture/store-document.js";
 import { revisionView } from "../dist/studio/service-revision-index.js";
@@ -56,6 +65,25 @@ test("source changes, deletions and parse failures each ask for the right attent
       "quiet.pym": "flow quiet() -> Bool { return true; }",
     },
     async (root, { current: service }) => {
+      // What is kept from save to save says what judging all anew does.
+      const kept = keepDesignIssues(new DatabaseSync(":memory:"));
+      const isKeptRight = (revision) =>
+        queries.architectureWorkIssues(
+          service.architecture,
+          service.sources,
+          revision,
+          signal,
+          ...[false, undefined, undefined, undefined],
+          async (sources, plans) => {
+            const found = await sourceAttention(sources, plans, signal),
+              mark = kept.on && designsMark(kept.on.read);
+            assert.deepEqual(
+              (await designIssues(kept, sources, plans, mark, signal)).issues,
+              found.issues,
+            );
+            return found;
+          },
+        );
       let revision = "";
       for (const [id, target] of [
         ["P1", "source:changed.pym#changed"],
@@ -113,6 +141,7 @@ test("source changes, deletions and parse failures each ask for the right attent
         revision,
         signal,
       );
+      await isKeptRight(revision);
       const kinds = (id) =>
         work
           .filter((w) => w.id === `plan:${id}`)
@@ -156,6 +185,7 @@ test("source changes, deletions and parse failures each ask for the right attent
         signal,
       );
       assert.ok(!after.some((w) => w.id === "plan:P1"), JSON.stringify(after));
+      await isKeptRight(revision);
 
       // Lone surrogates, which SQLite stores as U+FFFD, read as a whole
       // read reads them: a prefix ending in one (a link's target starting
@@ -202,6 +232,7 @@ test("source changes, deletions and parse failures each ask for the right attent
           signal,
         )
       ).id;
+      await isKeptRight(revision);
       const { view: later } = await revisionView(
         service.architecture,
         revision,

@@ -532,6 +532,12 @@ export async function architectureWorkIssues(
   report?: (progress: string) => void,
   /** Only what is wrong with this record, given what the code checks found. */
   one?: { record: string; code: readonly WorkIssue[] },
+  /** Who finds what is wrong with connections and designs. */
+  attention: (
+    ...asked: Parameters<typeof sourceAttention>
+  ) => Promise<
+    Pick<Awaited<ReturnType<typeof sourceAttention>>, "issues" | "read">
+  > = sourceAttention,
 ): Promise<{
   key: string;
   issues: Iterable<WorkItem>;
@@ -600,7 +606,7 @@ export async function architectureWorkIssues(
         : ("imported" as const),
     });
   if (sourcePlans.length) {
-    const found = await sourceAttention(sources, sourcePlans, signal);
+    const found = await attention(sources, sourcePlans, signal);
     later.push(...found.issues);
     designs = found.read;
   }
