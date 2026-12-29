@@ -140,10 +140,11 @@ function Differences({
           </div>
         ),
       )}
-      {(isMore || !told.length) && (
+      {(isMore !== false || !told.length) && (
         <p>
-          {told.length ? "More" : "Something"} is different that this page has
-          no words for: in what it uses, or in how it is stored.{" "}
+          {told.length && !isMore
+            ? "What it uses and how it is stored can be different too."
+            : `${told.length ? "More" : "Something"} is different that this page has no words for: in what it uses, or in how it is stored.`}{" "}
           <a
             href={writeAddress({ view: "plan", show: "history", with: since })}
           >

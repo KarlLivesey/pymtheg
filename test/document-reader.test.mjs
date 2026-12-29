@@ -209,7 +209,10 @@ test("what changed in a record is told by what each field is, and what has no wo
       });
     const says = (was, now) => {
       const { told, isMore } = whatChanged(was, now, () => "Same name");
-      return [...told.map(({ says }) => says), ...(isMore ? ["more"] : [])];
+      return [
+        ...told.map(({ says }) => says),
+        ...(isMore ? ["more"] : isMore === undefined ? ["perhaps"] : []),
+      ];
     };
     assert.deepEqual(says(record({}), record({ evidenceRevision: "two" })), [
       "Its evidence is about another version of the plan now.",
@@ -238,37 +241,39 @@ test("what changed in a record is told by what each field is, and what has no wo
         "It needs “Same name (b.pym)” now.",
       ],
     );
-    // What a function calls went, and it is written as before.
-    const calls = (more, data = {}) =>
-      version("function:f", { id: "f", ...data }, [
-        {
-          kind: "call",
-          to: "function:g",
-          targetName: "g",
-          unresolved: false,
-          ...more,
-        },
-      ]);
-    assert.deepEqual(says(calls({}), calls({ to: "g", unresolved: true })), [
-      "It calls “g”, which is not found any more, or there twice.",
-    ]);
-    // What is told does not hide what has no words.
-    const isAnother = ["Its description was “Old”, and is “New” now.", "more"];
-    const [old, fresh] = [{ description: "Old" }, { description: "New" }];
-    assert.deepEqual(
-      says(calls({}, old), calls({ to: "function:g2" }, fresh)),
-      isAnother,
-    );
-    const [ab, ba] = [
-      { a: "Nat", b: "Text" },
-      { b: "Text", a: "Nat" },
-    ];
+    // What has no words is not hidden by what is told.
     assert.deepEqual(
       says(
-        version("function:f", { ...old, args: ab }),
-        version("function:f", { ...fresh, args: ba }),
+        record({ x: [{ a: null }] }),
+        record({ x: [{ a: null }, null], title: "Keep all" }),
       ),
-      isAnother,
+      ["Its title was “Keep it”, and is “Keep all” now.", "more"],
+    );
+    assert.deepEqual(says(record({ x: [] }), record({ x: [{ a: "b" }] })), [
+      "Its x, 1, a: “b” is new.",
+    ]);
+    const why = (why) => record({ functionDesign: { why } });
+    assert.deepEqual(says(why("Old"), why("New")), [
+      "Why it exists was “Old”, and is “New” now.",
+    ]);
+    assert.deepEqual(
+      says(record({}), record({ evidence: "", evidenceRevision: "" })),
+      ["Its evidence was “Seen”, and nothing is said there now."],
+    );
+    // Of what an imported design keeps in a form of its own it is never said
+    // that this was all.
+    const calls = (unresolved) =>
+      version("function:f", { id: "f" }, [
+        { kind: "call", targetName: "g", unresolved },
+      ]);
+    assert.deepEqual(says(calls(false), calls(true)), [
+      "It calls “g”, which is not found any more, or there twice.",
+      "perhaps",
+    ]);
+    // The text of a document is all of it.
+    assert.deepEqual(
+      says(version("heading:a", "Use\nit"), version("heading:a", "Use it")),
+      ["Only its line breaks and spaces are different."],
     );
     // When it was looked at is no change of it.
     assert.deepEqual(

@@ -61,8 +61,9 @@ export function whatChanged(
   nameOf: (target: string) => string,
 ): {
   told: Difference[];
-  /** Something else is different: there are no words for it. */
-  isMore: boolean;
+  /** Whether something else is different that there are no words for. It cannot
+   * be said of what is stored in a form of its own. */
+  isMore: boolean | undefined;
 } {
   const was = before.data,
     now = after.data;
@@ -74,119 +75,74 @@ export function whatChanged(
             says: `It was in ${before.entity.document}, and is in ${after.entity.document} now.`,
           },
         ];
-  if (typeof was === "string" || typeof now === "string") {
+  const [old, item] = [planned(before), planned(after)];
+  let isMore: boolean | undefined;
+  if (old && item) {
+    const called = toldApart([old, item], nameOf),
+      changed = differing(fieldsOf(old, called), fieldsOf(item, called));
+    told.push(
+      ...changed.map(inWords),
+      ...evidenceOf(old, item),
+      ...connections(old, item, called),
+    );
+    const known = [
+      ...[...bookkeeping, "evidenceRevision"].map((key) => [key]),
+      ...changed.map(({ at }) => at),
+    ];
+    const rest = (one: PlanItem, other: PlanItem) =>
+      JSON.stringify(
+        without(
+          { ...one, links: one.links.filter((link) => isIn(other, link)) },
+          known,
+        ),
+      );
+    isMore = rest(old, item) !== rest(item, old);
+  } else if (typeof was === "string" || typeof now === "string") {
     const [one, other] = [was, now].map((text) =>
       typeof text === "string" ? text : "",
     ) as [string, string];
     told.push(...differing([titleOf(before)], [titleOf(after)]).map(inWords));
-    if (one !== other)
+    if (one !== other) {
       told.push(
         relationshipText(one) === relationshipText(other)
           ? { says: "Only its line breaks and spaces are different." }
           : { of: "Its text", was: one, now: other },
       );
-    return {
-      told,
-      isMore: one === other && !isSame(edgesOf(before), edgesOf(after)),
-    };
-  }
-  const [old, item] = [planned(before), planned(after)];
-  let changed: Changed[], rest: unknown[];
-  const isTold = new Set<string>();
-  if (old && item) {
-    const called = toldApart([old, item], nameOf);
-    changed = differing(fieldsOf(old, called), fieldsOf(item, called));
-    told.push(...changed.map(inWords));
-    if (item.evidenceRevision !== old.evidenceRevision)
-      told.push({
-        says: "Its evidence is about another version of the plan now.",
-      });
-    told.push(...connections(old, item, called));
-    for (const { kind, target } of [
-      ...old.links.filter((link) => !isIn(item, link)),
-      ...item.links.filter((link) => !isIn(old, link)),
-    ])
-      isTold.add(leads(kind, target));
-    for (const parent of [old.parent, item.parent])
-      if (parent && old.parent !== item.parent)
-        isTold.add(leads("part-of", parent));
-    const left = [...bookkeeping, "evidenceRevision"].map((key) => [key]);
-    rest = [
-      [old, item],
-      [item, old],
-    ].map(([one, other]) =>
-      without({ ...one!, links: one!.links.filter((l) => isIn(other!, l)) }, [
-        ...left,
-        ...changed.map(({ at }) => at),
-      ]),
+      // A text is all there is of a document.
+      if (typeof was === typeof now) isMore = false;
+    }
+  } else
+    told.push(
+      ...differing(
+        [titleOf(before), ...itsFields(anyFields(was))],
+        [titleOf(after), ...itsFields(anyFields(now))],
+      ).map(inWords),
     );
-  } else {
-    changed = differing(
-      [titleOf(before), ...itsFields(anyFields(was))],
-      [titleOf(after), ...itsFields(anyFields(now))],
-    );
-    told.push(...changed.map(inWords));
-    rest = [was, now].map((data) =>
-      without(
-        data,
-        changed.map(({ at }) => at),
-      ),
-    );
-  }
-  const found = lost(before, after);
-  told.push(
-    ...found.map(({ kind, targetName, unresolved }) => ({
-      says: `It ${verbOf(kind)} “${targetName}”, which is ${unresolved ? "not found any more, or there twice" : "found now"}.`,
-    })),
-  );
-  const names = new Set([
-    ...changed.flatMap(otherWords),
-    ...found.map(({ targetName }) => targetName),
-  ]);
-  const [one, other] = [before, after].map((version) =>
-    edgesOf(version).filter(
-      ({ kind, to, targetName }) =>
-        !isTold.has(leads(kind, to)) &&
-        !isTold.has(leads(kind, targetName)) &&
-        !names.has(targetName),
-    ),
-  );
-  return { told, isMore: !isSame(rest[0], rest[1]) || !isSame(one, other) };
+  told.push(...lost(before, after));
+  return { told, isMore };
 }
 
-const isSame = (one: unknown, other: unknown) =>
-  JSON.stringify(one) === JSON.stringify(other);
-const leads = (kind: string, target: string) => JSON.stringify([kind, target]);
-/** What it is connected with, and whether that is there. */
-const edgesOf = ({ edges }: Version) =>
-  edges
-    .map(({ kind, to, targetName, unresolved }) => ({
-      kind,
-      to,
-      targetName,
-      unresolved,
-    }))
-    .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
-
-/** The data without what was told of it, in the order it is stored in: what
- * is another here, nothing has said. */
+/** The data without what is known of it: what is another here, nothing has
+ * said. An empty list says as much as none. */
 function without(
   data: unknown,
-  told: readonly string[][],
+  known: readonly string[][],
   path: readonly string[] = [],
 ): unknown {
-  if (told.some((at) => isSame(at, path))) return undefined;
+  if (known.some((at) => at.join("\0") === path.join("\0"))) return undefined;
   const isList = Array.isArray(data);
   if (!isList && !object(data)) return data;
-  const all = Object.entries(data as object),
-    left = all
-      .map(
-        ([key, value]) =>
-          [key, without(value, told, [...path, keyAt(key, isList)])] as const,
-      )
-      .filter(([, value]) => value !== undefined);
-  if (all.length && !left.length) return undefined;
-  return isList ? left.map(([, value]) => value) : left;
+  const left = Object.entries(data as object)
+    .map(([key, value]) => [
+      key,
+      without(value, known, [...path, keyAt(key, isList)]),
+    ])
+    .filter(([, value]) => value !== undefined);
+  return left.length
+    ? isList
+      ? left.map(([, value]) => value)
+      : left
+    : undefined;
 }
 /** As one counts: the first of a list is 1. */
 const keyAt = (key: string, isList: boolean) =>
@@ -216,18 +172,28 @@ function toldApart(items: PlanItem[], nameOf: (target: string) => string) {
     return `${name} (${apart})`;
   };
 }
+/** Where there is evidence still. */
+const evidenceOf = (old: PlanItem, item: PlanItem): Difference[] =>
+  !item.evidence || item.evidenceRevision === old.evidenceRevision
+    ? []
+    : [
+        {
+          says: item.evidenceRevision
+            ? "Its evidence is about another version of the plan now."
+            : "Its evidence does not say any more which version of the plan it is about.",
+        },
+      ];
 /** What was found there and is not now, or the other way round. */
-function lost(before: Version, after: Version): ArchitectureEdge[] {
-  const was = new Map(
-    before.edges.map(({ kind, targetName, unresolved }) => [
-      leads(kind, targetName),
-      unresolved,
-    ]),
-  );
-  return after.edges.filter(({ kind, targetName, unresolved }) => {
-    const before = was.get(leads(kind, targetName));
-    return before !== undefined && before !== unresolved;
-  });
+function lost(before: Version, after: Version): Difference[] {
+  const keyOf = ({ kind, targetName }: ArchitectureEdge) =>
+      JSON.stringify([kind, targetName]),
+    was = new Map(before.edges.map((edge) => [keyOf(edge), edge.unresolved]));
+  return after.edges
+    .filter((edge) => was.has(keyOf(edge)))
+    .filter((edge) => was.get(keyOf(edge)) !== edge.unresolved)
+    .map(({ kind, targetName, unresolved }) => ({
+      says: `It ${verbOf(kind)} “${targetName}”, which is ${unresolved ? "not found any more, or there twice" : "found now"}.`,
+    }));
 }
 
 const planned = ({ entity, data }: Version) =>
@@ -278,17 +244,17 @@ function fieldsOf(item: PlanItem, nameOf: (target: string) => string): Field[] {
 
 /** What somebody added of their own, or keeps under a name Pymtheg uses for
  * something else. The rest is shown in its place, or is bookkeeping. */
-export const ownFields = (item: PlanItem): Field[] =>
-  anyFields(
-    Object.fromEntries(
-      Object.entries(item).filter(
-        ([key]) =>
-          !(key in planItemSchema.shape) ||
-          (key === "functionDesign" && !functionDesignOf(item)) ||
-          (key === "tickets" && !ticketsOf(item).length),
-      ),
-    ),
+export const ownFields = (item: PlanItem): Field[] => {
+  const isOurs = (key: string) =>
+    key === "functionDesign"
+      ? !!functionDesignOf(item)
+      : key === "tickets"
+        ? ticketsOf(item).length > 0
+        : key in planItemSchema.shape;
+  return anyFields(
+    Object.fromEntries(Object.entries(item).filter(([key]) => !isOurs(key))),
   );
+};
 
 const isIn = (
   { links }: PlanItem,
@@ -353,14 +319,6 @@ function differing(was: Field[], now: Field[]): Changed[] {
       now = after.get(key)?.value ?? "";
     return was === now ? [] : [{ at, name, was, now }];
   });
-}
-/** The words that are in one of the two alone. */
-function otherWords({ was, now }: Changed) {
-  const [one, other] = [was, now].map((text) => text.split(/[\s,<>()[\]|]+/));
-  return [
-    ...one!.filter((word) => !other!.includes(word)),
-    ...other!.filter((word) => !one!.includes(word)),
-  ];
 }
 function inWords({ name: of, was, now }: Changed): Difference {
   if ([was, now].some((text) => text.length > aSentence || /\n/.test(text)))
