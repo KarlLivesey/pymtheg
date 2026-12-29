@@ -1,5 +1,43 @@
 # Changes
 
+## 0.9.40
+
+In Studio, a machine now reads as plain sentences, and you can add to it without opening Text. Editing a step leaves the rest of the file as you wrote it. Code now uses the search at the top.
+
+Upgrading from 0.9.39 does not change your planning database, and your code is not indexed again.
+
+### Please note
+
+- `pymtheg check` no longer uses an input that the flow forbids to show that a budget may be exceeded. For example, it will not use `n = 7` where the flow says `requires n != 7`. If it can neither show that the budget holds nor find an allowed example that exceeds it, it reports K006 (exit 2). Give a bound where one is missing, or write the work or budget more simply (#2975).
+- Studio 0.9.39 cannot import a report from this version that names a machine rule whose starting condition never arose (B016), or that gives example inputs for a budget (K002). Open it in 0.9.40 or later (#2974, #2975).
+
+### What's new
+
+- In Steps, a machine reads line by line. It says what it keeps, what can happen, what must always hold and what must happen sooner or later. Open a line to see what you can change (#2974).
+- Below its name, a machine says how far it was tried, for example "One rule can be broken. Tried in all 12 states it can be in." A tick means the rule was shown to hold. Samples alone never earn a tick (#2974).
+- A broken rule says how it can be broken. Where the run kept a trace, "Go through it step by step" opens it (#2974).
+- Add a yes-or-no value or a number with a range, an event, a rule that must always hold, or another change to an event. Conditions and changes you have yet to decide stay open questions. One Undo takes back each addition. Use Text to remove a line, or to add a rule about what must happen sooner or later (#2974).
+- When the check finds that a budget may be exceeded for particular inputs, it shows an example, such as "With n = 7 it is 7." (#2975).
+- From a folder or file in Code, the search at the top looks there first. Press Tab to search everything. Paste a place such as `src/place.ts:8:17` or a declaration's `symbol:` ID to find it anywhere in the project. If a name has no match, the search can suggest similar ones (#2977).
+- Above a folder's entries, "Look at it" or "Look at them" shows up to 80 files that could not be read in full, each with its first problem. Open a file to see the problem and, where known, its location (#2977).
+
+### Fixes
+
+- Adding, moving or removing a step, or answering an open question in Steps, no longer formats the rest of the file. When you move a step, a note at the end of its line moves with it (#2976).
+- The editor keeps Windows line endings through edits and Undo, even in a file with more than one kind of line ending (#2976).
+- If you press Rename and go straight to another step, the rename still happens and you stay on the step you chose (#2976).
+- Steps now makes clear which parts of a condition "not", "and" and "or" belong to. For example, it says "a is no and b is yes" where it used to say "not a and b" (#2974).
+- If a machine rule was never tried because what it waits for never happened, the finding names the rule and explains why it has not passed (#2974).
+- Changing a timer's starting value in Steps no longer overwrites its limit. Where no starting value was written, Steps now offers only the limit (#2974).
+
+### No longer there
+
+- The separate search box in Code has gone. Use the search at the top to find files, declarations and notes. You can no longer search problem messages, show only failed or only partly read files, or filter name and note results by path there. The path filters remain when you link code to a plan record (#2977).
+
+### Known problem
+
+- If an `if` or a `match` chooses between two generic records whose numbers have different ranges, and you pass such a number on to an input with the narrower range, `pymtheg check` can call a condition established that does not hold. Earlier versions have this too. A run or `pymtheg verify` with such inputs finds it (#2975).
+
 ## 0.9.39
 
 This version fixes several cases where `pymtheg check` said a condition always held even though it could fail. In Studio, you can rename what a step keeps, change what it calls, and see a folder's code beside the records it is linked to.
