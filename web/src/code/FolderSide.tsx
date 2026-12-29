@@ -108,9 +108,9 @@ function BuiltFor({
   round: string;
   onOpen: (record: string) => void;
 }) {
-  const [offset, setOffset] = useState(0);
+  const [asked, setAsked] = useState(0);
   const { last, error, retry } = usePanelRead<RecordsAt>(
-    `code-graph/folder-records?path=${encodeURIComponent(path)}&offset=${offset}`,
+    `code-graph/folder-records?path=${encodeURIComponent(path)}&offset=${asked}`,
     round,
     "",
     path,
@@ -124,7 +124,8 @@ function BuiltFor({
       />
     );
   if (!last?.total) return null;
-  const { total, items } = last,
+  // What stands there, while the next page is read as well.
+  const { total, offset, items } = last,
     end = offset + items.length;
   return (
     <section aria-label="Built for">
@@ -155,7 +156,7 @@ function BuiltFor({
             <button
               type="button"
               className="text-link"
-              onClick={() => setOffset(offset - recordsListed)}
+              onClick={() => setAsked(offset - recordsListed)}
             >
               Before
             </button>
@@ -164,7 +165,7 @@ function BuiltFor({
             <button
               type="button"
               className="text-link"
-              onClick={() => setOffset(offset + recordsListed)}
+              onClick={() => setAsked(offset + recordsListed)}
             >
               Next
             </button>

@@ -164,7 +164,8 @@ export function FolderRows({
           })}
           {!!noCode?.total && (
             <li className="folder-no-code">
-              <span>No code yet</span>
+              {/* It opens nothing itself: the way into its slates. */}
+              <span data-row="">No code yet</span>
               <small className="folder-size">
                 {noCode.total.toLocaleString("en")}
               </small>

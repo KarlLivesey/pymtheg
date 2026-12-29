@@ -89,7 +89,7 @@ export async function folderRecords(
     );
   } catch (error) {
     if (error instanceof StudioError && error.status === 404)
-      return { total: 0, items: [] };
+      return { total: 0, offset: 0, items: [] };
     throw error;
   }
 }

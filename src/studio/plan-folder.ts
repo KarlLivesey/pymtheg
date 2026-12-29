@@ -149,15 +149,18 @@ export async function planOfFolder(
 /** A page of the records with code in a folder or a file. */
 export async function recordsAt(
   standing: PlanStanding,
-  { path, offset }: { path: string; offset: number },
+  asked: { path: string; offset: number },
   signal: AbortSignal,
 ): Promise<RecordsAt> {
   await placeRecords(standing, signal);
-  const { db } = standing.store,
+  const { path } = asked,
+    { db } = standing.store,
     { prefix = "", end = "" } = path ? folderRange(path) : {};
   const at = `SELECT DISTINCT '' AS child, id FROM temp.code_at ${path ? "WHERE path = :path OR (path >= :prefix AND path < :end)" : ""}`,
     values = path ? { path, prefix, end } : {};
   const total = counted(db, at, values).get("")?.total ?? 0;
+  const last = Math.floor(Math.max(0, total - 1) / recordsListed);
+  const offset = Math.min(asked.offset, last * recordsListed);
   const items = db
     .prepare(
       `SELECT h.id, r.title, substr(json_extract(r.body, '$.detail'), 1, 300) AS gist, ${kinds} ${standingOf(at)}
@@ -176,7 +179,7 @@ export async function recordsAt(
         ...(gist ? { gist } : {}),
       };
     });
-  return { total, items };
+  return { total, offset, items };
 }
 export interface FolderAsk {
   dir: string;

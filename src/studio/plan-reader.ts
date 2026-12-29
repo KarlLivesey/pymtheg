@@ -167,7 +167,7 @@ export function answerPlan(
       if (asked.what === "list") return planList(source, asked.ask, signal);
       if (asked.what === "recordsAt") {
         if (!storeActiveRevisionId(standing.store))
-          return { total: 0, items: [] };
+          return { total: 0, offset: 0, items: [] };
         await checkStanding(standing, false);
         await orderStanding(standing, signal);
         return recordsAt(standing, asked, signal);

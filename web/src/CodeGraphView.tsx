@@ -324,7 +324,6 @@ export function CodeGraphView({
       depth: level.type === "path" ? level.depth : 6,
     });
   const open = (id: string) => {
-    if (!data) return;
     if (id !== selected) goingInto(id);
     if (id.startsWith("plan:")) {
       // Inside a planned item: its parts.
@@ -332,7 +331,8 @@ export function CodeGraphView({
       const title =
         overlay?.planned.find((i) => i.item === item)?.title || item;
       setLevel({ type: "plan", item, title });
-    } else if ("focus" in data) {
+    } else if (!data) return;
+    else if ("focus" in data) {
       // Opening a declaration in a focus moves the focus to it.
       const node = data.nodes.find((n) => n.id === id);
       if (node) focusOn(node, data.direction === "in" ? "in" : "out");
@@ -669,21 +669,21 @@ export function CodeGraphView({
             anchor={level.anchor}
             round={`${codeChanges} ${planningChanges} ${planTick}`}
             codeChanges={codeChanges}
-            edges={folder?.edges ?? []}
+            links={folder}
             overlay={overlay}
             selected={selected}
             isYours={isYours}
             firstProblem={firstProblem}
-            planHere={
+            planHere={(shown) => (
               <PlanHere
-                key={dir ?? level.dir}
-                group={dir ?? level.dir}
+                key={shown}
+                group={shown}
                 isFile={false}
                 onPlanned={(item, isLast) =>
                   onPlanned(isLast ? "plan:" + item : undefined)
                 }
               />
-            }
+            )}
             about={(item) => (
               <CodeGraphPanel
                 {...aboutIt}
@@ -712,7 +712,15 @@ export function CodeGraphView({
             }}
             onParts={open}
             onProblem={openProblem}
-            onDraw={() => drawIt(true)}
+            onDraw={(beyond) => {
+              // The drawing has a part of a large folder: the one it is in.
+              if (beyond !== undefined)
+                setLevel(
+                  { type: "folder", dir: level.dir, anchor: beyond },
+                  beyond,
+                );
+              drawIt(true);
+            }}
             onOpenRecord={(item) => onOpenRecord?.(item)}
           />
         </OneAction>

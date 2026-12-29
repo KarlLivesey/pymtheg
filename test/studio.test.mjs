@@ -1286,6 +1286,9 @@ test("the code graph shows a folder's children with their links counted, a file'
       "folder-records?path=service",
     );
     assert.equal(recordsThere, 2);
+    // A page that is gone is the last there is.
+    const pastThem = await get("folder-records?path=service&offset=20");
+    assert.deepEqual([pastThem.offset, pastThem.items.length], [0, 2]);
     assert.deepEqual(
       there.map(({ id, state, gist }) => [id, state, gist]),
       [

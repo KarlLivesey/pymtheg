@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -25,6 +25,13 @@ try {
   );
   // Beside the folder, so that the project itself is where one begins.
   await writeFile(join(root, "sample.ts"), "export const sample = 1;\n");
+  // One goes through `tools`: there is nothing else in it.
+  await mkdir(join(root, "tools/only"), { recursive: true });
+  for (const name of ["a", "b"])
+    await writeFile(
+      join(root, `tools/only/${name}.ts`),
+      `export const ${name} = 1;\n`,
+    );
   await executeGraph({ command: "index", root });
   app = await startStudio({ path: root });
   browser = await browserType().launch({
@@ -102,6 +109,30 @@ try {
     await here.getByRole("button", { name: "Add to the plan" }).click();
     await expect(plannedNode(name)).toBeVisible();
   };
+  // By the arrows one comes to those without code, and into them.
+  await node("service").focus();
+  await page.keyboard.press("End");
+  await expect(graph.getByText("No code yet")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(withoutCode("Refunds")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(graph.getByText("No code yet")).toBeFocused();
+  // What is planned goes into the folder that is shown, also while the other
+  // request for it is not answered yet.
+  let letFolders;
+  const foldersHeld = new Promise((resolve) => (letFolders = resolve));
+  await page.route("**/api/code-graph/folder?*", async (route) => {
+    await foldersHeld;
+    await route.continue().catch(() => {});
+  });
+  await open("tools");
+  await expect(graph.getByRole("heading", { name: /^only has/ })).toBeVisible();
+  await expect(
+    page.locator(".code-graph-plan-form form").first(),
+  ).toContainText("It goes into tools/only,");
+  letFolders();
+  await page.unroute("**/api/code-graph/folder?*");
+  await crumbs.getByRole("button", { name: "Project" }).click();
   await open("service");
   await planHere("Refund handler");
   // Inside a planned item, what is planned becomes one of its parts.

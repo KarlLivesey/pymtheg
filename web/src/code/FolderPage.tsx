@@ -4,7 +4,7 @@
 // is chosen, and nothing else (FolderSide.tsx).
 import { useEffect, useRef, type ReactNode } from "react";
 import type { FolderEntry } from "../../../src/shared/code-folder";
-import type { Level } from "../code-graph-draw";
+import type { FolderView, Level } from "../code-graph-draw";
 import type { PlanOverlay } from "../code-graph-plan";
 import { GraphReadError } from "../GraphReadError";
 import type { IsYours } from "../plan/slates";
@@ -29,7 +29,7 @@ export function FolderPage({
   anchor,
   round,
   codeChanges,
-  edges,
+  links,
   overlay,
   selected,
   isYours,
@@ -51,14 +51,16 @@ export function FolderPage({
   /** Another whenever the code or the plan is. */
   round: string;
   codeChanges: number;
-  /** The links between its entries, once they are counted. */
-  edges: readonly { from: string; to: string }[];
+  /** The links between the largest of its entries, once they are counted. They
+   * come by a request of their own, and may be of another folder still. */
+  links: FolderView | null;
+  /** What is planned there. */
   overlay: PlanOverlay | null;
   selected: string | null;
   isYours: IsYours;
   firstProblem: string | undefined;
   /** To plan something in this place. */
-  planHere: ReactNode;
+  planHere: (dir: string) => ReactNode;
   /** All that is known of a planned record. */
   about: (record: string) => ReactNode;
   /** Where the code and the plan disagree, with what can be done. */
@@ -71,7 +73,8 @@ export function FolderPage({
   /** Goes into a planned record, to its parts. */
   onParts: (id: string) => void;
   onProblem: (path: string) => void;
-  onDraw: () => void;
+  /** With an entry that the drawing would not have by itself. */
+  onDraw: (beyond?: string) => void;
   onOpenRecord: (item: string) => void;
 }) {
   const { read, error, order, retry, more, orderBy } = useFolderPages(
@@ -138,6 +141,7 @@ export function FolderPage({
     );
   const { page, entries } = read,
     { dir, noCode } = page,
+    linked = links?.dir === dir ? links : null,
     called = dir.slice(dir.lastIndexOf("/") + 1);
   const goInto = ({ id, type, path }: FolderEntry) =>
     onGo(
@@ -212,19 +216,25 @@ export function FolderPage({
           page={page}
           order={order}
           firstProblem={firstProblem}
-          planHere={planHere}
+          planHere={planHere(dir)}
           onOrder={orderBy}
           onProblem={onProblem}
           onDiffers={() => ask(differs)}
           onItself={() => ask(itself)}
-          onDraw={onDraw}
+          onDraw={() =>
+            onDraw(
+              chosen && !linked?.nodes.some(({ id }) => id === chosen.id)
+                ? chosen.id
+                : undefined,
+            )
+          }
         />
         {failure}
         <FolderRows
           page={page}
           entries={entries}
           selected={selected}
-          goes={goingWith(edges, chosen?.id ?? null).how}
+          goes={goingWith(linked?.edges ?? [], chosen?.id ?? null).how}
           isYours={isYours}
           list={list}
           keys={keys}
@@ -233,7 +243,7 @@ export function FolderPage({
             !noCode && (
               <div className="file-inside folder-planned">
                 <PlannedHere
-                  overlay={overlay}
+                  overlay={linked && overlay}
                   selected={selected}
                   onSelect={onSelect}
                   onOpen={onParts}

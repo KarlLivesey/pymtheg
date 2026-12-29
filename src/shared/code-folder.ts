@@ -61,6 +61,8 @@ export interface FolderPage {
 /** The records with code in a folder or a file, by name. */
 export interface RecordsAt {
   total: number;
+  /** Where the page begins: the last there is, where that asked for is gone. */
+  offset: number;
   /** A page of them, each with how what it says begins. */
   items: (PlanSlate & { gist?: string })[];
 }
