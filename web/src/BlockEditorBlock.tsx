@@ -3,13 +3,11 @@ import type {
   BlockDocument,
   DesignBlock,
 } from "../../src/studio/block-document";
-import { applyRangeDraft } from "../../src/studio/range-data";
-import { StateRangeEditor } from "./StateRangeEditor";
 import type { BlockCards } from "./BlockEditorContext";
 import { BlockEditorField } from "./BlockEditorField";
 
-/** The card of a definition: a data shape, a resource, a machine. A flow, a
- * rule and an operation are read as steps (steps/Steps.tsx). */
+/** The card of a definition: a data shape or a resource. What does
+ * something is read as sentences (steps/). */
 export function BlockEditorCard({
   cards,
   document,
@@ -19,7 +17,7 @@ export function BlockEditorCard({
   document: BlockDocument;
   block: DesignBlock;
 }) {
-  const { props, editable, structure, disclosure, setError } = cards;
+  const { props, editable, disclosure } = cards;
   const focused =
     props.range &&
     props.range.start >= b.span.start &&
@@ -37,10 +35,6 @@ export function BlockEditorCard({
             {{
               "data-field": "Data field",
               outcome: "Possible outcome",
-              "state-value": "State value",
-              event: "Event",
-              invariant: "Must always hold",
-              machine: "Event model",
               resource: "Resource lifecycle",
               type: "Data shape",
             }[b.kind] ?? b.kind}
@@ -134,52 +128,6 @@ export function BlockEditorCard({
           field={field}
         />
       ))}
-      {b.numericRange && (
-        <StateRangeEditor
-          key={b.numericRange.key}
-          file={props.file}
-          range={b.numericRange}
-          draft={props.rangeDrafts.find(
-            (draft) =>
-              draft.file === props.file && draft.key === b.numericRange!.key,
-          )}
-          disabled={!editable}
-          onDraft={(draft) => {
-            const others = props.rangeDrafts.filter(
-              (item) =>
-                item.file !== props.file || item.key !== b.numericRange!.key,
-            );
-            if (draft && others.length >= 32) {
-              setError(
-                "There are 32 unfinished range edits. Apply or discard one before starting another.",
-              );
-              return;
-            }
-            props.onRangeDrafts((old) => [
-              ...old.filter(
-                (item) =>
-                  item.file !== props.file || item.key !== b.numericRange!.key,
-              ),
-              ...(draft ? [draft] : []),
-            ]);
-          }}
-          onApply={async (draft) => {
-            if (
-              await structure(
-                (doc) => applyRangeDraft(doc, draft),
-                { blockId: b.id, action: "range-min" },
-                false,
-              )
-            )
-              props.onRangeDrafts((old) =>
-                old.filter(
-                  (item) => item.file !== props.file || item.key !== draft.key,
-                ),
-              );
-          }}
-        />
-      )}
-
       {b.children && (
         <div className="visual-children">
           {b.children.map((item) => (

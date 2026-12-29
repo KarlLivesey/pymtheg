@@ -6,7 +6,12 @@ import { callable, variants, compatible } from "../semantic/core.js";
 import { nodeKey, wildcard, type Stmt } from "../language/ast.js";
 import { calledBy } from "../editing/flow-step.js";
 import { ownedPlaces, type NotOwned } from "../analysis/ownership.js";
-import type { Sentence } from "../reporting/sentence.js";
+import {
+  lineSentence,
+  type LineParts,
+  type Sentence,
+} from "../reporting/sentence.js";
+import { machineSentencesOf } from "../reporting/machine-sentence.js";
 import { sentencesOf } from "../reporting/step-sentence.js";
 import type { Span } from "../shared/identity.js";
 import type {
@@ -24,7 +29,8 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
   let ownerResult: Type | undefined;
   let remaining = 1200,
     truncated = false;
-  const says = sentencesOf(ir);
+  const says = sentencesOf(ir),
+    ofMachine = machineSentencesOf(ir);
   const owned = ownedPlaces(ir);
   const used = new Set(
     [...ir.localWords.values()].flatMap(({ of, own }) =>
@@ -95,6 +101,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         return [];
     }
   };
+  const saidAs = (line: LineParts) => ({ line, says: lineSentence(line) });
   const slice = (s: Span) => text.slice(s.start, s.end);
   const field = (
     id: string,
@@ -597,6 +604,22 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
           }
       }
       if (d.kind === "machine") {
+        for (const [index, fixed] of (d.params ?? []).entries()) {
+          const item = child(
+            b,
+            `${id}/parameter/${index}`,
+            "parameter",
+            fixed.name,
+            fixed.span,
+            "",
+          );
+          if (!item) break;
+          Object.assign(item, saidAs(ofMachine.ofParameter(fixed)));
+        }
+        const clock =
+          d.clock && child(b, `${id}/clock`, "clock", "Time", d.clock.span, "");
+        if (clock && d.clock)
+          Object.assign(clock, saidAs(ofMachine.ofClock(d.clock)));
         for (const [index, state] of d.states.entries()) {
           const item = child(
             b,
@@ -609,11 +632,12 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
               : "A value kept between events.",
           );
           if (!item) break;
+          Object.assign(item, saidAs(ofMachine.ofState(state)));
           childField(
             item,
             "State type",
             state.type.span,
-            "Finite event state supports Bool, Nat or Int. Edit numeric bounds together using Apply range.",
+            "Yes or no is Bool, a number Nat or Int.",
           );
           if (
             (state.type.name === "Nat" || state.type.name === "Int") &&
@@ -648,7 +672,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             item,
             "Initial value",
             state.init.span,
-            "The value before the first event.",
+            "What it is before anything has happened.",
           );
         }
         for (const [index, event] of d.events.entries()) {
@@ -661,18 +685,19 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "Changes happen together, using values from before this event.",
           );
           if (!item) break;
+          Object.assign(item, saidAs(ofMachine.ofEvent(event)));
           childField(
             item,
             "When this can happen",
             event.guard.span,
-            "A yes/no condition on the current state. The event is unavailable when false.",
+            "Where this is not so, it cannot happen.",
           );
           for (const update of event.updates)
             childField(
               item,
               `Set ${update.name}`,
               update.expr.span,
-              `The new value for ${update.name}, using the state before this event.`,
+              `What ${update.name} is after it. A name in here stands for what it was before.`,
             );
         }
         for (const [index, invariant] of d.invariants.entries()) {
@@ -685,11 +710,12 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "A condition to check in every reachable state.",
           );
           if (!item) break;
+          Object.assign(item, saidAs(ofMachine.ofInvariant(invariant)));
           childField(
             item,
             "Must always hold",
             invariant.expr.span,
-            "A yes/no condition. Writing it declares a requirement; run a behavioural check to test it.",
+            "Trying the machine out finds where it does not hold.",
           );
         }
         for (const [index, rule] of (d.liveness ?? []).entries()) {
@@ -702,18 +728,19 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "Something that must eventually happen, assuming only the events marked fair.",
           );
           if (!item) break;
+          Object.assign(item, saidAs(ofMachine.ofLiveness(rule)));
           if (rule.after)
             childField(
               item,
               "Whenever this holds",
               rule.after.span,
-              "A yes/no condition that starts the wait.",
+              "From where this is so on, the other has to come.",
             );
           childField(
             item,
             "Eventually holds",
             rule.expr.span,
-            "A yes/no condition that must hold then or later. Run verify to test it.",
+            "What has to be so then or later.",
           );
         }
       }

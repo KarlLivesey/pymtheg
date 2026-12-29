@@ -11,6 +11,7 @@ import {
   askBehaviour,
   editAs,
   finding,
+  openStep,
   showResults,
   stepsAreRead,
   stepsOf,
@@ -102,8 +103,7 @@ try {
   });
   const machine = blocks.getByRole("article", { name: "Counter", exact: true });
   const guard = machine.getByLabel("When this can happen", { exact: true });
-  if (!(await guard.isVisible()))
-    await machine.locator("summary").first().click();
+  await openStep(machine, /^inc\b/);
   await guard.fill("count < 2");
   await guard.press("Enter");
   await stepsAreRead(blocks);

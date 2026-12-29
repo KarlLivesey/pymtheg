@@ -12,8 +12,11 @@ import type {
   DesignBlock,
 } from "../../../src/studio/block-document";
 
-const inner = (block: DesignBlock) =>
-  block.sections.flatMap(({ blocks }) => blocks);
+const inner = (block: DesignBlock) => [
+  ...block.sections.flatMap(({ blocks }) => blocks),
+  // The lines of a machine; those of a type stand in its card.
+  ...(block.kind === "machine" ? (block.children ?? []) : []),
+];
 
 /** The innermost step, or the declaration, that stands at a place. */
 export function stepAt(

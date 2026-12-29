@@ -12,6 +12,7 @@ import {
   askBehaviour,
   editAs,
   finding,
+  openStep,
   showResults,
   stepsAreRead,
   stepsOf,
@@ -64,13 +65,7 @@ try {
   );
   await expect(finding(page, "T002")).toHaveCount(0);
   console.log("Undo restores the field type and caller check");
-  await blocks
-    .locator(".visual-definition")
-    .filter({ hasText: "Counter" })
-    .first()
-    .locator("summary")
-    .first()
-    .click();
+  await openStep(blocks, "advance, when count is less than 2");
   await page.getByLabel("Behaviour entry point").selectOption("Counter");
   // A run may not move or switch off a button that is about to be pressed.
   await page.locator(".run-controls").evaluate((controls) => {
@@ -123,6 +118,7 @@ try {
   await expect(blocks.getByLabel("Set count", { exact: true })).toHaveValue(
     "count + 1",
   );
+  await openStep(blocks, "bounded: count is at most 1");
   await expect(
     blocks.getByLabel("Must always hold", { exact: true }),
   ).toHaveValue("count <= 1");

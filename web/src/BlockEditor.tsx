@@ -21,6 +21,7 @@ import { FindingDetail } from "./FindingDetail";
 import { FindingRows } from "./FindingRows";
 import { findingTraces, TraceLink } from "./TraceLink";
 import { stepAt, stepById, stepFindings, textOf } from "./steps/step-findings";
+import { Machine } from "./steps/Machine";
 import { Steps } from "./steps/Steps";
 import { useRowKeys } from "./ui/useRowKeys";
 import "./steps/steps.css";
@@ -213,7 +214,7 @@ export function BlockEditor(props: BlockEditorProps) {
       )
     );
   };
-  // Open and show every definition that holds an unfinished range edit.
+  // Show every definition that holds an unfinished range edit.
   if (
     useChanged([document, props.file, props.rangeDrafts]) &&
     document &&
@@ -229,10 +230,6 @@ export function BlockEditor(props: BlockEditorProps) {
       (block.children ?? []).some(hasDraft);
     const owners = document.blocks.filter(hasDraft);
     if (owners.length) {
-      setOpenSections((old) => ({
-        ...old,
-        ...Object.fromEntries(owners.map((b) => [`definition/${b.id}`, true])),
-      }));
       const last = Math.max(...owners.map((b) => ordered.indexOf(b)));
       setVisible((n) => Math.max(n, last + 1));
     }
@@ -438,6 +435,13 @@ export function BlockEditor(props: BlockEditorProps) {
                 )}
                 {["flow", "op", "rule"].includes(b.kind) ? (
                   <Steps
+                    cards={cards}
+                    document={document}
+                    block={b}
+                    findingsAt={findingsAt}
+                  />
+                ) : b.kind === "machine" ? (
+                  <Machine
                     cards={cards}
                     document={document}
                     block={b}

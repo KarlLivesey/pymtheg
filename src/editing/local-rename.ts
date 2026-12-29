@@ -81,7 +81,8 @@ const lineIn = (ir: ProjectIR, { file, start }: Span) => {
  * No rule says which names will do: the edits are made on a copy, and there
  * every use has to lead to the same declaration, every other name to its own,
  * and the check may find nothing that it did not find before: a clean-up can
- * mean two of one name, and only one would be renamed. `place` is where the one that is to be called `to` is declared.
+ * mean two of one name, and only one would be renamed. `place` is where the
+ * one that is to be called `to` is declared.
  */
 function tried(
   ir: ProjectIR,

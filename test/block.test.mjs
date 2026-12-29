@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { loadProject } from "../dist/language/project.js";
 import { typecheck } from "../dist/semantic/core.js";
 import { describeBlocks } from "../dist/studio/block-model.js";
+import { sentenceText } from "../dist/reporting/sentence.js";
 import {
   replaceBlockField,
   blockDocumentSchema,
@@ -53,6 +54,15 @@ test("event cards edit guards and updates using the actual source-step semantics
   eventually done after count == 1 = count == 2;
 }`;
   const { doc } = checked(text);
+  assert.deepEqual(
+    doc.blocks[0].children.map(({ says }) => sentenceText(says)),
+    [
+      "count: 0 to 2, begins at 0",
+      "advance, when count is less than 2: count goes up by 1. Sooner or later, if it stays possible",
+      "bounded: count is at most 1",
+      "done, once count is 1: sooner or later count is 2",
+    ],
+  );
   const rule = doc.blocks[0].children.find((b) => b.kind === "eventually");
   assert.deepEqual(
     rule.fields.map((f) => f.label),
@@ -86,6 +96,84 @@ const model = (text) =>
     example,
   );
 
+test("each line of a machine is a sentence that says what the text says", () => {
+  // The line, and what it says.
+  const lines = [
+    [
+      "state busy[workers]: Bool = false;",
+      "busy, one for each of workers: yes or no, begins with no",
+    ],
+    [
+      "state waiting: List<Nat> in 0..7 max 4 = [];",
+      "waiting: a list of at most 4, each 0 to 7, begins empty",
+    ],
+    ["timer idle upto 30min;", "idle: a timer, up to 30min"],
+    ["state total: Int in -2..9 = 0;", "total: -2 to 9, begins at 0"],
+    ["state seen: Int in -2..9 = 0;", "seen: -2 to 9, begins at 0"],
+    ["state even: Bool = true;", "even: yes or no, begins with yes"],
+    [
+      "fair event take(i in workers) when !busy[i] { busy[i] = true; total = total + 2; }",
+      "take, for any i of workers, when busy[i] is no: busy[i] becomes yes, total goes up by 2. Sooner or later, if it stays possible",
+    ],
+    [
+      "event note when true { seen = total; even = !even; }",
+      "note: seen becomes what total is, even becomes the opposite of even",
+    ],
+    // What is the same of several is said once, but not of one or the other.
+    [
+      "event clear when !busy[0] && !even && total < 9 { seen = 0; total = 0; even = true; }",
+      "clear, when busy[0] and even are no, and total is less than 9: seen and total become 0, even becomes yes",
+    ],
+    [
+      "event rest when total == seen { }",
+      "rest, when total is the same as seen: nothing changes",
+    ],
+    [
+      "invariant one = !even || !busy[0] || !busy[1];",
+      "one: even is no or busy[0] is no or busy[1] is no",
+    ],
+    [
+      "invariant some = any(i in workers, !busy[i]);",
+      "some: for at least one i of workers: busy[i] is no",
+    ],
+    [
+      "invariant halves = total != 4 || busy[0];",
+      "halves: where total is 4, busy[0] is yes",
+    ],
+    [
+      "invariant after = (total != 3 && total != 4) || !even;",
+      "after: where total is 3 or 4, even is no",
+    ],
+    [
+      "invariant either = even || total < 9;",
+      "either: even is yes or total is less than 9",
+    ],
+    [
+      "invariant apart = !(busy[0] && busy[1]);",
+      "apart: never at once: busy[0] and busy[1] are yes",
+    ],
+    // No detour, and never half and half.
+    [
+      "invariant sums = total + 1 <= 9 || even;",
+      "sums: total + 1 <= 9 || even",
+    ],
+    [
+      "eventually calm after busy[0] = !busy[0];",
+      "calm, once busy[0] is yes: sooner or later busy[0] is no",
+    ],
+  ];
+  const { doc } = checked(
+    `machine Pool(workers: Nat = 3) {\n  clock 5min when total > 0;\n${lines.map(([line]) => `  ${line}\n`).join("")}}`,
+  );
+  assert.deepEqual(
+    doc.blocks[0].children.map(({ says }) => sentenceText(says)),
+    [
+      "workers: 3 in every check",
+      "Time passes in steps of 5min, while total is more than 0",
+      ...lines.map(([, said]) => said),
+    ],
+  );
+});
 test("resource cards expose the declared lifecycle and typed destination states", () => {
   const doc = model(original);
   const resource = doc.blocks.find((b) => b.kind === "resource");

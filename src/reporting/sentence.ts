@@ -7,6 +7,25 @@ export interface SentencePart {
   text: string;
 }
 export type Sentence = SentencePart[];
+/** A line in its parts, for who sets them in columns: "submit", "when phase
+ * is 0", "phase becomes 1". */
+export interface LineParts {
+  name: Sentence;
+  when: Sentence;
+  what: Sentence;
+}
+/** The same as one sentence. */
+export const lineSentence = ({ name, when, what }: LineParts): Sentence => [
+  ...name,
+  ...(name.length && when.length
+    ? [{ kind: "word", text: ", " } as const]
+    : []),
+  ...when,
+  ...(name.length || when.length
+    ? [{ kind: "word", text: ": " } as const]
+    : []),
+  ...what,
+];
 
 export const sentenceText = (parts: Sentence) =>
   parts

@@ -14,6 +14,7 @@ import {
   editAs,
   finding,
   openDesignList,
+  openStep,
   showResults,
   showSide,
   stepsAreRead,
@@ -47,7 +48,7 @@ try {
   await expect(page.locator(".statusbar")).toContainText("completed");
   await editAs(page, "Steps");
   const blocks = stepsOf(page);
-  await blocks.locator(".visual-definition > summary").click();
+  await openStep(blocks, "count: 0 to 2");
   const form = page.getByRole("form", {
     name: "Range for Counter.count",
     exact: true,

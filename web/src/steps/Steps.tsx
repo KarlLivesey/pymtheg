@@ -56,14 +56,20 @@ const Said = ({
   );
 
 /** The line one presses to choose a step or a declaration. */
-function Row({
+export function Row({
   shown: { cards, document },
   block,
+  isOpen,
+  says,
   children,
 }: {
-  shown: Shown;
+  shown: Pick<Shown, "cards" | "document">;
   block: DesignBlock;
-  children: ReactNode;
+  /** Also where it is open for another reason than that it was chosen. */
+  isOpen?: boolean;
+  /** Its words, where they are not one run of text. */
+  says?: ReactNode;
+  children?: ReactNode;
 }) {
   const [chosen, choose] = cards.chosen;
   return (
@@ -72,13 +78,15 @@ function Row({
       className="step-row"
       data-row={block.id}
       data-block-action="row"
-      aria-expanded={chosen === block.id}
+      aria-expanded={isOpen ?? chosen === block.id}
       onClick={() => choose(chosen === block.id ? null : block.id)}
     >
       {children}
-      <span>
-        <Said document={document} step={block} />
-      </span>
+      {says ?? (
+        <span>
+          <Said document={document} step={block} />
+        </span>
+      )}
     </button>
   );
 }

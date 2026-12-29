@@ -12,6 +12,7 @@ import { browserEvidence } from "./browser-evidence.ts";
 import {
   askBehaviour,
   editAs,
+  openStep,
   showResults,
   stepsAreRead,
   stepsOf,
@@ -163,8 +164,7 @@ try {
     name: "Attempts",
     exact: true,
   });
-  const summary = machine.locator("summary").first();
-  if (await summary.count()) await summary.click();
+  await openStep(machine, "count is less than");
   const guard = machine.getByLabel("When this can happen", { exact: true });
   await guard.fill("count < 1");
   await guard.press("Enter");

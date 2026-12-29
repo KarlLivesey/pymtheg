@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
-import type { Sentence } from "../reporting/sentence.js";
+import type { LineParts, Sentence } from "../reporting/sentence.js";
 import { numericRangeSchema } from "./range-data.js";
 
 const range = z.object({
@@ -91,6 +91,8 @@ export interface DesignBlock {
   /** The step in words, or what a flow, rule or operation is given and gives.
    * None while an edit in it is not checked. */
   says?: Sentence | undefined;
+  /** What `says` says, in the parts of a line. */
+  line?: LineParts | undefined;
   symbolId?: string | undefined;
   callResult?: z.infer<typeof callResultSchema> | undefined;
   lifecycle?: z.infer<typeof lifecycleSchema> | undefined;
@@ -122,6 +124,13 @@ const block: z.ZodType<DesignBlock> = z.lazy(() =>
     sections: z.array(section),
     summary: z.string(),
     says: sentenceSchema.optional(),
+    line: z
+      .object({
+        name: sentenceSchema,
+        when: sentenceSchema,
+        what: sentenceSchema,
+      })
+      .optional(),
     symbolId: z.string().optional(),
     callResult: callResultSchema.optional(),
     lifecycle: lifecycleSchema.optional(),

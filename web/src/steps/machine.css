@@ -1,0 +1,103 @@
+/* SPDX-License-Identifier: MIT */
+/* A machine: a line for each thing, its parts under each other. */
+/* Its lines have room at their sides for when one is chosen. */
+.machine {
+  max-width: 68rem;
+  margin-inline: calc(-1 * var(--space-3));
+  container: machine / inline-size;
+}
+.machine > h3 {
+  padding-left: var(--space-3);
+}
+.machine-part {
+  margin-top: var(--space-6);
+}
+.machine-part > h4 {
+  margin: 0 0 var(--space-1);
+  padding-left: var(--space-3);
+  font: 500 var(--text-group) / 1.3 var(--title);
+}
+.machine-part > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* No number stands before a line. */
+.is-line > .step-row {
+  padding: var(--space-1) var(--space-3);
+}
+.step.is-line > :is(.step-detail, .finding-rows, .visual-note) {
+  margin-left: var(--space-3);
+}
+.line-parts i {
+  font-style: normal;
+}
+:is(.line-when, .line-what, .line-all) strong {
+  font-weight: 500;
+}
+.is-line:has(> .finding-rows .fault-sign.fault) {
+  border-radius: var(--corner);
+  background: var(--danger-bg);
+}
+.is-line .finding-row {
+  padding-left: 0;
+}
+.is-line:has(.fault-sign.fault) .finding-rows > li {
+  border: 0;
+  background: none;
+}
+/* A condition or a value is often longer than a name. */
+.is-line .step-fields > div:only-child {
+  flex-basis: 36rem;
+}
+/* What stands between the parts is only for who hears the line: to the eye
+ * the line or the column says it. */
+@container machine (max-width: 43.99rem) {
+  .has-changes .line-parts > span {
+    display: block;
+  }
+  .has-changes .line-when {
+    color: var(--ink-2);
+  }
+  .has-changes .line-parts i {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: pre;
+  }
+}
+@container machine (min-width: 44rem) {
+  .is-line .line-parts {
+    display: grid;
+    flex: 1;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    column-gap: var(--space-4);
+  }
+  .has-changes .line-parts {
+    grid-template-columns: 11rem minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .has-changes .line-what {
+    grid-column: 3;
+  }
+  :not(.has-changes) > ul .line-what {
+    grid-column: 2;
+  }
+  .line-all {
+    grid-column: 1 / -1;
+  }
+  .line-when {
+    color: var(--ink-2);
+  }
+  /* The column says it to the eye. */
+  .line-parts i {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: pre;
+  }
+  .step.is-line > :is(.step-detail, .finding-rows) {
+    margin-left: calc(11rem + var(--space-3) + var(--space-4));
+  }
+}
