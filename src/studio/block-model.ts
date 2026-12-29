@@ -6,11 +6,7 @@ import { callable, variants, compatible } from "../semantic/core.js";
 import { nodeKey, wildcard, type Stmt } from "../language/ast.js";
 import { calledBy } from "../editing/flow-step.js";
 import { ownedPlaces, type NotOwned } from "../analysis/ownership.js";
-import {
-  lineSentence,
-  type LineParts,
-  type Sentence,
-} from "../reporting/sentence.js";
+import type { Sentence } from "../reporting/sentence.js";
 import { machineSentencesOf } from "../reporting/machine-sentence.js";
 import { sentencesOf } from "../reporting/step-sentence.js";
 import type { Span } from "../shared/identity.js";
@@ -101,7 +97,6 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         return [];
     }
   };
-  const saidAs = (line: LineParts) => ({ line, says: lineSentence(line) });
   const slice = (s: Span) => text.slice(s.start, s.end);
   const field = (
     id: string,
@@ -614,12 +609,11 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "",
           );
           if (!item) break;
-          Object.assign(item, saidAs(ofMachine.ofParameter(fixed)));
+          item.says = ofMachine.ofParameter(fixed);
         }
         const clock =
           d.clock && child(b, `${id}/clock`, "clock", "Time", d.clock.span, "");
-        if (clock && d.clock)
-          Object.assign(clock, saidAs(ofMachine.ofClock(d.clock)));
+        if (clock && d.clock) clock.says = ofMachine.ofClock(d.clock);
         for (const [index, state] of d.states.entries()) {
           const item = child(
             b,
@@ -632,13 +626,23 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
               : "A value kept between events.",
           );
           if (!item) break;
-          Object.assign(item, saidAs(ofMachine.ofState(state)));
-          childField(
-            item,
-            "What it can be",
-            state.type.span,
-            "Yes or no is Bool, a number Nat or Int.",
-          );
+          item.says = ofMachine.ofState(state);
+          if (state.timer) {
+            childField(
+              item,
+              "Exact up to",
+              state.type.span,
+              "It goes on after that, and then only says that it is more.",
+            );
+            // Nothing written, it begins at nothing: there is no place for it.
+            if (nodeKey(state.init.span) === nodeKey(state.type.span)) continue;
+          } else
+            childField(
+              item,
+              "What it can be",
+              state.type.span,
+              "Yes or no is Bool, a number Nat or Int.",
+            );
           if (
             (state.type.name === "Nat" || state.type.name === "Int") &&
             state.minSpan &&
@@ -689,7 +693,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "Changes happen together, using values from before this event.",
           );
           if (!item) break;
-          Object.assign(item, saidAs(ofMachine.ofEvent(event)));
+          item.says = ofMachine.ofEvent(event);
           childField(
             item,
             "When this can happen",
@@ -714,9 +718,8 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "A condition to check in every reachable state.",
           );
           if (!item) break;
-          Object.assign(item, saidAs(ofMachine.ofInvariant(invariant)), {
-            propertyId: `${d.id}/invariant/${invariant.name}`,
-          });
+          item.says = ofMachine.ofInvariant(invariant);
+          item.propertyId = `${d.id}/invariant/${invariant.name}`;
           childField(
             item,
             "Must always hold",
@@ -734,9 +737,8 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "Something that must eventually happen, assuming only the events marked fair.",
           );
           if (!item) break;
-          Object.assign(item, saidAs(ofMachine.ofLiveness(rule)), {
-            propertyId: `${d.id}/eventually/${rule.name}`,
-          });
+          item.says = ofMachine.ofLiveness(rule);
+          item.propertyId = `${d.id}/eventually/${rule.name}`;
           if (rule.after)
             childField(
               item,

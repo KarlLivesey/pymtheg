@@ -98,6 +98,10 @@ try {
   console.log("Original event guard yields a real counterexample");
   const guard = blocks.getByLabel("When this can happen", { exact: true });
   await guard.fill("count < 1");
+  // Until it is checked, the line is said as it is written.
+  await expect(
+    blocks.locator(".step-row").filter({ hasText: "advance" }),
+  ).toContainText("when count < 1");
   await guard.press("Enter");
   await stepsAreRead(blocks);
   await askBehaviour(page, "Simulate");

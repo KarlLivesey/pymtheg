@@ -88,11 +88,10 @@ export interface DesignBlock {
   called?: string | undefined;
   sections: BlockSection[];
   summary: string;
-  /** The step in words, or what a flow, rule or operation is given and gives.
-   * None while an edit in it is not checked. */
-  says?: Sentence | undefined;
-  /** What `says` says, in the parts of a line. */
-  line?: LineParts | undefined;
+  /** The step in words, or what a flow, rule or operation is given and gives;
+   * of a line of a machine in its parts. None while an edit in it is not
+   * checked: all that is said of it stands here, so that all of it falls. */
+  says?: Sentence | LineParts | undefined;
   symbolId?: string | undefined;
   /** The property a run judges it by. */
   propertyId?: string | undefined;
@@ -125,13 +124,15 @@ const block: z.ZodType<DesignBlock> = z.lazy(() =>
     called: z.string().optional(),
     sections: z.array(section),
     summary: z.string(),
-    says: sentenceSchema.optional(),
-    line: z
-      .object({
-        name: sentenceSchema,
-        when: sentenceSchema,
-        what: sentenceSchema,
-      })
+    says: z
+      .union([
+        sentenceSchema,
+        z.object({
+          name: sentenceSchema,
+          when: sentenceSchema,
+          what: sentenceSchema,
+        }),
+      ])
       .optional(),
     symbolId: z.string().optional(),
     propertyId: z.string().optional(),

@@ -40,6 +40,8 @@ interface Told {
   what: Said;
   /** What has another word than yes or no stands by itself. */
   isAlone?: boolean;
+  /** It says what the thing is, and so it can be one of several. */
+  isOneOf?: boolean;
 }
 const wordsOf = (said: Said) =>
   said.map((part) => (typeof part === "string" ? part : part.text)).join("");
@@ -48,12 +50,16 @@ const listOf = (all: readonly Said[], last: string, others = ", "): Said =>
     !i ? "" : i < all.length - 1 ? others : last,
     ...one,
   ]);
-/** "phase is 3 or 4, …": what one thing may be is said of it once. That a or
- * b is no, is not that a and b are no. */
+/** "phase is 3 or 4, …": what one thing may be is said of it once. "phase is
+ * not 3 or 4" would be neither. And that a or b is no, is not that a and b
+ * are no. */
 const either = (all: readonly Told[]): Said =>
   all.flatMap((now, i) => {
     const last = all[i - 1],
-      isSame = last?.one === now.one && wordsOf(last.who) === wordsOf(now.who);
+      isSame =
+        !!now.isOneOf &&
+        last?.one === now.one &&
+        wordsOf(last.who) === wordsOf(now.who);
     return [
       i ? " or " : "",
       ...(isSame ? now.what : [...now.who, now.one, ...now.what]),
@@ -115,7 +121,8 @@ export function machineSentencesOf(ir: ProjectIR) {
         who && { who, one: " is", many: " are", what: [isSo ? " yes" : " no"] }
       );
     }
-    const word = comparisons[isSo ? e.op : (opposite[e.op] ?? "")],
+    const op = isSo ? e.op : (opposite[e.op] ?? ""),
+      word = comparisons[op],
       left = value(e.left),
       right = value(e.right);
     if (!word || !left || !right) return undefined;
@@ -128,6 +135,7 @@ export function machineSentencesOf(ir: ProjectIR) {
       many: "",
       what: right,
       isAlone: true,
+      isOneOf: op === "==",
     };
   }
   /** All of them, or one of them, are so, or are not. */
@@ -200,13 +208,22 @@ export function machineSentencesOf(ir: ProjectIR) {
         : ["as ", ...exactly(e)];
 
   const domain = (s: Machine["states"][number]): Said => {
+    // It goes on after that, and then only says that it is more.
     if (s.timer)
       return [
         "a timer",
-        ...(s.max === null ? [] : [", up to ", literal(formatDuration(s.max))]),
+        ...(s.max === null
+          ? []
+          : [", exact up to ", literal(formatDuration(s.max))]),
       ];
-    const range =
-      s.min !== null && s.max !== null ? `${s.min} to ${s.max}` : "";
+    const isTime = [s.type, ...s.type.args].some(
+        ({ name }) => name === "Duration",
+      ),
+      end = (value: bigint) => (isTime ? formatDuration(value) : String(value)),
+      range =
+        s.min !== null && s.max !== null
+          ? `${end(s.min)} to ${end(s.max)}`
+          : "";
     if (s.length)
       return [
         "a list of at most ",

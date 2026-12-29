@@ -9,6 +9,7 @@ import {
   type BlockSection,
   type DesignBlock,
 } from "../../../src/studio/block-document";
+import { asSentence } from "../../../src/reporting/sentence";
 import { statementLine } from "../../../src/reporting/trace-way";
 import type { BlockCards } from "../BlockEditorContext";
 import { BlockEditorNote } from "../BlockEditorField";
@@ -48,7 +49,7 @@ const Said = ({
   step: DesignBlock;
 }) =>
   step.says ? (
-    <SentenceText parts={step.says} />
+    <SentenceText parts={asSentence(step.says)} />
   ) : (
     <code>
       {statementLine(document.text.slice(step.span.start, step.span.end))}

@@ -9,7 +9,7 @@ import type {
 import type { BlockCards } from "../BlockEditorContext";
 import { BlockEditorField, BlockEditorNote } from "../BlockEditorField";
 import { machineStanding } from "../../../src/reporting/machine-standing";
-import type { LineParts } from "../../../src/reporting/sentence";
+import { isLine, type LineParts } from "../../../src/reporting/sentence";
 import { Tick } from "../ui/Tick";
 import { SentenceText } from "./SentenceText";
 import { StateRange } from "./StateRange";
@@ -176,13 +176,18 @@ function Line({
         block={line}
         isOpen={isOpen}
         says={
-          line.line && (
+          line.says &&
+          isLine(line.says) && (
             <>
-              <Parts line={line.line} />
+              <Parts line={line.says} />
               {hasHeld && (
                 <span className="line-held">
                   <Tick />
-                  <span className="sr-only">. Held in every state.</span>
+                  <span className="sr-only">
+                    {line.kind === "eventually"
+                      ? ". It came to this every time."
+                      : ". Held in every state."}
+                  </span>
                 </span>
               )}
             </>

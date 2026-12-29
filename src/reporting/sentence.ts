@@ -15,18 +15,24 @@ export interface LineParts {
   when: Sentence;
   what: Sentence;
 }
+export const isLine = (said: Sentence | LineParts): said is LineParts =>
+  !Array.isArray(said);
 /** The same as one sentence. */
-export const lineSentence = ({ name, when, what }: LineParts): Sentence => [
-  ...name,
-  ...(name.length && when.length
-    ? [{ kind: "word", text: ", " } as const]
-    : []),
-  ...when,
-  ...(name.length || when.length
-    ? [{ kind: "word", text: ": " } as const]
-    : []),
-  ...what,
-];
+export function asSentence(said: Sentence | LineParts): Sentence {
+  if (!isLine(said)) return said;
+  const { name, when, what } = said;
+  return [
+    ...name,
+    ...(name.length && when.length
+      ? [{ kind: "word", text: ", " } as const]
+      : []),
+    ...when,
+    ...(name.length || when.length
+      ? [{ kind: "word", text: ": " } as const]
+      : []),
+    ...what,
+  ];
+}
 
 export const sentenceText = (parts: Sentence) =>
   parts

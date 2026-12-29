@@ -11,6 +11,7 @@ import {
   standingWords,
 } from "../dist/reporting/standing.js";
 import { machineStanding } from "../dist/reporting/machine-standing.js";
+import { atItsRule } from "../dist/reporting/explain-about.js";
 /** As it is read, with its full stops. */
 const spoken = (sentences) =>
   sentences
@@ -187,9 +188,9 @@ test("what is said of a run is never stronger than what it did", () => {
   );
   // The same of one machine, at the machine itself. A rule is held only where
   // every state was tried, or where it was shown before.
-  const rule = (name, one, measurements = {}) => ({
+  const rule = (name, one, measurements = {}, kind = "invariant") => ({
     ...one,
-    propertyId: `m.pym#M/invariant/${name}`,
+    propertyId: `m.pym#M/${kind}/${name}`,
     measurements: { ...one.measurements, ...measurements },
   });
   const states = { distinctStates: 1200 };
@@ -228,8 +229,26 @@ test("what is said of a run is never stronger than what it did", () => {
       ["b"],
     ],
     [
-      [rule("a", partly)],
+      [rule("a", { ...partly, completion: "timed_out" })],
       "Not all of its states were tried. One rule is still open.",
+    ],
+    // Refused before the first: there is no number, and so no claim.
+    ...["simulation", "finite_model_check"].map((method) => [
+      [property(method, "unsupported", "inconclusive")],
+      "Its states have not been tried.",
+    ]),
+    // One that is said for each of several is one rule.
+    [
+      ["a(0)", "a(1)"].map((name) => rule(name, every, states, "eventually")),
+      "Its rule held. Tried in all 1,200 states it can be in.",
+      ["a"],
+    ],
+    [
+      [
+        rule("a(0)", every, states, "eventually"),
+        rule("a(1)", isBroken, states, "eventually"),
+      ],
+      "One rule can be broken. Tried in all 1,200 states it can be in.",
     ],
   ]) {
     const report = emptyReport("check");
@@ -247,6 +266,16 @@ test("what is said of a run is never stronger than what it did", () => {
     );
     assert.equal(machineStanding(report, "m.pym#Other"), null);
   }
+  // Of one for each of several it is said which.
+  for (const [name, lead] of [
+    ["a", "It may never come."],
+    ["a(1)", "a(1) may never come."],
+  ])
+    assert.equal(
+      atItsRule({ about: { kind: "never-comes", rule: name }, path: ["go"] })
+        .lead,
+      lead,
+    );
   // A run that was stopped says so beside what it had found.
   const stopped = emptyReport("verify");
   stopped.session.state = "Cancelled";

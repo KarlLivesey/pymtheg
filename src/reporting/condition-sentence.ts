@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** A value or a condition as a part of a sentence. */
 import type { Expr } from "../language/ast.js";
-import { formatDuration, lex } from "../language/lexer.js";
+import { lex } from "../language/lexer.js";
 import type { ProjectIR } from "../semantic/core.js";
 import type { Sentence, SentencePart } from "./sentence.js";
 
@@ -67,18 +67,14 @@ export function conditionsOf(ir: ProjectIR) {
   function value(e: Expr): SentencePart | undefined {
     if (e.kind === "unknown") return open(e.reason);
     if (e.kind === "name") return name(e.name);
-    if (e.kind === "literal")
-      return name(
-        e.duration && typeof e.value === "bigint"
-          ? formatDuration(e.value)
-          : written(e),
-      );
+    if (e.kind === "literal") return name(written(e));
     if (e.kind !== "field") return undefined;
     for (let at: Expr = e; at.kind !== "name"; at = at.base)
       if (at.kind !== "field") return undefined;
     return name(written(e));
   }
-  function condition(e: Expr, isPart = false): Said | undefined {
+  /** One condition; undefined where it is made of several. */
+  function single(e: Expr): Said | undefined {
     if (e.kind === "unary" && e.op === "!") {
       const of = value(e.expr);
       return of && ["not ", of];
@@ -87,15 +83,25 @@ export function conditionsOf(ir: ProjectIR) {
       const of = value(e);
       return of && [of];
     }
-    const word = comparisons[e.op];
-    if (word) {
-      const [left, right] = [value(e.left), value(e.right)];
-      return left && right && [left, ` ${word} `, right];
-    }
-    if (isPart || (e.op !== "&&" && e.op !== "||")) return undefined;
+    const word = comparisons[e.op],
+      [left, right] = [value(e.left), value(e.right)];
+    return word && left && right ? [left, ` ${word} `, right] : undefined;
+  }
+  /** Beside others each says for itself how it has to be: "n is a or b" and
+   * "not a and b" would be heard as something else. */
+  function among(e: Expr): Said | undefined {
+    if (e.kind === "binary") return single(e);
+    const isNot = e.kind === "unary" && e.op === "!",
+      of = isNot ? e.expr : e;
+    const said = of.kind === "literal" ? undefined : value(of);
+    return said && [said, isNot ? " is no" : " is yes"];
+  }
+  function several(e: Expr): Said | undefined {
+    if (e.kind !== "binary" || (e.op !== "&&" && e.op !== "||"))
+      return undefined;
     const joined = joinedBy(e.op, e);
     if (joined.length > mostJoined) return undefined;
-    const said = joined.map((part) => condition(part, true));
+    const said = joined.map(among);
     if (said.some((part) => !part)) return undefined;
     return said.flatMap((part, i) => [
       ...(i ? [e.op === "&&" ? " and " : " or "] : []),
@@ -103,11 +109,13 @@ export function conditionsOf(ir: ProjectIR) {
     ]);
   }
   /** In words, or the whole of it as it is written; never half and half. */
-  const expression = (e: Expr): Said => {
-    const words = condition(e);
-    return words && lettersOf(words) <= mostLetters
+  const inWords = (words: Said | undefined, e: Expr): Said =>
+    words && lettersOf(words) <= mostLetters
       ? words
       : [{ kind: "code", text: written(e) }];
-  };
-  return { written, value, condition, expression };
+  /** What is given, kept or sent: two things and "and" would be two of them. */
+  const expression = (e: Expr): Said => inWords(single(e), e);
+  /** What has to be so. */
+  const condition = (e: Expr): Said => inWords(single(e) ?? several(e), e);
+  return { written, value, expression, condition };
 }

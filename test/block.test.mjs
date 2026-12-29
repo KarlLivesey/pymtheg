@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { loadProject } from "../dist/language/project.js";
 import { typecheck } from "../dist/semantic/core.js";
 import { describeBlocks } from "../dist/studio/block-model.js";
-import { sentenceText } from "../dist/reporting/sentence.js";
+import { asSentence, sentenceText } from "../dist/reporting/sentence.js";
+import { sentencesOf } from "../dist/reporting/step-sentence.js";
+import { evaluateScalar } from "../dist/shared/scalar-expression.js";
 import {
   replaceBlockField,
   blockDocumentSchema,
@@ -55,7 +57,7 @@ test("event cards edit guards and updates using the actual source-step semantics
 }`;
   const { doc } = checked(text);
   assert.deepEqual(
-    doc.blocks[0].children.map(({ says }) => sentenceText(says)),
+    doc.blocks[0].children.map(({ says }) => sentenceText(asSentence(says))),
     [
       "count: 0 to 2, begins at 0",
       "advance, when count is less than 2: count goes up by 1. Sooner or later, if it stays possible",
@@ -107,7 +109,11 @@ test("each line of a machine is a sentence that says what the text says", () => 
       "state waiting: List<Nat> in 0..7 max 4 = [];",
       "waiting: a list of at most 4, each 0 to 7, begins empty",
     ],
-    ["timer idle upto 30min;", "idle: a timer, up to 30min"],
+    ["timer idle upto 30min;", "idle: a timer, exact up to 30min"],
+    [
+      "state wait: Duration in 5min..1h = 10min;",
+      "wait: 5min to 1h, begins at 10min",
+    ],
     ["state total: Int in -2..9 = 0;", "total: -2 to 9, begins at 0"],
     ["state seen: Int in -2..9 = 0;", "seen: -2 to 9, begins at 0"],
     ["state even: Bool = true;", "even: yes or no, begins with yes"],
@@ -166,13 +172,78 @@ test("each line of a machine is a sentence that says what the text says", () => 
     `machine Pool(workers: Nat = 3) {\n  clock 5min when total > 0;\n${lines.map(([line]) => `  ${line}\n`).join("")}}`,
   );
   assert.deepEqual(
-    doc.blocks[0].children.map(({ says }) => sentenceText(says)),
+    doc.blocks[0].children.map(({ says }) => sentenceText(asSentence(says))),
     [
       "workers: 3 in every check",
       "Time passes in steps of 5min, while total is more than 0",
       ...lines.map(([, said]) => said),
     ],
   );
+  // A timer has no place for what it begins at, where nothing is written.
+  const lineOf = (name) =>
+    doc.blocks[0].children.find(({ title }) => title === name);
+  assert.deepEqual(
+    lineOf("idle").fields.map(({ label }) => label),
+    ["Exact up to"],
+  );
+  // Nothing of a line is said any more once its text is another one.
+  const edited = replaceBlockField(doc, lineOf("some").fields[0], "even");
+  assert.deepEqual(
+    edited.blocks[0].children.flatMap(({ title, says }) => (says ? [] : title)),
+    ["some"],
+  );
+});
+test("what is joined by and, or and not is heard as it is meant", () => {
+  const both = (said) => [said, said];
+  // The text, what a machine and a flow say, and a state in which it would be
+  // the other way if it were heard otherwise.
+  for (const [text, [machine, flow], state, holds] of [
+    ["a != 1 || a != 2", both("a is not 1 or a is not 2"), { a: 1n }, true],
+    ["a != 1 && a != 2", both("a is not 1 and a is not 2"), { a: 1n }, false],
+    ["a == 1 || a == 2", ["a is 1 or 2", "a is 1 or a is 2"], { a: 2n }, true],
+    ["!p && q", both("p is no and q is yes"), { p: false, q: false }, false],
+    ["!p || q", both("p is no or q is yes"), { p: true, q: false }, false],
+    ["!p || !q", both("p is no or q is no"), { p: true, q: false }, true],
+    ["!(p && q)", both("!(p && q)"), { p: true, q: false }, true],
+    ["!(p || q)", both("!(p || q)"), { p: false, q: true }, false],
+    ["!(a == 1)", ["a is not 1", "!(a == 1)"], { a: 1n }, false],
+    [
+      "a == b || p",
+      ["a is the same as b or p is yes", "a is b or p is yes"],
+      { a: 0n, b: 1n, p: true },
+      true,
+    ],
+    [
+      "a != 1 && p",
+      both("a is not 1 and p is yes"),
+      { a: 0n, p: false },
+      false,
+    ],
+    [
+      "p && a == 1 || q",
+      both("p && a == 1 || q"),
+      { p: false, a: 0n, q: true },
+      true,
+    ],
+    [
+      "p && (a == 1 || q)",
+      both("p && (a == 1 || q)"),
+      { p: false, a: 0n, q: true },
+      false,
+    ],
+  ]) {
+    const { ir, doc } = checked(
+      `machine M { state a: Nat in 0..3 = 0; state b: Nat in 0..3 = 0; state p: Bool = true; state q: Bool = true; event e when ${text} { } invariant ok = true; }
+flow f(a: Nat, b: Nat, p: Bool, q: Bool) -> Unit { if ${text} { } }`,
+    );
+    const event = doc.blocks[0].children.find(({ title }) => title === "e"),
+      [step] = ir.declarations[1].body;
+    assert.deepEqual(
+      [event.says.when, sentencesOf(ir).ofStatement(step)].map(sentenceText),
+      [`when ${machine}`, `If ${flow}`],
+    );
+    assert.equal(evaluateScalar(step.test, state), holds, text);
+  }
 });
 test("resource cards expose the declared lifecycle and typed destination states", () => {
   const doc = model(original);

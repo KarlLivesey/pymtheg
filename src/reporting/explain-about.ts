@@ -69,7 +69,9 @@ export function atItsRule({ about, path }: Pick<Finding, "about" | "path">): {
 } | null {
   if (about?.kind === "never-comes") {
     const { why } = neverComes(about, path);
-    return { lead: "It may never come.", rest: why };
+    // Of one for each of several it is said which.
+    const which = about.rule.includes("(") ? about.rule : "It";
+    return { lead: `${which} may never come.`, rest: why };
   }
   if (about?.kind !== "broken-rule") return null;
   const [first, ...others] = about.then

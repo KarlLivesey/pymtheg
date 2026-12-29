@@ -70,7 +70,7 @@ export function sentencesOf(ir: ProjectIR) {
         return "a value";
     }
   };
-  const { written, expression } = conditionsOf(ir);
+  const { written, expression, condition } = conditionsOf(ir);
   /** Whether an expression is an outcome, as `Declined` or `Failed(n)`. */
   const isOutcome = (e: Expr): e is Expr & { kind: "name" | "call" } => {
     if (e.kind !== "name" && e.kind !== "call") return false;
@@ -161,12 +161,12 @@ export function sentencesOf(ir: ProjectIR) {
           ]
         : []),
     ],
-    if: (s) => ["If ", ...expression(s.test)],
+    if: (s) => ["If ", ...condition(s.test)],
     match: (s) => ["Depending on ", ...expression(s.expr), ":"],
     for: (s) => each(s.name, s.count),
     while: (s) => [
       "As long as ",
-      ...expression(s.test),
+      ...condition(s.test),
       ...(s.bound ? [", at most ", ...expression(s.bound), " times"] : []),
     ],
     retry: ({ count, outcome, backoff, within }) => [
@@ -186,7 +186,7 @@ export function sentencesOf(ir: ProjectIR) {
     assert: ({ expr }) =>
       expr.kind === "literal" && expr.value === false
         ? ["This must never be reached"]
-        : ["Here it must hold: ", ...expression(expr)],
+        : ["Here it must hold: ", ...condition(expr)],
     branch: () => ["Branch"],
     parallel: (s) =>
       s.each
