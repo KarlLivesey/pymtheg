@@ -3,7 +3,7 @@ import { browserJourneys } from "./test/files.ts";
 import { journeyTimes } from "./test/journey-times.ts";
 import { shards as balanced } from "./test/shard.ts";
 import { browserExecutable } from "../test/browser-launch.ts";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdtempSync,
@@ -13,7 +13,7 @@ import {
   writeFileSync,
   renameSync,
 } from "node:fs";
-import { resolve, basename, join } from "node:path";
+import { resolve, basename, dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 // --direct runs each journey as a plain child process, ended after a hang
@@ -105,6 +105,82 @@ function publish() {
   renameSync(path + ".tmp", path);
 }
 publish();
+/** A hang backstop only: a journey finishes in seconds. One that does not is
+ * asked what it still has open (Node writes that down at the signal, unless its
+ * main thread stands still) and what its threads do, and then ended. */
+function runDirect(journey, env, report) {
+  const child = spawn(
+    process.execPath,
+    [
+      "--report-on-signal",
+      "--report-signal=SIGUSR2",
+      "--report-exclude-env",
+      "--report-directory=" + dirname(report),
+      "--report-filename=" + basename(report),
+      ...journey,
+    ],
+    { env, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const asked = setTimeout(() => child.kill("SIGUSR2"), 300_000),
+    ended = setTimeout(() => {
+      writeFileSync(report + ".threads", threadsOf(child.pid));
+      child.kill("SIGKILL");
+      // What it left behind can hold its output open: not waited for.
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }, 305_000);
+  return new Promise((resolve) => {
+    const said = { stdout: "", stderr: "" };
+    for (const name of ["stdout", "stderr"])
+      child[name].setEncoding("utf8").on("data", (text) => {
+        said[name] += text;
+      });
+    const done = (result) => {
+      clearTimeout(asked);
+      clearTimeout(ended);
+      resolve({ ...said, ...result });
+    };
+    child.on("error", (error) => done({ status: null, signal: null, error }));
+    child.on("close", (status, signal) => done({ status, signal }));
+  });
+}
+/** Of each thread whether it runs (R) or waits (S), the time it took, and the
+ * call it waits in, as Linux says it. A worker has the name of its file
+ * (test/browser-journey.ts). */
+function threadsOf(pid) {
+  const said = (path) => {
+    try {
+      return readFileSync(path, "utf8").trim();
+    } catch {
+      return "?";
+    }
+  };
+  const tasks = `/proc/${pid}/task`;
+  if (!existsSync(tasks)) return "Not known here.";
+  return readdirSync(tasks)
+    .map((task) => {
+      const [name, one] = [said(`${tasks}/${task}/comm`), `${tasks}/${task}`];
+      const [state, ...rest] = said(`${one}/stat`)
+        .split(") ")
+        .at(-1)
+        .split(" ");
+      return `${name}: ${state}, ${rest[10]} ticks, ${said(`${one}/wchan`)}, call ${said(`${one}/syscall`).split(" ")[0]}`;
+    })
+    .join("\n");
+}
+/** What keeps a process from its end, of the report that Node wrote; it names
+ * no worker, `threadsOf` does. */
+function stillOpen(report) {
+  const { libuv } = JSON.parse(readFileSync(report, "utf8"));
+  return libuv
+    .filter((h) => h.is_active && h.is_referenced)
+    .map((h) =>
+      [h.type, h.pid, h.filename, h.localEndpoint?.port, h.remoteEndpoint?.port]
+        .filter(Boolean)
+        .join(" "),
+    )
+    .join("\n");
+}
 let failed = false;
 for (const file of selected) {
   const started = new Date().toISOString();
@@ -125,19 +201,14 @@ for (const file of selected) {
     ["PYM_" + engine.toUpperCase()]: configuredBrowser,
   };
   const journey = ["test/browser-journey.ts", file];
+  const report = join(evidenceRoot, basename(file) + ".report.json");
   const options = {
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
     env: { ...process.env, PYM_BROWSER_EVIDENCE_DIR: evidenceRoot },
   };
   const result = direct
-    ? spawnSync(process.execPath, journey, {
-        ...options,
-        env: { ...options.env, ...environment },
-        // A hang backstop only: a journey finishes in seconds.
-        timeout: 300_000,
-        killSignal: "SIGKILL",
-      })
+    ? await runDirect(journey, { ...options.env, ...environment }, report)
     : spawnSync(
         helper,
         [
@@ -175,6 +246,10 @@ for (const file of selected) {
         .slice(-25)
         .join("\n")}`,
     );
+  if (existsSync(report))
+    console.error(`What it still had open:\n${stillOpen(report)}`);
+  if (existsSync(report + ".threads"))
+    console.error(`Its threads:\n${readFileSync(report + ".threads", "utf8")}`);
   record.journeys.push({
     file,
     started,
