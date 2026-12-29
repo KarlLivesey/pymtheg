@@ -114,6 +114,19 @@ test("an unconstrained work variable cannot establish a constant budget", () => 
       "op few(n: Nat) -> Nat bound result <= 1 ensures result <= n cost calls exact 0; flow main() -> Unit budget calls <= 1 { call few(3) as n; for i in n { call read(); } }",
       true,
     ],
+    [
+      "op few(n: Nat) -> Nat bound result <= 1 ensures result <= n cost calls exact 0; flow main(k: Nat) -> Unit bound k <= 3 budget calls <= 1 { call few(k) as n; for i in n { call read(); } }",
+      true,
+    ],
+    [
+      "op some(n: Nat) -> List<Nat> bound result <= 9 ensures result.count <= n cost calls exact 0; flow main(k: Nat) -> Unit budget calls <= k { call some(k) as xs; for x in xs { call read(); } }",
+      true,
+    ],
+    // What was sent in an `if` can still be received after it.
+    [
+      "flow main(more: Bool) -> Unit budget calls <= 1 { let q: Channel<Nat> = channel(4); parallel { branch { send q(1); } } if more { parallel { branch { send q(2); } } } parallel { branch { close q; } branch { for x in q { call read(); } } } }",
+      false,
+    ],
     // A branch may send on what another one, written after it, sends to it.
     [
       "flow main() -> Unit budget calls <= 2 { let a: Channel<Nat> = channel(4); let b: Channel<Nat> = channel(4); parallel { branch { send a(1); } branch { send b(1); } } parallel { branch { for v in a { send b(v); } close b; } branch { send a(2); close a; } branch { for w in b { call read(); } } } }",

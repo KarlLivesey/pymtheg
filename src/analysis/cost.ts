@@ -224,6 +224,14 @@ export function analyseCosts(
     /** How much `e` is at most, in terms of the inputs. */
     const size = (e: Expr, scope: Scope = inputsOf(d)) =>
       sizeOf(valueOf(ir, e, scope));
+    const isBudgetFixed = costClauses(d.meta).some(
+      (c) =>
+        c.kind === "budget" &&
+        c.metric === metric &&
+        size(c.expr).kind === "constant",
+    );
+    /** Within a branch, all that its block sends is counted already. */
+    let branchDepth = 0;
     function expression(e: Expr, scope: Scope = inputsOf(d)): Cost {
       if (e.kind === "unknown") return { kind: "unknown", reason: e.reason };
       if (e.kind === "call") {
@@ -366,16 +374,22 @@ export function analyseCosts(
       // is called so.
       const back = { name: "result", span: callee.result.span },
         own = inputsOf(callee).set("result", held(back));
-      /** Of two numbers the smaller one holds, whichever is written first. */
+      const type = ir.types.get(nodeKey(callee.result.span)),
+        isCounted = !isNumber(type?.kind === "result" ? type.ok : type);
+      /** Where two hold for one size, the smaller one counts, whichever is
+       * written first. For a budget that is a number that is what they are at
+       * most; else one that depends on an input may be what it is held by. */
+      const isTighter = (next: Cost, known: Cost, isWhole: boolean) => {
+        const [a, b] = [next, known].map((cost) =>
+          evaluate(cost, isBudgetFixed ? bounds : undefined),
+        );
+        if (a == null) return false;
+        return b == null ? isBudgetFixed || (isWhole && !isCounted) : a < b;
+      };
       const learn = (path: readonly string[], cost: Cost, from: string) => {
         const known = sizes.find((x) => x.path.join(".") === path.join("."));
         if (!known) sizes.push({ path, cost });
-        else if (
-          known.cost.kind === "constant" &&
-          cost.kind === "constant" &&
-          cost.value < known.cost.value
-        )
-          known.cost = cost;
+        else if (isTighter(cost, known.cost, !path.length)) known.cost = cost;
         else return;
         assumptions.add(
           `Result size of ${callee.id} assumes its declared ${from}`,
@@ -431,18 +445,19 @@ export function analyseCosts(
       if (stated !== undefined) learn([], constant(stated), "bound");
       return withSizes(sizes, held(binding));
     }
+    const sentWith = (channel: string, body: Stmt[], scope: Scope) => {
+      const before = scope.get(sentSoFar(channel));
+      return add(
+        before ? sizeOf(before) : zero,
+        sendsTo(channel, body, (e) => size(e, scope)),
+      );
+    };
     /** How much was sent on each channel once these branches have run. A branch
      * may send on what it receives, so a channel is counted after those it
      * waits for, in whichever order they are written; in a ring nobody can
      * tell. */
     function countSent(branches: Stmt[], scope: Scope): void {
-      const sent = (channel: string) => {
-        const before = scope.get(sentSoFar(channel));
-        return add(
-          before ? sizeOf(before) : zero,
-          sendsTo(channel, branches, (e) => size(e, scope)),
-        );
-      };
+      const sent = (channel: string) => sentWith(channel, branches, scope);
       const learn = (channel: string, cost: Cost) =>
         scope.set(sentSoFar(channel), sized(cost)).set(channel, sized(cost));
       let open = [...sentChannels(branches)];
@@ -525,11 +540,13 @@ export function analyseCosts(
             // here may receive every value sent on the channel so far.
             const shared = s.body.some((b) => b.kind === "branch");
             if (shared) countSent(s.body, scope);
+            if (shared) branchDepth++;
             const branches = s.body.map((b) =>
               b.kind === "branch"
                 ? walk(b.body, new Map(scope))
                 : walk([b], scope),
             );
+            if (shared) branchDepth--;
             const costs = branches.map((b) => b.next ?? zero);
             item = {
               next:
@@ -714,6 +731,13 @@ export function analyseCosts(
             break;
         }
         forgetReassigned(s, scope);
+        // What it sent on a channel that is there after it.
+        if (!branchDepth && s.kind !== "parallel")
+          for (const channel of sentChannels([s]))
+            if (scope.has(channel)) {
+              const sent = sized(sentWith(channel, [s], scope));
+              scope.set(sentSoFar(channel), sent).set(channel, sent);
+            }
         for (const [name, value] of grown ?? []) scope.set(name, value);
         if (item.returned !== null)
           returned = join(returned, add(next, item.returned));
