@@ -1,5 +1,32 @@
 # Changes
 
+## 0.9.37
+
+Trace now shows the steps that lead to a broken rule together, so you can see what changed along the way. And `pymtheg check` no longer accepts some budgets that can be exceeded.
+
+Upgrading from 0.9.36 does not change your planning database, and your code is not indexed again.
+
+### Please note
+
+- A design that passed `pymtheg check` before may now fail, because a budget can be exceeded or because the check cannot be sure that it holds (#2963).
+
+### What's new
+
+- Trace shows each step and what changed: as a table where there is room, as a list where there is less. Press a step to go to it in your design. "Pin step", "Swap steps" and the jump to a step by its number are gone (#2962).
+- Long traces show the start and the last ten steps first. You can show the steps between, search them, or follow one value (#2962).
+- Open a finding in Designs to see what to do next and the lines it is about. Long lines now wrap on a phone (#2964).
+- More findings name what is missing or wrong, suggest a name you may have meant, or explain why a budget or a design could not be checked (#2961).
+- Findings that may follow from another mistake in the same file are under one line at the end of the list. Searching or filtering shows them too (#2961).
+- For agents: more findings in reports and in `read_run` have the field `about`, with the names and numbers. Some have `follows: true`, if they may follow from another mistake (#2961).
+
+### Fixes
+
+- The check could underestimate the work: if two things shared a name, if it took one field of a record for another, or if it missed something sent through a channel (#2963).
+- The check can now use a limit on one field of a record without applying it to the others (#2963).
+- "Try inputs" now works if a flow calls an operation named `cancel` (#2962).
+- If two files used the same resource name, Verify could miss a file that is left open, even though the check warned about it (#2963).
+- If a rule calls an operation, the extra finding about its effects is now folded away until you open it, search or filter (#2964).
+
 ## 0.9.36
 
 Studio explains more of what it finds in a design in plain words. And you can check a design while you are still writing it.
