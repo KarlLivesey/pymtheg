@@ -96,12 +96,12 @@ try {
   const third = await context.newPage();
   await third.goto(app.url + "&view=editor");
   await third.getByRole("link", { name: "Plan", exact: true }).click();
-  const offer = third.getByRole("region", { name: "Draft in another tab" });
+  const offer = third.getByRole("region", { name: "What another tab keeps" });
   await offer
-    .getByRole("button", { name: "Take over that draft", exact: true })
+    .getByRole("button", { name: "Take it over", exact: true })
     .click();
   await third
-    .getByRole("button", { name: "Restore architecture draft", exact: true })
+    .getByRole("button", { name: "Go on with it", exact: true })
     .click();
   const restored = await third.getByLabel("Short title").inputValue();
   if (![titles[0], "Other session"].includes(restored))

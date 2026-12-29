@@ -54,14 +54,15 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
   await expect(page.locator("body")).toContainText(
-    "started from the revision “Remote review” (Other machine)",
+    "What you wrote on “remote.md” is kept.",
   );
   await page
-    .getByRole("button", { name: "Restore as new document", exact: true })
+    .getByRole("button", { name: "Go on with it", exact: true })
     .click();
   await expect(page.getByLabel("Document path", { exact: true })).toHaveValue(
-    "remote-recovered.md",
+    "remote.md",
   );
   await page.screenshot({
     path: browserEvidence("product-audit/foreign-draft-probe.png"),
@@ -96,13 +97,13 @@ try {
       await architectureDocument(
         app.service.architecture,
         overview.index.id,
-        "remote-recovered.md",
+        "remote.md",
       )
     ).text,
     "Unfinished remote decision.",
   );
   console.log(
-    "Foreign draft shows its origin and saves explicitly as a new current document while preserving local work.",
+    "A draft from elsewhere is offered with the documents, and saves explicitly as a new current document while preserving local work.",
   );
 } finally {
   if (a) closeArchitectureStore(a);

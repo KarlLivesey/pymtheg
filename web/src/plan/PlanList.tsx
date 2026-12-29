@@ -129,8 +129,10 @@ export function PlanList({
     total,
     places,
     (from, to, top) => {
-      if (!own || !settled.current) return;
+      if (!own) return;
       listing.see(from, to);
+      // Its old place is still to be taken: no other is kept over it.
+      if (!settled.current) return;
       keepPlace(filters, top, active);
     },
     // Forward: the address has the record already, the list is still there.

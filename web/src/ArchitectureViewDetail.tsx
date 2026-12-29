@@ -51,6 +51,7 @@ export function ArchitectureViewDetail({
   past,
   began,
   onAnswer,
+  kept,
   editWaits,
   startPlanning,
   onPropose,
@@ -96,6 +97,8 @@ export function ArchitectureViewDetail({
   past: boolean;
   began: ComponentProps<typeof Inspector>["began"];
   onAnswer: ComponentProps<typeof Inspector>["onAnswer"];
+  /** What was written on the open document and is not saved. */
+  kept: ReactNode;
   /** Why no document can be edited now. */
   editWaits: string | undefined;
   /** A planning record was deleted (in a new revision). */
@@ -215,6 +218,7 @@ export function ArchitectureViewDetail({
           titles={titles}
           paths={new Set(index.documents.map((d) => d.path))}
           newest={index.id}
+          kept={kept}
           editWaits={
             editWaits ?? (stale ? "Wait until it is read again." : undefined)
           }

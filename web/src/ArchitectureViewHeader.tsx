@@ -24,6 +24,7 @@ export function ArchitectureViewHeader({
   naming,
   busy,
   planningActionHelp,
+  saysWhy,
   editDocument,
   importing,
   setImporting,
@@ -56,6 +57,9 @@ export function ArchitectureViewHeader({
   naming: boolean;
   busy: boolean;
   planningActionHelp: string;
+  /** A press on "New record" is answered on the page: why not, and what to
+   * do about it. */
+  saysWhy: boolean;
   editDocument: (path: string, text: string, isNew: boolean) => void;
   /** The form for it is open. */
   importing: boolean;
@@ -76,6 +80,8 @@ export function ArchitectureViewHeader({
   const phone = usePhone();
   const waits = useSavingWaits();
   const locked = planning || editing || naming || !!draft.restored;
+  /** Words that wait keep one from beginning anything else. */
+  const keptFirst = draft.restored ? planningActionHelp : undefined;
   const documentActions: MenuAction[] = [
     {
       label: "Import documents",
@@ -116,7 +122,7 @@ export function ArchitectureViewHeader({
           ? [
               {
                 label: "New record",
-                disabled: !!planningActionHelp,
+                disabled: !!planningActionHelp && !saysWhy,
                 reason: waits && menuReason,
                 onSelect: onNew,
               },
@@ -126,7 +132,10 @@ export function ArchitectureViewHeader({
           ? documentActions
               // The bar has room for the one.
               .slice(0, view !== "documents" || phone || noDocuments ? 2 : 1)
-              .map((action) => ({ ...action, reason: waits && menuReason }))
+              .map((action) => ({
+                ...action,
+                reason: waits ? menuReason : keptFirst,
+              }))
           : []),
         ...(view === "documents" && !noDocuments
           ? [
@@ -189,7 +198,8 @@ export function ArchitectureViewHeader({
               key={label}
               bar
               look="primary"
-              disabled={disabled}
+              disabled={disabled && !keptFirst}
+              reason={keptFirst}
               onClick={onSelect}
             >
               {label}
@@ -205,7 +215,7 @@ export function ArchitectureViewHeader({
           <SaveButton
             bar
             look={view === "versions" || isNew ? "secondary" : "primary"}
-            disabled={!!planningActionHelp}
+            disabled={!!planningActionHelp && !saysWhy}
             aria-describedby={
               planningActionHelp ? "planning-action-help" : undefined
             }

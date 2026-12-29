@@ -79,7 +79,8 @@ export async function clearDraft(writer: DraftWriter) {
   persistDraft(writer, null);
   await flushDraft(writer);
   if (writer.failure) {
-    writer.value = previous;
+    // What was written since stays.
+    writer.value ??= previous;
     throw Error(
       "The recovery draft could not be cleared. Your local content is still available to download.",
     );
