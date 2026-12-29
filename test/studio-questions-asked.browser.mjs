@@ -1,0 +1,427 @@
+// SPDX-License-Identifier: MIT
+// A question asked from where one is, from a record and from the search, and
+// found again there. How it is answered: studio-questions.
+// Browser readiness and intercepted request completion determine ordering; no startup sleeps.
+import {
+  askedIn,
+  claude,
+  openQuestions,
+  sam,
+  source,
+} from "./browser-questions.ts";
+import { expect as baseExpect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  answerQuestion,
+  askQuestion,
+} from "../dist/architecture/questions-change.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { askSchema } from "../dist/architecture/question.js";
+const expect = baseExpect.configure({ timeout: 0 }),
+  { root, app, page, close } = await openQuestions(),
+  asked = askedIn(root);
+try {
+  await page.clock.install();
+  // Two that are decided already, one of them on the page: whoever is here has
+  // said who they are.
+  const { question: flagAsked } = await asked("Which flag is it?", {
+      about: [{ of: "record", id: "R1" }],
+    }),
+    { question: sail } = await asked("Which sail is it?", {
+      choices: [{ title: "The red one" }],
+    });
+  await answerQuestion({
+    root,
+    source,
+    by: sam,
+    question: sail,
+    reply: { choice: "a" },
+  });
+  await page.goto(`${app.url}&view=questions&question=${flagAsked}`);
+  await page.getByLabel("Who are you?").fill("Ivy");
+  await page.getByRole("button", { name: "That’s me" }).press("Enter");
+  await page.getByRole("textbox", { name: "Your answer" }).fill("The old flag");
+  await page.getByRole("button", { name: "Decide", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "The old flag" }),
+  ).toBeVisible();
+  const list = page.getByRole("navigation", { name: "Talk" }),
+    homeLink = page.getByRole("link", { name: "Home", exact: true }),
+    waits = page.getByRole("region", { name: "Waits for you" });
+  await homeLink.click();
+  // One asks from where one is, about what is there, and stays; a question
+  // that was only begun waits for one, and an asked one can be taken back.
+  const ask = page.getByRole("region", { name: "Say something" }),
+    asksWhat = ask.getByLabel("Your question"),
+    done = page.getByRole("region", { name: "Just done" }),
+    startAsking = async () => {
+      await page
+        .getByRole("button", { name: "Say something", exact: true })
+        .last()
+        .click();
+      await ask.getByRole("button", { name: "A question" }).click();
+    };
+  await changePlanVersion({
+    root,
+    action: "start",
+    id: "v1",
+    items: [
+      // Longer than what is shown of an ID.
+      {
+        item: "count-accepted-writes",
+        title: "Count the writes",
+        kind: "requirement",
+      },
+    ],
+  });
+  await page.keyboard.press("a");
+  await expect(asksWhat).toBeFocused();
+  await expect(ask.getByText("about")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page
+    .locator(".plan-row")
+    .filter({ hasText: "Count the writes" })
+    .click();
+  // Where nothing says why, one asks it there, of anyone, and can take it back.
+  const why = page.getByRole("region", { name: "Why", exact: true });
+  await expect(why).toHaveCount(0);
+  const askWhy = async () => {
+    await page.getByRole("button", { name: "Add to this record" }).click();
+    await page.getByRole("menuitem", { name: "Why it is so" }).click();
+  };
+  await askWhy();
+  const asksWhy = why.getByLabel("Your question");
+  await expect(asksWhy).toBeFocused();
+  await expect(asksWhy).toHaveValue("Why is “Count the writes” as it is?");
+  await why.getByRole("button", { name: "Cancel" }).click();
+  // A record that could not be opened is not come back to: one has gone on.
+  await page.route("**/api/architecture/record?*R2", (route) =>
+    route.fulfill({ status: 404, json: { error: "No such record." } }),
+  );
+  await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();
+  await expect(page.getByText(/Couldn’t open/)).toBeVisible();
+  // It stays said when the plan is read again.
+  await changePlanVersion({
+    root,
+    action: "plan",
+    items: [{ item: "LATER", title: "Read them later", kind: "requirement" }],
+  });
+  await expect(
+    page.locator(".plan-row").filter({ hasText: "Read them later" }),
+  ).toBeVisible();
+  await expect(page.getByText(/Couldn’t open/)).toBeVisible();
+  await page.unroute("**/api/architecture/record?*R2");
+  const fact = page.locator(".architecture-detail [data-field=title]");
+  await fact.getByRole("button", { name: /title/ }).click();
+  await fact.getByRole("textbox").fill("Count every write");
+  await fact.getByRole("textbox").press("Enter");
+  await expect(
+    page.locator(".plan-row").filter({ hasText: "Count every write" }),
+  ).toBeVisible();
+  await expect(fact.getByRole("heading")).toHaveText("Count every write");
+  await expect(page).toHaveURL(/record=plan:count-accepted-writes/);
+  // Of one that waits for one's answer the question is told on top alone: why
+  // it is so can be asked all the same.
+  const { question: howLate } = await asked("How late is later?", {
+    about: [{ of: "record", id: "LATER" }],
+    meanwhile: "waits",
+  });
+  const lineOf = (hasText) => page.locator(".plan-row").filter({ hasText });
+  await lineOf("Read them later").click();
+  await expect(
+    page.getByRole("group", { name: "What to do next" }),
+  ).toContainText("Waits for your answer");
+  await expect(why).toHaveCount(0);
+  await askWhy();
+  await expect(asksWhy).toBeFocused();
+  await why.getByRole("button", { name: "Cancel" }).click();
+  // That it waits can be taken off like any other connection.
+  const toDo = page.getByRole("group", { name: "What to do next" });
+  await page.getByRole("button", { name: /^Take off: needs / }).click();
+  await expect(toDo).not.toContainText("Waits for your answer");
+  await done.getByRole("button", { name: /^Undo/ }).click();
+  await expect(toDo).toContainText("Waits for your answer");
+  await answerQuestion({
+    root,
+    source,
+    by: sam,
+    question: howLate,
+    reply: { words: "In a year" },
+  });
+  await lineOf("Count every write").click();
+  await expect(fact.getByRole("heading")).toHaveText("Count every write");
+  // It is asked by the name it has now; and what one writes stays while
+  // somebody else asks, and when it is refused.
+  await askWhy();
+  await expect(asksWhy).toHaveValue("Why is “Count every write” as it is?");
+  await asksWhy.fill("Why every single one?");
+  const { question: counted } = await asked("Which writes are counted?", {
+    about: [{ of: "record", id: "count-accepted-writes" }],
+    choices: [{ title: "All of them" }, { title: "Every tenth" }],
+    pick: { choice: "a", why: "nothing is lost" },
+  });
+  await page.clock.runFor(60_000);
+  await expect(why).toContainText("Which writes are counted?");
+  await expect(asksWhy).toHaveValue("Why every single one?");
+  const keyOf = (request) => request.postDataJSON().key;
+  let key;
+  await page.route("**/api/questions/ask", (route) => {
+    key = keyOf(route.request());
+    return route.fulfill({ status: 503, json: { error: "Busy." } });
+  });
+  await asksWhy.press("Control+Enter");
+  await expect(why.getByRole("alert")).toContainText("Not asked");
+  await expect(asksWhy).toHaveValue("Why every single one?");
+  await page.unroute("**/api/questions/ask");
+  await expect(why.getByLabel("To")).toHaveValue("anyone");
+  // Sent again it is the same question.
+  const sentAgain = page.waitForRequest("**/api/questions/ask");
+  await asksWhy.press("Control+Enter");
+  expect([!!key, keyOf(await sentAgain)]).toEqual([true, key]);
+  await expect(why).toContainText("Why every single one?");
+  await expect(why).toContainText("waits for anyone");
+  await expect(why).toBeFocused();
+  // The question stands there, and not once more in the lists below.
+  await expect(
+    page.locator(".architecture-detail").getByText("Why every single one?"),
+  ).toHaveCount(1);
+  await done.getByRole("button", { name: /^Undo/ }).click();
+  await expect(why).toContainText("Why every single one? withdrawn");
+  // Why it was recommended stands with what was taken.
+  await answerQuestion({
+    root,
+    source,
+    by: sam,
+    question: counted,
+    reply: { choice: "a" },
+  });
+  await page.clock.runFor(60_000);
+  await expect(why).toContainText("Claude recommended it: nothing is lost");
+  // Offered again it still stands, and says that something waits.
+  const saysOf = (by, reply) =>
+    answerQuestion({ root, source, by, question: counted, reply });
+  await saysOf(claude, {
+    words: "The disk is small.",
+    choices: [{ title: "Those of a day" }, { title: "Only the last" }],
+  });
+  await page.clock.runFor(60_000);
+  await expect(why).toContainText("All of them");
+  await expect(why).toContainText("Other choices were offered since");
+  await expect(why.getByRole("link", { name: "look at them" })).toHaveAttribute(
+    "href",
+    new RegExp(`question=${counted}$`),
+  );
+  await saysOf(sam, { choice: "d" });
+  await page.clock.runFor(60_000);
+  await expect(why).toContainText("Only the last");
+  await expect(why).not.toContainText("offered since");
+  await page
+    .locator(".plan-row")
+    .filter({ hasText: "Keep accepted writes" })
+    .click();
+  await expect(page).toHaveURL(/record=plan:R1/);
+  await startAsking();
+  await ask.getByText("Say more, or offer choices").click();
+  await ask.getByRole("button", { name: "Add choices" }).click();
+  await ask.getByLabel("R1 waits until this is answered").check();
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await homeLink.click();
+  await page.keyboard.press("a");
+  await expect(ask.getByText("about R1")).toBeVisible();
+  await expect(ask.getByLabel("R1 waits until this is answered")).toBeChecked();
+  await asksWhat.fill("How long is a write kept?");
+  await ask.getByLabel("Choice 1", { exact: true }).fill("A year");
+  await expect(
+    ask.getByRole("button", { name: "Ask", exact: true }),
+  ).toHaveAccessibleDescription(/One choice is none/);
+  await ask.getByLabel("Choice 2", { exact: true }).fill("For ever");
+  await asksWhat.press("Enter");
+  await expect(done).toContainText(
+    "It waits for an agent, and 1 record waits for it.",
+  );
+  await expect(page).toHaveURL(/#view=home$/);
+  await done.getByRole("button", { name: "Look" }).click();
+  await expect(
+    page.getByRole("heading", { name: "How long is a write kept?" }),
+  ).toBeVisible();
+  await startAsking();
+  await asksWhat.fill("Asked by mistake?");
+  // One that is still being sent takes nothing from the next.
+  let sendIt;
+  const isSent = new Promise((resolve) => (sendIt = resolve));
+  await page.route("**/api/questions/ask", async (route) => {
+    await isSent;
+    await route.continue();
+  });
+  await asksWhat.press("Enter");
+  await expect(ask.getByLabel("For", { exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await startAsking();
+  await asksWhat.fill("And the next?");
+  sendIt();
+  await expect(done).toContainText("It waits for an agent.");
+  await expect(asksWhat).toHaveValue("And the next?");
+  await page.unroute("**/api/questions/ask");
+  await page.keyboard.press("Escape");
+  await done.getByRole("button", { name: /^Undo/ }).click();
+  await expect(list).toContainText("Set aside 2");
+  await expect(list).toBeVisible();
+  // Its record leads to the question, and says what was decided once it is.
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await page
+    .locator(".plan-row")
+    .filter({ hasText: "Keep accepted writes" })
+    .click();
+  const toQuestion = page.getByRole("link", {
+    name: "How long is a write kept?",
+  });
+  await expect(why).toContainText("Not decided yet");
+  await toQuestion.click();
+  await expect(
+    page.getByRole("heading", { name: "How long is a write kept?" }),
+  ).toBeVisible();
+  await answerQuestion({
+    root,
+    source,
+    by: sam,
+    question: new URL(page.url()).hash.match(/question=([^&]+)/)[1],
+    reply: { choice: "a", words: "The law asks for it." },
+  });
+  await page.goBack();
+  await expect(why).toContainText("A year");
+  await expect(why).toContainText("Sam decided");
+  await expect(why).toContainText("The law asks for it.");
+  assert.deepEqual((await new AxeBuilder({ page }).analyze()).violations, []);
+  // The search says it of words too. Where they fit several one chooses, and
+  // Escape goes back a step at a time.
+  const everything = page.getByRole("combobox", { name: "Search everything" }),
+    found = page.getByRole("search", { name: "Search everything" }),
+    flag = found.getByRole("button", { name: "Which flag is it?" });
+  await page.keyboard.press("Control+k");
+  await everything.fill("which is it");
+  const whyRow = found.getByRole("option", { name: "Why “which is it”?" });
+  await expect(whyRow).toBeVisible();
+  await everything.press("ArrowUp");
+  await expect(whyRow).toHaveAttribute("aria-selected", "true");
+  await everything.press("Enter");
+  await expect(found).toContainText("have these words. Which one?");
+  await flag.click();
+  await expect(found).toContainText("The old flag");
+  assert.deepEqual((await new AxeBuilder({ page }).analyze()).violations, []);
+  await page.keyboard.press("Escape");
+  await expect(flag).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(everything).toBeFocused();
+  await expect(whyRow).toHaveAttribute("aria-selected", "true");
+  await everything.press("Enter");
+  await flag.click();
+  await found.getByRole("link", { name: "Which flag is it?" }).click();
+  await expect(found).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`question=${flagAsked}$`));
+  // What one writes there is still there after a press beside the search and
+  // after a reload, and gone once it is asked.
+  const asksOfWords = found.getByLabel("Your question"),
+    askWords = async (button, about = "harbour lights") => {
+      await page.getByRole("button", { name: /^Search everything/ }).click();
+      await everything.fill(about);
+      await found.getByRole("option", { name: `Why “${about}”?` }).click();
+      await found.getByRole("button", { name: button }).click();
+    };
+  // Two lines of the same words are two places.
+  await writeFile(
+    join(root, "door.ts"),
+    "function a() {\n  return false;\n}\nfunction b() {\n  return false;\n}\n",
+  );
+  for (const line of [2, 5]) {
+    await askWords("Ask why", `door.ts:${line}`);
+    await asksOfWords.fill(`Why on ${line}?`);
+    await page.getByRole("heading", { name: "Plan" }).click();
+  }
+  await askWords("Go on with your question", "door.ts:2");
+  await expect(asksOfWords).toHaveValue("Why on 2?");
+  await page.getByRole("heading", { name: "Plan" }).click();
+  await askWords("Ask why");
+  await expect(asksOfWords).toHaveValue("Why “harbour lights”?");
+  await asksOfWords.fill("Who pays?");
+  await found.getByLabel("To").selectOption("person");
+  await page.getByRole("heading", { name: "Plan" }).click();
+  await expect(found).toHaveCount(0);
+  await askWords("Go on with your question");
+  await expect(asksOfWords).toHaveValue("Who pays?");
+  // Refused once one has closed the search, it is said all the same.
+  let refuse;
+  const isRefused = new Promise((resolve) => (refuse = resolve));
+  await page.route("**/api/questions/ask", async (route) => {
+    await isRefused;
+    await route.fulfill({ status: 503, json: { error: "Busy." } });
+  });
+  await asksOfWords.press("Control+Enter");
+  await page.getByRole("heading", { name: "Plan" }).click();
+  await expect(found).toHaveCount(0);
+  refuse();
+  await expect(done).toContainText(/Not asked: .*It is kept/);
+  await page.unroute("**/api/questions/ask");
+  await page.reload();
+  await askWords("Go on with your question");
+  await expect(asksOfWords).toHaveValue("Who pays?");
+  await expect(found.getByLabel("To")).toHaveValue("person");
+  await asksOfWords.press("Control+Enter");
+  // It leads to what was asked, though the search does not find it.
+  await expect(found.getByRole("link", { name: "Who pays?" })).toHaveAttribute(
+    "href",
+    /question=Q\d+$/,
+  );
+  await expect(found.getByRole("button", { name: /question|Ask/ })).toHaveCount(
+    0,
+  );
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(found).toHaveCount(0);
+  await page.goBack();
+  await toQuestion.click();
+  await expect(waits).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "‹ All talk" }).click();
+  await expect(list).toContainText("Answered 5");
+  await expect(page.locator(".question-page")).toHaveCount(0);
+  // On a phone what sends an answer stands above the bar, also when a whole
+  // text is put in at once and more is said below the field.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await askQuestion({
+    root,
+    source,
+    by: claude,
+    ask: askSchema.parse({
+      title: "Where do copies go?",
+      situation: "A copy needs room.\n\n".repeat(6),
+      choices: ["Here", "Beside it", "Nowhere"].map((title) => ({
+        title,
+        means: "It can be changed later.",
+      })),
+    }),
+  });
+  await page.clock.runFor(60_000);
+  await list.getByText("Where do copies go?").click();
+  const inWords = page.getByPlaceholder("Or say it in your own words…"),
+    decide = page.getByRole("button", { name: "Decide" });
+  await inWords.focus();
+  await inWords.fill("Into the cellar.\n".repeat(5));
+  await expect(decide).toBeEnabled();
+  assert.ok(
+    await decide.evaluate((button) => {
+      const { left, bottom } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(left + 9, bottom - 3));
+    }),
+  );
+  console.log(
+    "Asking GUI: asked from a record and from the search, taken back, refused and sent again, and found again; accessibility passed.",
+  );
+} finally {
+  await close();
+}
