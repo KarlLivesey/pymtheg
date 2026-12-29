@@ -16,6 +16,8 @@ export interface Unread {
   to: number;
   at: number;
   why: string;
+  /** Nothing else is in the file. */
+  isAll: boolean;
 }
 export interface Standing {
   /** Errors, and properties a run showed to be broken. */
@@ -78,10 +80,10 @@ function unreadOf(diagnostics: Report["diagnostics"]): Unread | undefined {
     end = 0;
   for (const { about, span, message } of diagnostics) {
     if (about?.kind !== "not-read") continue;
-    const { from, to, at, missing } = about;
+    const { from, to, at, missing, isAll = false } = about;
     if (!first) {
       const why = stoppedBy(missing, message);
-      first = { file: span.file, parts: 1, from, to, at, why };
+      first = { file: span.file, parts: 1, from, to, at, why, isAll };
     } else if (first.file !== span.file) continue;
     else if (from > end + 1) first.parts++;
     else if (first.parts === 1) first.to = Math.max(end, to);
@@ -175,7 +177,7 @@ export type When = "now" | "before-edit" | "in-short";
 
 /** What the reader could not read, instead of all that follows from it. */
 function unreadWords(
-  { parts, from, to, at, why }: Unread,
+  { parts, from, to, at, why, isAll }: Unread,
   when: When,
   elsewhere: string | undefined,
 ): Sentence[] {
@@ -209,7 +211,7 @@ function unreadWords(
     ...(several
       ? [lost, [{ text: `The first is ${lower}: ` }, reason]]
       : [[...lost, reason]]),
-    ...(isBefore ? [] : [rest]),
+    ...(isBefore || isAll ? [] : [rest]),
   ];
 }
 

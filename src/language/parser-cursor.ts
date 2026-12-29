@@ -71,8 +71,11 @@ export function createCursor(tokens: Token[], diagnostics: Finding[]): Cursor {
 export function peek(c: Cursor): Token {
   return c.tokens[c.p]!;
 }
+/** The next word; at the end of the text that is there again and again. */
 export function take(c: Cursor): Token {
-  return c.tokens[c.p++]!;
+  const token = peek(c);
+  if (token.kind !== "eof") c.p++;
+  return token;
 }
 export function is(c: Cursor, s: string): boolean {
   return peek(c).text === s;

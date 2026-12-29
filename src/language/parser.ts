@@ -61,7 +61,7 @@ export function parse(
         finding("P002", e.message, e.token.span, "error", [], [], {
           kind: "not-read",
           from: line(tokens[before]!.span.start),
-          to: line(tokens[c.p - 1]!.span.start),
+          to: line(tokens[c.p - 1]!.span.end - 1),
           at: line(
             (e.token.kind === "eof" ? tokens[c.p - 1]! : e.token).span.start,
           ),
@@ -70,5 +70,9 @@ export function parse(
       );
     }
   }
+  // Beside what was lost there is nothing that could have been checked.
+  if (!declarations.length && !imports.length)
+    for (const { about } of diagnostics)
+      if (about?.kind === "not-read") about.isAll = true;
   return { declarations, imports, diagnostics, tokenCount: tokens.length };
 }
