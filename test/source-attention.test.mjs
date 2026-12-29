@@ -70,6 +70,23 @@ test("where not all designs fit in what is stored, those that are connected do",
         return JSON.parse(text).entries.map((entry) => entry.name);
       };
       assert.deepEqual(await connect("P1", "a"), names);
+      // Another program can begin a plan with a byte order mark.
+      revision = (
+        await edits.editArchitectureDocument(
+          service.architecture,
+          revision,
+          "design/other.json",
+          "\ufeff" +
+            JSON.stringify({
+              schema: "pymtheg.plan/v1",
+              items: [
+                item("P3", [{ kind: "depends-on", target: "source:a.pym#a" }]),
+              ],
+            }),
+          "A plan of another program",
+          signal,
+        )
+      ).id;
       for (const name of names)
         await writeFile(join(root, name + ".pym"), design(name, 210_000));
       assert.deepEqual(await connect("P2", "b"), ["a", "b"]);

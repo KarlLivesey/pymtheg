@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { readArchitectureJson } from "./json.js";
 import { entitiesInIndexOrder, type PlanningRecords } from "./plan-entities.js";
 import { jsonReadable } from "./plan-rows.js";
 import { planSchema } from "./schema.js";
@@ -31,7 +32,9 @@ export function* sourceLinkedPlans(
     let document = documents.get(entity.document);
     if (!document) {
       document = planSchema.parse(
-        JSON.parse(readStoreDocument(store, index.id, entity.document).text),
+        readArchitectureJson(
+          readStoreDocument(store, index.id, entity.document).text,
+        ).value,
       );
       documents.set(entity.document, document);
     }
