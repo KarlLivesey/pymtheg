@@ -133,7 +133,7 @@ export function ArchitectureViewRecovery({
                 write({
                   path,
                   text: saved.document.text,
-                  base: current.index.id,
+                  from: { revision: current.index.id },
                   isNew: true,
                 });
                 draft.dismiss();
@@ -162,7 +162,7 @@ export function ArchitectureViewRecovery({
           else
             write({
               ...saved.document,
-              base: saved.baseRevision,
+              from: { revision: saved.baseRevision },
               isNew: saved.createOnly ?? false,
             });
           draft.dismiss();

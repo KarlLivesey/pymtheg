@@ -12,15 +12,14 @@ import "./document-editor.css";
 export interface WrittenDocument {
   path: string;
   text: string;
-  /** The revision it was begun from. */
-  base: string;
-  /** It is a new one: its path is still to be chosen. */
+  /** It is not saved yet, and never goes over one that is. */
   isNew: boolean;
-  /** What it was when it was opened; none for a draft that came back. */
-  before?: { path: string; text: string };
+  /** What it is a change of: a revision, and what stood there. Only the
+   * revision is known of a draft that came back. */
+  from: { revision: string; path?: string; text?: string };
 }
-export const isChanged = ({ path, text, before }: WrittenDocument) =>
-  !before || before.path !== path || before.text !== text;
+export const isChanged = ({ path, text, from }: WrittenDocument) =>
+  from.path !== path || from.text !== text;
 
 /** What the revision that it makes is called. */
 export const revisionName = ({ isNew }: WrittenDocument, title: string) =>
@@ -52,11 +51,12 @@ export function DocumentEditor({
   setBusy: (busy: boolean) => void;
   setError: (message: string) => void;
   activeRevision: string;
-  onSaved: (written: WrittenDocument) => Promise<void>;
+  /** It is saved as `revision`. More can have been written since. */
+  onSaved: (written: WrittenDocument, revision: string) => Promise<void>;
   /** Closes it. What was changed is kept as a draft. */
   onCancel: () => void;
 }) {
-  const { path, text, base, isNew } = written;
+  const { path, text, from, isNew } = written;
   const [limitError, setLimitError] = useState("");
   const [isReviewing, setReviewing] = useState(false);
   const review = useRef<HTMLButtonElement>(null);
@@ -92,15 +92,15 @@ export function DocumentEditor({
     setError("");
     setLimitError("");
     try {
-      await api("architecture/document", {
-        revision: base,
+      const saved = await api("architecture/document", {
+        revision: from.revision,
         label: revisionName(written, title),
         path,
         text,
         createOnly: isNew,
         answer: "saved",
       });
-      await onSaved(written);
+      await onSaved(written, (saved as { id: string }).id);
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;
       if (e instanceof ApiError && e.status === 507) {
@@ -108,106 +108,114 @@ export function DocumentEditor({
         return;
       }
       setError(String(e));
-      if (e instanceof ApiError && e.status === 409) onConflict(true);
+      // A new one only needs another path: there is nothing to compare.
+      if (e instanceof ApiError && e.status === 409 && !isNew) onConflict(true);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form
-      className="document-editor"
-      data-conflict={isConflict ? "" : undefined}
-      aria-label={isNew ? "New document" : `Edit ${path}`}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-      onKeyDown={(event) => {
-        if (
-          !(event.ctrlKey || event.metaKey) ||
-          event.altKey ||
-          event.shiftKey ||
-          event.key.toLowerCase() !== "s"
-        )
-          return;
-        // Studio's own key, or the browser saves the page.
-        event.preventDefault();
-        void save();
-      }}
-    >
-      {isNew ? (
-        <label className="document-editor-path">
-          Document path
-          <input
-            ref={(input) => {
-              first.current ??= input;
-            }}
-            className="text-input"
-            value={path}
-            onChange={(event) => onChange({ path: event.target.value })}
-          />
-        </label>
-      ) : (
-        <div className="document-top">
-          <code title={path}>{path}</code>
-        </div>
-      )}
-      <textarea
-        ref={(area) => {
-          first.current ??= area;
+    <>
+      <form
+        className="document-editor"
+        data-conflict={isConflict ? "" : undefined}
+        aria-label={isNew ? "New document" : `Edit ${path}`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
         }}
-        aria-label="Document text"
-        spellCheck
-        value={text}
-        onChange={(event) => onChange({ text: event.target.value })}
-      />
-      {isConflict && (
-        <ArchitectureConflictReview
-          path={path}
-          baseRevision={base}
-          local={text}
-          onChoose={(revision, current, useCurrent) => {
-            onChange({
-              base: revision,
-              isNew: current === null,
-              ...(useCurrent && typeof current === "string"
-                ? { text: current }
-                : {}),
-            });
-            onConflict(false);
-            setError("");
+        onKeyDown={(event) => {
+          if (
+            !(event.ctrlKey || event.metaKey) ||
+            event.altKey ||
+            event.shiftKey ||
+            event.key.toLowerCase() !== "s"
+          )
+            return;
+          // Studio's own key, or the browser saves the page.
+          event.preventDefault();
+          void save();
+        }}
+      >
+        {isNew ? (
+          <label className="document-editor-path">
+            Document path
+            <input
+              ref={(input) => {
+                first.current ??= input;
+              }}
+              className="text-input"
+              value={path}
+              onChange={(event) => {
+                setError("");
+                onChange({ path: event.target.value });
+              }}
+            />
+          </label>
+        ) : (
+          <div className="document-top">
+            <code title={path}>{path}</code>
+          </div>
+        )}
+        <textarea
+          ref={(area) => {
+            first.current ??= area;
           }}
+          aria-label="Document text"
+          spellCheck
+          value={text}
+          onChange={(event) => onChange({ text: event.target.value })}
         />
-      )}
-      {limitError && (
-        <p className="message error-message" role="alert">
-          {limitError}
-          <Button bar ref={review} onClick={() => setReviewing(true)}>
-            Review history space
+        {isConflict && (
+          <ArchitectureConflictReview
+            path={path}
+            baseRevision={from.revision}
+            local={text}
+            onChoose={(revision, current, useCurrent) => {
+              // From here on it is a change of what it was compared with. Where
+              // that is gone it is new again.
+              const isThere = typeof current === "string";
+              onChange({
+                from: { revision, ...(isThere && { path, text: current }) },
+                isNew: !isThere,
+                ...(isThere && useCurrent && { text: current }),
+              });
+              onConflict(false);
+              setError("");
+            }}
+          />
+        )}
+        {limitError && (
+          <p className="message error-message" role="alert">
+            {limitError}
+            <Button bar ref={review} onClick={() => setReviewing(true)}>
+              Review history space
+            </Button>
+          </p>
+        )}
+        <div className="document-editor-end">
+          <Button type="submit" look="primary" disabled={busy} reason={reason}>
+            Save
           </Button>
-        </p>
-      )}
+          <Button
+            onClick={() => {
+              isCancelled.current = true;
+              onCancel();
+            }}
+          >
+            Cancel
+          </Button>
+          <span role="status">{isChanged(written) && draftStatus}</span>
+        </div>
+      </form>
+      {/* Not in the form: it would be sent from there. */}
       {isReviewing && (
         <HistorySpaceDialog
           activeRevision={activeRevision}
           close={() => setReviewing(false)}
         />
       )}
-      <div className="document-editor-end">
-        <Button type="submit" look="primary" disabled={busy} reason={reason}>
-          Save
-        </Button>
-        <Button
-          onClick={() => {
-            isCancelled.current = true;
-            onCancel();
-          }}
-        >
-          Cancel
-        </Button>
-        <span role="status">{isChanged(written) && draftStatus}</span>
-      </div>
-    </form>
+    </>
   );
 }

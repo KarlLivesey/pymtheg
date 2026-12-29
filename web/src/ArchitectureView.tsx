@@ -73,6 +73,12 @@ import {
 import { listed } from "./documents/documents-of";
 import { noTitles, useDocumentTitles } from "./documents/useDocumentTitles";
 
+/** A document that was saved, with what was written since it was sent. */
+interface SavedDocument {
+  path: string;
+  rest?: WrittenDocument;
+}
+
 /**
  * The architecture workspace. This component owns the edit, filter and view
  * state that its panels share and the actions that save an edit; loading and
@@ -236,20 +242,26 @@ export function ArchitectureView({
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>(),
     [planRecovered, setPlanRecovered] = useState(false),
     [planPlace, setPlanPlace] = useState<NewPlace>();
-  const keepWritten = useEffectEvent((written: WrittenDocument) => {
-    const { path, text, base, isNew } = written;
+  /** What is written by now, for an answer that comes after more words. */
+  const newest = useRef<WrittenDocument>(undefined);
+  useEffect(() => {
+    if (written) newest.current = written;
+  }, [written]);
+  const persistWritten = (written: WrittenDocument) => {
+    const { path, text, from, isNew } = written;
     draft.persist(
       isChanged(written)
         ? {
             kind: "document",
             createOnly: isNew,
-            baseRevision: base,
+            baseRevision: from.revision,
             label: revisionName(written, nameOf(written)),
             document: { path, text },
           }
         : null,
     );
-  });
+  };
+  const keepWritten = useEffectEvent(persistWritten);
   useEffect(() => {
     if (written && draft.ready) keepWritten(written);
   }, [written, draft.ready]);
@@ -300,8 +312,7 @@ export function ArchitectureView({
       path,
       text,
       isNew,
-      base: index?.id ?? "",
-      before: { path, text },
+      from: { revision: index?.id ?? "", path, text },
     });
   function openPlanEditor(
     base: string,
@@ -325,6 +336,11 @@ export function ArchitectureView({
   ) {
     openPlanEditor(revision, initial, target);
   }
+  /** What someone last asked to see, by its name: a reload opens it again. */
+  const wantedName = () => {
+    const target = wanted();
+    return target?.kind === "record" ? target.id : target?.path;
+  };
   // Where the form was saved from. Someone who has gone on by the time of the
   // answer stays where they are, and hears of a refusal there.
   const savedAt = useRef(0);
@@ -332,18 +348,31 @@ export function ArchitectureView({
     title: string;
     reason: string;
   } | null>(null);
-  const isLeft = () => moves() !== savedAt.current;
+  const openAtSave = useRef<string>(undefined);
+  /** The form was left since it was sent, also for what lay under it. */
+  const isFormLeft = useRef(false);
+  /** Another place, or another record or document in this one. */
+  const isLeft = () => {
+    const open = wantedName();
+    return (
+      isFormLeft.current ||
+      moves() !== savedAt.current ||
+      (!!open && open !== openAtSave.current)
+    );
+  };
   function setSaving(saving: boolean) {
     setBusy(saving);
     if (!saving) return;
     savedAt.current = moves();
+    openAtSave.current = wantedName();
+    isFormLeft.current = false;
     setRefused(null);
   }
   async function finishSavedEdit(
     message: string,
     id?: string,
     left = isLeft(),
-    doc?: string,
+    doc?: SavedDocument,
   ) {
     // Busy until the saved revision is shown: a reload for a planning change
     // (this save's, announced before its answer, or the draft cleared below)
@@ -370,24 +399,36 @@ export function ArchitectureView({
     message: string,
     id: string | undefined,
     left: boolean,
-    doc: string | undefined,
+    doc: SavedDocument | undefined,
   ) {
     // Persistence is already confirmed. Close the saved form regardless of
     // follow-up recovery/network failures, and never label it an unsaved edit.
     const before = moves();
+    const rest = doc?.rest;
     setPlanning(false);
-    setWritten(undefined);
-    if (openedDocument) closeSelection();
-    if (!left) setSaved(doc);
-    readOn.current = left ? undefined : doc;
+    setWritten(left ? undefined : rest);
+    if (rest && left) {
+      persistWritten(rest);
+      draft.keep();
+    }
+    // Who has opened another by now keeps it.
+    const isElsewhere = left && !!wantedName();
+    if (openedDocument && !isElsewhere) closeSelection();
+    if (!left) setSaved(doc?.path);
+    readOn.current = left ? undefined : doc?.path;
     setNotice(message);
     setError("");
     setRecoveryWarning("");
+    if (isElsewhere) {
+      const warning = rest ? null : await draft.afterCommit();
+      if (warning) setRecoveryWarning(warning);
+      return showNewest();
+    }
     // Read at once: what is on screen is the revision before, and an edit
     // begun there would open the record as it was.
     const reading = load();
     reading.catch(() => {}); // said below
-    const warning = await draft.afterCommit();
+    const warning = rest ? null : await draft.afterCommit();
     try {
       const loaded = await reading;
       // Someone who has gone on meanwhile, or chosen another, stays there.
@@ -397,7 +438,7 @@ export function ArchitectureView({
         await inspect(id, loaded.index);
       }
       if (doc && !left && moves() === before && !wanted())
-        await openDocument(doc, undefined, loaded.index);
+        await openDocument(doc.path, undefined, loaded.index);
       if (warning) setRecoveryWarning(warning);
     } catch (error) {
       setError(
@@ -441,11 +482,6 @@ export function ArchitectureView({
   if (isHeld && !planningActionHelp) setHeld(false);
   /** What was open, or being opened, as a new record was sent. */
   const openAtAdd = useRef<string>(undefined);
-  /** What someone last asked to see, by its name: a reload opens it again. */
-  const wantedName = () => {
-    const target = wanted();
-    return target?.kind === "record" ? target.id : target?.path;
-  };
   /** Begins a new record, in the line above the list: now, or not at all. */
   function begin(ofMap?: RecordRequest) {
     if (planningActionHelp) return setHeld(true);
@@ -636,6 +672,7 @@ export function ArchitectureView({
   // Going back from an editor closes it as Cancel does: its draft is kept.
   const leaveEditors = () => {
     if (planning || editing) draft.keep();
+    isFormLeft.current = true;
     setPlanning(false);
     setWritten(undefined);
     setNaming(false);
@@ -842,14 +879,22 @@ export function ArchitectureView({
           setRefused({ title: written.path, reason: message });
       }}
       activeRevision={activeRevision}
-      onSaved={(saved) =>
-        finishSavedEdit(
-          `${saved.path} is saved.`,
-          undefined,
-          undefined,
-          saved.path,
-        )
-      }
+      onSaved={(saved, revision) => {
+        const { path, text } = saved;
+        const now = newest.current?.text ?? text;
+        return finishSavedEdit(`${path} is saved.`, undefined, undefined, {
+          path,
+          // What was written since stays, as a change of what is saved.
+          ...(now !== text && {
+            rest: {
+              path,
+              text: now,
+              isNew: false,
+              from: { revision, path, text },
+            },
+          }),
+        });
+      }}
       onCancel={leaveEditors}
     />
   );
