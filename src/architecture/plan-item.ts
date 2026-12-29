@@ -148,13 +148,16 @@ function isOneSave(
             JSON.parse(readStoreDocument(store, revision, path).text),
           ).items
         : [];
-      text =
-        JSON.stringify(items.filter((item) => item.id === id)[ordinal]) ?? "";
+      const named = (id: string) =>
+        items.filter((item) => item.id === id)[ordinal];
+      // Before that save it can have had another ID.
+      text = JSON.stringify(named(id) ?? named(former.id)) ?? "";
       texts.set(hash, text);
     }
     return text;
   };
   const [first, last] = [former, now].map((item) => JSON.stringify(item) ?? "");
+  // Its own way back leads there: that of another record does not.
   let isBefore = false;
   for (let at: string | null | undefined = revision; at !== backTo; ) {
     at = storeRevisionsById(store, [at])[0]?.parentId;
@@ -163,7 +166,7 @@ function isOneSave(
     if (was === first) isBefore = true;
     else if (isBefore || was !== last) return false;
   }
-  return true;
+  return isBefore;
 }
 function clear(item: PlanItem) {
   for (const key of Object.keys(item))
@@ -295,17 +298,23 @@ export async function savePlanItem(
         `The record ID ${item.id} already exists. Open that record to edit it, or choose another ID for this new record.`,
       );
     if (target && item.id !== originalId) {
+      const named = (id: string) => {
+        const name = head?.entity(id)?.name;
+        return name ? `“${name.slice(0, 120)}”` : "another record";
+      };
       if (existing)
-        throw new ArchitectureConflict(
-          `The record ID ${item.id} is already used in this architecture. Choose a unique ID.`,
+        throw new RequestError(
+          409,
+          `${item.id} is the ID of ${named(logicalId)} already. Choose another.`,
         );
       const inbound =
         head
           ?.edgesInto("plan:" + originalId)
           .filter((edge) => !edge.unresolved) ?? [];
       if (inbound.length)
-        throw new ArchitectureConflict(
-          `This stable ID has ${inbound.length} incoming link${inbound.length === 1 ? "" : "s"}. Change the title instead, or update those links before changing the ID.`,
+        throw new RequestError(
+          409,
+          `It keeps its ID while others are connected with it by that: ${named(inbound[0]!.from)}${inbound.length > 1 ? ` and ${inbound.length - 1} more` : ""}. Take those connections off first.`,
         );
     }
 
@@ -360,7 +369,8 @@ export async function savePlanItem(
     const former =
       target?.backTo === undefined
         ? undefined
-        : formerRecord(store, target.backTo, path, originalId, ordinal);
+        : // Under the ID it had then, where that was another.
+          formerRecord(store, target.backTo, path, item.id, ordinal);
     if (
       JSON.stringify(before) !== JSON.stringify(now) &&
       (former || JSON.stringify(now) !== JSON.stringify(item))
@@ -601,6 +611,7 @@ export async function savePlanItem(
     // Renamed as by `renameFrom`: it says which ID it had, unless that is still
     // another's, whom this one gave way to.
     if (
+      !former &&
       target &&
       now &&
       item.id !== originalId &&

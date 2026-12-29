@@ -616,6 +616,50 @@ try {
     /Say it in full[^]*Group\s*later[^]*All that is to say of it\./,
   );
   others.push(await idOf("Say it in full"));
+  // Its group is changed there. The answer is lost, and somebody else changes it
+  // before one has heard: it was kept, and Undo leaves theirs alone.
+  const inFullId = others.at(-1),
+    itsPage = page.locator(".architecture-detail"),
+    groupHere = itsPage.locator('[data-field="group"]');
+  await interceptFirst(page, "**/api/plan-versions", async (route) => {
+    await route.fetch();
+    // The page has read theirs by the time of the answer.
+    const theirs = page.waitForResponse(
+      async (response) =>
+        response.url().includes("/api/architecture/record-in-version?") &&
+        (await response.json()).place?.group === "theirs",
+    );
+    await changePlanVersion({
+      root,
+      source: "Test",
+      action: "plan",
+      items: [{ item: inFullId, group: "theirs" }],
+    });
+    await theirs;
+    await route.abort();
+  });
+  await groupHere.getByRole("button", { name: "Change group" }).click();
+  await itsPage.getByLabel("group", { exact: true }).fill("soon");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Changed the group of /)).toBeVisible();
+  await expect(groupHere).toContainText("theirs");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(page.getByText(/^Not taken back: /)).toBeVisible();
+  await expect(groupHere).toContainText("theirs");
+  // Also where somebody puts back just what stood there before one's own.
+  await groupHere.getByRole("button", { name: "Change group" }).click();
+  await itsPage.getByLabel("group", { exact: true }).fill("mine");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Changed the group of /)).toBeVisible();
+  for (const group of ["others", "theirs"]) {
+    await changePlanVersion({
+      root,
+      source: "Test",
+      action: "plan",
+      items: [{ item: inFullId, group }],
+    });
+    await expect(groupHere).toContainText(group);
+  }
   // A new record in the form: its draft holds what an earlier release knows,
   // which refuses any other. Where it goes is there again all the same.
   const draftSent = (title) =>

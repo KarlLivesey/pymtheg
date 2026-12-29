@@ -775,10 +775,11 @@ Open a planning record and choose **Copy record ID** to use its full ID
 with `pymtheg plan item`. If clipboard access is unavailable, Studio selects
 the ID for manual copying.
 
-If a decision's wording changed after it was settled, choose **Edit planning
-record** and **Compare decision wording**. Review the changed fields, choose
-**Set status to accepted**, then **Save planning record** to confirm.
-Save any further wording edits before accepting them.
+If a decision's wording changed after it was settled, its page shows what it said
+then and now. Choose **Accept it again** or **Put the old words back**.
+When a part of a design that a record needs changes, the record's page names it:
+choose **Look at the change**, then **It still fits**. For one that is gone it shows
+what may have taken its place.
 
 In **Plan**, **Versions** shows the open version by its groups, what comes next in
 the order it can be built, and under **Before it is finished** what still stands in

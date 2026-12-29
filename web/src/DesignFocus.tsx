@@ -18,6 +18,7 @@ import {
   type RecordAction,
 } from "./useGraphEditor";
 import { FunctionDesignSummary } from "./FunctionDesign";
+import { beginEdit, editOf } from "./plan/edit-drafts";
 import type { Stop } from "./design-position";
 
 type Follow = (id: string) => void;
@@ -252,14 +253,17 @@ export function DesignFocusView({
                 Add function
               </button>
             )}
-            {/* Edit and Change parent pass only identity and kind. The editor
-                checks both at its own revision, so a card refresh need not
-                interrupt a keyboard activation. Calls use the card's data. */}
+            {/* Edit and Change parent go to its page, where that field is open
+                already: a card read again need not interrupt them. Calls use
+                the card's data. */}
             <button
               className={
                 showAddFunction ? "button secondary" : "button primary"
               }
-              onClick={() => open({ id, kind, action: "edit" })}
+              onClick={() => {
+                beginEdit(editOf(id, "title"), record.title);
+                open({ id });
+              }}
             >
               Edit {kind}
             </button>
@@ -279,9 +283,10 @@ export function DesignFocusView({
                 </button>
                 <button
                   className="button secondary"
-                  onClick={() =>
-                    open({ id, kind, action: "edit", focus: "parent" })
-                  }
+                  onClick={() => {
+                    beginEdit(editOf(id, "parent"), record.parent?.id ?? "");
+                    open({ id });
+                  }}
                 >
                   {record.parent ? "Change parent" : "Set parent"}
                 </button>
