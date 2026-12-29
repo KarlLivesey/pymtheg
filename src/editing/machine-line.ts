@@ -10,6 +10,7 @@ import type { Span } from "../shared/identity.js";
 import { lineOf } from "../shared/lines.js";
 import { copyWith, isName, newFindings, noName } from "./design-copy.js";
 import type { StepEdit } from "./flow-step.js";
+import { placesIn, type Place } from "./places.js";
 import type { SourceChange } from "./source-edit.js";
 
 export const machineLineSchema = z.discriminatedUnion("kind", [
@@ -45,14 +46,10 @@ export const leftToChange = (
         ),
     );
 
-function sourceOf(
-  line: Exclude<MachineLine, { kind: "change" }>,
-  /** What stands in an event in which nothing changes yet. */
-  nothing: string,
-): string {
+function sourceOf(line: Exclude<MachineLine, { kind: "change" }>): string {
   const { kind, name } = line;
   if (kind === "event")
-    return `event ${name} when ${open("When can this happen?")} {${nothing}}`;
+    return `event ${name} when ${open("When can this happen?")} {\n}`;
   if (kind === "invariant")
     return `invariant ${name} = ${open("What must always hold?")};`;
   if (!line.range) return `state ${name}: Bool = false;`;
@@ -73,32 +70,6 @@ const isRead = (file: string, name: string): boolean => {
 };
 
 const isNumber = (end: string) => /^-?\d{1,15}$/.test(end);
-
-/** Where one more line goes, and how lines are written there: nothing else of
- * the text is another one after it. */
-function placesIn(text: string) {
-  const newLine = text.includes("\r\n") ? "\r\n" : "\n";
-  /** What stands before it in its line, if that is only space. */
-  const indentAt = (at: number): string | undefined =>
-    /(?:^|\n)([ \t]*)$/.exec(text.slice(0, at))?.[1];
-  /** As the last thing before the bracket that ends at `end`. */
-  const beforeEnd = (end: number, indent: string, line: string) => {
-    const at = end - 1,
-      own = indentAt(at);
-    return own === undefined
-      ? { at, put: `${/\s/.test(text[at - 1]!) ? "" : " "}${line} ` }
-      : { at: at - own.length, put: indent + line + newLine };
-  };
-  /** After what ends at `end`. A note at the end of that line stays there. */
-  const after = (end: number, indent: string, line: string) => {
-    const rest = /^[ \t]*(\/\/[^\r\n]*)?(?=\r?\n)/.exec(text.slice(end));
-    return rest
-      ? { at: end + rest[0].length, put: newLine + indent + line }
-      : { at: end, put: ` ${line}` };
-  };
-  return { newLine, indentAt, beforeEnd, after };
-}
-const step = "  ";
 
 /** What was said of a new line that is not right. */
 export type LinePart = "name" | "min" | "max";
@@ -126,11 +97,17 @@ export function addLine(
   if (!source || !machine) return refuse("No machine stands here.");
   if (source.recovered)
     return refuse("A part of this design cannot be read yet. Mend that first.");
-  const { newLine, indentAt, beforeEnd, after } = placesIn(source.text),
-    around = indentAt(machine.span.start) ?? "";
-  const putIn = ({ at, put }: { at: number; put: string }): SourceChange => ({
-    span: { file: source.file, start: at, end: at },
-    before: "",
+  const { lineIndent, indentAt } = placesIn(source.text),
+    around = lineIndent(machine.span.start),
+    // One of its own lines shows how it is set in.
+    shown = [...machine.states, ...machine.events, ...machine.invariants]
+      .map(({ span }) => indentAt(span.start))
+      .find((one) => one !== undefined && one.length > around.length),
+    step = shown?.slice(around.length) ?? "  ",
+    places = placesIn(source.text, step);
+  const putIn = ({ start, end, put }: Place): SourceChange => ({
+    span: { file: source.file, start, end },
+    before: source.text.slice(start, end),
     text: put,
   });
   if (line.kind === "change") {
@@ -138,12 +115,11 @@ export function addLine(
     if (!event || !leftToChange(machine, event).includes(name))
       return refuse(`${name} cannot be changed here.`);
     const last = event.updates.at(-1),
-      own = indentAt(event.span.start) ?? around + step,
       indent =
         (last && indentAt(last.span.start)) ??
-        own + (own.slice(around.length) || step);
+        lineIndent(event.span.start) + step;
     const change = `${name} = ${open(`What does ${name} become?`)};`;
-    return { edits: [putIn(beforeEnd(event.span.end, indent, change))] };
+    return { edits: [putIn(places.beforeEnd(event.span.end, indent, change))] };
   }
   if (!isName(source.file, name)) return refuse(noName, "name");
   const { params = [], states, events, invariants, liveness = [] } = machine,
@@ -174,11 +150,8 @@ export function addLine(
     beside = last ?? [...events, ...invariants, ...liveness][0],
     indent = (beside && indentAt(beside.span.start)) ?? around + step,
     end = (last ?? machine).span.end,
-    isOnOneLine = !source.text
-      .slice(machine.span.start, machine.span.end)
-      .includes("\n");
-  const more = sourceOf(line, isOnOneLine ? " " : newLine + indent),
-    edits = [putIn((last ? after : beforeEnd)(end, indent, more))],
+    put = last ? places.after : places.beforeEnd,
+    edits = [putIn(put(end, indent, sourceOf(line)))],
     copy = copyWith(ir, source, edits);
   if (copy.unread)
     return refuse(

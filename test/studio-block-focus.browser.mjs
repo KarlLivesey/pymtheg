@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.ts";
-import { formatSource } from "../dist/language/format.js";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
@@ -14,7 +13,7 @@ let app, browser;
 try {
   await writeFile(
     join(root, "main.pym"),
-    'flow main() -> Unit {\n unknown "first";\n unknown "second";\n unknown "third";\n return unit;\n}',
+    'flow main() -> Unit {\n unknown "first";\n unknown "second";\n unknown "third";\n return unit;\n}\r\nflow later(n: Nat) -> Unit { let kept = n; }\r\n',
   );
   app = await startStudio({ path: root });
   browser = await browserType().launch({
@@ -60,7 +59,10 @@ try {
   const next = blocks.locator(".step-row").first();
   await expect(next).toContainText("first");
   await expect(next).toBeFocused();
-  await blocks.getByText("Add a step at the end", { exact: true }).click();
+  await blocks
+    .getByText("Add a step at the end", { exact: true })
+    .first()
+    .click();
   const add = blocks.getByRole("button", {
     name: "Leave it open for now",
     exact: true,
@@ -80,9 +82,20 @@ try {
   const written = await readFile(join(root, "main.pym"), "utf8");
   assert.equal(
     written,
-    formatSource("main.pym", written),
-    "Block edits save canonical formatted source",
+    'flow main() -> Unit {\n unknown "first";\n unknown "third";\n unknown "What should happen here?";\n return unit;\n}\r\nflow later(n: Nat) -> Unit { let kept = n; }\r\n',
+    "Every edit is written as the lines around it",
   );
+  // One more edit taken back, after one was elsewhere: the text is the one on
+  // disk again, also its line ends, of which it has both kinds.
+  await add.click();
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeVisible();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await expect(page.locator(".cm-content")).toHaveCount(0);
+  await page.getByRole("link", { name: "Designs", exact: true }).click();
+  await blocks.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(save).toHaveCount(0);
+  // A name is asked of the server: what one writes meanwhile is newer.
   let release, started;
   const held = new Promise((resolve) => {
     release = resolve;
@@ -90,22 +103,22 @@ try {
   const requested = new Promise((resolve) => {
     started = resolve;
   });
-  await page.route("**/api/format", async (route) => {
+  await page.route("**/api/step", async (route) => {
     started();
     await held;
     await route.continue();
   });
-  const formattedResponse = page.waitForResponse((r) =>
-    r.url().endsWith("/api/format"),
-  );
-  await add.click();
+  const answered = page.waitForResponse((r) => r.url().endsWith("/api/step"));
+  await blocks.locator(".step-row").filter({ hasText: "as kept" }).click();
+  await blocks.getByLabel("Kept as", { exact: true }).fill("other");
+  await blocks.getByLabel("Kept as", { exact: true }).press("Enter");
   await requested;
   await editAs(page, "Text");
   const editor = page.locator(".cm-content");
   await editor.fill(written + "// newer manual edit");
   release();
-  await formattedResponse;
-  await page.unroute("**/api/format");
+  await answered;
+  await page.unroute("**/api/step");
   await expect(editor).toContainText("// newer manual edit");
   await editAs(page, "Steps");
   await expect(editor).toContainText("// newer manual edit");

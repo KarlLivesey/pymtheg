@@ -12,6 +12,7 @@ import { api } from "./api";
 import { rangesIn } from "../../src/studio/range-data";
 import type { BlockCards, BlockEditorProps } from "./BlockEditorContext";
 import {
+  placeOf,
   useBlockEditorFocus,
   type FocusTarget,
   type PendingFocus,
@@ -49,6 +50,7 @@ function goToRange(blocks: HTMLElement, key: string) {
   return true;
 }
 
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function BlockEditor(props: BlockEditorProps) {
   const [document, setDocument] = useState<BlockDocument | null>(null);
   const docRef = useRef(document);
@@ -295,37 +297,23 @@ export function BlockEditor(props: BlockEditorProps) {
       props.onChange(next.text);
       setError("");
     } catch (e) {
-      setError(String(e));
+      setError(messageOf(e));
     }
   }
   async function structure(
     make: (doc: BlockDocument) => string | Promise<string | null>,
     target?: FocusTarget,
-    format = true,
+    signal?: AbortSignal,
   ) {
     const doc = docRef.current;
     if (!doc || !editable || structureActive.current) return;
     structureActive.current = true;
     setStructuring(true);
-    const trigger = window.document.activeElement;
+    const trigger = window.document.activeElement,
+      asked = trigger?.closest("[role=group], li.step");
     try {
-      const proposed = await make(doc);
-      if (proposed === null) return;
-      const formatted = format
-        ? await api("format", {
-            file: props.file,
-            text: proposed,
-          })
-        : { text: proposed };
-      if (
-        !formatted ||
-        typeof formatted !== "object" ||
-        !("text" in formatted) ||
-        typeof formatted.text !== "string"
-      )
-        throw Error(
-          "The source formatter did not return source. No changes were applied.",
-        );
+      const text = await make(doc);
+      if (text === null || signal?.aborted) return;
       if (!mounted.current) return;
       if (
         latest.current.file !== props.file ||
@@ -336,25 +324,34 @@ export function BlockEditor(props: BlockEditorProps) {
         );
         return;
       }
-      const text = formatted.text;
-      pendingFocus.current = {
-        file: props.file,
-        text,
-        before: doc.text,
-        trigger,
-        target: target ?? {
-          blockId:
-            (trigger?.closest("[data-block-id]") as HTMLElement | null)?.dataset
-              .blockId ?? "",
-        },
-      };
+      const edit = { file: props.file, text, before: doc.text };
+      // Who has gone on meanwhile stays where they are.
+      const active = window.document.activeElement;
+      const hasGone =
+        !!active &&
+        active !== window.document.body &&
+        active !== trigger &&
+        !asked?.contains(active);
+      const stay =
+        hasGone && root.current ? placeOf(root.current, active) : null;
+      pendingFocus.current = !hasGone
+        ? {
+            ...edit,
+            trigger,
+            target: target ?? {
+              blockId:
+                (trigger?.closest("[data-block-id]") as HTMLElement | null)
+                  ?.dataset.blockId ?? "",
+            },
+          }
+        : stay && { ...edit, trigger: active, target: stay };
       docRef.current = null;
       props.onChange(text);
       setError("");
       props.onCheck();
       return true;
     } catch (e) {
-      setError(String(e));
+      if (!signal?.aborted) setError(messageOf(e));
     } finally {
       structureActive.current = false;
       setStructuring(false);

@@ -15,15 +15,13 @@ export async function changed(
   { start, end }: BlockRange,
   to: { name: string } | { call: string } | { line: MachineLine },
   onRefused: (why: string, part?: LinePart) => void,
+  signal?: AbortSignal,
 ): Promise<string | null> {
-  const done = (await api("step", {
-    runId,
-    file,
-    text,
-    start,
-    end,
-    ...to,
-  })) as { text: string } | { refused: string; part?: LinePart };
+  const done = (await api(
+    "step",
+    { runId, file, text, start, end, ...to },
+    signal,
+  )) as { text: string } | { refused: string; part?: LinePart };
   if ("text" in done) return done.text;
   onRefused(done.refused, done.part);
   return null;
