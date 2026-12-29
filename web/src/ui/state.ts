@@ -27,6 +27,7 @@ const shown = (
 
 /** What a design says of itself only by being one. */
 const fromDesign = shown("unchecked", "from a design");
+const notChecked = shown("unchecked", "not checked");
 
 const states: Record<string, ShownState> = {
   // A record's own status, or the one its linked code gives it.
@@ -40,7 +41,7 @@ const states: Record<string, ShownState> = {
   superseded: shown("dropped", "superseded"),
   unverified: shown("unchecked", "not checked", "look"),
   // A section of an imported document: its text is kept, nothing is claimed.
-  "retained-unverified": shown("unchecked", "not checked"),
+  "retained-unverified": notChecked,
   // How a design's records come in: nothing is said of how they stand.
   unspecified: fromDesign,
   "imported-contract": fromDesign,
@@ -79,6 +80,20 @@ const isSaidAs = (state: string) => {
   const { word } = shownState(state);
   return (other: string) => shownState(other).word === word;
 };
+/** How a design's record stands. A state that it gives itself is its own word:
+ * nobody has said or checked it here. */
+export function shownDesignState(state: string): ShownState {
+  const own = shownState(state);
+  return own === fromDesign || own === notChecked
+    ? own
+    : shown("unchecked", `${own.word}, it says`);
+}
+/** How any record stands: one of the plan, or one of a design. */
+export const shownRecordState = (id: string, state: string, kind?: string) =>
+  id.startsWith("plan:")
+    ? shownItemState(state, kind)
+    : shownDesignState(state);
+
 /** Every state that is said with the word of this one: those known here, and
  * those `there`, however they are written. */
 export const alikeStates = (state: string, there: readonly string[]) =>
