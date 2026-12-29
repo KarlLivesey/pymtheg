@@ -48,8 +48,8 @@
   color: var(--ink-2);
   cursor: default;
 }
-.menu-list [aria-checked="true"]::after {
-  content: " ✓" / "";
+.menu-list .tick-sign {
+  margin-left: var(--space-2);
 }
 .menu-keyed {
   display: flex;

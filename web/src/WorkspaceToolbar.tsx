@@ -291,7 +291,21 @@ export function WorkspaceToolbar({
               onClick={() => onRun()}
               disabled={!file || !connected}
             >
-              Check <kbd aria-hidden="true">{withMod("⏎")}</kbd>
+              Check{" "}
+              <kbd aria-hidden="true">
+                {withMod("")}
+                {/* Drawn, as not every font has it. */}
+                <svg
+                  viewBox="0 0 12 12"
+                  width="12"
+                  height="12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                >
+                  <path d="M10 2.5v4H2.5M5 4L2.5 6.5 5 9" />
+                </svg>
+              </kbd>
             </button>
           )}
         </div>

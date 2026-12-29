@@ -82,7 +82,7 @@ export function PlanTools({
       enterKeyHint="search"
       aria-keyshortcuts="ArrowDown Enter"
       aria-label="Search architecture"
-      placeholder="Filter  /"
+      placeholder={phone ? "Filter" : "Filter  /"}
       value={query}
       onKeyDown={onSearchKey}
       onChange={(event) => onFilter({ query: event.target.value })}

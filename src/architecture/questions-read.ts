@@ -75,6 +75,8 @@ export interface Resting {
   record: string;
   title: string;
   state: string;
+  /** It cannot go on before whoever reads the question has answered it. */
+  waitsForYou?: true;
 }
 export interface QuestionDetail {
   question: string;
@@ -814,6 +816,14 @@ export async function readQuestion(
       settledBy,
     } = question;
     const turns = turnsOf(asked, answers);
+    const isYourTurn =
+      !!you && waitsFor !== null && isYours(waitsFor, question.speaker, you);
+    // Each of them, before the first are taken of it.
+    const held =
+      question.isInPlan && waitsFor !== null && !answer
+        ? heldUpBy(now)(id)
+        : [];
+    const rests = restingOn(now, question);
     const first = (ids: readonly string[]) => ({
       total: ids.length,
       records: resting(now, ids.slice(0, listed)),
@@ -831,9 +841,7 @@ export async function readQuestion(
         : {}),
       stands,
       ...(waitsFor === null ? {} : { waitsFor }),
-      ...(you && waitsFor !== null && isYours(waitsFor, question.speaker, you)
-        ? { waitsForYou: true as const }
-        : {}),
+      ...(isYourTurn ? { waitsForYou: true as const } : {}),
       ...(question.askedBack ? { askedBack: true as const } : {}),
       ...(you
         ? {
@@ -868,8 +876,15 @@ export async function readQuestion(
       ...(answer ? { answer } : {}),
       holdsUp: !question.isInPlan
         ? { total: answer ? 0 : question.owner!.copy.holdsUp, records: [] }
-        : first(waitsFor !== null && !answer ? heldUpBy(now)(id) : []),
-      rests: first(restingOn(now, question)),
+        : first(held),
+      rests: {
+        total: rests.length,
+        records: first(rests).records.map((one) =>
+          isYourTurn && held.includes(one.record)
+            ? { ...one, waitsForYou: true as const }
+            : one,
+        ),
+      },
       turns: numbered.slice(offset, offset + limit),
       turnsTotal: answers.length,
       nextOffset: offset + limit < answers.length ? offset + limit : null,

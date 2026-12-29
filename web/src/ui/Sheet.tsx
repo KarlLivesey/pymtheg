@@ -5,6 +5,7 @@ import { useContext, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { SlotsContext } from "../Slots";
 import { Dots } from "./Dots";
+import { Tick } from "./Tick";
 import type { MenuAction } from "./Menu";
 import { useModal } from "./useModal";
 import "./sheet.css";
@@ -104,6 +105,7 @@ export function ActionGroup({
           }}
         >
           {item.label}
+          {item.isChosen && <Tick />}
           {item.reason && (
             <small className={item.isReasonSaid ? "sr-only" : ""}>
               {item.reason}

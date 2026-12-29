@@ -317,9 +317,12 @@ try {
   // A code kind keeps only design statuses; built comes from code links.
   await kindOf.selectOption("function");
   await expect(page.getByText(/^Changed the kind of /)).toBeVisible();
-  const statuses = onPage.getByRole("menuitem");
+  const statuses = onPage.getByRole("menuitemradio");
   await onPage.getByRole("button", { name: "Change status" }).click();
-  await expect(statuses).toHaveText(["✓ proposed", "accepted", "superseded"]);
+  await expect(statuses).toHaveText(["proposed", "accepted", "superseded"]);
+  await expect(statuses.and(page.locator("[aria-checked=true]"))).toHaveText([
+    "proposed",
+  ]);
   await page.keyboard.press("Escape");
   await kindOf.selectOption("data-store");
   await expect(kindOf).toHaveValue("data-store");

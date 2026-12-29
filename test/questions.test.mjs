@@ -258,6 +258,19 @@ test("a question is asked, answered, talked about and taken back", async () => {
       [1, "Q2", 1],
     );
     assert.equal((await listQuestions({ ...at, you: claude })).waitsForYou, 0);
+    // Of those it is about, the one that cannot go on waits for Sam alone.
+    const waiting = async (you) =>
+      (await readQuestion({ ...at, question: "Q2", you })).rests.records.map(
+        ({ record, waitsForYou }) => [record, !!waitsForYou],
+      );
+    for (const [you, isHeld] of [
+      [sam, true],
+      [claude, false],
+    ])
+      assert.deepEqual((await waiting(you)).sort(), [
+        ["B", false],
+        ["N8", isHeld],
+      ]);
     await assert.rejects(answer("Q2", sam, { choice: "a" }, { seen: 1 }), {
       code: "conflict",
     });
