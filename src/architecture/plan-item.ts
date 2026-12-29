@@ -652,7 +652,7 @@ export async function savePlanItem(
         : null;
       const retained = {
         path: sourceContractsPath,
-        text: json(retainSourceCatalogue(previous, captured)),
+        text: json(retainSourceCatalogue(previous, captured, capturedTargets)),
       };
       if (oldDocument)
         documents.splice(documents.indexOf(oldDocument), 1, retained);

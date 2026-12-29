@@ -211,10 +211,33 @@ export function sourceExpectationHash(entry: SourceContract) {
   return hash(entry.declarationHash + "|" + entry.modelStatus);
 }
 
+/** Of a catalogue only these components, with all that they rest on. */
+function contractsOf(
+  catalogue: SourceCatalogue,
+  targets: readonly string[],
+): SourceCatalogue {
+  const kept = sourceExpectations(catalogue, targets);
+  const entries = catalogue.entries.filter(({ id }) => Object.hasOwn(kept, id));
+  const files = new Set([".", ...entries.map(({ file }) => file)]);
+  return {
+    ...catalogue,
+    entries,
+    dependencies: catalogue.dependencies.filter(
+      ({ from, to }) => Object.hasOwn(kept, from) && Object.hasOwn(kept, to),
+    ),
+    incompleteFiles: catalogue.incompleteFiles.filter((f) => files.has(f)),
+    diagnostics: catalogue.diagnostics.filter(({ file }) => files.has(file)),
+  };
+}
+
+/** What is stored of the components that records are connected with: these
+ * `targets` as they are now, beside what was stored before. */
 export function retainSourceCatalogue(
   previous: SourceCatalogue | null,
-  current: SourceCatalogue,
+  captured: SourceCatalogue,
+  targets: readonly string[],
 ): SourceCatalogue {
+  const current = contractsOf(captured, targets);
   const entries = new Map((previous?.entries ?? []).map((e) => [e.id, e]));
   for (const entry of current.entries) entries.set(entry.id, entry);
   const updated = new Set(current.entries.map((e) => e.id));

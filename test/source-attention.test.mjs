@@ -83,6 +83,30 @@ test("source changes, deletions and parse failures each ask for the right attent
         ),
         [],
       );
+      // Of the designs only what is connected is stored, with what it rests on.
+      const { entries, history } = JSON.parse(
+        (
+          await architectureDocument(
+            service.architecture,
+            revision,
+            ".pymtheg-source-contracts.json",
+          )
+        ).text,
+      );
+      const connected = [
+        "broken.pym#broken",
+        "changed.pym#changed",
+        "deleted.pym#gone",
+        "pay.pym#refund",
+        "quiet.pym#quiet",
+        "types.pym#Money",
+        "uses.pym#use",
+      ];
+      for (const stored of [entries, history])
+        assert.deepEqual(
+          [...new Set(stored.map(({ id }) => id.slice(7)))].sort(),
+          connected,
+        );
       // The work page finds the records linked to a source by their edges
       // to one (`edgesWithTargetPrefix`, from the rows' view): the edges
       // `edges()` holds to a source, in its order.
