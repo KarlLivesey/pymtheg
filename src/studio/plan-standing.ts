@@ -22,6 +22,12 @@ import type { AttentionCauses } from "../shared/plan-list.js";
 import { openWork } from "../architecture/plan-next.js";
 import type { PlanItem } from "../architecture/schema.js";
 import { shownStates } from "../architecture/plan-shown-state.js";
+import {
+  attempts,
+  pausing,
+  PlanMoved,
+  unsaved,
+} from "../architecture/plan-pieces.js";
 import { withPlan } from "../architecture/plan-snapshot.js";
 import {
   affectedSince,
@@ -100,6 +106,9 @@ export interface PlanStanding {
   grouped: string | undefined;
   /** What the map was laid from (plan-map.ts). */
   laid: string | undefined;
+  /** The records judged since it was last looked up where their code is
+   * (plan-folder.ts); null for all of them. */
+  unplaced: Set<string> | null;
   /** How far the open version was then. */
   progress: ProgressCounts;
   /** What needs attention, in `temp.wrong` (service-plan-list.ts): what it was
@@ -150,6 +159,8 @@ export function createPlanStanding(
      CREATE TEMP TABLE code_issues (place INTEGER PRIMARY KEY, id TEXT NOT NULL, issue TEXT NOT NULL);
      CREATE INDEX temp.code_issues_id ON code_issues (id);
      CREATE TEMP TABLE progressed (item TEXT PRIMARY KEY, state TEXT NOT NULL) WITHOUT ROWID;
+     CREATE TEMP TABLE code_at (path TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (path, id)) WITHOUT ROWID;
+     CREATE INDEX temp.code_at_id ON code_at (id);
      CREATE TEMP TABLE ordered (place INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, waits_for TEXT NOT NULL, waits INTEGER NOT NULL, awaited INTEGER NOT NULL, work TEXT NOT NULL, asks TEXT NOT NULL);`,
   );
   return {
@@ -165,6 +176,7 @@ export function createPlanStanding(
     ordered: undefined,
     grouped: undefined,
     laid: undefined,
+    unplaced: null,
     progress: emptyCounts(),
     wrong: undefined,
     designs: keepDesignIssues(store.db),
@@ -172,14 +184,6 @@ export function createPlanStanding(
     comparison: undefined,
   };
 }
-
-/** The plan was saved while it was read. */
-class PlanMoved extends Error {}
-/** How often a reading begins again because of that. */
-const attempts = 4;
-/** How long the plan is read before a save may have it: a reader keeps a
- * writer waiting, and the writer the whole server. */
-const pieceMs = 15;
 
 /** Runs `use` with the states brought up to date, all of it from one state of
  * the plan. No transaction is held for long, and none across an await: a
@@ -222,19 +226,12 @@ export async function withStanding<T>(
 
 /** The plan and its code, read in one transaction, which `pause` ends and
  * begins again once it has lasted a moment. */
-function read<T>(
+export function read<T>(
   { root, store: { db }, same }: PlanStanding,
   signal: AbortSignal,
   use: (plan: PlanReading, code: PlanCode, pause: () => void) => T,
 ) {
-  let since = performance.now();
-  const pause = () => {
-    if (!same || performance.now() - since < pieceMs) return;
-    db.exec("COMMIT");
-    db.exec("BEGIN");
-    if (!same()) throw new PlanMoved();
-    since = performance.now();
-  };
+  const pause = pausing(db, same);
   return withPlan(
     { root, storedGraph: true, designLoaded: true, orEmpty: true, signal },
     false,
@@ -316,12 +313,14 @@ async function judge(standing: PlanStanding, signal: AbortSignal) {
       earlier?.revision !== now.revision
     )
       standing.mark = randomUUID();
+    if (!touched) standing.unplaced = null;
+    else for (const id of touched) standing.unplaced?.add(id);
     standing.judged = now;
     standing.again = touched ? [...touched].sort() : null;
   });
 }
 type Facts = Pick<PlanItem, "id" | "kind" | "status">;
-const pageRows = 256;
+export const pageRows = 256;
 function* copiedFacts(db: Database) {
   const page = db.prepare(
     `SELECT place, id, kind, status FROM temp.facts WHERE place > ? ORDER BY place LIMIT ${pageRows}`,
@@ -515,13 +514,6 @@ export const remarksOf = (
     return remarks;
   });
 
-/** Tells whether nobody has saved anything since. */
-function unsaved(db: Database): () => boolean {
-  const version = db.prepare("PRAGMA data_version");
-  const saves = () => Number(version.get()!.data_version);
-  const before = saves();
-  return () => saves() === before;
-}
 const lookAgainMs = 10_000;
 /** Brings `temp.trouble` up to date: what today's code says is wrong with each
  * record. A check that fails is said (`checked.failed`), not taken for a clean
@@ -558,8 +550,12 @@ export async function checkStanding(standing: PlanStanding, first: boolean) {
     failed = error instanceof Error ? error.message : String(error);
   }
   const { db } = store;
-  db.exec("DELETE FROM temp.trouble; DELETE FROM temp.code_issues");
-  const found = (failed ?? "") + keepIssues(db, issues);
+  const found =
+    (failed ?? "") +
+    atOnce(db, () => {
+      db.exec("DELETE FROM temp.trouble; DELETE FROM temp.code_issues");
+      return keepIssues(db, issues);
+    });
   standing.checked = {
     // One that failed is made again.
     key: failed ? null : key,
@@ -614,9 +610,11 @@ async function checkSaved(
     .prepare(`SELECT issue FROM temp.code_issues ${some} ORDER BY id, place`)
     .all(list)
     .map((row) => String(row.issue));
-  db.prepare(`DELETE FROM temp.code_issues ${some}`).run(list);
-  db.prepare(`DELETE FROM temp.trouble ${some}`).run(list);
-  keepIssues(db, issues);
+  atOnce(db, () => {
+    db.prepare(`DELETE FROM temp.code_issues ${some}`).run(list);
+    db.prepare(`DELETE FROM temp.trouble ${some}`).run(list);
+    keepIssues(db, issues);
+  });
   const after = db
     .prepare(`SELECT issue FROM temp.code_issues ${some} ORDER BY id, place`)
     .all(list)
@@ -634,6 +632,39 @@ async function checkSaved(
             .digest("hex"),
   };
   return true;
+}
+/** Writes to the temporary tables as one: each write by itself ends with a walk
+ * over all of them that is in memory. */
+function atOnce<T>(db: Database, write: () => T): T {
+  if (db.isTransaction) return write();
+  db.exec("BEGIN");
+  try {
+    const written = write();
+    db.exec("COMMIT");
+    return written;
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw error;
+  }
+}
+/** The same for rows that come while the plan is read: a page of them at a
+ * time, as a transaction that is open for all of the reading would keep a save
+ * waiting for its end. */
+export function pagedWrites(db: Database) {
+  let rows: (() => void)[] = [];
+  const write = () => {
+    atOnce(db, () => {
+      for (const row of rows) row();
+    });
+    rows = [];
+  };
+  return {
+    add: (row: () => void) => {
+      if (rows.push(row) === pageRows) write();
+    },
+    /** Writes those that are left. */
+    end: write,
+  };
 }
 /** Adds these to what is known to be wrong, and says all of it in short. */
 function keepIssues(db: Database, issues: readonly WorkIssue[]) {

@@ -6,6 +6,8 @@ import "../shared/quiet-warnings.js";
 import { RequestError } from "../shared/request-error.js";
 import { parentPort, threadId, workerData } from "node:worker_threads";
 import { openGraph } from "../architecture/code-links-graph.js";
+import { fileIdentity } from "../architecture/store.js";
+import { storagePath } from "../storage/local.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import { mayUse } from "../graph/may-use.js";
@@ -25,6 +27,7 @@ import {
   folderNodes,
   type FolderNodes,
 } from "./code-graph-folders.js";
+import { codeOfFolder } from "./code-graph-folder-page.js";
 import { fileTies, folderTies } from "./code-graph-ties.js";
 import { nodeDetail, searchNodes, symbolSource } from "./code-graph-detail.js";
 import {
@@ -45,6 +48,10 @@ type Answer = FolderPage | { result: unknown; file: FileView | null };
 interface WorkerState {
   root: string;
   store: SqliteGraphStore | null;
+  /** Which file that is: an index can be removed and made anew. */
+  opened: string | null;
+  /** How many files that were: another counts its versions from the start. */
+  files: number;
   version: number | null;
   answers: Map<string, Answer>;
   locations: FocusLocations;
@@ -54,6 +61,8 @@ const ANSWERS = 64;
 const state: WorkerState = {
   root: (workerData as { root: string }).root,
   store: null,
+  opened: null,
+  files: 0,
   version: null,
   answers: new Map(),
   locations: new Map(),
@@ -84,6 +93,8 @@ function read(
       );
     case "file-ties":
       return fileTies(store, request.path, state.source);
+    case "folder-page":
+      return codeOfFolder(store, request);
     case "folder-ties":
       return folderTies(store, request.path);
     case "source":
@@ -129,6 +140,14 @@ function answer(
   request: CodeGraphRequest,
   check: () => void,
 ): unknown {
+  const there = fileIdentity(storagePath(state.root, "graph"));
+  if (state.store && state.opened !== there) {
+    graphStore.close(state.store);
+    state.store = null;
+    state.version = null;
+  }
+  if (state.opened !== there) state.files++;
+  state.opened = there;
   try {
     state.store ??= openGraph(state.root);
   } catch (error) {
@@ -207,7 +226,7 @@ function folderAnswer(
     return { ...value, snapshot: null };
   if (links) page.links = links;
   if (!cached) remember(state, key, page);
-  return { ...value, snapshot: `${threadId}:${version}` };
+  return { ...value, snapshot: `${threadId}:${state.files}:${version}` };
 }
 
 function answerForVersion(

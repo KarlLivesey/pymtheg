@@ -27,8 +27,9 @@
  * ownership is worked out a file at a time, never with the whole graph.
  * Symbol owners and the pairs found live in temporary tables, and the lists
  * are paged, so drift holds no pair in memory. */
+import type { DatabaseSync as Database } from "node:sqlite";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
-import { withPlan } from "./plan-versions-store.js";
+import { withPlanInPieces } from "./plan-pieces.js";
 import { planVersionsSchema, PlanVersionError } from "./plan-versions.js";
 import { answeredMembers, dispatchedFrom } from "../graph/command-possible.js";
 import * as graphStore from "../graph/store.js";
@@ -178,6 +179,30 @@ const targets = (link: GraphLink) =>
       ? [link.targetId]
       : link.candidates.map((c) => c.id);
 
+/** The symbols of all of these, with a pause before each record's. */
+function* inPieces(
+  linked: readonly { symbols: readonly GraphSymbol[] }[],
+  pause: () => void,
+) {
+  for (const { symbols } of linked) {
+    pause();
+    yield* symbols;
+  }
+}
+/** The planned connections as they were copied. */
+function* plannedCopies(db: Database) {
+  const page = db.prepare(
+    "SELECT place, a, b, kind FROM temp.drift_planned WHERE place > ? ORDER BY place LIMIT 256",
+  );
+  for (let after = 0; ; ) {
+    const rows = page.all(after);
+    for (const { a, b, kind } of rows)
+      yield { from: String(a), to: String(b), kind: String(kind) };
+    if (rows.length < 256) return;
+    after = Number(rows.at(-1)!.place);
+  }
+}
+
 /** The most calls of records that drift keeps at once: some megabytes. */
 const CALLS_KEPT = 50_000;
 
@@ -201,7 +226,7 @@ export async function planDrift(
       "invalid-input",
       "offset must be a whole number from 0 and limit from 1 to 1000.",
     );
-  return withPlan(input, false, (store, snapshot, code) => {
+  return withPlanInPieces(input, (store, snapshot, code, pause) => {
     const result: PlanDrift = {
       schema: planVersionsSchema,
       revision: snapshot.revision,
@@ -233,6 +258,7 @@ export async function planDrift(
         // kinds: every kind shown; ab/ba: whether code runs a→b or b→a,
         // and the kinds it shows that way.
         "CREATE TEMP TABLE drift_pair (a TEXT NOT NULL, b TEXT NOT NULL, origin TEXT NOT NULL, other TEXT NOT NULL, via TEXT NOT NULL, kinds TEXT NOT NULL, ab TEXT, ba TEXT, planned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));" +
+        "CREATE TEMP TABLE drift_planned (place INTEGER PRIMARY KEY, a TEXT NOT NULL, b TEXT NOT NULL, kind TEXT NOT NULL);" +
         "CREATE TEMP TABLE drift_parent (record TEXT PRIMARY KEY, parent TEXT NOT NULL);" +
         "CREATE INDEX temp.drift_parent_parent ON drift_parent (parent);",
     );
@@ -273,16 +299,16 @@ export async function planDrift(
       // Each record's linked symbols, then what each owns, worked out a
       // file at a time (each file's symbols read once); both passes walk it.
       const linked: { record: string; symbols: GraphSymbol[] }[] = [];
-      for (const { record, links } of code.records())
+      for (const { record, links } of code.records()) {
+        pause();
         linked.push({ record, symbols: symbolsOf(links) });
-      const ownedOnce = ownedSymbolsOf(
-        graph,
-        linked.flatMap(({ symbols }) => symbols),
-      );
+      }
+      const ownedOnce = ownedSymbolsOf(graph, inPieces(linked, pause));
       const owned = (symbol: GraphSymbol) => ownedOnce.get(symbol.id)!;
       // Pass 1: each record's code. A symbol linked directly belongs to that
       // record first; members and nested symbols to the record that holds them.
       for (const { record, symbols } of linked) {
+        pause();
         if (!symbols.length) continue;
         // Read the kind once for ownership ranks and reuse it when
         // checking the direction of planned connections.
@@ -317,7 +343,8 @@ export async function planDrift(
       // Unresolved links are kept per record; each planned connection asks
       // whether one of them could be it.
       const addOpen = db.prepare("INSERT INTO drift_open VALUES (?, ?)");
-      for (const { record, symbols } of linked)
+      for (const { record, symbols } of linked) {
+        pause();
         for (const symbol of symbols)
           for (const source of owned(symbol)) {
             if (!ownersOf(source.id).includes(record)) continue;
@@ -398,6 +425,7 @@ export async function planDrift(
                 }
             }
           }
+      }
       // Planned connections between records that both have code.
       const coded = db.prepare(
         "SELECT uncertain, code_kind FROM drift_record WHERE record = ?",
@@ -518,18 +546,24 @@ export async function planDrift(
         }
         return undefined;
       };
-      // Each part's whole, so a part can be met through its siblings.
-      const addParent = db.prepare(
-        "INSERT INTO drift_parent VALUES (?, ?) ON CONFLICT DO NOTHING",
+      // Read once, to a copy that is gone through a page at a time: a query
+      // that is still open keeps the plan from being saved.
+      const copy = db.prepare(
+        "INSERT INTO drift_planned VALUES (NULL, ?, ?, ?)",
       );
       for (const { from, to, kind } of connectionsFromCode())
-        if (kind === "part-of") addParent.run(from, to);
+        copy.run(from, to, kind);
+      pause();
+      // Each part's whole, so a part can be met through its siblings.
+      db.exec(
+        "INSERT INTO drift_parent SELECT a, b FROM drift_planned WHERE kind = 'part-of' ORDER BY place ON CONFLICT DO NOTHING",
+      );
       const throughSibling = db.prepare(
         "SELECT 1 FROM drift_parent s JOIN drift_pair p ON (p.a = ? AND p.b = s.record) OR (p.b = ? AND p.a = s.record) WHERE s.parent = ? AND s.record <> ? LIMIT 1",
       );
-      // Every planned connection, a record's parent as "part-of", streamed
-      // from the plan's rows (or its document when they are behind).
-      for (const { from, to, kind } of connectionsFromCode()) {
+      // Every planned connection, a record's parent as "part-of".
+      for (const { from, to, kind } of plannedCopies(db)) {
+        pause();
         const fromCode = coded.get(from),
           toCode = to === from ? undefined : coded.get(to);
         if (!fromCode || !toCode) continue;
@@ -662,7 +696,7 @@ export async function planDrift(
       };
     } finally {
       db.exec(
-        "DROP TABLE IF EXISTS temp.drift_owner; DROP TABLE IF EXISTS temp.drift_record; DROP TABLE IF EXISTS temp.drift_open; DROP TABLE IF EXISTS temp.drift_pair; DROP TABLE IF EXISTS temp.drift_parent; DROP TABLE IF EXISTS temp.drift_seen; DROP TABLE IF EXISTS temp.drift_gap;",
+        "DROP TABLE IF EXISTS temp.drift_owner; DROP TABLE IF EXISTS temp.drift_record; DROP TABLE IF EXISTS temp.drift_open; DROP TABLE IF EXISTS temp.drift_pair; DROP TABLE IF EXISTS temp.drift_parent; DROP TABLE IF EXISTS temp.drift_planned; DROP TABLE IF EXISTS temp.drift_seen; DROP TABLE IF EXISTS temp.drift_gap;",
       );
     }
   });

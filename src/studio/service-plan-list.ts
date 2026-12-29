@@ -47,6 +47,7 @@ import {
   checkStanding,
   codeIssuesOf,
   orderStanding,
+  pagedWrites,
   standingOf,
   type PlanStanding,
 } from "./plan-standing.js";
@@ -108,6 +109,7 @@ const briefs: [kind: WorkIssue["kind"], brief: string][] = [
   ["changed-target", "a linked record changed"],
   ["moved-target", "a linked record moved"],
   ["retitled-target", "a linked record was renamed"],
+  ["dropped-target", "a linked record was dropped"],
   ["diverged-target", "two copies differ"],
   ["missing-evidence", "nobody says how it was tried"],
   ["unknown-evidence", "evidence names no version that is kept"],
@@ -758,16 +760,25 @@ async function findWrong(
   );
   const found = key + String(!!ask.withoutCheck);
   if (standing.wrong?.key !== found) {
+    // Whatever ends this before its end leaves nothing to answer from.
+    standing.wrong = undefined;
     db.exec(
       "CREATE TEMP TABLE IF NOT EXISTS wrong (place INTEGER PRIMARY KEY, id TEXT NOT NULL, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS temp.wrong_id ON wrong (id); DELETE FROM temp.wrong;",
     );
     const keep = db.prepare("INSERT INTO temp.wrong VALUES (NULL, ?, ?, ?, ?)");
     const keepCause = causesKeeper(db);
+    const { add, end } = pagedWrites(db);
     const withoutCheck = ask.withoutCheck
-      ? keepUnsaid(issues, (id) => keep.run(id, briefs.at(-1)![1], 0, 0))
-      : keepWrong(issues, keepCause, ({ id, brief }, more, drift) =>
-          keep.run(id, brief, more, Number(drift)),
+      ? keepUnsaid(issues, (id) =>
+          add(() => keep.run(id, briefs.at(-1)![1], 0, 0)),
+        )
+      : keepWrong(
+          issues,
+          (...cause) => add(() => keepCause(...cause)),
+          ({ id, brief }, more, drift) =>
+            add(() => keep.run(id, brief, more, Number(drift))),
         );
+    end();
     standing.wrong = { from, key: found, withoutCheck, designs };
   } else
     standing.wrong = { ...standing.wrong, from, designs, causes: undefined };

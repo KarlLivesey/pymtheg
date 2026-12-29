@@ -48,7 +48,7 @@ export interface OpenLink {
 /** The links between a file and others: `other` and `own` are the keys of the
  * two ends, null where the end is no declaration, and `file` is the other
  * file's number. */
-const between = {
+export const linksBetween = {
   out: `SELECT ${fileOfKey("l.target")} AS file,l.target AS other,l.source AS own,l.kind,'resolved' AS class
       FROM link l WHERE ${within("l.id")} AND l.target IS NOT NULL AND NOT (${within("l.target")}) AND ${counted}
     UNION ALL SELECT ${fileOfKey("c.symbol")},c.symbol,l.source,l.kind,'all-of'
@@ -71,7 +71,7 @@ export const tiedFiles = (
     rows.analysed
       ? statement(
           store,
-          `SELECT f.path,g.links FROM (SELECT file,count(*) AS links FROM (${between[direction]}) GROUP BY file) g
+          `SELECT f.path,g.links FROM (SELECT file,count(*) AS links FROM (${linksBetween[direction]}) GROUP BY file) g
            JOIN file f ON f.id=g.file ORDER BY g.links DESC,f.path`,
         )
           .all(bounds(store, path))
@@ -93,7 +93,7 @@ export const namedTies = (
       store,
       `SELECT f.path,${symbolId("s")} AS other,s.name,s.identity,sk.text AS symbolKind,
          ${symbolId("o")} AS own,k.text AS kind,g.class,g.links
-       FROM (SELECT file,other,own,kind,class,count(*) AS links FROM (${between[direction]})
+       FROM (SELECT file,other,own,kind,class,count(*) AS links FROM (${linksBetween[direction]})
              WHERE file IN (SELECT value FROM json_each(:files)) GROUP BY 1,2,3,4,5) g
        CROSS JOIN file f ON f.id=g.file CROSS JOIN word k ON k.id=g.kind
        LEFT JOIN symbol s ON s.id=g.other AND NOT ${standsForFile("s")}

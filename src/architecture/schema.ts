@@ -758,6 +758,7 @@ export const workIssueSchema = z
       "retitled-target",
       "changed-target",
       "moved-target",
+      "dropped-target",
       "diverged-target",
       "unknown-link-review",
       "linked-code",

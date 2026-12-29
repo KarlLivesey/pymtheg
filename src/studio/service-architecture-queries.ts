@@ -44,6 +44,7 @@ import {
 import { planningRecordsFor } from "../architecture/plan-entities.js";
 import { sourceLinkedPlans } from "../architecture/source-linked.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
+import { droppedLinks } from "../architecture/dropped-links.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
 import { noSuchRecord } from "../architecture/no-such-record.js";
 import { StudioError } from "./errors.js";
@@ -570,6 +571,14 @@ export async function architectureWorkIssues(
   const readsCode = index.id === storeActiveRevisionId(store);
   if (readsCode)
     later.push(
+      ...(await droppedLinks({
+        root: architecture.root,
+        storedGraph: true,
+        designLoaded: true,
+        signal,
+        revision: index.id,
+        record: one?.record,
+      })),
       ...(one
         ? one.code
         : await keptCodeAttention(architecture.root, store, current)),

@@ -7,6 +7,7 @@ import {
   folderChildren,
   folderLinkCounts,
   OUTSIDE,
+  type FolderChild,
   type FolderRollup,
 } from "../graph/store-folders.js";
 import type { EdgeClass, OpenClass } from "../graph/store-view.js";
@@ -37,6 +38,24 @@ export interface FolderLinks {
   open: OpenCount[];
 }
 
+export function folderNode(
+  dir: string,
+  { id, files, symbols, first, last }: FolderChild,
+): FolderNode {
+  const prefix = dir && dir + "/";
+  const file = files === 1 && first === prefix + id;
+  // The paths' common folder: a one-child folder chain is one node.
+  const path = file ? first : commonFolder(first, last);
+  return {
+    id,
+    label: path.slice(prefix.length),
+    path,
+    type: file ? "file" : "dir",
+    files,
+    symbols,
+  };
+}
+
 export function folderNodes(
   rollup: FolderRollup,
   dir: string,
@@ -49,21 +68,8 @@ export function folderNodes(
     FOLDER_PAGE_SIZE,
     anchor ? { holding: anchor } : { offset },
   );
-  const prefix = dir && dir + "/";
   const nodes = children
-    .map(({ id, files, symbols, first, last }): FolderNode => {
-      const file = files === 1 && first === prefix + id;
-      // The paths' common folder: a one-child folder chain is one node.
-      const path = file ? first : commonFolder(first, last);
-      return {
-        id,
-        label: path.slice(prefix.length),
-        path,
-        type: file ? "file" : "dir",
-        files,
-        symbols,
-      };
-    })
+    .map((child) => folderNode(dir, child))
     .sort((a, b) => a.label.localeCompare(b.label));
   return {
     dir,

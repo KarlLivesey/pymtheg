@@ -26,10 +26,11 @@ const sorts: Partial<Record<WorkIssue["kind"], CauseSort>> = {
   "changed-target": "changed",
   "moved-target": "changed",
   "retitled-target": "changed",
+  "dropped-target": "dropped",
 };
 /** Empties the table and gives what writes an issue to it: its sort, by its
- * place among them, and what it comes from, which is the record that changed,
- * or it is a cause of its own. */
+ * place among them, and what it comes from, which is the record that changed or
+ * was dropped, or it is a cause of its own. */
 export function causesKeeper(db: DatabaseSync) {
   db.exec(
     "CREATE TEMP TABLE IF NOT EXISTS causes (place INTEGER PRIMARY KEY, sort INTEGER NOT NULL, cause TEXT NOT NULL, id TEXT NOT NULL, rank INTEGER NOT NULL, brief TEXT NOT NULL); DELETE FROM temp.causes;",
@@ -39,7 +40,8 @@ export function causesKeeper(db: DatabaseSync) {
   );
   return ({ id, kind, target }: WorkIssue, rank: number, brief: string) => {
     const sort = sorts[kind] ?? "other";
-    const cause = sort === "changed" && target ? target : id;
+    const cause =
+      (sort === "changed" || sort === "dropped") && target ? target : id;
     keep.run(causeSorts.indexOf(sort), cause, id, rank, brief);
   };
 }
