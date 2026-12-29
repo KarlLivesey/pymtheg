@@ -94,6 +94,8 @@ export interface DesignBlock {
   /** What `says` says, in the parts of a line. */
   line?: LineParts | undefined;
   symbolId?: string | undefined;
+  /** The property a run judges it by. */
+  propertyId?: string | undefined;
   callResult?: z.infer<typeof callResultSchema> | undefined;
   lifecycle?: z.infer<typeof lifecycleSchema> | undefined;
   numericRange?: z.infer<typeof numericRangeSchema> | undefined;
@@ -132,6 +134,7 @@ const block: z.ZodType<DesignBlock> = z.lazy(() =>
       })
       .optional(),
     symbolId: z.string().optional(),
+    propertyId: z.string().optional(),
     callResult: callResultSchema.optional(),
     lifecycle: lifecycleSchema.optional(),
     numericRange: numericRangeSchema.optional(),

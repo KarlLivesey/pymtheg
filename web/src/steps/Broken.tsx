@@ -15,7 +15,6 @@ export const Broken = ({
   onTrace: (propertyId: string) => void;
 }) => (
   <div className="step-broken">
-    <i className="fault-sign fault" aria-hidden="true" />
     <p>
       <strong>{lead}</strong> {rest}
     </p>

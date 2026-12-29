@@ -114,6 +114,34 @@ try {
     )
     .toBe("Minimum for Counter.count");
   await page.getByLabel("Behaviour entry point").selectOption("Counter");
+  // How the machine stands is said below its name, and a rule that can be
+  // broken leads to its steps.
+  const stands = blocks.locator(".machine-stands");
+  await openStep(blocks, "safe");
+  const rule = blocks.getByLabel("Must always hold", { exact: true });
+  await rule.fill("count <= 3");
+  await rule.press("Enter");
+  await stepsAreRead(blocks);
+  await expect(stands).toHaveText("Its states have not been tried.");
+  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await expect(stands).toHaveText(
+    "One rule can be broken. Tried in all 5 states it can be in.",
+  );
+  await blocks
+    .getByRole("button", { name: "Go through it step by step" })
+    .click();
+  await expect(page.locator(".way-table, .way-lines").first()).toContainText(
+    "inc",
+  );
+  await blocks.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await expect(stands).toHaveText(
+    "Its rule held. Tried in all 5 states it can be in.",
+  );
+  await expect(
+    blocks.locator(".step-row").filter({ hasText: "safe" }),
+  ).toContainText("Held in every state");
+  await openStep(blocks, "count: 0 to 4");
   await askBehaviour(page, "Simulate");
   await showResults(blocks);
   await page.getByRole("button", { name: "Evidence", exact: true }).click();

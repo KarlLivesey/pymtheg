@@ -714,7 +714,9 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "A condition to check in every reachable state.",
           );
           if (!item) break;
-          Object.assign(item, saidAs(ofMachine.ofInvariant(invariant)));
+          Object.assign(item, saidAs(ofMachine.ofInvariant(invariant)), {
+            propertyId: `${d.id}/invariant/${invariant.name}`,
+          });
           childField(
             item,
             "Must always hold",
@@ -732,7 +734,9 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "Something that must eventually happen, assuming only the events marked fair.",
           );
           if (!item) break;
-          Object.assign(item, saidAs(ofMachine.ofLiveness(rule)));
+          Object.assign(item, saidAs(ofMachine.ofLiveness(rule)), {
+            propertyId: `${d.id}/eventually/${rule.name}`,
+          });
           if (rule.after)
             childField(
               item,

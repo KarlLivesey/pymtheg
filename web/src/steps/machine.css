@@ -2,12 +2,44 @@
 /* A machine: a line for each thing, its parts under each other. */
 /* Its lines have room at their sides for when one is chosen. */
 .machine {
+  /* Before each line there is room for a sign: a tick, or that it breaks. */
+  --signs: calc(var(--space-3) + 1.25rem);
   max-width: 68rem;
   margin-inline: calc(-1 * var(--space-3));
   container: machine / inline-size;
 }
 .machine > h3 {
   padding-left: var(--space-3);
+}
+/* How it stands, and what is said of it: below its name. */
+.steps-of.machine > :is(.machine-stands, .visual-note) {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-3);
+}
+.machine-stands {
+  color: var(--ink-2);
+}
+.machine-stands strong {
+  color: var(--danger);
+  font-weight: 600;
+}
+.is-line > .step-row {
+  position: relative;
+}
+.line-held .tick-sign,
+.is-line:has(> .step-broken) > .step-row::before {
+  position: absolute;
+  top: calc(var(--space-1) + 0.75em);
+  left: var(--space-3);
+  transform: translateY(-50%);
+}
+.line-held {
+  color: var(--built);
+}
+.is-line:has(> .step-broken) > .step-row::before {
+  border: 4.5px solid var(--danger);
+  border-radius: 50%;
+  content: "";
 }
 .machine-part {
   margin-top: var(--space-6);
@@ -24,10 +56,10 @@
 }
 /* No number stands before a line. */
 .is-line > .step-row {
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--signs);
 }
 .step.is-line > :is(.step-detail, .finding-rows, .step-broken, .visual-note) {
-  margin-left: var(--space-3);
+  margin-left: var(--signs);
 }
 .line-parts i {
   font-style: normal;
@@ -46,19 +78,15 @@
   border-radius: var(--corner);
   background: var(--danger-bg);
 }
-/* The sign, what is said, and below it the way through. */
+/* What is said, and below it the way through. */
 .step-broken {
   display: grid;
-  grid-template-columns: 9px minmax(0, 1fr);
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-1);
   justify-items: start;
   padding: 0 var(--space-3) var(--space-3) 0;
 }
 .steps-of .step-broken > p {
   margin: 0;
-}
-.step-broken > button {
-  grid-column: 2;
 }
 .is-line .finding-row {
   padding-left: 0;
@@ -119,6 +147,6 @@
     white-space: pre;
   }
   .step.is-line > :is(.step-detail, .finding-rows, .step-broken) {
-    margin-left: calc(11rem + var(--space-3) + var(--space-4));
+    margin-left: calc(11rem + var(--signs) + var(--space-4));
   }
 }

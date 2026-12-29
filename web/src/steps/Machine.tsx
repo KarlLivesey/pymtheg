@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: MIT
 // A machine as one reads it: what it keeps, what can happen, what must hold,
 // a sentence for each. Only the chosen one shows what can be changed.
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type {
   BlockDocument,
   DesignBlock,
 } from "../../../src/studio/block-document";
 import type { BlockCards } from "../BlockEditorContext";
 import { BlockEditorField, BlockEditorNote } from "../BlockEditorField";
+import { machineStanding } from "../../../src/reporting/machine-standing";
 import type { LineParts } from "../../../src/reporting/sentence";
+import { Tick } from "../ui/Tick";
 import { SentenceText } from "./SentenceText";
 import { StateRange } from "./StateRange";
 import { Row } from "./Steps";
@@ -26,13 +28,28 @@ export function Machine({
   document,
   block,
   findingsAt,
+  isCurrent,
+  note,
 }: {
   cards: BlockCards;
   document: BlockDocument;
   block: DesignBlock;
   findingsAt: (id: string) => ReactNode;
+  /** The report is of the text as it is now. */
+  isCurrent: boolean;
+  /** What stands before it in the text. */
+  note: ReactNode;
 }) {
-  const children = block.children ?? [];
+  const children = block.children ?? [],
+    { report } = cards.props,
+    { symbolId } = block;
+  const stands = useMemo(
+    () =>
+      isCurrent && report && symbolId
+        ? machineStanding(report, symbolId)
+        : null,
+    [isCurrent, report, symbolId],
+  );
   /** Where the note before a line begins: after what stands before it, and
    * for the first one after the bracket. */
   const before = ({ kind, span }: DesignBlock) => {
@@ -54,6 +71,12 @@ export function Machine({
       tabIndex={-1}
     >
       <h3>{block.title}</h3>
+      {stands && (
+        <p className="machine-stands">
+          {stands.broken && <strong>{stands.broken}</strong>} {stands.rest}
+        </p>
+      )}
+      {note}
       {findingsAt(block.id)}
       {groups.map(({ words, kinds }) => {
         const lines = children.filter(({ kind }) => kinds.includes(kind));
@@ -74,6 +97,9 @@ export function Machine({
                     document={document}
                     line={one}
                     findings={findingsAt(one.id)}
+                    hasHeld={
+                      !!one.propertyId && !!stands?.held.has(one.propertyId)
+                    }
                   >
                     <BlockEditorNote
                       document={document}
@@ -118,12 +144,15 @@ function Line({
   document,
   line,
   findings,
+  hasHeld,
   children,
 }: {
   cards: BlockCards;
   document: BlockDocument;
   line: DesignBlock;
   findings: ReactNode;
+  /** A rule that held in every state. */
+  hasHeld: boolean;
   /** What stands before it in the text. */
   children: ReactNode;
 }) {
@@ -146,7 +175,19 @@ function Line({
         shown={{ cards, document }}
         block={line}
         isOpen={isOpen}
-        says={line.line && <Parts line={line.line} />}
+        says={
+          line.line && (
+            <>
+              <Parts line={line.line} />
+              {hasHeld && (
+                <span className="line-held">
+                  <Tick />
+                  <span className="sr-only">. Held in every state.</span>
+                </span>
+              )}
+            </>
+          )
+        }
       />
       {isOpen && (
         <div className="step-detail">

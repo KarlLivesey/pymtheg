@@ -360,6 +360,18 @@ export function BlockEditor(props: BlockEditorProps) {
   /** Where the one before it in the text ends. */
   const endBefore = (block: DesignBlock) =>
     document!.blocks[document!.blocks.indexOf(block) - 1]?.span.end ?? 0;
+  /** What the file begins with is said of all of it; of the machine itself
+   * where there is nothing else. */
+  const isOneMachine =
+    document?.blocks.length === 1 && document.blocks[0]!.kind === "machine";
+  const noteOf = (block: DesignBlock) =>
+    (isOneMachine || block !== document!.blocks[0]) && (
+      <BlockEditorNote
+        document={document!}
+        from={endBefore(block)}
+        to={block.span.start}
+      />
+    );
   return (
     <div
       className="block-editor"
@@ -437,22 +449,17 @@ export function BlockEditor(props: BlockEditorProps) {
           ))}
       {document && current && (
         <>
-          {/* What the file begins with is said of all of it. */}
-          <BlockEditorNote
-            document={document}
-            from={0}
-            to={document.blocks[0]?.span.start ?? 0}
-          />
+          {!isOneMachine && (
+            <BlockEditorNote
+              document={document}
+              from={0}
+              to={document.blocks[0]?.span.start ?? 0}
+            />
+          )}
           {shownBlocks.map((b) => {
             return (
               <div key={b.id}>
-                {b !== document.blocks[0] && (
-                  <BlockEditorNote
-                    document={document}
-                    from={endBefore(b)}
-                    to={b.span.start}
-                  />
-                )}
+                {b.kind !== "machine" && noteOf(b)}
                 {["flow", "op", "rule"].includes(b.kind) ? (
                   <Steps
                     cards={cards}
@@ -466,6 +473,8 @@ export function BlockEditor(props: BlockEditorProps) {
                     document={document}
                     block={b}
                     findingsAt={findingsAt}
+                    isCurrent={current}
+                    note={noteOf(b)}
                   />
                 ) : (
                   <>
