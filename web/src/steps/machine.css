@@ -26,18 +26,39 @@
 .is-line > .step-row {
   padding: var(--space-1) var(--space-3);
 }
-.step.is-line > :is(.step-detail, .finding-rows, .visual-note) {
+.step.is-line > :is(.step-detail, .finding-rows, .step-broken, .visual-note) {
   margin-left: var(--space-3);
 }
 .line-parts i {
   font-style: normal;
 }
-:is(.line-when, .line-what, .line-all) strong {
-  font-weight: 500;
+/* Bold is what the machine calls something, and what a change is of. */
+.machine :is(.line-when, .line-what, .line-all) strong {
+  font-weight: 400;
 }
-.is-line:has(> .finding-rows .fault-sign.fault) {
+.machine .has-changes .line-what strong {
+  font-weight: 600;
+}
+.keeps .line-what {
+  color: var(--ink-2);
+}
+.is-line:has(> .finding-rows .fault-sign.fault, > .step-broken) {
   border-radius: var(--corner);
   background: var(--danger-bg);
+}
+/* The sign, what is said, and below it the way through. */
+.step-broken {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  justify-items: start;
+  padding: 0 var(--space-3) var(--space-3) 0;
+}
+.steps-of .step-broken > p {
+  margin: 0;
+}
+.step-broken > button {
+  grid-column: 2;
 }
 .is-line .finding-row {
   padding-left: 0;
@@ -97,7 +118,7 @@
     clip-path: inset(50%);
     white-space: pre;
   }
-  .step.is-line > :is(.step-detail, .finding-rows) {
+  .step.is-line > :is(.step-detail, .finding-rows, .step-broken) {
     margin-left: calc(11rem + var(--space-3) + var(--space-4));
   }
 }

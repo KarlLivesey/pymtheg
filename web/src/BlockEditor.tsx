@@ -21,6 +21,8 @@ import { FindingDetail } from "./FindingDetail";
 import { FindingRows } from "./FindingRows";
 import { findingTraces, TraceLink } from "./TraceLink";
 import { stepAt, stepById, stepFindings, textOf } from "./steps/step-findings";
+import { atItsRule } from "../../src/reporting/explain-about";
+import { Broken } from "./steps/Broken";
 import { Machine } from "./steps/Machine";
 import { Steps } from "./steps/Steps";
 import { useRowKeys } from "./ui/useRowKeys";
@@ -188,12 +190,30 @@ export function BlockEditor(props: BlockEditorProps) {
     follows: false,
   });
   const findingsAt = (id: string) => {
-    const groups = found?.at.get(id);
+    const all = found?.at.get(id) ?? [];
+    // A broken rule says at its line how it comes to that, and no more.
+    const broken = all
+      .flatMap(({ places }) => places)
+      .map(({ finding }) => ({ finding, says: atItsRule(finding) }));
+    const kind = stepById(document?.blocks ?? [], id)?.kind;
+    if (
+      (kind === "invariant" || kind === "eventually") &&
+      broken.length &&
+      broken.every(({ says }) => says)
+    )
+      return broken.map(({ finding, says }) => (
+        <Broken
+          key={finding.message}
+          says={says!}
+          result={traceFor(finding)}
+          onTrace={props.onTrace}
+        />
+      ));
     return (
-      groups && (
+      all.length > 0 && (
         <FindingRows
           label="Found here"
-          groups={groups}
+          groups={all}
           open={openFinding}
           isOlder={false}
           file={document!.file}

@@ -63,7 +63,7 @@ export type KeptName = z.infer<typeof keptNameSchema>;
 /** A sentence in parts (reporting/step-sentence.ts). */
 const sentenceSchema = z.array(
   z.object({
-    kind: z.enum(["word", "name", "code", "open"]),
+    kind: z.enum(["word", "name", "value", "code", "open"]),
     text: z.string(),
   }),
 );

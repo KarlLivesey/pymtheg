@@ -25,6 +25,10 @@
 }
 /* What happens in each case, beside the case where there is room. */
 @media (min-width: 701px) {
+  /* A little air between the lines, where there is room. */
+  .steps-of .step-row {
+    padding-block: calc(var(--space-1) + 1.5px);
+  }
   .step-part:has(> .step-when) {
     display: grid;
     grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);

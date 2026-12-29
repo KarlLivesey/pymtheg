@@ -200,7 +200,7 @@ try {
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await expect(finding(page, "B012")).toBeVisible();
   await showSide(page, "Steps");
-  const initial = blocks.getByLabel("Initial value", { exact: true });
+  const initial = blocks.getByLabel("Begins at", { exact: true });
   await initial.fill("1");
   await initial.press("Enter");
   await expect(finding(page, "B012")).toHaveCount(0);

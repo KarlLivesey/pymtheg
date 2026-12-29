@@ -61,6 +61,37 @@ function brokenRule(
   };
 }
 
+/** The same where it stands at the rule itself: how it comes to that, and how
+ * it is then. What the rule is called and says, one sees there. */
+export function atItsRule({ about, path }: Pick<Finding, "about" | "path">): {
+  lead: string;
+  rest: string;
+} | null {
+  if (about?.kind === "never-comes") {
+    const { why } = neverComes(about, path);
+    return { lead: "It may never come.", rest: why };
+  }
+  if (about?.kind !== "broken-rule") return null;
+  const [first, ...others] = about.then
+    .slice(0, mostValues)
+    .map(({ name, value }) => ({
+      name,
+      is: value === true ? "yes" : value === false ? "no" : value,
+    }));
+  const isThen = first
+    ? `${[
+        `${first.name} is ${first.is} then`,
+        ...others.map(({ name, is }) => `${name} is ${is}`),
+      ].join(others.length > 1 ? ", " : ", and ")}.`
+    : "";
+  return {
+    lead: path.length
+      ? `Broken after ${path.length === 1 ? "one step" : many(path.length, "step", "steps")}: ${listed(path)}.`
+      : "Broken at the start.",
+    rest: isThen,
+  };
+}
+
 function neverComes(
   { rule, repeats }: AboutOf<"never-comes">,
   events: readonly string[],

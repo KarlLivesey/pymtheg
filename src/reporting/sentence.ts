@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 /** A sentence in parts, for whoever shows it or answers with it. */
 export interface SentencePart {
-  /** `name`: a name or a value; `code`: as it is written; `open`: what is
-   * still to decide. */
-  kind: "word" | "name" | "code" | "open";
+  /** `name`: a name, and in a step a value too; `value`: one that has no more
+   * weight than the words; `code`: as it is written; `open`: what is still to
+   * decide. */
+  kind: "word" | "name" | "value" | "code" | "open";
   text: string;
 }
 export type Sentence = SentencePart[];

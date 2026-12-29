@@ -635,7 +635,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
           Object.assign(item, saidAs(ofMachine.ofState(state)));
           childField(
             item,
-            "State type",
+            "What it can be",
             state.type.span,
             "Yes or no is Bool, a number Nat or Int.",
           );
@@ -670,7 +670,11 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
           }
           childField(
             item,
-            "Initial value",
+            state.type.name === "Bool"
+              ? "Begins with"
+              : ["Nat", "Int", "Duration"].includes(state.type.name)
+                ? "Begins at"
+                : "Begins as",
             state.init.span,
             "What it is before anything has happened.",
           );
@@ -715,7 +719,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             item,
             "Must always hold",
             invariant.expr.span,
-            "Trying the machine out finds where it does not hold.",
+            "Verify tries whether it does.",
           );
         }
         for (const [index, rule] of (d.liveness ?? []).entries()) {

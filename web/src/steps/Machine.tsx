@@ -61,7 +61,7 @@ export function Machine({
           lines.length > 0 && (
             <div
               key={words}
-              className={`machine-part ${kinds.includes("event") ? "has-changes" : ""}`}
+              className={`machine-part ${kinds.includes("event") ? "has-changes" : kinds.includes("state-value") ? "keeps" : ""}`}
               role="group"
               aria-label={words}
             >

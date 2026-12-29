@@ -20,13 +20,14 @@ import {
   type Said,
 } from "./condition-sentence.js";
 import { one } from "./explain-about.js";
-import type { LineParts } from "./sentence.js";
+import type { LineParts, SentencePart } from "./sentence.js";
 
 /** What must hold is often in two halves, and longer than a step; and parts
  * that all have to be so are heard as a list. */
 const mostLetters = 130,
   mostTogether = 4,
   mostEither = 3;
+const literal = (text: string): SentencePart => ({ kind: "value", text });
 const isLiteral = (e: Expr, value: unknown) =>
   e.kind === "literal" && e.value === value;
 
@@ -94,7 +95,7 @@ export function machineSentencesOf(ir: ProjectIR) {
   };
   function value(e: Expr): Said | undefined {
     if (e.kind === "literal" && typeof e.value === "boolean")
-      return [name(e.value ? "yes" : "no")];
+      return [literal(e.value ? "yes" : "no")];
     // What another machine keeps.
     if (e.kind === "field" && e.base.kind === "name") {
       const of = ir.info.get(nodeKey(e.span))?.target;
@@ -103,7 +104,7 @@ export function machineSentencesOf(ir: ProjectIR) {
     if (e.kind === "index")
       return value(e.base) && value(e.index) && [name(written(e))];
     const said = plain(e);
-    return said && [said];
+    return said && [e.kind === "literal" ? literal(said.text) : said];
   }
   /** Of `a` or `!a`, where that is a yes or a no; else of a comparison. */
   function atom(e: Expr, isSo = true): Told | undefined {
@@ -202,17 +203,17 @@ export function machineSentencesOf(ir: ProjectIR) {
     if (s.timer)
       return [
         "a timer",
-        ...(s.max === null ? [] : [", up to ", name(formatDuration(s.max))]),
+        ...(s.max === null ? [] : [", up to ", literal(formatDuration(s.max))]),
       ];
     const range =
       s.min !== null && s.max !== null ? `${s.min} to ${s.max}` : "";
     if (s.length)
       return [
         "a list of at most ",
-        name(String(s.length.max)),
-        ...(range ? [", each ", name(range)] : []),
+        literal(String(s.length.max)),
+        ...(range ? [", each ", literal(range)] : []),
       ];
-    if (range) return [name(range)];
+    if (range) return [literal(range)];
     const { type } = s;
     return [
       { Bool: "yes or no", Nat: "a number", Int: "a number, also below zero" }[
@@ -268,7 +269,7 @@ export function machineSentencesOf(ir: ProjectIR) {
 
   return {
     ofParameter: (p: NonNullable<Machine["params"]>[number]) =>
-      line(p.name, [], [name(String(p.value)), " in every check"]),
+      line(p.name, [], [literal(String(p.value)), " in every check"]),
     ofState: (s: Machine["states"][number]) =>
       line(s.name, s.size ? ["one for each of ", ...exactly(s.size)] : [], [
         ...domain(s),
@@ -283,7 +284,7 @@ export function machineSentencesOf(ir: ProjectIR) {
         [],
         [
           "Time passes in steps of ",
-          name(formatDuration(step)),
+          literal(formatDuration(step)),
           ...(guard ? [", while ", ...when(guard)] : []),
         ],
       ),
