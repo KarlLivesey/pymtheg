@@ -300,8 +300,8 @@ export function Steps({
                 onClick={() => props.onOperation(id)}
               >
                 {isFlow
-                  ? "Edit component rules, budgets and bounds"
-                  : "Edit operation rules and work"}
+                  ? "Edit its rules and what it may cost"
+                  : "Edit its rules and what it costs"}
               </button>
             )}
             {block.canAddCancellation && (

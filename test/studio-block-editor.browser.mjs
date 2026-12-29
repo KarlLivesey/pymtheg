@@ -91,7 +91,7 @@ try {
   });
   await stepSection.getByText("Add a step at the end", { exact: true }).click();
   await stepSection
-    .getByRole("button", { name: "Open question", exact: true })
+    .getByRole("button", { name: "Leave it open for now", exact: true })
     .last()
     .click();
   await expect(

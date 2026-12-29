@@ -207,9 +207,10 @@ A call offers what can follow its answer: choose **Handle each outcome**, **Deci
 **Return this result** when its type fits. New branches contain open questions
 until you decide their behaviour.
 
-**Add a step** offers calls, decisions, repetition and resources. Creating a
-resource adds a cleanup obligation. The state-change menu uses in-scope names;
-the checker still judges ownership and allowed transitions. **Add cancellation
+**Add a step** offers what can stand there: decide between two ways, repeat
+something, give something back, call something, create a resource or change one
+that is there already. It says in which states a resource may end. Whether it may
+go there from where it is, the check says. **Add cancellation
 steps** creates an unanswered cleanup question, then you can add the required
 resource actions. New steps go before a final return. Open menus and lifecycle
 cards stay open while checking.

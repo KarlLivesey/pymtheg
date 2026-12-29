@@ -643,7 +643,13 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
   ].flatMap(([name, ids]) => {
     const resource = ids.length === 1 ? ir.symbols.get(ids[0]!) : undefined;
     return resource?.kind === "resource"
-      ? [{ name, initial: resource.initial }]
+      ? [
+          {
+            name,
+            initial: resource.initial,
+            terminal: resource.terminal.slice(0, 40),
+          },
+        ]
       : [];
   });
   return {

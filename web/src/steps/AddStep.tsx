@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { either } from "../../../src/reporting/explain-about";
 import {
   putStep,
   addResourceStep,
@@ -37,6 +38,9 @@ export function AddStep({
   const selectedResource = resources.find(
     (resource) => resource.name === resourceStep?.name,
   );
+  const created = document.resourceTypes.find(
+    ({ name }) => name === resourceTypes[section.id],
+  );
   const target = over
     ? { blockId: `${section.id}/${over.index}` }
     : insertedBlock(section);
@@ -46,16 +50,21 @@ export function AddStep({
         [
           ...(over
             ? []
-            : [["Open question", 'unknown "What should happen here?";']]),
+            : [
+                [
+                  "Leave it open for now",
+                  'unknown "What should happen here?";',
+                ],
+              ]),
           [
-            "Decision",
+            "Decide between two ways",
             'if unknown "Choose the condition" {\n  unknown "What happens when true?";\n} else {\n  unknown "What happens otherwise?";\n}',
           ],
           [
-            "Repeat",
+            "Repeat something",
             'for item in unknown "How many repetitions?" {\n  unknown "What happens each time?";\n}',
           ],
-          ["Return a result", 'return unknown "Choose the result";'],
+          ["Give something back", 'return unknown "Choose the result";'],
         ] as [string, string][]
       ).map(([label, source]) => (
         <button
@@ -106,7 +115,9 @@ export function AddStep({
                   (c) => c.name === callChoices[section.id],
                 );
                 if (!call)
-                  throw Error("Choose a currently available component.");
+                  throw Error(
+                    "That is no longer there to be called. Choose again.",
+                  );
                 let binding = "callResult",
                   n = 1;
                 while (doc.text.includes(binding)) binding = `callResult${n++}`;
@@ -130,9 +141,9 @@ export function AddStep({
       {document.resourceTypes.length > 0 && (
         <div className="visual-call-add">
           <label>
-            Resource to create
+            Create
             <select
-              aria-label="Resource to create"
+              aria-label="Create"
               value={resourceTypes[section.id] ?? ""}
               disabled={!editable}
               onChange={(e) =>
@@ -142,10 +153,10 @@ export function AddStep({
                 }))
               }
             >
-              <option value="">Choose a resource type…</option>
+              <option value="">Choose what to create</option>
               {document.resourceTypes.map((resource) => (
                 <option key={resource.name} value={resource.name}>
-                  {resource.name} · starts in {resource.initial}
+                  {resource.name}, begins {resource.initial}
                 </option>
               ))}
             </select>
@@ -166,16 +177,16 @@ export function AddStep({
               )
             }
           >
-            Create resource
+            Create it
           </button>
           <small>
-            Creates a local name and a cleanup obligation. It does not add
-            cleanup automatically.
+            {created
+              ? `Before the flow ends, it has to be ${either(created.terminal)}, or handed over. That is a step of its own.`
+              : "It has to come to its end before the flow does, or be handed over. That is a step of its own."}
           </small>
           {document.resourceTypeCount > document.resourceTypes.length && (
             <small>
-              Showing the first 100 resource types. Use Text for other
-              definitions.
+              These are the first 100. The others can be used in Text.
             </small>
           )}
         </div>
@@ -183,9 +194,9 @@ export function AddStep({
       {resources.length > 0 && (
         <div className="visual-call-add">
           <label>
-            Resource to change
+            Change
             <select
-              aria-label="Resource to change"
+              aria-label="Change"
               value={resourceStep?.name ?? ""}
               disabled={!editable}
               onChange={(e) =>
@@ -195,7 +206,7 @@ export function AddStep({
                 }))
               }
             >
-              <option value="">Choose an in-scope resource…</option>
+              <option value="">Choose what to change</option>
               {resources.map((resource) => (
                 <option key={resource.name} value={resource.name}>
                   {resource.name} · {resource.resource}
@@ -204,9 +215,9 @@ export function AddStep({
             </select>
           </label>
           <label>
-            New state
+            It becomes
             <select
-              aria-label="New state"
+              aria-label="It becomes"
               value={resourceStep?.state ?? ""}
               disabled={!editable || !selectedResource}
               onChange={(e) =>
@@ -219,7 +230,7 @@ export function AddStep({
                 }))
               }
             >
-              <option value="">Choose a declared state…</option>
+              <option value="">Choose what it becomes</option>
               {selectedResource?.states.map((state) => (
                 <option key={state} value={state}>
                   {state}
@@ -244,21 +255,21 @@ export function AddStep({
               )
             }
           >
-            Add state change
+            Change it
           </button>
           <small>
-            The checker assesses legal transitions and ownership. State changes
-            may require an effect in “Edit inputs and output”.
+            The check says whether it may go there from where it is. The flow
+            has to name the change among its effects.
           </small>
           {section.resourceCount > section.resources.length && (
             <small>
-              Showing the first 100 in-scope resources. Use Text for the rest.
+              These are the first 100. The others can be used in Text.
             </small>
           )}
           {selectedResource &&
             selectedResource.stateCount > selectedResource.states.length && (
               <small>
-                Showing the first 100 declared states. Use Text for the rest.
+                These are the first 100. The others can be used in Text.
               </small>
             )}
         </div>

@@ -141,7 +141,14 @@ export const blockDocumentSchema = z.object({
       returnsUnit: z.boolean(),
     }),
   ),
-  resourceTypes: z.array(z.object({ name: z.string(), initial: z.string() })),
+  resourceTypes: z.array(
+    z.object({
+      name: z.string(),
+      initial: z.string(),
+      /** The states it may be in at the end. */
+      terminal: z.array(z.string()),
+    }),
+  ),
   resourceTypeCount: z.number().int().nonnegative(),
 });
 export type BlockDocument = z.infer<typeof blockDocumentSchema>;
