@@ -1142,6 +1142,7 @@ function App() {
             onOpenRecord={(item) =>
               places.requestRecord({ id: "plan:" + item })
             }
+            onVersions={() => places.openRecords("versions")}
           />
         )}
         {shown === "map" && !noPlan && (

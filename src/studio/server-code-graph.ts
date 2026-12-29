@@ -397,7 +397,15 @@ async function drift(root: string) {
     found = await planDrift({ root, storedGraph: true });
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
-      found = { compared: 0, unplanned: [], missing: [], unconfirmed: [] };
+      found = {
+        compared: 0,
+        unplanned: [],
+        missing: [],
+        unconfirmed: [],
+        unplannedTotal: 0,
+        missingTotal: 0,
+        unconfirmedTotal: 0,
+      };
     else throw error;
   }
   // The panel lists the first few of each; the totals say how many there
@@ -428,9 +436,10 @@ async function drift(root: string) {
         }
       : {}),
     totals: {
-      unplanned: found.unplanned.length,
-      missing: found.missing.length,
-      unconfirmed: found.unconfirmed.length,
+      // One read lists a part of them.
+      unplanned: found.unplannedTotal,
+      missing: found.missingTotal,
+      unconfirmed: found.unconfirmedTotal,
     },
   };
 }

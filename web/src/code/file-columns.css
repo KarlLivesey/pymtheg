@@ -131,6 +131,14 @@
   font-size: var(--text-caption);
   text-overflow: ellipsis;
 }
+/* Whole, or not there. */
+.inside-head:has(> .inside-hint) {
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+.inside-head .inside-hint {
+  flex: none;
+}
 .inside-more {
   margin: var(--space-2) 0 0;
   padding: 0 var(--space-2);
@@ -156,6 +164,32 @@
   display: grid;
   min-width: 0;
   min-height: 0;
+}
+/* Of the plan as a whole, while nothing is chosen: a few lines, no box. */
+.code-graph-panel.plain {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.code-graph-panel .plan-line {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.plan-line a {
+  color: var(--action);
+  font-weight: 600;
+}
+.plan-differs > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.plan-differs > summary .state-mark {
+  /* Beside the browser's own sign, also where it takes two lines. */
+  max-width: calc(100% - 24px);
+  color: var(--lichen);
+  vertical-align: top;
 }
 .file-back {
   display: none;
@@ -258,23 +292,49 @@
   margin-left: calc(-1 * var(--space-2) - 2px);
   border-left: 2px solid var(--action);
 }
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
+  .code-graph-body:has(> .file-columns) {
+    grid-template-columns: minmax(0, 1fr);
+    flex: none;
+    min-height: 0;
+  }
   /* First what is in the file, then who goes with it. */
   .file-columns {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
     gap: var(--space-4);
   }
-  /* The button beside the name, what is said of the file below both. */
-  .file-columns > header p {
-    order: 1;
-    flex-basis: 100%;
+  .file-columns > header {
+    margin-bottom: 0;
   }
   .file-inside {
     order: 1;
   }
   .file-ties {
     order: 2;
+    margin: 0;
+    padding-top: 0;
+  }
+  .file-ties > p {
+    margin: 0;
+  }
+  .code-graph-panel.plain {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  /* What differs is seen at once, however long the folder is: it alone goes
+     before it. */
+  .code-graph-about:has(> .plain .plan-differs),
+  .code-graph-panel.plain:has(.plan-differs) {
+    display: contents;
+  }
+  .plain:has(.plan-differs) > section {
+    order: -1;
+  }
+  .plain:has(.plan-differs) > .plan-line {
+    margin: 0;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
   }
   .file-ties summary h3 {
     display: inline;
