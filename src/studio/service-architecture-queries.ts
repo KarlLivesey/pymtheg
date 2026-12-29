@@ -56,7 +56,10 @@ import { planQuestionAnswers } from "../architecture/plan-versions-store.js";
 import { loadDesignTextForRead } from "../architecture/design-read.js";
 import type { ArchitectureAccess } from "../architecture/access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
-import { sourceAttention } from "./service-source-attention.js";
+import {
+  sourceAttention,
+  type DesignsRead,
+} from "./service-source-attention.js";
 import * as architectureAccess from "../architecture/access.js";
 import { keptView, overviewSummary } from "./service-revision-index.js";
 import type { ArchitectureView } from "../architecture/view.js";
@@ -528,7 +531,12 @@ export async function architectureWorkIssues(
   report?: (progress: string) => void,
   /** Only what is wrong with this record, given what the code checks found. */
   one?: { record: string; code: readonly WorkIssue[] },
-): Promise<{ key: string; issues: Iterable<WorkItem> }> {
+): Promise<{
+  key: string;
+  issues: Iterable<WorkItem>;
+  /** The designs they were found by; none where that is to be asked again. */
+  designs: DesignsRead | undefined;
+}> {
   const store = await architectureAccess.open(architecture),
     index = store ? await readStoreRowsView(store, revision) : undefined;
   if (!store || !index)
@@ -574,6 +582,7 @@ export async function architectureWorkIssues(
       : undefined;
   // The issues the source and code checks find (a few, after the walk's).
   const later: WorkIssue[] = [];
+  let designs: DesignsRead | undefined = {};
   const native = authoredDocuments(index, provenance, records);
   const sourcePlans = [];
   for (const { entity, record } of sourceLinkedPlans(
@@ -590,7 +599,9 @@ export async function architectureWorkIssues(
         : ("imported" as const),
     });
   if (sourcePlans.length) {
-    later.push(...(await sourceAttention(sources, sourcePlans, signal)));
+    const found = await sourceAttention(sources, sourcePlans, signal);
+    later.push(...found.issues);
+    designs = found.read;
   }
   // Linked code and drift describe today's code: only for the current version.
   const readsCode = index.id === storeActiveRevisionId(store);
@@ -618,6 +629,7 @@ export async function architectureWorkIssues(
       )
       .digest("hex")
       .slice(0, 32),
+    designs,
     issues: (function* () {
       yield* workIssues(
         index,

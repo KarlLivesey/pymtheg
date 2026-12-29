@@ -106,6 +106,9 @@ export interface DesignsKnown {
   clean: string[];
   /** The files each kept run read that are another now. */
   changed: Record<string, string[]>;
+  /** How those are that the plan's connections rest on: another once one of
+   * them is. */
+  linked: string;
 }
 
 export interface ProjectView {
