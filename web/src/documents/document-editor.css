@@ -48,4 +48,8 @@
     border-top: 1px solid var(--line);
     background: var(--surface);
   }
+  /* What can be undone stands above them. */
+  :root:has(.document-editor:not([data-conflict])) .undo-line {
+    margin-bottom: 57px;
+  }
 }
