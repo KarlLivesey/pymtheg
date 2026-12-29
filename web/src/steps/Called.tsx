@@ -7,9 +7,10 @@ import type {
 } from "../../../src/studio/block-document";
 import type { BlockCards } from "../BlockEditorContext";
 import { changed } from "./change-step";
+import { useRequest } from "./use-request";
 
 export function Called({
-  cards: { props, editable, structure },
+  cards,
   document,
   step,
   called,
@@ -19,6 +20,8 @@ export function Called({
   step: DesignBlock;
   called: string;
 }) {
+  const { props, editable } = cards,
+    request = useRequest(cards);
   const [refused, setRefused] = useState("");
   const names = document.calls.map(({ name }) => name);
   return (
@@ -32,8 +35,8 @@ export function Called({
           onChange={({ target }) => {
             const call = target.value;
             setRefused("");
-            void structure((doc) =>
-              changed(props, doc, step.span, { call }, setRefused),
+            void request((doc, signal) =>
+              changed(props, doc, step.span, { call }, setRefused, signal),
             );
           }}
         >

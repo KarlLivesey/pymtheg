@@ -4,22 +4,19 @@ import { useState } from "react";
 import type { KeptName } from "../../../src/studio/block-document";
 import type { BlockCards } from "../BlockEditorContext";
 import { changed } from "./change-step";
+import { useRequest } from "./use-request";
 import { isComposing } from "../search-keys";
 
-export function Kept({
-  cards: { props, editable, structure },
-  kept,
-}: {
-  cards: BlockCards;
-  kept: KeptName;
-}) {
+export function Kept({ cards, kept }: { cards: BlockCards; kept: KeptName }) {
+  const { props, editable } = cards,
+    request = useRequest(cards);
   const [name, setName] = useState(kept.name);
   const [refused, setRefused] = useState("");
   const to = name.trim(),
     isNew = to !== kept.name && (to !== "" || kept.canBeNone);
   const keep = () =>
-    structure((doc) =>
-      changed(props, doc, kept.span, { name: to }, setRefused),
+    request((doc, signal) =>
+      changed(props, doc, kept.span, { name: to }, setRefused, signal),
     );
   return (
     <div className="step-kept">

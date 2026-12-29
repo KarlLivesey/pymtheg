@@ -135,20 +135,53 @@ try {
   const add = (words) =>
     blocks.getByRole("button", { name: words, exact: true });
   const text = await page.locator(".cm-content").innerText();
-  // Who goes away while it is made is back at the link, and nothing comes.
-  const answer = Promise.withResolvers();
-  await page.route("**/api/step*", async (route) => {
-    await answer.promise;
-    await route.continue();
+  // An edit is wanted as long as what asked for it stands there. `held` keeps
+  // the answer back while `does` runs.
+  const held = async (does) => {
+    const answer = Promise.withResolvers();
+    await page.route("**/api/step*", async (route) => {
+      await answer.promise;
+      await route.continue().catch(() => {});
+    });
+    await does();
+    answer.resolve();
+    await stepsAreRead(blocks);
+    await page.unroute("**/api/step*");
+  };
+  const newEvent = add("Add something that can happen").first();
+  await held(async () => {
+    await newEvent.click();
+    await page.keyboard.type("late");
+    await page.keyboard.press("Enter");
+    await blocks.getByRole("button", { name: "Cancel" }).click();
+    await expect(newEvent).toBeFocused();
+    // The next one can be asked for at once.
+    await newEvent.click();
+    await page.keyboard.type("next");
+    await expect(blocks.getByLabel("What is it called?")).toHaveValue("next");
+    await page.keyboard.press("Escape");
   });
-  await add("Add something that can happen").first().click();
-  await page.keyboard.type("late");
-  await page.keyboard.press("Enter");
-  await blocks.getByRole("button", { name: "Cancel" }).click();
-  await expect(add("Add something that can happen").first()).toBeFocused();
-  answer.resolve();
-  await stepsAreRead(blocks);
-  await page.unroute("**/api/step*");
+  assert.equal(await page.locator(".cm-content").innerText(), text);
+  // Pressed twice, it comes once.
+  await held(async () => {
+    await newEvent.click();
+    await page.keyboard.type("twice");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+  });
+  const twice = blocks.locator(".step-row").filter({ hasText: "twice" });
+  await expect(twice).toHaveCount(1);
+  // The line that goes takes its change with it.
+  await held(async () => {
+    await add("Change something").click();
+    await add("count").click();
+    await blocks.getByRole("button", { name: "Cancel" }).focus();
+    await page.keyboard.press("Escape");
+    await expect(twice).toHaveAttribute("aria-expanded", "false");
+  });
+  await expect(twice).toContainText("nothing changes");
+  await add("Undo").click();
+  await expect(twice).toHaveCount(0);
   assert.equal(await page.locator(".cm-content").innerText(), text);
   await add("Add something that can happen").first().click();
   await page.keyboard.type("advance");

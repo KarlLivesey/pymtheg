@@ -63,6 +63,8 @@ export interface BlockCards {
     make: (doc: BlockDocument) => string | Promise<string | null>,
     target?: FocusTarget,
     format?: boolean,
+    /** Ended when it is not wanted any more. */
+    signal?: AbortSignal,
   ) => Promise<true | undefined>;
   disclosure: (id: string) => {
     open: boolean;

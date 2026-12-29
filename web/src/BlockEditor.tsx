@@ -302,6 +302,7 @@ export function BlockEditor(props: BlockEditorProps) {
     make: (doc: BlockDocument) => string | Promise<string | null>,
     target?: FocusTarget,
     format = true,
+    signal?: AbortSignal,
   ) {
     const doc = docRef.current;
     if (!doc || !editable || structureActive.current) return;
@@ -310,7 +311,7 @@ export function BlockEditor(props: BlockEditorProps) {
     const trigger = window.document.activeElement;
     try {
       const proposed = await make(doc);
-      if (proposed === null) return;
+      if (proposed === null || signal?.aborted) return;
       const formatted = format
         ? await api("format", {
             file: props.file,
@@ -354,7 +355,7 @@ export function BlockEditor(props: BlockEditorProps) {
       props.onCheck();
       return true;
     } catch (e) {
-      setError(String(e));
+      if (!signal?.aborted) setError(String(e));
     } finally {
       structureActive.current = false;
       setStructuring(false);
