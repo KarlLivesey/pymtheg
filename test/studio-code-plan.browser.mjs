@@ -375,6 +375,22 @@ try {
   await page.getByRole("link", { name: "Code", exact: true }).click();
   const drift = page.getByRole("region", { name: "Plan and code drift" });
   await expect(drift).toContainText("Compute the total → Tax");
+  // One line says what differs, before the version; the lists are behind it.
+  const differs = drift.locator(".plan-differs > summary");
+  await expect(differs).toHaveText("1 link in the code is not in the plan");
+  await expect(differs.locator('[data-mark="drifted"]')).toBeVisible();
+  await expect(
+    page.locator(".plan-differs, .code-graph-panel > .plan-line"),
+  ).toHaveClass(["plan-differs", "plan-line"]);
+  // In a window with no room beside the folder it stands before it, or a long
+  // one would hide it.
+  await page.setViewportSize({ width: 1000, height: 1000 });
+  const top = async (one) => (await one.boundingBox()).y;
+  const inside = await top(page.locator(".file-inside"));
+  expect(await top(differs)).toBeLessThan(inside);
+  expect(await top(page.locator(".plan-line"))).toBeGreaterThan(inside);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await differs.click();
   // The hint for an agent is behind "What to do".
   await drift.getByText("What to do").first().click();
   await expect(drift).toContainText(
@@ -408,12 +424,29 @@ try {
   await expect(confirm.getByRole("list", { name: "Plan changes" })).toHaveText(
     "Connect TOTAL (Compute the total) calls TAX (Tax)",
   );
+  // It cannot be compared again after that: what differed before is not said to
+  // differ still.
+  // The answer to it and the news of it can each begin a read: all are refused.
+  await page.route("**/api/code-graph/drift", (route) =>
+    route.fulfill({ status: 503, json: { error: "Not now." } }),
+  );
   await confirm.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(
     drift.getByRole("status").filter({ hasText: "Applied." }),
   ).toHaveText("Applied. Drift left: 0 unplanned, 0 missing, 0 unconfirmed.");
+  // Nothing differs any more, and no line says so.
+  await expect(differs).toHaveCount(0);
   // With nothing left to apply, focus goes to the result.
   await expect(page.locator(":focus")).toContainText("Applied.");
+  const compareAgain = drift.getByRole("button", {
+    name: "Retry drift comparison",
+  });
+  await expect(compareAgain).toBeVisible();
+  await expect(differs).toHaveCount(0);
+  await page.unroute("**/api/code-graph/drift");
+  await compareAgain.click();
+  await expect(compareAgain).toHaveCount(0);
+  await expect(differs).toHaveCount(0);
   // A change read at an older plan revision is refused, changing nothing.
   const stale = await fetch(new URL("/api/code-graph/drift-fix", app.url), {
     method: "POST",
@@ -449,12 +482,16 @@ try {
   assert.deepEqual(offered.items, [
     { item: "TOTAL", connections: [{ kind: "calls", to: "TAX" }] },
   ]);
+  // The code alone is read again, and the plan is as it was: the line goes with
+  // what it was about.
+  await expect(differs).toHaveText("1 link in the code is not in the plan");
   const totalFile = join(root, "service/pricing/total.go");
   await writeFile(
     totalFile,
     (await readFile(totalFile, "utf8")).replace("sum + taxFor(sum)", "sum"),
   );
-  await executeGraph({ command: "index", root });
+  await page.getByRole("button", { name: "Read it again" }).press("Enter");
+  await expect(differs).toHaveCount(0);
   const codeChanged = await api("/api/code-graph/drift-fix", {
     revision: offered.revision,
     items: offered.items,

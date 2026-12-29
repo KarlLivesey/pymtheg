@@ -374,7 +374,12 @@ each declaration says the records it was built for. Tests and links into
 libraries are one line each, and in a file a link that is not known says on
 which line and why. Choose something in the middle, or go there with ↑ and ↓:
 what goes with it stands out on both sides, and what is known of it is beside
-it. Enter or a double click goes into a folder or file; on a phone a tap does.
+it. Enter or a double click goes into a folder or file.
+In a window up to 1100 px wide the middle stands alone with the two sides
+folded below it, and one click or tap goes into a folder or file.
+The version and how much of it is built are one line, which leads to
+**Versions**. Where code and plan differ, a line above it says so and opens the
+lists.
 **Draw it** shows the same as a graph; with much in it, what you chose with up
 to 24 others, on a phone up to 7. **As a list** goes back.
 When auto-sync is off or unavailable, a line below the graph says that the code

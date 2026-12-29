@@ -8,6 +8,7 @@ export function GraphBreadcrumbs({
   graph,
   ready,
   setLevel,
+  isTitled,
 }: {
   level: Level;
   /** Folders with nothing to choose from: a way back to one leads here again. */
@@ -15,6 +16,8 @@ export function GraphBreadcrumbs({
   graph: RefObject<HTMLElement | null>;
   ready: boolean;
   setLevel: (level: Level) => void;
+  /** The page has the last of them as its title. */
+  isTitled: boolean;
 }) {
   const crumbs = useMemo(() => crumbsOf(level), [level]);
   // A breadcrumb disappears on arrival. Hand focus to its child unless
@@ -35,7 +38,11 @@ export function GraphBreadcrumbs({
         ?.focus();
   }, [graph, level, ready]);
   return (
-    <nav aria-label="Graph level" className="code-graph-crumbs">
+    <nav
+      aria-label="Graph level"
+      // With no way back there is nothing to see that the title does not say.
+      className={`code-graph-crumbs ${isTitled && crumbs.length === 1 ? "sr-only" : ""}`.trim()}
+    >
       {crumbs.map((crumb, i) => (
         <span key={i}>
           {i > 0 && " / "}

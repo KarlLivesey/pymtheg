@@ -16,7 +16,7 @@ import { Button } from "../ui/Button";
 import { shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { useRowKeys } from "../ui/useRowKeys";
-import { useNarrow, usePhone } from "../useCompactArchitecture";
+import { useFoldedCode, usePhone } from "../useCompactArchitecture";
 import { counted } from "./tie-words";
 import "./file-columns.css";
 
@@ -41,6 +41,7 @@ export function Columns({
   onDraw,
   usedBy,
   uses,
+  alone,
   children,
 }: {
   title: string;
@@ -62,6 +63,8 @@ export function Columns({
   /** Both once they are read. */
   usedBy: SideOf | undefined;
   uses: SideOf | undefined;
+  /** Said in one line where neither side has anything. */
+  alone: string;
   /** The lists of the middle. */
   children: ReactNode;
 }) {
@@ -90,8 +93,9 @@ export function Columns({
         ?.focus();
   }, [selected]);
   const isKnown = isRead && !isEarly;
-  const isNarrow = useNarrow();
+  const isNarrow = useFoldedCode();
   const onPhone = usePhone();
+  const isAlone = isKnown && isNarrow && !!usedBy?.none && !!uses?.none;
   return (
     <div className="file-columns" data-chosen={takesPlace ? "" : undefined}>
       <header>
@@ -123,7 +127,9 @@ export function Columns({
           )}
         </div>
       )}
-      <Side label="Uses this" side={isKnown ? usedBy : undefined} />
+      {!isAlone && (
+        <Side label="Uses this" side={isKnown ? usedBy : undefined} />
+      )}
       <section
         ref={inside}
         className="file-inside"
@@ -134,7 +140,10 @@ export function Columns({
         <div className="inside-head">
           <h3>{label}</h3>
           {/* In the heading's line: no row moves by what stands here. */}
-          <p title={elsewhere}>
+          <p
+            className={selected === null ? "inside-hint" : undefined}
+            title={elsewhere}
+          >
             {selected !== null
               ? elsewhere
               : isNarrow
@@ -144,13 +153,17 @@ export function Columns({
         </div>
         {children}
       </section>
-      <Side label="It uses" side={isKnown ? uses : undefined} />
+      {isAlone ? (
+        <p className="file-ties muted">{alone}</p>
+      ) : (
+        <Side label="It uses" side={isKnown ? uses : undefined} />
+      )}
     </div>
   );
 }
 
 function Side({ label, side }: { label: string; side: SideOf | undefined }) {
-  const isNarrow = useNarrow();
+  const isNarrow = useFoldedCode();
   return (
     <section className="file-ties" aria-label={label}>
       {!isNarrow || !side ? (
@@ -209,7 +222,7 @@ export function Row({
   /** A button of its own at the end of the row. */
   beside?: ReactNode;
 }) {
-  const isNarrow = useNarrow();
+  const isNarrow = useFoldedCode();
   const enter = onEnter && (() => onEnter(id));
   return (
     <li style={{ "--depth": depth } as React.CSSProperties}>

@@ -78,6 +78,7 @@ export function FolderColumns({
       title={folder.dir.slice(folder.dir.lastIndexOf("/") + 1) || "Project"}
       said={inIt(folder) + (users && !ties?.early ? `, ${users}` : "")}
       label="In this folder"
+      alone="Nothing outside is known to use it, or to be used by it."
       elsewhere={elsewhere}
       read={read}
       isEarly={!!ties?.early}
