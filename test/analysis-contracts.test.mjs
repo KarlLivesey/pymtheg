@@ -521,6 +521,16 @@ rule big(n: Nat) -> Nat requires n > 2 = n; resource Door { states Open, Shut; i
       "call-contract",
       "flow f() -> Unit { let mut jobs: List<Bool> = [true]; while ready(jobs) bound 2 { jobs = []; } }",
     ],
+    [
+      "a guard, two divisions that begin at one place",
+      "division",
+      "flow f() -> Unit { let mut d = 1; while 10 / 2 / d > 0 bound 2 { d = 0; } }",
+    ],
+    [
+      "a guard, a place in a list that is in a list",
+      "index",
+      "flow f() -> Unit { let mut rows = [[true]]; while rows[0][0] bound 2 { rows = [[]]; } }",
+    ],
   ]) {
     const { results } = shown(body);
     const asked = results.filter(({ propertyId }) =>
@@ -534,12 +544,20 @@ rule big(n: Nat) -> Nat requires n > 2 = n; resource Door { states Open, Shut; i
     "flow f(a: Bool, m: Nat) -> Unit { let mut x = 0; if a { x = 1; } if x <= m { call atMost(x, m); } }",
     "flow f(xs: List<Nat>) -> Unit { let mut i = 0; while i < xs.count && xs[i] > 0 bound 9 { i = i + 1; } }",
     "flow f(n: Nat) -> Unit { let mut x = 5; while big(x) > 0 bound 2 { x = 3; if n > 7 { x = 4; } } }",
+    // This guard is false the first time, so there is no other time.
+    "flow f() -> Unit { let mut n = 0; let mut xs = [true]; while n > 0 && xs[0] bound 2 { n = 1; xs = []; } }",
   ])
     assert.deepEqual(
       shown(body).diagnostics.map(({ code }) => code),
       [],
       body,
     );
+  // It rests on what it needs any of the times: here what `get` promises.
+  const rests = shown(
+    "op get() -> Nat ensures result > 0 bound result <= 2; flow f() -> Unit { call get() as n; let mut d = n; while 10 / d > 0 bound 2 { d = 20; } }",
+  ).results.filter(({ propertyId }) => propertyId.includes("#f/division"));
+  assert.equal(rests.length, 1);
+  assert.match(rests[0].assumptions.join(), /get/);
   // What is known of another name stays, also by way of one that has ended.
   const kept = analyseFile("/tmp/kept-known.pym", () => {}, {
     buffers: {

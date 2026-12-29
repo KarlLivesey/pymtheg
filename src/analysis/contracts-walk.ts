@@ -33,7 +33,7 @@ import { relateBelow } from "./facts-relations.js";
 import { relateDefinition } from "./facts-affine.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
-import { finding } from "../shared/finding.js";
+import { finding, type Finding } from "../shared/finding.js";
 import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
 import {
   checkDefined,
@@ -134,23 +134,42 @@ function forget(
     );
   }
 }
-/** One result for each thing that is asked the first time and again later: it
- * is shown only if it is both times. */
-function asked(
-  first: AnalysisResult[],
-  again: AnalysisResult[],
-): AnalysisResult[] {
-  const later = new Map(again.map((one) => [one.propertyId, one]));
-  const both = first.map((one) => {
-    const next = later.get(one.propertyId);
-    later.delete(one.propertyId);
-    return next &&
-      (one.outcome === "established" || next.outcome === "counterexample") &&
-      one.outcome !== "counterexample"
-      ? next
-      : one;
+const worstFirst: AnalysisResult["outcome"][] = [
+  "counterexample",
+  "inconclusive",
+  "not_run",
+  "no_counterexample",
+  "established",
+];
+/** One result for each property, however often it was asked: the worst of its
+ * outcomes, with all that any of them rests on, found or left open. */
+function together(results: AnalysisResult[]): AnalysisResult[] {
+  const asked = new Map<string, AnalysisResult[]>();
+  for (const one of results) {
+    const same = asked.get(one.propertyId);
+    if (same) same.push(one);
+    else asked.set(one.propertyId, [one]);
+  }
+  return [...asked.values()].map((all) => {
+    const [worst, ...rest] = all.toSorted(
+      (a, b) => worstFirst.indexOf(a.outcome) - worstFirst.indexOf(b.outcome),
+    );
+    if (!rest.length) return worst!;
+    const every = [worst!, ...rest],
+      found = new Map<string, Finding>();
+    for (const one of every.flatMap(({ diagnostics }) => diagnostics)) {
+      const key = `${one.code} ${nodeKey(one.span)}`;
+      if (!found.has(key)) found.set(key, one);
+    }
+    return {
+      ...worst!,
+      assumptions: [...new Set(every.flatMap((one) => one.assumptions))],
+      outstandingObligations: [
+        ...new Set(every.flatMap((one) => one.outstandingObligations)),
+      ],
+      diagnostics: [...found.values()],
+    };
   });
-  return [...both, ...later.values()];
 }
 /** Per local the body assigns: whether every assignment gives it a Nat. */
 function naturalAssignments(ir: ProjectIR, body: Stmt[]): Map<string, boolean> {
@@ -338,6 +357,7 @@ export function walk(
       // Any iteration sees unknown values for what the body assigns; the
       // loop continues only where its test is false.
       env.set(conditionalPath, unknown);
+      const entered = truth(ir, s.test, env) !== false;
       forget(ir, env, s);
       const valid = truth(ir, s.test, env),
         body = new Map(env);
@@ -349,11 +369,11 @@ export function walk(
       const inside = results.length;
       // The guard is asked again after each pass, with what the body leaves:
       // it began with no more than holds in every pass.
-      if (after) {
+      if (after && entered) {
         after.set(conditionalPath, unknown);
         checkExpression(scope, s.test, after);
       }
-      results.push(...asked(head, results.splice(inside)));
+      results.push(...together([...head, ...results.splice(inside)]));
       if (valid === true) return null;
       refineResolved(ir, env, s.test, false);
       if (!feasible(env)) return null;
