@@ -13,27 +13,11 @@ import {
   sourceSelectionSchema,
   type SourceSelection,
 } from "../../../src/shared/source-contracts";
-import { api } from "../api";
+import { api, notKept } from "../api";
 import { RecordPicker } from "../RecordPicker";
 import { isFocusFree } from "./focus-free";
 import { toAdd } from "./to-add";
-
-/** How one is connected with the other, as one says it of the first. */
-const said: Record<PlanConnectionKind, string> = {
-  "depends-on": "needs",
-  satisfies: "satisfies",
-  tests: "tests",
-  implements: "implements",
-  supersedes: "replaces",
-  supports: "supports",
-  calls: "calls",
-  "uses-type": "uses the type",
-  imports: "imports",
-  extends: "extends",
-};
-export const verbOf = (kind: string) =>
-  said[kind as PlanConnectionKind] ??
-  (kind === "references" ? "refers to" : kind.replaceAll("-", " "));
+import { verbOf } from "./verb-of";
 
 type Part = ReturnType<typeof sourceContractPageSchema.parse>["items"][number];
 /** Letters after which the designs are searched too. */
@@ -94,9 +78,7 @@ export function AddConnection({
       );
       close();
     } catch (error) {
-      setTrouble(
-        `Not kept: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      setTrouble(notKept(error));
       if (isFocusFree() && pressed instanceof HTMLElement) pressed.focus();
       setSaving(false);
       setRound((n) => n + 1);
@@ -128,7 +110,7 @@ export function AddConnection({
         >
           {planConnectionKinds.map((one) => (
             <option key={one} value={one}>
-              {said[one]}
+              {verbOf(one)}
             </option>
           ))}
         </select>

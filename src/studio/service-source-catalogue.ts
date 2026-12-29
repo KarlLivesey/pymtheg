@@ -2,6 +2,7 @@
 // Studio's source-contract catalogues: capture for a project or selected
 // import closures, a small cache of recent snapshots, bounded metadata pages
 // and the source selections a plan review records.
+import { existsSync } from "node:fs";
 import { analyseInWorker } from "../cli/coordinator.js";
 import { loadConfig } from "../project/config.js";
 import { staleSourcesAsync } from "../language/project.js";
@@ -38,6 +39,8 @@ export interface SourceCatalogueHost {
 export interface SourceCatalogues {
   catalogues: Map<string, SourceCatalogue>;
   files: Map<string, { file: string; hash: string }[]>;
+  /** By the same snapshots: where nothing was found for an import. */
+  absent: Map<string, string[]>;
   key: { key: string; id: string } | null;
   readonly root: string;
   readonly host: SourceCatalogueHost;
@@ -49,6 +52,7 @@ export function createSourceCatalogues(
   return {
     catalogues: new Map<string, SourceCatalogue>(),
     files: new Map<string, { file: string; hash: string }[]>(),
+    absent: new Map<string, string[]>(),
     key: null,
     root,
     host,
@@ -103,7 +107,9 @@ export async function capture(
           sources.files.get(previous.snapshotId)!,
           combined,
         )
-      ).length
+      ).length &&
+      // What was missing can be there by now, also where nothing lists it.
+      !sources.absent.get(previous.snapshotId)?.some((path) => existsSync(path))
     )
       return previous;
     const entry = scopeFile ?? project.files[0]?.path;
@@ -190,8 +196,14 @@ export async function capture(
         hash: source.hash,
       })),
     );
+    sources.absent.set(
+      catalogue.snapshotId,
+      checked.ir.snapshot.sources.flatMap((source) => source.absent ?? []),
+    );
     while (sources.files.size > 3)
       sources.files.delete(sources.files.keys().next().value!);
+    while (sources.absent.size > 3)
+      sources.absent.delete(sources.absent.keys().next().value!);
     while (sources.catalogues.size > 3)
       sources.catalogues.delete(sources.catalogues.keys().next().value!);
     sources.key = { key, id: catalogue.snapshotId };
@@ -376,5 +388,6 @@ export async function captureSelection(
 export function clear(sources: SourceCatalogues): void {
   sources.catalogues.clear();
   sources.files.clear();
+  sources.absent.clear();
   sources.key = null;
 }

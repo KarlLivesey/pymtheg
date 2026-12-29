@@ -25,6 +25,7 @@ import {
   staleConflict,
   type ItemLink,
   type PlanVersion,
+  entryDigest,
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { readPlanAt, withPlan } from "./plan-snapshot.js";
@@ -107,6 +108,8 @@ export type ChangePlanVersionInput = CodeLinkOptions &
     expectedVersion?: string;
     /** Return a receipt for a single entry change alongside the normal page. */
     includeSavedEntry?: boolean;
+    /** Also says what the entries of planned items are now (`entered`). */
+    includeEntered?: boolean;
   } & Omit<StatusPage, "version">;
 
 /** A planned item's entry as the caller showed it (`PlanVersionItem.entry`),
@@ -251,6 +254,9 @@ function recordChanges(
 export type PlanVersionResult = PlanVersionStatus & {
   checkpoint: string | null;
   savedEntry?: ReturnType<typeof table.setEntryState>["savedEntry"];
+  /** Each planned item's entry as this save made it (`entryDigest`): read in
+   * its transaction, so nobody else's change is in it. */
+  entered?: Record<string, string>;
   recordChanges?: ReturnType<typeof recordChanges>;
   dependencyCycle?: ReturnType<typeof dependencyCycle>;
 };
@@ -381,12 +387,22 @@ export async function applyPlanVersionChange(
   // The code links of planned items (`code`), checked before the save and
   // written in its transaction.
   let coded: { key: string; value: Record<string, unknown> }[] = [];
-  const writeCode = (target: table.VersionTarget) =>
+  let entered: Record<string, string> | undefined;
+  const writeCode = (target: table.VersionTarget) => {
     writeCodeLinksIn(
       target.db,
       target.recorded,
       coded.map((c) => ({ ...c, onlyIfAbsent: true })),
     );
+    const version = input.includeEntered && table.openVersion(target.db)?.id;
+    if (version)
+      entered = Object.fromEntries(
+        items.map(({ item }) => [
+          item,
+          entryDigest(table.versionEntry(target.db, version, bare(item))!),
+        ]),
+      );
+  };
   // Another writer's save between reading the plan and saving it is
   // rebased: the change is made again on the newer plan, unless a field it
   // writes changed meanwhile (a real conflict, refused).
@@ -516,6 +532,7 @@ export async function applyPlanVersionChange(
           return {
             ...status,
             checkpoint,
+            ...(entered ? { entered } : {}),
             ...(input.itemIds
               ? {
                   recordChanges: recordChanges(
@@ -641,6 +658,7 @@ export async function applyPlanVersionChange(
     return {
       ...statusFrom(store, snapshot, code, { ...input, version: changed.id }),
       checkpoint,
+      ...(entered ? { entered } : {}),
     };
   });
 }

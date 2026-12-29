@@ -179,6 +179,11 @@ export class NotKnown extends SaidError {
     super("It is not known whether that was kept: Studio did not answer.");
   }
 }
+/** Why something is not kept, or that nobody can say whether it is. */
+export const notKept = (error: unknown) =>
+  error instanceof NotKnown
+    ? error.message
+    : `Not kept: ${error instanceof Error ? error.message : String(error)}`;
 async function reach(path: string, options: RequestInit) {
   try {
     const response = await fetch(path, options);

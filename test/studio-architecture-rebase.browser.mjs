@@ -126,37 +126,10 @@ try {
   });
   // The original agreement survives the competing edit and the recovered
   // draft. Compare its wording before settling the saved draft.
-  const changed = page.getByText(/The decision wording changed/);
-  await expect(changed).toBeVisible();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  await expect(form.getByLabel("Status", { exact: true })).toHaveValue(
-    "proposed",
-  );
-  await form
-    .getByText("Compare decision wording", { exact: true })
-    .press("Enter");
-  const difference = form.getByRole("region", {
-    name: "Decision wording changes",
-  });
-  await expect(difference.locator(".diff-removed")).toHaveText(
-    "Original decision",
-  );
-  await expect(difference.locator(".diff-added")).toHaveText(
-    "My recovered decision",
-  );
-  await difference
-    .getByRole("button", { name: "Set status to accepted" })
-    .press("Enter");
-  const save = form.getByRole("button", {
-    name: "Save planning record",
-    exact: true,
-  });
-  await expect(save).toBeFocused();
-  assert.equal(await architectureHead(app.service.architecture), index.id);
-  await save.press("Enter");
-  await expect(form).toHaveCount(0);
+  const changed = page.getByRole("region", { name: "Its accepted words" });
+  await expect(changed.locator("del")).toHaveText("Original");
+  await expect(changed.locator("ins")).toHaveText("My recovered");
+  await changed.getByRole("button", { name: "Accept it again" }).press("Enter");
   await expect(page.locator(".architecture-detail .record-state")).toHaveText(
     "accepted",
   );

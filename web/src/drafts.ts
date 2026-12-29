@@ -72,6 +72,14 @@ export function draftsIn<T extends Written>(
     useDraft: (of: string) => useSyncExternalStore(follow, () => drafts[of]),
     now: (of: string): T | undefined => drafts[of],
     all: (): readonly T[] => Object.values(drafts),
+    names: (): readonly string[] => Object.keys(drafts),
+    /** What it belongs to has another name; what is there already stays. */
+    move: (of: string, to: string) => {
+      const draft = drafts[of];
+      if (!draft || drafts[to]) return;
+      put(to, draft);
+      put(of, undefined);
+    },
     keep,
     /** Clears what was sent, and nothing that was written since. */
     drop: (of: string, sent: T | undefined) => {

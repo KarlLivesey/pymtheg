@@ -4,7 +4,7 @@ import { keepAnswers } from "./service-overview.js";
 import { personInStudio } from "../architecture/recent-saves.js";
 import { architectureLimits } from "../architecture/limits.js";
 import { revisionIndex } from "./service-revision-index.js";
-import { addedOnce, notKnown } from "./added-once.js";
+import { answerOf, doneOnce, sentOnce } from "./done-once.js";
 import { changeDesignCall } from "./design-call.js";
 import {
   CodeLinkError,
@@ -28,11 +28,6 @@ const intoVersion = z
     version: z.string().min(1).max(60).nullable(),
     group: z.string().max(120).optional(),
   })
-  .strict()
-  .optional();
-/** What tells a new record that is sent twice from two of them. */
-const sentAs = z
-  .object({ key: z.string().uuid(), again: z.boolean() })
   .strict()
   .optional();
 /** Reload the links if the one Studio showed has changed or disappeared. */
@@ -409,9 +404,8 @@ export async function architectureWriteRoutes({
       const into = intoVersion.safeParse(data.into);
       if (!into.success || (into.data && target))
         throw new StudioError(400, "Choose the version for the new record");
-      const once = sentAs.safeParse(data.once);
-      if (!once.success || (once.data && target))
-        throw new StudioError(400, "Only a new record is sent with a key");
+      const once = sentOnce.optional().safeParse(data.once);
+      if (!once.success) throw new StudioError(400, "The key is invalid");
       const save = (signal: AbortSignal) =>
         studio
           .savePlanItem(
@@ -428,7 +422,7 @@ export async function architectureWriteRoutes({
             throw planVersionStudioError(error);
           });
       if (once.data) {
-        const added = await addedOnce(service, once.data, async () => {
+        const done = await doneOnce(service, once.data, async () => {
           // It goes on when the page is left: its answer is asked for again.
           const { id, entity, contentHash, place } = await save(
             new AbortController().signal,
@@ -439,11 +433,7 @@ export async function architectureWriteRoutes({
           const entry = place?.entry ?? null;
           return { id, record: entity, title, contentHash, entry };
         });
-        return send(
-          added === notKnown
-            ? { notKnown: true }
-            : { ...added, ...(await conflictsOf(service)) },
-        );
+        return send({ ...answerOf(done), ...(await conflictsOf(service)) });
       }
       const saved = await save(cancel.signal);
       // `answer: "saved"`: only the new revision and the saved record's ID,

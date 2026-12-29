@@ -29,7 +29,7 @@ import {
   planTextLimit,
   type PlanItem,
 } from "../architecture/schema.js";
-import { addedOnce, notKnown } from "./added-once.js";
+import { doneOnce } from "./done-once.js";
 import { StudioError, type StudioService } from "./service.js";
 import * as studio from "./service.js";
 
@@ -152,11 +152,11 @@ export async function planHere(
     return { item: record, version };
   }
   // It goes on when the page is left: its answer is asked for again.
-  const added = await addedOnce(service, input.once, () =>
+  const added = await doneOnce(service, input.once, () =>
     addHere(service, input, new AbortController().signal),
   );
   // With the title it was sent with first: other words may be sent by now.
-  return added === notKnown
+  return typeof added === "symbol"
     ? { notKnown: true }
     : { item: added.record, title: added.title };
 }

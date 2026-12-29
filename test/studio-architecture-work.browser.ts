@@ -61,6 +61,7 @@ try {
       status: "reviewed",
       acceptance: "Check result",
       evidence: "Reviewed the signature",
+      reviewRoom: { floor: 2 },
       evidenceRevision: baseline.id,
       links: [{ kind: "supports", target: "function:api" }],
     },
@@ -133,6 +134,10 @@ try {
   const wrong = page.getByRole("region", { name: "What needs attention" });
   await expect(wrong).toContainText("Linked target “api” changed");
   const record = page.locator(".architecture-detail");
+  // What somebody added of their own is told in words, and nothing raw.
+  await record.getByText("More about this record", { exact: true }).click();
+  await expect(record).toContainText(/review room, floor\s*2/);
+  await expect(record).not.toContainText('"id"');
   // Records that do not say when they are done are counted, and shown when
   // asked for, not mixed with what is wrong.
   await expect(list).toContainText("2 records do not say when they are done.");
@@ -169,24 +174,35 @@ try {
         if (isDone) await route.fetch();
         await route.abort();
       });
-  await lose("**/api/architecture/plan", true);
+  // While Studio is away, what became of a save cannot be asked either.
   let isAway = true;
-  await page.route("**/api/architecture?summary=1", (route) =>
-    isAway ? route.abort() : route.fallback(),
+  await page.route("**/api/architecture/plan", (route) =>
+    isAway && route.request().postDataJSON().once.asks
+      ? route.abort()
+      : route.fallback(),
   );
+  await lose("**/api/architecture/plan", true);
   await takeOff.press("Enter");
   await expect(
     page.getByText("It is not known whether that was kept"),
   ).toBeVisible();
   // While Studio is away the focus stays there.
   const lookAgain = page.getByRole("button", { name: "Look again" });
-  const stillAway = page.waitForRequest("**/api/architecture?summary=1");
+  const stillAway = page.waitForRequest("**/api/architecture/plan");
   await lookAgain.press("Enter");
   await stillAway;
   await expect(lookAgain).toBeFocused();
   isAway = false;
-  await lookAgain.press("Enter");
-  await told(/^Took off what .* satisfies: Keep orders/);
+  // A press before the page has heard that this one came to nothing does
+  // nothing: one presses again.
+  await expect
+    .poll(async () => {
+      await lookAgain.evaluateAll<void, HTMLElement>((all) => all[0]?.click());
+      return page
+        .getByText(/^Took off what .* satisfies: Keep orders/)
+        .isVisible();
+    })
+    .toBe(true);
   await expect(page.getByText(/not kept/i)).toHaveCount(0);
   // The keyboard goes on from the record, which has no other connection.
   await expect(takeOff).toHaveCount(0);
@@ -237,11 +253,117 @@ try {
     mine.target,
     "another",
   );
+  // The page has read theirs before it hears of its own.
+  await expect(page.locator('[data-field="owner"]')).toContainText("somebody");
   isAway = false;
   await lookAgain.press("Enter");
-  await told(/^Now .* calls “Keep orders”. The record was changed elsewhere/);
-  await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  await told(/^Now .* calls “Keep orders”/);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await told(/^Not taken back: The record was changed elsewhere since/);
   await expect(page.locator(".architecture-detail")).toContainText("somebody");
+  // What one says next goes by what stands there, not by one's own save.
+  const write = async (press: string, label: string, words: string) => {
+    await page.getByRole("button", { name: press, exact: true }).click();
+    await page.getByLabel(label, { exact: true }).fill(words);
+    await page.keyboard.press("Enter");
+  };
+  await write("Change owner", "owner", "someone new");
+  await told(/^Changed the owner of /);
+  // Of two quick changes each is one's own: with the second taken back, or
+  // refused, the first stands there.
+  const owner = page.locator('[data-field="owner"]'),
+    dismissAll = () =>
+      page.evaluate(async () => {
+        for (;;) {
+          const buttons = document.querySelectorAll<HTMLElement>(
+            ".undo-line button[aria-label=Dismiss]",
+          );
+          if (!buttons.length) return;
+          buttons[0]!.click();
+          await new Promise(requestAnimationFrame);
+        }
+      });
+  for (const [one, two, isRefused] of [
+    ["First", "Second", false],
+    ["Third", "Fourth", true],
+  ] as const) {
+    await dismissAll();
+    const answers = [gate(), gate()] as const;
+    await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+      await answers[1].wait;
+      await (isRefused
+        ? route.fulfill({ status: 400, json: { error: "Not now." } })
+        : route.continue());
+    });
+    await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+      await answers[0].wait;
+      await route.continue();
+    });
+    await write("Change owner", "owner", one);
+    await write("Change owner", "owner", two);
+    answers[0].release();
+    await told(/^Changed the owner of /);
+    await expect(owner).toContainText(two);
+    await dismissAll();
+    answers[1].release();
+    if (isRefused)
+      await owner.getByRole("button", { name: "Throw it away" }).click();
+    else {
+      await told(/^Changed the owner of /);
+      await page.getByRole("button", { name: /^Undo/ }).click();
+    }
+    await expect(owner).toContainText(one);
+  }
+  // Accepted is what stood there: with other words by the time the save before
+  // it is answered, it is not.
+  const pressed = gate(),
+    say = async (detail: string) => {
+      const { revision, item, target } = await stored();
+      await studio.savePlanItem(
+        app!.service,
+        revision,
+        { ...item, detail },
+        "Other words",
+        signal,
+        target,
+        "another",
+      );
+    };
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    const response = await route.fetch();
+    await pressed.wait;
+    await say("Nobody has seen this");
+    await route.fulfill({ response });
+  });
+  await write("Change owner", "owner", "Fifth");
+  await page.getByRole("button", { name: "Change status" }).click();
+  await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
+  pressed.release();
+  await expect(
+    page.getByText("The record was changed elsewhere since."),
+  ).toBeVisible();
+  assert.equal((await stored()).item.status, "proposed");
+  await say("");
+  await expect(
+    page.getByRole("button", { name: "Say what it is" }),
+  ).toBeVisible();
+  // Nor with words of one's own that were not kept.
+  const accepted = gate();
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    await accepted.wait;
+    await route.fulfill({ status: 400, json: { error: "Not now." } });
+  });
+  await write("Change title", "title", "Words that are refused");
+  await page.getByRole("button", { name: "Change status" }).click();
+  await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
+  accepted.release();
+  await expect(
+    page.getByText(
+      "The change before it was not kept, so this was not either.",
+    ),
+  ).toBeVisible();
+  assert.equal((await stored()).item.status, "proposed");
+  await page.getByRole("button", { name: "Throw it away" }).click();
   // Nor does the server go back over it.
   const theirs = await stored();
   await assert.rejects(
@@ -261,11 +383,6 @@ try {
   // goes, and what was written meanwhile waits for it.
   await lose("**/api/architecture/plan", true);
   isAway = true;
-  const write = async (press: string, label: string, words: string) => {
-    await page.getByRole("button", { name: press, exact: true }).click();
-    await page.getByLabel(label, { exact: true }).fill(words);
-    await page.keyboard.press("Enter");
-  };
   await write("Change title", "title", "Track requirement twice");
   await expect(lookAgain).toBeVisible();
   await write("Say when it is done", "when it is done", "It is seen twice");
@@ -310,6 +427,67 @@ try {
   assert.deepEqual(questions, ["beforeunload"]);
   await write("Change title", "title", "Track requirement");
   await told(/^Changed the title of /);
+  // What is written and not kept goes along with a record that gets another ID,
+  // and back with it.
+  const detail = page.locator(".architecture-detail"),
+    unkept = detail.getByText("“It counts all of them” was not kept.");
+  await interceptFirst(page, "**/api/architecture/plan", (route) =>
+    route.fulfill({ status: 400, json: { error: "Not now." } }),
+  );
+  await write("Say what it is", "what it is", "It counts all of them");
+  await expect(unkept).toBeVisible();
+  const asR1 = await stored();
+  await detail.getByText("More about this record", { exact: true }).click();
+  // An ID that is another's: whose it is, is said.
+  await write("Change its ID", "its ID", "R10");
+  await expect(detail).toContainText("R10 is the ID of “Keep orders” already");
+  await detail
+    .locator('[data-field="id"]')
+    .getByRole("button", { name: "Throw it away" })
+    .click();
+  // That was all of it. The page has read that there is no R1 any more by the
+  // time it hears that this was its own doing.
+  await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+    const noR1 = page.waitForResponse(
+      async (response) =>
+        /entities\?.*id=plan%3AR1$/.test(response.url()) &&
+        !(await response.json()).entities.length,
+    );
+    const response = await route.fetch();
+    await noR1;
+    await route.fulfill({ response });
+  });
+  await write("Change its ID", "its ID", "TRACK");
+  await expect(page).toHaveURL(/record=plan:TRACK/);
+  await expect(unkept).toBeVisible();
+  // The way back of one record is not that of another.
+  const head = (await architectureHead(app.service.architecture))!,
+    payments = await queries.architectureRecord(
+      app.service.architecture,
+      head,
+      "plan:R11",
+    );
+  await assert.rejects(
+    studio.savePlanItem(
+      app.service,
+      head,
+      asR1.item,
+      "Undo",
+      signal,
+      {
+        document: payments.entity.document,
+        originalId: "R11",
+        backTo: asR1.revision,
+      },
+      "another",
+    ),
+    /changed elsewhere since/,
+  );
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(page).toHaveURL(new RegExp(`record=plan:${id}(&|$)`));
+  await expect(unkept).toBeVisible();
+  await detail.getByRole("button", { name: "Throw it away" }).click();
+  await expect(unkept).toHaveCount(0);
   // Twice the same is no second connection.
   const twice = await connectWith(page, "R10", "supports");
   await twice.getByRole("button", { name: /^R10 Keep orders/ }).click();
@@ -375,10 +553,23 @@ try {
     .getByRole("button", { name: /Track requirement/ });
   await expect(source).toContainText("supports this requirement");
   await expect(source).toContainText("accepted");
+  await page.getByRole("button", { name: "Change title" }).click();
+  await page.getByLabel("title", { exact: true }).fill("Keep all orders");
+  await page.keyboard.press("Enter");
+  await told(/^Changed the title of R10/);
   await source.press("Enter");
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
     "Track requirement",
   );
+  // What is different there is said by the names of its page, and no more.
+  await page
+    .getByRole("region", { name: "Connected with" })
+    .getByRole("button", { name: "Look at the change" })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("group", { name: "What is different" }),
+  ).toHaveText("Its title was “Keep orders”, and is “Keep all orders” now.");
   // Two revisions of another catalogue keep their stable IDs (symbol):
   // the opened revision compares with the other, a page at a time.
   const report = (path: string, returns: string, extra: object[] = []) => ({

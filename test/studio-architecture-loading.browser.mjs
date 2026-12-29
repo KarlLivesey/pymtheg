@@ -140,9 +140,18 @@ try {
   await expect(refused).toContainText("Studio could not open the project");
   await expect(refused).toContainText("The settings are broken.");
   await expect(page.locator(".cm-content")).toHaveCount(0);
+  // It also tries again by itself, so the next answer waits for the press.
+  let letGo;
+  const pressed = new Promise((resolve) => (letGo = resolve));
   await page.unroute("**/api/project");
+  await page.route("**/api/project", async (route) => {
+    await pressed;
+    await route.continue().catch(() => {});
+  });
   await refused.getByRole("button", { name: "Try again" }).click();
+  letGo();
   await expect(refused).toHaveCount(0);
+  await page.unroute("**/api/project");
   await page.goto("about:blank");
   await page.goto(`${app.url}&view=home`);
   await expect(page.locator(".home-none")).toBeVisible();

@@ -434,3 +434,100 @@
 .add-connection small {
   color: var(--ink-2);
 }
+.how-it-works > dl,
+.agreed-words > dl {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+}
+.architecture-detail .how-it-works > dl > div,
+.architecture-detail .agreed-words dd > p {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  align-items: baseline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.architecture-detail .agreed-words > dl > div {
+  padding: 0;
+  border: 0;
+}
+.architecture-detail > .inspector-top ~ section.agreed-words {
+  margin-bottom: var(--space-4);
+}
+.record-folds [data-field="id"] {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+  margin: var(--space-1) 0;
+}
+.record-folds [data-field="id"] > span {
+  flex: none;
+}
+.how-it-works dt,
+.agreed-words :is(dt, p > span:first-child) {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.how-it-works dd,
+.agreed-words dd {
+  margin: 0;
+}
+.agreed-words dd {
+  display: grid;
+  gap: var(--space-2);
+}
+.agreed-words dd > p > span:last-child {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agreed-words del {
+  color: var(--ink-2);
+}
+.agreed-words ins {
+  background: var(--selection);
+  text-decoration: none;
+}
+.agreed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+.evidence-about {
+  color: var(--ink-2);
+}
+.evidence-about select {
+  max-width: 100%;
+}
+.design-parts :is(figure, ul) {
+  margin: var(--space-1) 0 0;
+}
+.design-parts ul {
+  padding: 0;
+  list-style: none;
+}
+.design-parts pre {
+  max-height: 320px;
+  margin: var(--space-1) 0;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.design-parts figcaption {
+  color: var(--ink-2);
+}
+.target-change {
+  flex-basis: 100%;
+  margin-left: 22px;
+}
+.architecture-detail .target-change p {
+  margin: var(--space-1) 0 0;
+}
+.target-change pre {
+  max-height: 22rem;
+  margin: var(--space-1) 0 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

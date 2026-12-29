@@ -176,3 +176,121 @@ test("a tab with little room keeps the words of a draft before its photos", asyn
     await rm(temp, { recursive: true, force: true });
   }
 });
+
+test("what changed in a record is told by what each field is, and what has no words is not told", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "pym-changed-test-"));
+  try {
+    const outfile = join(temp, "what-changed.mjs");
+    await build({
+      entryPoints: [resolve("web/src/plan/what-changed.ts")],
+      outfile,
+      bundle: true,
+      platform: "node",
+      format: "esm",
+    });
+    const { whatChanged } = await import(pathToFileURL(outfile).href);
+    const version = (id, data, edges = []) => ({
+      entity: { id, name: data.title ?? id, document: "plan.json" },
+      data,
+      edges,
+    });
+    const record = (more) =>
+      version("plan:R1", {
+        id: "R1",
+        kind: "requirement",
+        title: "Keep it",
+        owner: "unassigned",
+        status: "proposed",
+        detail: "",
+        acceptance: "",
+        evidence: "Seen",
+        evidenceRevision: "one",
+        links: [],
+        ...more,
+      });
+    const says = (was, now) => {
+      const { told, isMore } = whatChanged(was, now, () => "Same name");
+      return [
+        ...told.map(({ says }) => says),
+        ...(isMore ? ["more"] : isMore === undefined ? ["perhaps"] : []),
+      ];
+    };
+    assert.deepEqual(says(record({}), record({ evidenceRevision: "two" })), [
+      "Its evidence is about another version of the plan now.",
+    ]);
+    // A field of somebody's own does not stand in the place of one of ours.
+    assert.deepEqual(
+      says(
+        record({ state: "calm" }),
+        record({ state: "calm", status: "accepted" }),
+      ),
+      ["Its state was “proposed”, and is “accepted” now."],
+    );
+    assert.deepEqual(says(record({ state: "calm" }), record({ state: "x" })), [
+      "Its state (its own field) was “calm”, and is “x” now.",
+    ]);
+    assert.deepEqual(
+      says(record({ parent: "plan:A" }), record({ parent: "plan:B" })),
+      ["What it is part of was “Same name (A)”, and is “Same name (B)” now."],
+    );
+    const needs = (target) =>
+      record({ links: [{ kind: "depends-on", target }] });
+    assert.deepEqual(
+      says(needs("source:a.pym#pay"), needs("source:b.pym#pay")),
+      [
+        "It needs “Same name (a.pym)” no more.",
+        "It needs “Same name (b.pym)” now.",
+      ],
+    );
+    // What has no words is not hidden by what is told.
+    assert.deepEqual(
+      says(
+        record({ x: [{ a: null }] }),
+        record({ x: [{ a: null }, null], title: "Keep all" }),
+      ),
+      ["Its title was “Keep it”, and is “Keep all” now.", "more"],
+    );
+    assert.deepEqual(says(record({ x: [] }), record({ x: [{ a: "b" }] })), [
+      "Its x, 1, a: “b” is new.",
+    ]);
+    const why = (why) => record({ functionDesign: { why } });
+    assert.deepEqual(says(why("Old"), why("New")), [
+      "Why it exists was “Old”, and is “New” now.",
+    ]);
+    assert.deepEqual(
+      says(record({}), record({ evidence: "", evidenceRevision: "" })),
+      ["Its evidence was “Seen”, and nothing is said there now."],
+    );
+    // Of what an imported design keeps in a form of its own it is never said
+    // that this was all.
+    const calls = (unresolved) =>
+      version("function:f", { id: "f" }, [
+        { kind: "call", targetName: "g", unresolved },
+      ]);
+    assert.deepEqual(says(calls(false), calls(true)), [
+      "It calls “g”, which is not found any more, or there twice.",
+      "perhaps",
+    ]);
+    // The text of a document is all of it, that of a type is not.
+    const text = (kind, data) => {
+      const { entity, ...rest } = version(`${kind}:a`, data);
+      return { entity: { ...entity, kind }, ...rest };
+    };
+    const lines = "Only its line breaks and spaces are different.";
+    for (const [kind, more] of [
+      ["heading", []],
+      ["type", ["perhaps"]],
+    ])
+      assert.deepEqual(says(text(kind, "Use\nit"), text(kind, "Use it")), [
+        lines,
+        ...more,
+      ]);
+    // When it was looked at is no change of it.
+    assert.deepEqual(
+      says(record({}), record({ linkReviewRevision: "two" })),
+      [],
+    );
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});

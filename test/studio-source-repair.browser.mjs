@@ -50,28 +50,15 @@ try {
   await page.getByLabel("Record type").selectOption("requirement");
   await page.keyboard.press("Escape");
   await page.locator(".plan-row").filter({ hasText: "Charge once" }).click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  const form = page.getByRole("region", { name: "Planning record" }),
-    old = form.getByRole("region", {
-      name: "Source link source:old.pym#charge",
-      exact: true,
-    });
-  await expect(old).toContainText("This component is unavailable");
-  const review = form.getByRole("button", {
-    name: "I reviewed these source components and dependencies",
-    exact: true,
-  });
-  await expect(review).toBeDisabled();
-  await expect(form).toContainText(
-    "You can save the record with its historical links without a new source review.",
-  );
-  await form.getByLabel("Status", { exact: true }).selectOption("superseded");
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  await expect(form).toHaveCount(0);
+  const designs = page.getByRole("region", { name: "Its designs" });
+  await expect(designs).toContainText("charge is not in old.pym any more.");
+  // Nobody can say that it fits what is not there; all else can be changed.
+  await expect(
+    designs.getByRole("button", { name: "It still fits" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Change status" }).click();
+  await page.getByRole("menuitem", { name: "superseded", exact: true }).click();
+  await expect(page.getByText(/^Changed the status of R1/)).toBeVisible();
   const kept = await queries.architectureOverview(app.service.architecture);
   const historical = (
     await queries.architectureRecord(
@@ -82,28 +69,9 @@ try {
   ).data;
   assert.equal(historical.status, "superseded");
   assert.equal(historical.links[0].target, "source:old.pym#charge");
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  await expect(old).toContainText("This component is unavailable");
-  await expect(review).toBeDisabled();
-  await old
-    .getByRole("button", {
-      name: "Find a renamed or moved component",
-      exact: true,
-    })
-    .click();
-  await old
-    .getByRole("button", { name: "Compare with capture", exact: true })
-    .click();
-  const compare = form.getByRole("region", {
-    name: "Compare source replacement",
-  });
-  await expect(compare).toContainText("flow capture()");
-  await old
-    .getByText("Source when this plan was last reviewed", { exact: true })
-    .click();
-  await expect(old.locator("details pre")).toContainText("flow charge()");
+  await designs.getByRole("button", { name: "Look at capture" }).click();
+  await expect(designs).toContainText("flow capture()");
+  await expect(designs).toContainText("flow charge()");
   assert.equal(
     (
       await queries.architectureRecord(
@@ -118,22 +86,13 @@ try {
     path: browserEvidence("product-audit/source-repair-comparison.png"),
     fullPage: true,
   });
-  await compare
-    .getByRole("button", { name: "Replace source link", exact: true })
+  await designs
+    .getByRole("button", { name: "Yes, it is capture now", exact: true })
     .click();
+  await expect(designs).toHaveCount(0);
   await expect(
-    form.getByRole("region", {
-      name: "Source link source:new.pym#capture",
-      exact: true,
-    }),
-  ).toContainText("flow capture()");
-  await expect(review).toBeEnabled();
-  await review.click();
-  await expect(form).toContainText("Source review is ready to save.");
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  await expect(form).toHaveCount(0);
+    page.getByText("Now R1 is connected with capture"),
+  ).toBeVisible();
   const next = await queries.architectureOverview(app.service.architecture);
   assert.equal(
     (

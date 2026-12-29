@@ -381,7 +381,6 @@ export async function namedRecords(
   return { items, more: false };
 }
 
-/** The name the document reader gives a heading (DocumentReader.tsx). */
 /** The title of each document that has one, by its path: its first heading.
  * Nothing but the headings that are kept already is read. */
 export async function documentTitles(
@@ -405,6 +404,7 @@ export async function documentTitles(
 }
 const longestTitle = 300;
 
+/** The name the document reader gives a heading (DocumentReader.tsx). */
 const slugOf = (title: string) =>
   title
     .toLowerCase()

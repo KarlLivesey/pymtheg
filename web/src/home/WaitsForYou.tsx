@@ -41,7 +41,7 @@ export function useOpenQuestion(waiting: QuestionsWaiting): OpenQuestion {
   if (!isFirst && read.value && read.value !== open) setOpen(read.value);
   return {
     id: open?.question ?? "",
-    detail: !isFirst && read.error ? read : { value: open, error: "" },
+    detail: !isFirst && read.error ? read : { ...read, value: open, error: "" },
     next: first && !isFirst ? () => setOpen(first) : undefined,
   };
 }

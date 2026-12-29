@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useChanged } from "./useChanged";
 import { api, ApiError, readUntilAnswered } from "./api";
+import { nextMoment } from "./moments";
 import { sayLeaving } from "./useScrollMemory";
 import {
   listedRevisionSchema,
@@ -139,6 +140,8 @@ export function useArchitectureOverview({
   onRead: () => void;
 }) {
   const [activeRevision, setActiveRevision] = useState("");
+  /** When the read began that found this one to be the current. */
+  const [activeSince, setActiveSince] = useState(0);
   const [sources, setSources] = useState<
     import("zod").infer<typeof importSourceSchema>[]
   >([]);
@@ -253,7 +256,11 @@ export function useArchitectureOverview({
       throw e;
     }
   }
-  function showOverview(request: AbortController, data: Overview) {
+  function showOverview(
+    request: AbortController,
+    data: Overview,
+    began: number,
+  ) {
     if (request.signal.aborted) return data;
     // An error shown for another reason stays.
     const before = unread.current;
@@ -271,6 +278,7 @@ export function useArchitectureOverview({
       childCount: data.childCount,
     });
     setActiveRevision(data.activeRevision ?? data.index?.id ?? "");
+    setActiveSince(began);
     setSources(data.sources ?? []);
     setLocalDocuments(new Set(data.localDocuments ?? []));
     setPrivateConflicts(data.privateConflicts ?? []);
@@ -280,9 +288,10 @@ export function useArchitectureOverview({
     if (!request.signal.aborted) setOverviewPending(false);
   }
   function readOverview(...asked: Parameters<typeof fetchOverview>) {
-    const [request] = asked;
+    const [request] = asked,
+      began = nextMoment();
     const reading = fetchOverview(...asked)
-      .then((data) => showOverview(request, data))
+      .then((data) => showOverview(request, data, began))
       .finally(() => {
         if (newer.current === reading) newer.current = null;
         overviewSettled(request);
@@ -327,7 +336,8 @@ export function useArchitectureOverview({
   async function refreshLatest() {
     const request = startLoad(true);
     try {
-      const data = await fetchOverview(request);
+      const began = nextMoment(),
+        data = await fetchOverview(request);
       if (request.signal.aborted) return null;
       const target = underWay.current;
       // It is to be opened from here on, by whoever asked for this. That one
@@ -336,7 +346,7 @@ export function useArchitectureOverview({
         selection.current?.abort();
         setOpening(null);
       }
-      return { ...showOverview(request, data), target };
+      return { ...showOverview(request, data, began), target };
     } catch (error) {
       // What nothing else reads any more is not opened by a later reading.
       if (
@@ -541,6 +551,7 @@ export function useArchitectureOverview({
     revisionSummary,
     loadOlderRevisions,
     activeRevision,
+    activeSince,
     sources,
     localDocuments,
     privateConflicts,

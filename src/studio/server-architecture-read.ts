@@ -49,6 +49,8 @@ import { CodeLinkError } from "../architecture/code-links-types.js";
 import { designFocus } from "./design-focus.js";
 import { recordPickerPage } from "./service-record-picker.js";
 import { askPlan } from "./plan-reader.js";
+import { linkedDesigns, watchLinked } from "./design-known.js";
+import { designsMark } from "./service-source-attention.js";
 import { planShownStates } from "../architecture/plan-shown-state.js";
 import {
   pastViews,
@@ -386,30 +388,38 @@ export async function architectureReadRoutes({
         400,
         `What was ${view} in an earlier version of the plan is not kept.`,
       );
-    return send(
-      await askPlan(
-        service,
-        {
-          what: "list",
-          ask: {
-            view: view as PlanListView,
-            revision,
-            query: param("query"),
-            kind: param("kind"),
-            owner: param("owner"),
-            state: param("state"),
-            group: param("group"),
-            conflicts: param("conflicts") === "1",
-            withoutCheck: param("withoutCheck") === "1",
-            withoutQuestions: param("withoutQuestions") === "1",
-            withRoof: param("withRoof") === "1",
-            offset: number("offset", 0, Number.MAX_SAFE_INTEGER),
-            limit: Math.max(1, number("limit", 100, 1000)),
-          },
+    // What needs attention rests on the design files too: how those are is known
+    // where they are watched, and there it is said which they are.
+    const designs =
+      view === "attention" ? await linkedDesigns(service.knowledge) : undefined;
+    const answer = await askPlan(
+      service,
+      {
+        what: "list",
+        ask: {
+          view: view as PlanListView,
+          revision,
+          query: param("query"),
+          kind: param("kind"),
+          owner: param("owner"),
+          state: param("state"),
+          group: param("group"),
+          conflicts: param("conflicts") === "1",
+          withoutCheck: param("withoutCheck") === "1",
+          withoutQuestions: param("withoutQuestions") === "1",
+          withRoof: param("withRoof") === "1",
+          designs,
+          offset: number("offset", 0, Number.MAX_SAFE_INTEGER),
+          limit: Math.max(1, number("limit", 100, 1000)),
         },
-        cancel.signal,
-      ),
+      },
+      cancel.signal,
     );
+    if (!answer) return send(null);
+    const { designs: read, ...list } = answer;
+    if (read && designsMark(read) !== designs)
+      watchLinked(service.knowledge, read);
+    return send(list);
   }
   if (
     req.method === "GET" &&

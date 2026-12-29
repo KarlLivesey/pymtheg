@@ -71,8 +71,36 @@ try {
   await expect(work).toContainText("Separate journal");
   await expect(work).toContainText("Use WAL.");
   await expect(work).toContainText("Use a separate journal.");
+  // It is another once more, and the page still shows the one before: it is
+  // that one that fits.
+  let showNewer;
+  const isShown = new Promise((done) => (showNewer = done)),
+    recordOf = (id) => (url) =>
+      url.pathname.endsWith("/api/architecture/record") &&
+      url.searchParams.get("id") === id;
+  await page.route(recordOf(target.id), async (route) => {
+    await isShown;
+    await route.continue();
+  });
+  const isRead = page.waitForResponse((response) =>
+    recordOf("plan:D1")(new URL(response.url())),
+  );
+  await edits.editArchitectureDocument(
+    app.service.architecture,
+    (await queries.architectureOverview(app.service.architecture)).index.id,
+    "design.md",
+    "## Separate journal {#storage}\nUse two journals.",
+    "Reword",
+    signal,
+  );
+  await isRead;
   await work.getByRole("button", { name: /still fits$/ }).click();
-  await expect(work).not.toContainText("renamed since");
+  await expect(work).toContainText("since it was looked at");
+  showNewer();
+  await work.getByRole("button", { name: "Look at the change" }).click();
+  await expect(work).toContainText("Use two journals.");
+  await work.getByRole("button", { name: /still fits$/ }).click();
+  await expect(work).not.toContainText("since it was looked at");
   await page.getByRole("button", { name: "Attention", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Nothing needs attention" }),
@@ -101,7 +129,7 @@ try {
   await work.getByRole("button", { name: "Change title" }).click();
   await work.getByLabel("title", { exact: true }).fill("Adopt WAL journal");
   await page.keyboard.press("Enter");
-  const again = work.getByRole("button", { name: "accept it again" });
+  const again = work.getByRole("button", { name: "Accept it again" });
   await expect(again).toBeVisible();
   const reworded = await decision();
   assert.ok(reworded.previousDecision);
@@ -109,6 +137,21 @@ try {
   await expect(again).toHaveCount(0);
   await undo.click();
   await expect(again).toBeVisible();
+  assert.deepEqual(await decision(), reworded);
+  // Or the old words are put back, and with them that it was accepted.
+  const accepted = work.getByRole("region", { name: "Its accepted words" });
+  await expect(accepted.locator("del")).toHaveCount(1);
+  await expect(accepted.locator("ins")).toHaveText(/WAL journal/);
+  await work.getByRole("button", { name: "Put the old words back" }).click();
+  await expect(accepted).toHaveCount(0);
+  const back = await decision();
+  assert.equal(back.status, "accepted");
+  assert.equal(back.previousDecision, undefined);
+  await expect(
+    page.getByText(/^Put the accepted words of D1 back/),
+  ).toBeVisible();
+  await undo.click();
+  await expect(accepted).toBeVisible();
   assert.deepEqual(await decision(), reworded);
   // Its tickets are written in their place: put on, one taken off, and that
   // undone. That is no change of the decision.
@@ -157,6 +200,29 @@ try {
     work.getByRole("button", { name: "Add to this record" }),
   ).toBeFocused();
   await expect.poll(async () => "tickets" in (await decision())).toBe(false);
+  // What was found is written there too, about the plan as one saw it, and
+  // about another version once one says so.
+  await work.getByRole("button", { name: "Add to this record" }).click();
+  await work.getByRole("menuitem", { name: "Evidence" }).click();
+  const seen = await queries.architectureOverview(app.service.architecture);
+  await work.getByLabel("its evidence", { exact: true }).fill("Tried it twice");
+  await page.keyboard.press("Enter");
+  const about = work.getByLabel("Version its evidence is about");
+  await expect(about).toHaveValue(seen.index.id);
+  await about.selectOption(baseline.id);
+  await expect
+    .poll(async () => (await decision()).evidenceRevision)
+    .toBe(baseline.id);
+  // Under another ID its page goes along, and back with it.
+  await work.getByText("More about this record", { exact: true }).click();
+  await work.getByRole("button", { name: "Change its ID" }).click();
+  await work.getByLabel("its ID", { exact: true }).fill("D9");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/record=plan:D9/);
+  await expect(page.getByText(/^Changed the ID of D1/)).toBeVisible();
+  await undo.click();
+  await expect(page).toHaveURL(/record=plan:D1/);
+  assert.equal((await decision()).evidence, "Tried it twice");
   console.log(
     "Renamed linked target is visible in Attention; explicit acknowledgement clears the reminder and preserves original provenance.",
   );

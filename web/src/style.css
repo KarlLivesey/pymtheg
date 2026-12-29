@@ -1803,8 +1803,6 @@
   font-size: var(--text-body);
 }
 .architecture-import-scope summary {
-  font-weight: 600;
-  color: var(--action);
   cursor: pointer;
 }
 .architecture-import-scope[open] {
@@ -2462,12 +2460,6 @@
 }
 .scaffold-export input[type="file"] {
   max-width: 100%;
-}
-.linked-target-comparison pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 22rem;
-  overflow: auto;
 }
 .branch-review.message {
   display: block;

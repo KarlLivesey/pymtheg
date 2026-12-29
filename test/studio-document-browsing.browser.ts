@@ -185,11 +185,8 @@ try {
   await expect(manual).toHaveCount(0);
   await expect(summary.locator("em")).toHaveCount(0);
   await page.getByRole("link", { name: "Documents", exact: true }).click();
-  assert.equal(
-    await rows.count(),
-    3,
-    "Only the user's design documents belong in the default list",
-  );
+  // Only the user's design documents belong in the default list.
+  await expect(rows).toHaveCount(3);
   await page.getByText("Pymtheg’s own files", { exact: false }).click();
   const workspace = page.getByRole("region", { name: "Pymtheg’s own files" });
   await workspace

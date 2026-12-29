@@ -132,7 +132,7 @@ test("edits that would overwrite, duplicate or silently break records are refuse
             signal,
             target("R2"),
           ),
-        /already used/,
+        /is the ID of “.*” already/,
       ],
       [
         () =>
@@ -144,7 +144,7 @@ test("edits that would overwrite, duplicate or silently break records are refuse
             signal,
             target("R1"),
           ),
-        /incoming link/,
+        /connected with it by that: “/,
       ],
       [
         () =>
@@ -678,7 +678,7 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
         signal,
         { document: planPath, originalId: "REQ-9" },
       ),
-      /already used in this architecture/,
+      /is the ID of “.*” already/,
     );
     // The record picker's pages, as main answered them on this design:
     // every record, the native plan's, those with their own identity, and

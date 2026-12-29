@@ -4,6 +4,7 @@
 // it, with the way to look at it and to say that it still fits.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { waitsForTarget } from "../../../src/architecture/waiting-kinds";
+import { notKept } from "../api";
 import {
   linkComparisonBase,
   type PlanConnectionKind,
@@ -13,9 +14,10 @@ import type { WorkIssue } from "../../../src/architecture/work";
 import type { Detail } from "../ArchitectureViewData";
 import { shownRecordId } from "../display";
 import { IconButton } from "../ui/IconButton";
-import { verbOf } from "./AddConnection";
+import { verbOf } from "./verb-of";
+import { aboutPart } from "./DesignParts";
 import { isFocusFree } from "./focus-free";
-import { LinkedTargetComparison } from "../LinkedTargetComparison";
+import { TargetChange } from "./TargetChange";
 import { useSavingWaits } from "../SaveButton";
 
 /** Its ID, or what a part of a design is called there. */
@@ -23,6 +25,8 @@ const shortName = (target: string) =>
   target.startsWith("source:")
     ? target.slice(target.lastIndexOf("#") + 1)
     : shownRecordId(target);
+/** One record can be connected with another in two ways: a line for each. */
+const lineOf = ({ kind, to }: Detail["edges"][number]) => `${kind} ${to}`;
 /** The design a part is in: it has no ID to tell it by. */
 const fileOf = (target: string) =>
   target.startsWith("source:") &&
@@ -34,6 +38,8 @@ const said: Partial<Record<WorkIssue["kind"], string>> = {
   "retitled-target": "renamed",
 };
 export const besideLink = (issue: WorkIssue, edges: Detail["edges"]) =>
+  // What a design says is told in a place of its own (DesignParts.tsx).
+  !aboutPart(issue) &&
   issue.kind in said &&
   edges.some(({ to, unresolved }) => to === issue.target && !unresolved);
 
@@ -46,6 +52,7 @@ export function Connections({
   editable,
   onFits,
   onRemove,
+  nameOf,
   link,
   few,
 }: {
@@ -57,12 +64,19 @@ export function Connections({
   item: PlanItem;
   editable: boolean;
   /** Each fails where it was not kept. */
-  onFits: () => Promise<void>;
+  onFits: (shown: string) => Promise<void>;
   onRemove: (link: PlanItem["links"][number]) => Promise<void>;
+  nameOf: (target: string) => string;
   link: (target: string, note?: string) => ReactNode;
   few: (label: string, rows: ReactNode[]) => ReactNode;
 }) {
-  const [looking, setLooking] = useState("");
+  const [looking, setLooking] = useState(""),
+    /** The revision that the open comparison shows. */
+    [shown, setShown] = useState("");
+  const look = (line: string) => {
+    setLooking(line);
+    setShown("");
+  };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const place = useRef<HTMLSpanElement>(null);
@@ -70,27 +84,38 @@ export function Connections({
   const savingWaits = useSavingWaits();
   /** The button that took a line off, while it has the focus, and which it was:
    * the next one gets it, once that is gone. */
-  const taken = useRef<{ at: number; button: HTMLElement }>(undefined);
-  const root = useRef<HTMLDivElement>(null);
+  const taken = useRef<{
+    at: number;
+    button: HTMLElement;
+    record: Element | null;
+  }>(undefined);
   useLayoutEffect(() => {
     if (!taken.current || taken.current.button.isConnected) return;
-    const { at } = taken.current;
+    const { at, record } = taken.current;
+    // The line can be gone before one knows that it was kept: until then the
+    // focus is on the question.
+    const asks = record?.querySelector<HTMLElement>(".not-known button");
+    if (asks) {
+      if (document.activeElement === document.body)
+        asks.focus({ preventScroll: true });
+      return;
+    }
     taken.current = undefined;
     if (!isFocusFree()) return;
-    const left = root.current?.querySelectorAll<HTMLElement>(".connection-off");
+    const left = record?.querySelectorAll<HTMLElement>(".connection-off");
     (
-      left?.[Math.min(at, left.length - 1)] ??
-      root.current?.closest(".architecture-detail")?.querySelector("h2")
+      left?.[Math.min(at, left.length - 1)] ?? record?.querySelector("h2")
     )?.focus({ preventScroll: true });
   });
   async function remove(
     edge: Detail["edges"][number],
     button: HTMLButtonElement,
   ) {
-    const lines = root.current?.querySelectorAll(".connection-off") ?? [];
+    const record = button.closest(".architecture-detail"),
+      lines = record?.querySelectorAll(".connection-off") ?? [];
     taken.current =
       button === document.activeElement
-        ? { at: [...lines].indexOf(button), button }
+        ? { at: [...lines].indexOf(button), button, record }
         : undefined;
     setSaving(true);
     setError("");
@@ -99,10 +124,11 @@ export function Connections({
         kind: edge.kind as PlanConnectionKind,
         target: edge.to,
       });
+      if (looking === lineOf(edge)) look("");
     } catch (e) {
       taken.current = undefined;
       if (isFocusFree()) button.focus();
-      setError(e instanceof Error ? e.message : String(e));
+      setError(notKept(e));
     } finally {
       setSaving(false);
     }
@@ -113,13 +139,13 @@ export function Connections({
     setError("");
     try {
       const record = place.current?.closest(".architecture-detail");
-      await onFits();
-      setLooking("");
+      await onFits(shown);
+      look("");
       // The button goes with what it was about.
       if (place.current?.contains(document.activeElement) || isFocusFree())
         record?.querySelector("h2")?.focus({ preventScroll: true });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(notKept(e));
     } finally {
       setSaving(false);
     }
@@ -173,28 +199,29 @@ export function Connections({
             <button
               type="button"
               className="text-link"
-              aria-expanded={looking === edge.to}
-              onClick={() => setLooking(looking === edge.to ? "" : edge.to)}
+              aria-expanded={looking === lineOf(edge)}
+              onClick={() => look(looking === lineOf(edge) ? "" : lineOf(edge))}
             >
-              {looking === edge.to ? "Close it" : "Look at what it was"}
+              {looking === lineOf(edge) ? "Close it" : "Look at what it was"}
             </button>
           )}
           {off(edge)}
-          {looking === edge.to && (
-            <LinkedTargetComparison
+          {looking === lineOf(edge) && (
+            <TargetChange
               target={edge.to}
               before={was.revision}
-              label={was.label}
               after={revision}
-              initiallyOpen
+              onShown={setShown}
+              nameOf={nameOf}
             />
           )}
         </li>
       );
     }
     const about = changed.find(({ target }) => target === edge.to);
-    const open = looking === edge.to;
+    const open = looking === lineOf(edge);
     const base = linkComparisonBase(item, edge.to);
+    const fitsHere = about && changed.length === 1 && editable && fits;
     return (
       <li key={`${edge.kind} ${edge.to} ${edge.targetName}`}>
         {!needs && <small className="verb">{words} </small>}
@@ -216,22 +243,24 @@ export function Connections({
               type="button"
               className="text-link"
               aria-expanded={open}
-              onClick={() => setLooking(open ? "" : edge.to)}
+              onClick={() => look(open ? "" : lineOf(edge))}
             >
               {open ? "Close the change" : "Look at the change"}
             </button>
-            {changed.length === 1 && editable && fits}
+            {!open && fitsHere}
           </small>
         )}
         {open && (
-          <LinkedTargetComparison
+          <TargetChange
             target={edge.to}
             before={base.revision}
-            label={base.label}
             after={revision}
-            initiallyOpen
+            onShown={setShown}
+            nameOf={nameOf}
           />
         )}
+        {/* One reads what is different first. */}
+        {open && fitsHere && <small className="link-changed">{fitsHere}</small>}
       </li>
     );
   };
@@ -245,7 +274,7 @@ export function Connections({
   const waiting = ordered.filter(({ kind }) => waitsForTarget.has(kind)),
     others = ordered.filter(({ kind }) => !waitsForTarget.has(kind));
   return (
-    <div ref={root}>
+    <>
       {waiting.length > 0 &&
         few(
           "Needs",
@@ -257,7 +286,7 @@ export function Connections({
           others.map((edge) => row(edge, false)),
         )}
       {changed.length > 1 && editable && fits}
-      {error && <p role="alert">Not saved: {error}</p>}
-    </div>
+      {error && <p role="alert">{error}</p>}
+    </>
   );
 }

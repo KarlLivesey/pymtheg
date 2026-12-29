@@ -46,6 +46,7 @@ export function NextStep({
   stands: { waitsFor, waits },
   accept,
   blocked,
+  isHeld,
   onEdit,
   inspect,
   goTo,
@@ -57,6 +58,8 @@ export function NextStep({
   /** Keeps it as accepted. */
   accept: () => void;
   blocked: boolean;
+  /** Nothing can be kept on this page now. */
+  isHeld: boolean;
   onEdit: () => void;
   inspect: (id: string) => Promise<void>;
   /** Leads to a part further down. */
@@ -81,8 +84,8 @@ export function NextStep({
   );
   /** What saves is no press while nothing can be saved: that is said above
    * everything. */
-  const saves = (words: string, onPress: () => void) =>
-    savingWaits ? words : press(words, onPress, blocked);
+  const saves = (words: string, onPress: () => void, off = blocked) =>
+    savingWaits ? words : press(words, onPress, off);
   const edited = (words: string) => saves(words, onEdit);
   const heading = "#record-code-links";
   const toCode = (words: string, link: string) =>
@@ -219,11 +222,12 @@ export function NextStep({
         return next.again ? (
           <>
             Its wording changed since it was accepted:{" "}
-            {saves("accept it again", accept)}, or {edited("change it")}.
+            {saves("accept it again", accept, isHeld)}, or {edited("change it")}
+            .
           </>
         ) : (
           <>
-            To be decided: {saves("accept it", accept)}, or{" "}
+            To be decided: {saves("accept it", accept, isHeld)}, or{" "}
             {edited("change it")} first.
           </>
         );
@@ -275,7 +279,7 @@ export function NextStep({
             {press("look at it", () =>
               goTo(
                 `[data-changed="${CSS.escape(next.first.id)}"] button`,
-                "[aria-label='What needs attention'] h3",
+                ":is([aria-label='Its designs'], [aria-label='What needs attention']) h3",
               ),
             )}
             , and say whether it still fits.
