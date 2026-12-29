@@ -54,12 +54,7 @@ export function ArchitectureViewHeader({
   naming: boolean;
   busy: boolean;
   planningActionHelp: string;
-  editDocument: (
-    path: string,
-    text: string,
-    label: string,
-    createOnly: boolean,
-  ) => void;
+  editDocument: (path: string, text: string, isNew: boolean) => void;
   /** The form for it is open. */
   importing: boolean;
   setImporting: React.Dispatch<React.SetStateAction<boolean>>;
@@ -94,7 +89,6 @@ export function ArchitectureViewHeader({
         editDocument(
           candidate,
           "# New decision\n\nStatus: proposed\n\nReason and consequences:\n",
-          "Record architecture decision",
           true,
         );
       },

@@ -45,14 +45,36 @@ try {
   await expect(page.getByLabel("Document path")).toBeFocused();
   await page.getByLabel("Document path").fill("design/storage.md");
   await page
-    .getByLabel("Decision or document text")
+    .getByLabel("Document text")
     .fill("# Storage\n\nWrites are acknowledged after fsync.\n");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("design/storage.md is saved.")).toBeVisible();
+  // Whoever saved it reads on in it, and writes on in its place.
+  const reader = page.getByRole("region", { name: "Retained document" }),
+    written = page.getByLabel("Document text"),
+    edit = page.getByRole("button", { name: "Edit", exact: true }),
+    leave = page.getByRole("button", { name: "Cancel", exact: true }),
+    recovered = page.getByRole("heading", { name: /^Recover an unfinished/ });
+  await expect(reader).toContainText("Writes are acknowledged after fsync.");
+  await edit.click();
+  await expect(written).toBeFocused();
+  // With nothing changed there is nothing to save, and nothing to recover.
+  await written.press("Control+s");
+  await leave.click();
+  await expect(edit).toBeFocused();
+  await expect(recovered).toHaveCount(0);
+  // What was changed is kept when it is left, and saved with a key.
+  await edit.click();
+  await written.fill("# Storage\n\nWrites are acknowledged after sync.\n");
+  await leave.click();
+  await expect(recovered).toBeVisible();
   await page
-    .getByRole("button", { name: "Save new architecture revision" })
+    .getByRole("button", { name: "Restore architecture draft" })
     .click();
-  await expect(
-    page.getByText("Saved a new architecture revision."),
-  ).toBeVisible();
+  await expect(written).toHaveValue(/after sync/);
+  await written.press("Control+s");
+  await expect(reader).toContainText("Writes are acknowledged after sync.");
+  await expect(recovered).toHaveCount(0);
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   const form = await newRecordInForm(page, "Keep accepted writes");
   await form.getByLabel("Owner or team").fill("storage");

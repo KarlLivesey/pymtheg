@@ -2,6 +2,7 @@
 import { draftPlace, keepDraftPlace, type NewPlace } from "./plan/draft-place";
 import type { revisionSchema, PlanItem } from "../../src/architecture/schema";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
+import type { WrittenDocument } from "./documents/DocumentEditor";
 import type { ArchitectureDraft } from "../../src/architecture/draft";
 import {
   status,
@@ -28,7 +29,7 @@ export function ArchitectureViewRecovery({
   load,
   setError,
   setRecoveryWarning,
-  openDocumentEditor,
+  write,
   openPlanEditor,
 }: {
   draft: ReturnType<typeof useArchitectureDraft>;
@@ -37,13 +38,8 @@ export function ArchitectureViewRecovery({
   load: ReturnType<typeof useArchitectureOverview>["load"];
   setError: (message: string) => void;
   setRecoveryWarning: (warning: string) => void;
-  openDocumentEditor: (
-    path: string,
-    text: string,
-    label: string,
-    base: string,
-    createOnly: boolean,
-  ) => void;
+  /** Opens the editor on a document's text. */
+  write: (document: WrittenDocument) => void;
   openPlanEditor: (
     base: string,
     initial: PlanItem | undefined,
@@ -135,13 +131,12 @@ export function ArchitectureViewRecovery({
                   n = 2;
                 while (existing.has(path))
                   path = base + "-recovered-" + n++ + ext;
-                openDocumentEditor(
+                write({
                   path,
-                  saved.document.text,
-                  saved.label || "Recovered document",
-                  current.index.id,
-                  true,
-                );
+                  text: saved.document.text,
+                  base: current.index.id,
+                  isNew: true,
+                });
                 draft.dismiss();
                 setRecoveryWarning(
                   "Recovered text is a new document. Review its path and save explicitly; existing architecture documents have not changed.",
@@ -167,13 +162,11 @@ export function ArchitectureViewRecovery({
               saved.target ? undefined : draftPlace(),
             );
           else
-            openDocumentEditor(
-              saved.document.path,
-              saved.document.text,
-              saved.label,
-              saved.baseRevision,
-              saved.createOnly ?? false,
-            );
+            write({
+              ...saved.document,
+              base: saved.baseRevision,
+              isNew: saved.createOnly ?? false,
+            });
           draft.dismiss();
         }}
       >
