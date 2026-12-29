@@ -9,16 +9,14 @@ import { menuReason, useSavingWaits } from "../SaveButton";
 import { Button } from "../ui/Button";
 import { Menu } from "../ui/Menu";
 import type { OpenedDocument } from "../ArchitectureViewData";
+import type { Titles } from "./useDocumentTitles";
 import "./open-document.css";
-
-/** Whether its text begins with its title. */
-const beginsWithTitle = (text: string) =>
-  /^\s*(#{1,2}\s+\S|[^\n]+\n=+[ \t]*(\n|$))/.test(text);
 
 export function OpenDocument({
   document: { path, text, fragment, revision, since },
   query,
   paths,
+  titles,
   newest,
   editWaits,
   past,
@@ -29,6 +27,7 @@ export function OpenDocument({
   document: OpenedDocument;
   query: string;
   paths: ReadonlySet<string>;
+  titles: Titles | null;
   /** The revision that is shown. */
   newest: string;
   /** Why it cannot be edited now. */
@@ -42,6 +41,9 @@ export function OpenDocument({
 }) {
   const reads = markdownDocument(path);
   const [isSource, setSource] = useState(!reads);
+  // Where the text begins with its title, that is the title of the page.
+  const isNameless =
+    !!titles && !(Object.hasOwn(titles, path) && /^\s*#/.test(text));
   const isOwn = path.startsWith(".pymtheg");
   const planning = usePlanFromDocument(path, revision, changes);
   const waits = useSavingWaits();
@@ -100,7 +102,7 @@ export function OpenDocument({
         />
       </div>
       <PlannedFrom state={planning.state} />
-      {(isSource || !beginsWithTitle(text)) && (
+      {(isSource || isNameless) && (
         <h2 className="document-name">{path.split("/").at(-1)}</h2>
       )}
       {isOwn && (

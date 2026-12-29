@@ -8,6 +8,7 @@ import {
   type PlanItem,
 } from "../../src/architecture/schema";
 import { OpenDocument } from "./documents/OpenDocument";
+import type { Titles } from "./documents/useDocumentTitles";
 import { Inspector } from "./plan/Inspector";
 import { RecordIssues, useRecordIssues } from "./plan/RecordIssues";
 import { lookupEntity } from "./useEntityLookup";
@@ -40,6 +41,7 @@ export function ArchitectureViewDetail({
   gone,
   reading,
   documentQuery,
+  titles,
   byId,
   need,
   impactCount,
@@ -76,6 +78,7 @@ export function ArchitectureViewDetail({
   /** It is being read again, or another in its place. */
   reading: boolean;
   documentQuery: string;
+  titles: Titles | null;
   byId: Map<string, ArchitectureEntity>;
   /** Looks up the records the detail names. */
   need: (ids: Iterable<string | undefined>) => void;
@@ -435,6 +438,7 @@ export function ArchitectureViewDetail({
           key={openedDocument.path}
           document={openedDocument}
           query={documentQuery}
+          titles={titles}
           paths={new Set(index.documents.map((d) => d.path))}
           newest={index.id}
           editWaits={

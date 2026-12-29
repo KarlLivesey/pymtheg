@@ -54,7 +54,7 @@ test("retained Markdown reads as structured text without active HTML or image re
     assert.match(html, /<li>Flush first<\/li>/);
     assert.match(html, /<table>/);
     assert.match(html, /<code class="language-ts">/);
-    assert.match(html, /Not retained in this revision: docs\/missing.md/);
+    assert.match(html, /docs\/missing.md is not kept here/);
     assert.match(html, /rel="noopener noreferrer"/);
     assert.doesNotMatch(
       html,

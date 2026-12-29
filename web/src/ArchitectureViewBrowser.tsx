@@ -14,7 +14,7 @@ import { useRecordNavigation } from "./useRecordNavigation";
 import { Slot } from "./Slots";
 import { documentsNamed, documentsOf, listed } from "./documents/documents-of";
 import { DocumentRows, type DocumentRow } from "./documents/DocumentRows";
-import { useRead } from "./home/useRead";
+import { noTitles, type Titles } from "./documents/useDocumentTitles";
 import { WhileUnread } from "./StudioAway";
 import type { ComponentProps } from "react";
 
@@ -52,7 +52,6 @@ export function useShownState(
   return read && read.id === id ? read.state : undefined;
 }
 
-const noTitles: Record<string, string> = {};
 /** Where Pymtheg's own files stand in the list. */
 export const ownFiles = "own-files";
 
@@ -62,7 +61,8 @@ export function ArchitectureViewBrowser({
   wentBack,
   onBack,
   index,
-  past,
+  of,
+  titles,
   query,
   setQuery,
   clearFilters,
@@ -80,8 +80,9 @@ export function ArchitectureViewBrowser({
   /** The import, for where there is none yet; none where a form is open. */
   offers: ComponentProps<typeof NoDocuments> | false;
   index: ArchitectureIndex;
-  /** It is an earlier version of the plan. */
-  past: boolean;
+  /** What `index` is a version of: what was read stays while this does. */
+  of: string;
+  titles: Titles | null;
   query: string;
   setQuery: (query: string) => void;
   selected: string | undefined;
@@ -102,20 +103,9 @@ export function ArchitectureViewBrowser({
   /** The open document. */
   children: React.ReactNode;
 }) {
-  // What was read stays while the plan moves on, and is never that of another
-  // version that was chosen.
-  const of = past ? index.id : "current";
   const documentResults = useDocumentSearch(index.id, of, query, visibleCount);
   const { page: documentPage } = documentResults;
   const { error, pending, retry, setSubmittedKey } = documentResults;
-  const read = useRead<{ titles: Record<string, string> }>(
-    `architecture/document-titles?revision=${encodeURIComponent(index.id)}`,
-    index.id,
-    of,
-  );
-  // Without the titles the file names stand for them, but not at first: they
-  // would change under the reader's eyes.
-  const titles = read.value?.titles ?? (read.error ? noTitles : null);
   const { workspaceFiles, documents, counts } = useMemo(() => {
     const workspaceFiles: string[] = [];
     const paths: string[] = [];

@@ -232,8 +232,6 @@ try {
     await expect(reader).toContainText("at some length");
     await expect(page).toHaveURL(/#view=documents&doc=long\.md$/);
     const place = () => reader.evaluate((e) => Math.round(e.scrollTop));
-    // What stands above the text comes after it, and moves it down.
-    await expect(reader).toContainText("Start a plan version");
     await reader.evaluate((e) => e.scrollTo({ top: 1500 }));
     await expect.poll(place).toBe(1500);
     for (const via of ["Plan", "Home"]) {

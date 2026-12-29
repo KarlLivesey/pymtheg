@@ -66,8 +66,8 @@ import type { QuestionsWaiting } from "./questions/useQuestionsWaiting";
 import { QuestionsView } from "./questions/QuestionsView";
 import { Slot } from "./Slots";
 import { StudioAway } from "./StudioAway";
-import { GoneDocument, type Gone } from "./documents/GoneDocument";
-import { titleOf } from "./documents/documents-of";
+import { GoneDocument } from "./documents/GoneDocument";
+import { useDocumentTitles } from "./documents/useDocumentTitles";
 
 /**
  * The architecture workspace. This component owns the edit, filter and view
@@ -188,6 +188,7 @@ export function ArchitectureView({
     privateConflicts,
     detail,
     openedDocument,
+    gone,
     closeOpened,
     hideOpened,
     wanted,
@@ -262,19 +263,7 @@ export function ArchitectureView({
     setError,
   );
   const designDocumentCount = summary?.designDocumentCount ?? 0;
-  /** The document that was open and is no longer there. */
-  const [gone, setGone] = useState<Gone>();
-  if (
-    gone &&
-    (openedDocument ||
-      detail ||
-      // It is there again.
-      (index?.id === activeRevision &&
-        index.documents.some(({ path }) => path === gone.path)))
-  )
-    setGone(undefined);
   function closeSelection() {
-    setGone(undefined);
     cancelSelection();
     // A refresh may still be checking whether to reopen this record.
     reloads.current++;
@@ -467,11 +456,8 @@ export function ArchitectureView({
           since = reloads.current;
         const goneOn = () => wanted() !== before || since !== reloads.current;
         const again = target ?? before;
-        // One that is only being opened says itself that it is gone.
-        if (
-          again?.kind === "document" &&
-          (again === target || at?.documents.some((d) => d.path === again.path))
-        )
+        // One that is there no more says so itself.
+        if (again?.kind === "document" && at)
           return openDocument(again.path, again.fragment, at);
         if (again?.kind === "record" && at) {
           const kept =
@@ -487,18 +473,7 @@ export function ArchitectureView({
           if (goneOn() || (named && named !== again.id)) return;
         }
         if (target) cancelSelection();
-        // Whoever has closed it meanwhile is not told that it is gone.
-        else if (again?.kind === "document")
-          setGone({
-            path: again.path,
-            title: titleOf(
-              openedDocument?.path === again.path
-                ? openedDocument
-                : { path: again.path, text: "" },
-            ),
-            revision: again.revision,
-          });
-        closeOpened();
+        if (again) closeOpened();
       })
       .catch(failed)
       .finally(() => {
@@ -529,6 +504,13 @@ export function ArchitectureView({
   // Another screen's ask (a record, or the Overview's tab) is about the
   // current architecture: a historical revision on show gives way to it.
   const atHead = !index || !activeRevision || index.id === activeRevision;
+  // What the documents read stays while the plan moves on, and is never that
+  // of another version that was chosen.
+  const versionOf = atHead ? "current" : index.id;
+  const titles = useDocumentTitles(
+    view === "documents" ? index?.id : undefined,
+    versionOf,
+  );
   const toHead = useEffectEvent(() => {
     if (!atHead) void load().catch(failed);
   });
@@ -681,9 +663,10 @@ export function ArchitectureView({
         await inspect(to.record, at);
     } else if (to.doc) {
       if (
-        openedDocument?.path !== to.doc ||
-        (openedDocument.fragment ?? "") !== (to.at ?? "") ||
-        at !== index
+        at !== index ||
+        (gone?.path !== to.doc &&
+          (openedDocument?.path !== to.doc ||
+            (openedDocument.fragment ?? "") !== (to.at ?? "")))
       )
         await openDocument(to.doc, to.at, at);
     } else if (detail || openedDocument || opening || gone) {
@@ -724,7 +707,12 @@ export function ArchitectureView({
         ? {
             record: detail?.entity.id ?? "",
             // A new record is not of the document that was open.
-            doc: planning ? "" : (openedDocument?.path ?? ""),
+            // One that is gone stays where it was: Back leads to the list.
+            doc: planning
+              ? ""
+              : (openedDocument?.path ??
+                (view === "documents" ? gone?.path : undefined) ??
+                ""),
             at: planning ? "" : (openedDocument?.fragment ?? ""),
           }
         : {}),
@@ -1305,7 +1293,8 @@ export function ArchitectureView({
                 }
               }
               documents={{
-                past: !atHead,
+                of: versionOf,
+                titles,
                 onBack: closeSelection,
                 offers: offers && {
                   ...offers,
@@ -1372,6 +1361,7 @@ export function ArchitectureView({
                     )
                   }
                   reading={!!renewing || (!!opening && !opening.error)}
+                  titles={titles}
                   documentQuery={view === "documents" ? query : ""}
                   byId={byId}
                   need={lookup.need}
