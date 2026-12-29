@@ -223,6 +223,18 @@ const saidOf = [
     "f may still be Open",
     "f is a File: at the end of the steps in keep that have it, it should be Closed or handed on. The check cannot be sure of that.",
   ],
+  [
+    "O004",
+    "resource Order { states Open, Sent; initial Open; terminal Sent; Open -> Sent; } flow keep() -> Unit effects(state.Order) { own o: Order; return unit; }",
+    "o may still be Open",
+    "o is an Order: when keep gives back its result, it should be Sent or handed on. The check cannot be sure of that.",
+  ],
+  [
+    "K002",
+    "op read() -> Unit cost calls exact 1; flow main() -> Unit budget calls <= 2 { for i in 3 { call read(); } }",
+    "main may need more than the 2 calls it is allowed",
+    "The check counts up to 3, which is more than 2.",
+  ],
   // Both never come to their most in one run.
   [
     "K002",

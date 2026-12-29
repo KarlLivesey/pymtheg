@@ -90,6 +90,10 @@ function stopsAt({ name, statement }: AboutOf<"stops-at">): Said {
       };
 }
 
+/** "a Nat", "an Int". */
+const one = (type: string) =>
+  `${/^([AEIO]|U(?!ni|s))/.test(type) ? "an" : "a"} ${type}`;
+
 /** "a, b or c". */
 const either = (words: readonly string[]) =>
   words.length > 1
@@ -116,7 +120,7 @@ function leftOpen({
   const it = isSome ? "each of them" : "it";
   return {
     title: `${isSome ? "Some of " : ""}${name} may still be ${either(states)}`,
-    why: `${name} ${isSome ? "holds more than one" : "is a"} ${resource}: ${where}, ${it} should be ${either(settled)} or handed on. The check cannot be sure of that.`,
+    why: `${name} ${isSome ? `holds more than one ${resource}` : `is ${one(resource)}`}: ${where}, ${it} should be ${either(settled)} or handed on. The check cannot be sure of that.`,
     nextStep: `Bring ${it} to ${either(settled)} before that, or hand ${it} on to somebody who does.`,
   };
 }
@@ -127,6 +131,8 @@ const thrownAway = ({ calls, settled }: AboutOf<"thrown-away">): Said => ({
   nextStep: `Keep it under a name, and bring it to ${either(settled)}.`,
 });
 
+/** "3", "30s": a number, and nothing that depends on what is given. */
+const isPlain = (count: string) => /^\d+[a-z]*$/.test(count);
 const overBudget = ({
   name,
   metric,
@@ -137,7 +143,10 @@ const overBudget = ({
     metric === "time"
       ? `${name} may take longer than the ${allowed} it is allowed`
       : `${name} may need more than the ${allowed} ${metric} it is allowed`,
-  why: `The check counts ${work}, and cannot be sure that this stays within ${allowed}.`,
+  why:
+    isPlain(work) && isPlain(allowed)
+      ? `The check counts up to ${work}, which is more than ${allowed}.`
+      : `The check counts ${work}, and cannot be sure that this stays within ${allowed}.`,
   nextStep: `${metric === "time" ? "Take less time" : "Do less"}, or give it a larger budget.`,
 });
 
@@ -147,9 +156,6 @@ const undecided = ({ what }: AboutOf<"undecided">): Said => ({
   nextStep: "Decide it, and write there what happens.",
 });
 
-/** "a Nat", "an Int". */
-const one = (type: string) =>
-  `${/^([AEIO]|U(?!ni|s))/.test(type) ? "an" : "a"} ${type}`;
 const wrongType = ({
   wanted,
   got,
