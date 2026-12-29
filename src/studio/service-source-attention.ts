@@ -48,7 +48,7 @@ async function sourceAttentionCatalogue(
   /** None where it has to be asked again, whatever they are then. */
   read?: DesignsRead;
   /** None where anything was not read whole: what is said then rests on what
-   * else was read with it, and on what nobody watches. */
+   * else was read with it, or on what nobody watches. */
   captured?: Captured | undefined;
 }> {
   const project = await sources.host.project();
@@ -75,7 +75,8 @@ async function sourceAttentionCatalogue(
   const nameOf = (path: string) =>
     relative(sources.root, path).split(sep).join("/");
   const captured = new Map<string, number>();
-  let retainedBytes = 0;
+  let retainedBytes = 0,
+    followsLink = false;
   // A previously captured import can disappear without being a direct link.
   // Check its identity separately; failure to load a root is not evidence that
   // every recorded dependency is merely waiting for a syntax repair.
@@ -151,11 +152,10 @@ async function sourceAttentionCatalogue(
       }
       retainedBytes += bytes;
       // Also those that declare nothing, and what an import did not find.
-      for (const { file, hash, bytes } of sources.files.get(
-        catalogue.snapshotId,
-      ) ?? []) {
-        read[nameOf(file)] = hash;
-        captured.set(nameOf(file), bytes);
+      for (const one of sources.files.get(catalogue.snapshotId) ?? []) {
+        read[nameOf(one.file)] = one.hash;
+        captured.set(nameOf(one.file), one.bytes);
+        followsLink ||= one.followsLink;
       }
       for (const path of sources.absent.get(catalogue.snapshotId) ?? [])
         absent.add(nameOf(path));
@@ -235,6 +235,11 @@ async function sourceAttentionCatalogue(
   for (const file of absent) read[file] ??= null;
   // Another while it was read: that is no way for it to be again.
   for (const file of unstable) read[file] = "unstable";
+  // A symbolic link can lead elsewhere, and its file say what it said.
+  const isSound =
+    !failures.size &&
+    !followsLink &&
+    files.every((file) => captured.has(file) || missing.has(file));
   const all: Captured = {
     files: new Set(captured.keys()),
     text: [...captured.values()].reduce((sum, bytes) => sum + bytes, 0),
@@ -243,7 +248,7 @@ async function sourceAttentionCatalogue(
   return {
     catalogue,
     read,
-    captured: failures.size || !hasRoom(all) ? undefined : all,
+    captured: isSound && hasRoom(all) ? all : undefined,
   };
 }
 export async function sourceAttention(

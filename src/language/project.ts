@@ -29,6 +29,9 @@ export interface Source {
   imports: string[];
   /** Where nothing was found for an import. */
   absent?: string[];
+  /** An import of it led through a symbolic link: only the file it leads to
+   * is among the sources, and nothing tells when it leads elsewhere. */
+  followsLink?: boolean;
   recovered: boolean;
 }
 export interface Snapshot {
@@ -205,7 +208,9 @@ export function loadProject(
     for (const imp of result.imports) {
       const path = resolve(dirname(file), imp.path);
       try {
-        source.imports.push(visit(path));
+        const found = visit(path);
+        source.imports.push(found);
+        if (found !== path) source.followsLink = true;
       } catch (e) {
         const { code } = ((e as Error).cause ?? e) as NodeJS.ErrnoException;
         if (code === "ENOENT") (source.absent ??= []).push(path);
