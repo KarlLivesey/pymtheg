@@ -80,7 +80,7 @@ export async function authoringRoutes({
       throw new StudioError(400, "Choose a checked source file.");
     return send(await studio.blockDocument(service, data.runId, data.file));
   }
-  if (req.method === "POST" && url.pathname === "/api/name-in-flow") {
+  if (req.method === "POST" && url.pathname === "/api/step") {
     const data = await body(req);
     if (
       !object(data) ||
@@ -88,13 +88,19 @@ export async function authoringRoutes({
       typeof data.file !== "string" ||
       typeof data.text !== "string" ||
       typeof data.start !== "number" ||
-      typeof data.end !== "number" ||
-      typeof data.to !== "string"
+      typeof data.end !== "number"
     )
-      throw new StudioError(400, "Choose a name in a checked design.");
-    const { runId, file, text, start, end, to } = data;
+      throw new StudioError(400, "Choose a step of a checked design.");
+    const { runId, file, text, start, end, name, call } = data,
+      to =
+        typeof call === "string"
+          ? { call }
+          : typeof name === "string"
+            ? { name }
+            : undefined;
+    if (!to) throw new StudioError(400, "Choose a name.");
     return send(
-      await studio.nameInFlow(service, runId, text, { file, start, end }, to),
+      await studio.changeStep(service, runId, text, { file, start, end }, to),
     );
   }
   if (req.method === "POST" && url.pathname === "/api/interface") {

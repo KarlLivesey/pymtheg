@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: MIT
 /** Another name for what a flow is given or keeps, a first one, or none. */
-import { blocks, nodeKey, type Stmt } from "../language/ast.js";
+import { nodeKey } from "../language/ast.js";
 import { lex } from "../language/lexer.js";
 import { parse } from "../language/parser.js";
 import type { Source } from "../language/project.js";
-import { callable, typecheck, type ProjectIR } from "../semantic/core.js";
+import { typecheck, type ProjectIR } from "../semantic/core.js";
 import { samePlace, type LocalWord } from "../semantic/core-types.js";
 import type { Finding } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
 import { lineOf, lineStarts } from "../shared/lines.js";
+import { stepAt, type StepEdit } from "./flow-step.js";
 import type { SourceChange } from "./source-edit.js";
 
-export type LocalRename =
-  /** In the order of the text. */
-  | { edits: SourceChange[] }
-  /** Why not, and where one sees it. */
-  | { refused: string; at: Span };
-
 /** Gives the local named at `at` another name, wherever it is used. */
-export function renameLocal(ir: ProjectIR, at: Span, to: string): LocalRename {
+export function renameLocal(ir: ProjectIR, at: Span, to: string): StepEdit {
   const all = [...ir.localWords.values()],
     of = all.find(
       ({ word }) =>
@@ -40,20 +35,9 @@ export function renameLocal(ir: ProjectIR, at: Span, to: string): LocalRename {
 }
 
 /** Keeps what the call at `at` gives back under a name, or under none. */
-export function keepResult(ir: ProjectIR, at: Span, to: string): LocalRename {
+export function keepResult(ir: ProjectIR, at: Span, to: string): StepEdit {
   const refused = (why: string, where = at) => ({ refused: why, at: where });
-  const find = (body: readonly Stmt[]): Stmt | undefined => {
-    const s = body.find(
-      ({ span }) => span.start <= at.start && at.end <= span.end,
-    );
-    return s && (blocks(s).map(find).find(Boolean) ?? s);
-  };
-  const step = ir.declarations
-    .filter(callable)
-    .filter(({ span }) => span.file === at.file)
-    .flatMap(({ body, cancel }) => [body, cancel])
-    .map((body) => body && find(body))
-    .find(Boolean);
+  const step = stepAt(ir, at);
   if (step?.kind !== "invoke") return refused("No call stands here.");
   if (step.bindingSpan && to) return renameLocal(ir, step.bindingSpan, to);
   if (!step.bindingSpan)
@@ -118,7 +102,7 @@ function tried(
   to: string,
   place: Span,
   edits: SourceChange[],
-): LocalRename {
+): StepEdit {
   const { file } = at,
     refuse = (refused: string, where = at) => ({ refused, at: where }),
     source = ir.snapshot.sources.find((one) => one.file === file)!;
@@ -165,12 +149,10 @@ function tried(
     const start = source.lines[lineOf(lines, span.start) - 1]!;
     return { file, start, end: start };
   };
+  // It could be read before, and only this word is another one.
   const unread = parsed.diagnostics[0];
   if (unread)
-    return refuse(
-      `With ${to} the design cannot be read any more${line(unread.span)}.`,
-      back(unread.span),
-    );
+    return refuse(`${to} is a word of the language.`, back(unread.span));
   const copy: Source = { ...source, text, lines, parsed };
   const checked = typecheck({
     ...ir.snapshot,

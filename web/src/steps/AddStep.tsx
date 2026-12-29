@@ -4,6 +4,8 @@ import {
   putStep,
   addResourceStep,
   createResourceStep,
+  endOf,
+  ownedAt,
   type BlockDocument,
   type BlockSection,
   type DesignBlock,
@@ -27,10 +29,7 @@ export function AddStep({
   words?: string;
 }) {
   const { editable, structure, disclosure } = cards;
-  // Only what is there already at that place.
-  const resources = section.resources.filter(
-    ({ from }) => !over || from <= over.index,
-  );
+  const resources = ownedAt(section, over?.index ?? endOf(section));
   const [callChoices, setCallChoices] = cards.callChoices;
   const [resourceTypes, setResourceTypes] = cards.resourceTypes;
   const [resourceSteps, setResourceSteps] = cards.resourceSteps;

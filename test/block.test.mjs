@@ -10,7 +10,10 @@ import {
   addCancellation,
   addResourceStep,
   createResourceStep,
+  endOf,
+  ownedAt,
 } from "../dist/studio/block-document.js";
+import { callInstead } from "../dist/editing/flow-step.js";
 import { keepResult, renameLocal } from "../dist/editing/local-rename.js";
 import { initial, step } from "../dist/behaviour/model.js";
 import { readFileSync } from "node:fs";
@@ -192,6 +195,31 @@ flow main(yes: Bool) -> Unit { if yes { own inner: File; } else { return unit; }
     ["given", 0],
     ["f", 0],
   ]);
+  // One that is handed over, on one way at least, is not offered any more,
+  // and one that is only lent is not the flow's to change.
+  const handed = model(
+    `${text.split("\n")[0]}
+op close(take f: File) -> Unit settles f on (Unit, Cancelled);
+op look(borrow f: File) -> Unit;
+flow over(take a: File, take b: File, borrow c: File, yes: Bool) -> Unit {
+  if yes { call close(take a); unknown "What now?"; }
+  call look(borrow unknown "Choose f");
+  call close(take unknown "Choose f");
+  move b;
+  return unit;
+}`,
+  ).blocks.at(-1).sections[0];
+  const names = (section, place) =>
+    ownedAt(section, place).map(({ name }) => name);
+  assert.deepEqual(names(handed, 0), ["a", "b"]);
+  assert.deepEqual(names(handed.blocks[0].sections[0], 0), ["a", "b"]);
+  assert.deepEqual(names(handed.blocks[0].sections[0], 1), ["b"]);
+  assert.deepEqual(names(handed, 1), ["b"]);
+  assert.deepEqual(names(handed, endOf(handed)), []);
+  assert.deepEqual(
+    handed.blocks.slice(1, 3).map(({ fields: [f] }) => f.suggestions),
+    [["b", "c"], ["b"]],
+  );
 });
 
 // ---- block-studio
@@ -267,6 +295,7 @@ op askAll(n: Nat) -> Result<Nat, Answer>;
     refused(two, "Declined"),
     "Declined already means something else here (line 10).",
   );
+  assert.equal(refused(two, "if"), "if is a word of the language.");
   assert.match(refused(two, "two words"), /^A name begins with a letter/);
   assert.match(refused(two, "_"), /^A name begins with a letter/);
   // What a call gives back gets a first name, or none.
@@ -293,6 +322,44 @@ op askAll(n: Nat) -> Result<Nat, Answer>;
   assert.equal(
     keep(calls(" as got").replace("return a", "let b = got; return a"), ""),
     "got is still used (line 10).",
+  );
+  // Something else is called: what both are given stays, the rest is asked.
+  const other = `${start}op weigh(n: Nat, by: String) -> Unit;
+op count(n: String) -> Nat;
+`;
+  const call = (step) =>
+    `${other}flow f(a: Nat) -> Unit { ${step} return unit; }`;
+  const instead = (step, to) => {
+    const text = call(step),
+      at = text.indexOf("call size");
+    const done = callInstead(
+      checked(text).ir,
+      { file, start: at, end: at + 9 },
+      to,
+    );
+    if (done.refused) return done.refused;
+    const [{ span, text: put }] = done.edits;
+    return text.slice(0, span.start) + put + text.slice(span.end);
+  };
+  assert.equal(
+    instead("call size(a + 1) as got;", "weigh"),
+    call('call weigh(a + 1, unknown "Choose by");'),
+  );
+  assert.equal(
+    instead("call size(a) as got;", "count"),
+    call('call count(unknown "Choose n") as got;'),
+  );
+  assert.equal(
+    instead("call size(a) as got; let b = got;", "weigh"),
+    call('call weigh(a, unknown "Choose by") as got; let b = got;'),
+  );
+  assert.equal(
+    instead("call size(a /* */) as got;".replace("/* */", "// so\n"), "weigh"),
+    "A note stands inside this call. Change it in Text.",
+  );
+  assert.equal(
+    instead("call size(a);", "nothing"),
+    "nothing is not there to be called.",
   );
 });
 test("block API projects the checked unsaved snapshot without source writes", async () => {
@@ -340,7 +407,7 @@ test("block API projects the checked unsaved snapshot without source writes", as
     const [each] = model.blocks[0].sections[0].blocks[0].names;
     assert.equal(each.name, "i");
     const named = async (from) =>
-      fetch(new URL("/api/name-in-flow", app.url), {
+      fetch(new URL("/api/step", app.url), {
         method: "POST",
         headers: {
           Authorization: "Bearer " + app.token,
@@ -351,7 +418,7 @@ test("block API projects the checked unsaved snapshot without source writes", as
           file: "main.pym",
           text: from,
           ...each.span,
-          to: "day",
+          name: "day",
         }),
       });
     assert.deepEqual(await (await named(text)).json(), {

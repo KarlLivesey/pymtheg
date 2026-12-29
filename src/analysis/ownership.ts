@@ -119,7 +119,40 @@ function join(a: State | null, b: State | null): State | null {
   }
   return s;
 }
-export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
+/** What a resource is at a place among the steps of a block, where it is not
+ * the flow's to change: handed over on some way there, or only lent to it. */
+export type NotOwned = ReadonlyMap<string, "gone" | "lent">;
+/** Each block's places: before its first step, before the next, at its end. */
+export type OwnedPlaces = ReadonlyMap<
+  readonly Stmt[],
+  ReadonlyMap<number, NotOwned>
+>;
+export function ownedPlaces(ir: ProjectIR): OwnedPlaces {
+  const places = new Map<
+    readonly Stmt[],
+    Map<number, Map<string, "gone" | "lent">>
+  >();
+  analyseOwnership(ir, (body, place, state, isCancel) => {
+    const block = places.get(body) ?? new Map<number, never>();
+    places.set(body, block);
+    const here = block.get(place) ?? new Map<string, "gone" | "lent">();
+    block.set(place, here);
+    // A step of the clean-up passes over what is gone.
+    for (const [name, { moved, borrow, iterating }] of state)
+      if (!isCancel && (moved !== "no" || iterating)) here.set(name, "gone");
+      else if (borrow && !here.has(name)) here.set(name, "lent");
+  });
+  return places;
+}
+export function analyseOwnership(
+  ir: ProjectIR,
+  onPlace?: (
+    body: readonly Stmt[],
+    place: number,
+    state: State,
+    isCancel: boolean,
+  ) => void,
+): AnalysisResult[] {
   const results: AnalysisResult[] = [],
     blocked = blockedSymbols(ir),
     verified = new Map<string, boolean>(),
@@ -281,9 +314,10 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
     function walk(body: Stmt[], input: State, inCancel = false): State | null {
       let current: State | null = clone(input);
       const introduced = new Set<string>();
-      for (const s of body) {
+      for (const [place, s] of body.entries()) {
         steps++;
         if (!current) break;
+        onPlace?.(body, place, current, inCancel);
         const state: State = current;
         if (!inCancel) cancel(state, s.span);
         for (const e of expressions(s)) checkExpr(e, state);
@@ -876,6 +910,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
         }
       }
       if (current) {
+        onPlace?.(body, body.length, current, inCancel);
         if (!inCancel) cancel(current, body.at(-1)?.span ?? d.span);
         for (const name of introduced) {
           const r = current.get(name);

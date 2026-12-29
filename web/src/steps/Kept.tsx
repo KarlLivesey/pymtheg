@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { KeptName } from "../../../src/studio/block-document";
 import type { BlockCards } from "../BlockEditorContext";
-import { api } from "../api";
+import { changed } from "./change-step";
 import { isComposing } from "../search-keys";
 
 export function Kept({
@@ -18,18 +18,9 @@ export function Kept({
   const to = name.trim(),
     isNew = to !== kept.name && (to !== "" || kept.canBeNone);
   const keep = () =>
-    structure(async (doc) => {
-      const done = (await api("name-in-flow", {
-        runId: props.runId,
-        file: props.file,
-        text: doc.text,
-        ...kept.span,
-        to,
-      })) as { text: string } | { refused: string };
-      if ("text" in done) return done.text;
-      setRefused(done.refused);
-      return null;
-    });
+    structure((doc) =>
+      changed(props, doc, kept.span, { name: to }, setRefused),
+    );
   return (
     <div className="step-kept">
       <label className="visual-field">

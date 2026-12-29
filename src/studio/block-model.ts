@@ -4,6 +4,8 @@ import { hash } from "../shared/identity.js";
 import type { ProjectIR, Type } from "../semantic/core.js";
 import { callable, variants, compatible } from "../semantic/core.js";
 import { nodeKey, wildcard, type Stmt } from "../language/ast.js";
+import { calledBy } from "../editing/flow-step.js";
+import { ownedPlaces, type NotOwned } from "../analysis/ownership.js";
 import { sentencesOf, type Sentence } from "../reporting/step-sentence.js";
 import type { Span } from "../shared/identity.js";
 import type {
@@ -22,6 +24,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
   let remaining = 1200,
     truncated = false;
   const says = sentencesOf(ir);
+  const owned = ownedPlaces(ir);
   const used = new Set(
     [...ir.localWords.values()].flatMap(({ of, own }) =>
       own ? [] : [nodeKey(of.span) + of.name],
@@ -176,7 +179,11 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         truncated = true;
         break;
       }
-      const projected = project(statement, `${id}/${index}`);
+      const projected = project(
+        statement,
+        `${id}/${index}`,
+        owned.get(statements)?.get(index),
+      );
       if (statement.kind === "branch")
         projected.says = [{ kind: "word", text: `Branch ${++branches}` }];
       if (projected.callResult)
@@ -184,18 +191,24 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
       blocks.push(projected);
     }
     const scope = ir.blockResources.get(nodeKey(span));
+    const places = owned.get(statements);
     const resources = (scope?.bindings ?? []).flatMap((binding) => {
       const resource = ir.symbols.get(binding.resourceId);
-      return resource?.kind === "resource"
+      // Those of the block around it are there from the first step on.
+      const from =
+        binding.span.file === file && binding.span.start >= span.start
+          ? statements.filter((s) => s.span.start <= binding.span.start).length
+          : 0;
+      const at = (place: number) => places?.get(place)?.get(binding.name);
+      const until = [...(places?.keys() ?? [])]
+        .sort((a, b) => a - b)
+        .find((place) => place >= from && at(place) === "gone");
+      return resource?.kind === "resource" && at(from) !== "lent"
         ? [
             {
               name: binding.name,
-              // Those of the block around it are there from the first step on.
-              from:
-                binding.span.file === file && binding.span.start >= span.start
-                  ? statements.filter((s) => s.span.start <= binding.span.start)
-                      .length
-                  : 0,
+              from,
+              ...(until !== undefined && { until }),
               resource: resource.name,
               states: resource.states.slice(0, 100),
               stateCount: resource.states.length,
@@ -210,10 +223,12 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
       span,
       blocks,
       resources,
-      resourceCount: scope?.total ?? 0,
+      // Those that are lent are not among them.
+      resourceCount:
+        (scope?.total ?? 0) - (scope?.bindings.length ?? 0) + resources.length,
     };
   }
-  function project(s: Stmt, id: string): DesignBlock {
+  function project(s: Stmt, id: string, notOwned?: NotOwned): DesignBlock {
     const b: DesignBlock = {
       id,
       kind: s.kind,
@@ -333,6 +348,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             );
         break;
       case "invoke": {
+        b.called = s.name;
         const target = ir.symbols.get(
           ir.info.get(nodeKey(s.span))?.target ?? "",
         );
@@ -362,7 +378,10 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
               : `unknown ${JSON.stringify(reason)}`;
           if (a.expr.kind === "unknown") {
             const info = ir.info.get(nodeKey(a.expr.span));
-            input.suggestions = info?.suggestions ?? [];
+            input.suggestions = (info?.suggestions ?? []).filter((name) => {
+              const as = notOwned?.get(name);
+              return as !== "gone" && !(as === "lent" && a.mode === "take");
+            });
             input.suggestionsComplete = info?.suggestionsComplete ?? true;
           }
         });
@@ -696,10 +715,10 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
     }
     blocks.push(b);
   }
-  const calls = [...(ir.visibleSymbols.get(file)?.entries() ?? [])].flatMap(
-    ([name, ids]) => {
-      const d = ids.length === 1 ? ir.symbols.get(ids[0]!) : undefined;
-      return d && callable(d) && d.kind !== "rule"
+  const calls = [...(ir.visibleSymbols.get(file)?.keys() ?? [])].flatMap(
+    (name) => {
+      const d = calledBy(ir, file, name);
+      return d
         ? [
             {
               name,

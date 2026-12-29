@@ -25,6 +25,7 @@ flow main(n: Nat) -> Unit bound n <= 10 budget calls <= 4 {
 }
 // other source remains intact
 rule other() -> Bool = true;
+op look(value: Nat, closely: Bool) -> Unit;
 `;
 let app, browser;
 try {
@@ -66,6 +67,15 @@ try {
   await expect(source).toContainText("for i in 3");
   await expect(named).toHaveValue("i");
   console.log("What a step keeps gets another name, or it says why not");
+  await openStep(blocks, "Call touch");
+  const called = blocks.getByLabel("What is called", { exact: true });
+  await called.selectOption("look");
+  await expect(source).toContainText('call look(n, unknown "Choose closely");');
+  await expect(called).toHaveValue("look");
+  await blocks.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(source).toContainText("call touch(n);");
+  await openStep(blocks, "times");
+  console.log("Something else is called with the inputs it has as well");
   await blocks.getByLabel("Number of repetitions", { exact: true }).fill("6");
   await expect(source).toContainText("for i in 6");
   const checked = page.waitForResponse(

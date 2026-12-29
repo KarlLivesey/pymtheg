@@ -159,7 +159,7 @@
   color: var(--ink-2);
   font-size: var(--text-caption);
 }
-.step-kept > small[role="alert"] {
+.step-detail small[role="alert"] {
   color: var(--danger);
 }
 .step-links,

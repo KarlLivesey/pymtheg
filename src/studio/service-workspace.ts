@@ -296,14 +296,14 @@ export function resourceContext(
   );
 }
 
-export function nameInFlow(
+export function changeStep(
   service: StudioWorkspace,
   runId: string,
   text: string,
   at: Span,
-  to: string,
+  to: { name: string } | { call: string },
 ) {
-  return editing.nameInFlow(
+  return editing.changeStep(
     studioRunner.model(service.runner, runId),
     fileResolver(service),
     text,
