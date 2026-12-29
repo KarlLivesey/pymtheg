@@ -7,6 +7,7 @@ import { loadConfig } from "../project/config.js";
 import { staleSourcesAsync } from "../language/project.js";
 import { hash, json } from "../shared/identity.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
+import { checkedByteLimit, checkedFileLimit } from "../shared/source-limits.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
 import { StudioError } from "./errors.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
@@ -19,14 +20,36 @@ export type DesignsRead = Record<string, string | null>;
 export const designsMark = (read: DesignsRead) =>
   hash(json(Object.entries(read).sort(([a], [b]) => (a < b ? -1 : 1))));
 
+/** The records connected with designs. */
+export type SourcePlans = Parameters<typeof sourcePlanningIssues>[0];
+/** What was captured to judge records by. */
+export interface Captured {
+  files: ReadonlySet<string>;
+  /** Of their text. */
+  text: number;
+  /** Of what was captured of them. */
+  bytes: number;
+}
+/** The most that is captured to judge records by. */
+const attentionBytes = 32 * 1024 * 1024;
+/** Whether all of it fits in one check, and in what is captured at most: else
+ * what is said rests on how it was divided. */
+export const hasRoom = ({ files, text, bytes }: Captured) =>
+  files.size <= checkedFileLimit &&
+  text <= checkedByteLimit &&
+  bytes <= attentionBytes;
+
 async function sourceAttentionCatalogue(
   sources: SourceCatalogues,
-  plans: Parameters<typeof sourcePlanningIssues>[0],
+  plans: SourcePlans,
   signal: AbortSignal,
 ): Promise<{
   catalogue: SourceCatalogue | { unavailable: string };
   /** None where it has to be asked again, whatever they are then. */
   read?: DesignsRead;
+  /** None where anything was not read whole: what is said then rests on what
+   * else was read with it, or on what nobody watches. */
+  captured?: Captured | undefined;
 }> {
   const project = await sources.host.project();
   const files = [
@@ -51,7 +74,9 @@ async function sourceAttentionCatalogue(
     absent = new Set<string>();
   const nameOf = (path: string) =>
     relative(sources.root, path).split(sep).join("/");
-  let retainedBytes = 0;
+  const captured = new Map<string, number>();
+  let retainedBytes = 0,
+    followsLink = false;
   // A previously captured import can disappear without being a direct link.
   // Check its identity separately; failure to load a root is not evidence that
   // every recorded dependency is merely waiting for a syntax repair.
@@ -117,7 +142,7 @@ async function sourceAttentionCatalogue(
       const bytes =
         Buffer.byteLength(json(additions)) +
         newEdges.reduce((total, [key]) => total + Buffer.byteLength(key), 0);
-      if (retainedBytes + bytes > 32 * 1024 * 1024) {
+      if (retainedBytes + bytes > attentionBytes) {
         for (const file of present)
           failures.set(
             file,
@@ -127,9 +152,11 @@ async function sourceAttentionCatalogue(
       }
       retainedBytes += bytes;
       // Also those that declare nothing, and what an import did not find.
-      for (const { file, hash } of sources.files.get(catalogue.snapshotId) ??
-        [])
-        read[nameOf(file)] = hash;
+      for (const one of sources.files.get(catalogue.snapshotId) ?? []) {
+        read[nameOf(one.file)] = one.hash;
+        captured.set(nameOf(one.file), one.bytes);
+        followsLink ||= one.followsLink;
+      }
       for (const path of sources.absent.get(catalogue.snapshotId) ?? [])
         absent.add(nameOf(path));
       for (const entry of catalogue.entries) {
@@ -208,17 +235,31 @@ async function sourceAttentionCatalogue(
   for (const file of absent) read[file] ??= null;
   // Another while it was read: that is no way for it to be again.
   for (const file of unstable) read[file] = "unstable";
-  return { catalogue, read };
+  // A symbolic link can lead elsewhere, and its file say what it said.
+  const isSound =
+    !failures.size &&
+    !followsLink &&
+    files.every((file) => captured.has(file) || missing.has(file));
+  const all: Captured = {
+    files: new Set(captured.keys()),
+    text: [...captured.values()].reduce((sum, bytes) => sum + bytes, 0),
+    bytes: retainedBytes,
+  };
+  return {
+    catalogue,
+    read,
+    captured: isSound && hasRoom(all) ? all : undefined,
+  };
 }
 export async function sourceAttention(
   sources: SourceCatalogues,
-  plans: Parameters<typeof sourcePlanningIssues>[0],
+  plans: SourcePlans,
   signal: AbortSignal,
 ) {
-  const { catalogue, read } = await sourceAttentionCatalogue(
+  const { catalogue, read, captured } = await sourceAttentionCatalogue(
     sources,
     plans,
     signal,
   );
-  return { issues: sourcePlanningIssues(plans, catalogue), read };
+  return { issues: sourcePlanningIssues(plans, catalogue), read, captured };
 }

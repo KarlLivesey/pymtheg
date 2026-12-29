@@ -38,7 +38,10 @@ export interface SourceCatalogueHost {
 }
 export interface SourceCatalogues {
   catalogues: Map<string, SourceCatalogue>;
-  files: Map<string, { file: string; hash: string }[]>;
+  files: Map<
+    string,
+    { file: string; hash: string; bytes: number; followsLink: boolean }[]
+  >;
   /** By the same snapshots: where nothing was found for an import. */
   absent: Map<string, string[]>;
   key: { key: string; id: string } | null;
@@ -51,7 +54,7 @@ export function createSourceCatalogues(
 ): SourceCatalogues {
   return {
     catalogues: new Map<string, SourceCatalogue>(),
-    files: new Map<string, { file: string; hash: string }[]>(),
+    files: new Map(),
     absent: new Map<string, string[]>(),
     key: null,
     root,
@@ -194,6 +197,8 @@ export async function capture(
       checked.ir.snapshot.sources.map((source) => ({
         file: source.file,
         hash: source.hash,
+        bytes: Buffer.byteLength(source.text),
+        followsLink: !!source.followsLink,
       })),
     );
     sources.absent.set(
