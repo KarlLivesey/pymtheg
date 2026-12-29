@@ -49,22 +49,25 @@ try {
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await expect(
-      page.getByRole("button", { name: "Start with a recipe" }),
+      page.getByRole("button", { name: "Start a design" }),
     ).toBeVisible();
     await expect(page.locator(".statusbar")).toHaveCount(1);
   }
   await expect(
     page.getByRole("button", { name: "New design" }).first(),
   ).toBeVisible();
+  // A folder that is no project yet: Home begins with that.
+  await page.getByRole("link", { name: "Home", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Set up this project" }),
   ).toBeVisible();
+  await page.getByRole("link", { name: "Designs", exact: true }).click();
   await mkdir(browserEvidence("product-audit"), { recursive: true });
   await page.screenshot({
     path: browserEvidence("product-audit/empty-project-after.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Start with a recipe" }).click();
+  await page.getByRole("button", { name: "Start a design" }).click();
   await page
     .getByRole("button", { name: /Describe inputs and outputs/ })
     .click();

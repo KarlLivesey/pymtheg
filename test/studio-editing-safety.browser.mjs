@@ -21,7 +21,7 @@ try {
     }),
     page = await context.newPage();
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Start with a recipe" }).click();
+  await page.getByRole("button", { name: "Start a design" }).click();
   await page.getByRole("button", { name: "Create and check" }).click();
   const coach = page.getByRole("region", { name: "Guided design" });
   await expect(coach).toContainText("600 external calls");

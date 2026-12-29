@@ -17,12 +17,14 @@ import { NoticeLine } from "./ui/Notice";
 import { Sheet } from "./ui/Sheet";
 import { useStudioKeys } from "./useStudioKeys";
 import "./shell.css";
+import { StudioAway, type Away } from "./StudioAway";
 
 export function Shell({
   project,
   projectTitle,
   place,
   connected,
+  away,
   blocked,
   isCovered,
   main,
@@ -43,6 +45,7 @@ export function Shell({
   /** How many questions wait for whoever is here. */
   waits: number;
   connected: boolean;
+  away: Away | null;
   /** A dialog is open above all of this. */
   blocked: boolean;
   /** `side` is a screen of its own now: nothing behind it is there. */
@@ -165,7 +168,9 @@ export function Shell({
           tabIndex={-1}
           aria-labelledby="place-name"
         >
-          <SlotsContext value={slots}>{children}</SlotsContext>
+          <StudioAway value={away}>
+            <SlotsContext value={slots}>{children}</SlotsContext>
+          </StudioAway>
         </main>
         {/* At the lower edge: it comes and goes and moves nothing above it. */}
         <NoticeLine onElement={setNotices} />

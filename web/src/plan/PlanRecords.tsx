@@ -26,6 +26,7 @@ import { PlanTools } from "./PlanTools";
 import { versionName } from "../../../src/shared/project-sentence";
 import type { IsYours, SaidWaits } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
+import { WhileUnread } from "../StudioAway";
 
 const noFilters = {
   query: "",
@@ -247,6 +248,7 @@ export function PlanRecords({
             ?.focus()
         }
       >
+        {!head && <WhileUnread />}
         {notKept && (
           <Empty title="An earlier version of the plan">
             <p>

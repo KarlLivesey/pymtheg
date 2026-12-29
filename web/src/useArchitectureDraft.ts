@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from "react";
-import { api } from "./api";
+import { api, readUntilAnswered } from "./api";
 import {
   architectureDraftViewSchema,
   type ArchitectureDraft,
@@ -56,7 +56,7 @@ export function useArchitectureDraft() {
     const controller = new AbortController();
     const before = designReads.current;
     unread.current = false;
-    void api(draftPath, undefined, controller.signal)
+    void readUntilAnswered(draftPath, controller.signal)
       .then((raw) => {
         if (!live) return;
         const result = architectureDraftViewSchema.parse(raw);

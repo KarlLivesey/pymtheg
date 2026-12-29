@@ -129,6 +129,56 @@ try {
   await page.goto(`${app.url}&view=home`);
   await page.getByRole("button", { name: "Finish the version" }).press("Enter");
   await expect(page.getByLabel("Next version name")).toBeFocused();
+  // Studio answers, but cannot open the project: it is said why, and nothing
+  // can be written in a design before that is read.
+  await page.route("**/api/project", (route) =>
+    route.fulfill({ status: 500, json: { error: "The settings are broken." } }),
+  );
+  await page.goto("about:blank");
+  await page.goto(`${app.url}&view=designs`);
+  const refused = page.locator(".no-designs .empty-state");
+  await expect(refused).toContainText("Studio could not open the project");
+  await expect(refused).toContainText("The settings are broken.");
+  await expect(page.locator(".cm-content")).toHaveCount(0);
+  // It also tries again by itself, so the next answer waits for the press.
+  let letGo;
+  const pressed = new Promise((resolve) => (letGo = resolve));
+  await page.unroute("**/api/project");
+  await page.route("**/api/project", async (route) => {
+    await pressed;
+    await route.continue().catch(() => {});
+  });
+  await refused.getByRole("button", { name: "Try again" }).click();
+  letGo();
+  await expect(refused).toHaveCount(0);
+  await page.unroute("**/api/project");
+  await page.goto("about:blank");
+  await page.goto(`${app.url}&view=home`);
+  await expect(page.locator(".home-none")).toBeVisible();
+  // Studio is ended: a place that was not read yet says so, also one whose part
+  // of the page was never shown. Nobody is told to load the page again.
+  const port = Number(new URL(app.url).port);
+  await app.close();
+  app = undefined;
+  await expect(page.locator(".connection")).toHaveText("Offline");
+  const away = page
+    .getByRole("heading", { name: "Studio does not answer" })
+    .filter({ visible: true });
+  await page.getByRole("link", { name: "Code", exact: true }).click();
+  await expect(away).toHaveCount(1);
+  await page.getByRole("link", { name: "Designs", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "No designs yet" }),
+  ).toBeVisible();
+  await expect(page.getByText(/then reload/)).toHaveCount(0);
+  // Started again, it has another key: nothing here can reach it, so nothing
+  // is offered but what one can do.
+  app = await startStudio({ path: root, port });
+  await page.getByRole("link", { name: "Code", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Studio was started again" }),
+  ).toBeVisible();
+  await expect(page.locator(".main-workspace button:visible")).toHaveCount(0);
   console.log(
     "A held architecture response cannot move the primary action or swallow a click started during loading.",
   );

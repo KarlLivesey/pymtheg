@@ -22,10 +22,10 @@ The colour theme is in **Settings** and follows your system by default. Choose
 **Light** or **Dark** to override it. Your browser remembers this choice for
 the same Studio address and port when local storage is available.
 
-If the workspace connection drops, Studio keeps your edits and retries
-automatically. Choose **Retry now** to reconnect sooner. If you restarted
-the server, open its new address in another tab and keep the old tab open
-until you have saved or copied your edits.
+If Studio does not answer, what was not sent is only in this tab: keep it
+open. It tries again by itself. Choose **Try again** to try sooner. If
+Studio was started again, copy what you have not sent from this tab, then
+open the address that Studio printed.
 
 Home and Designs show the selected run’s file and snapshot
 size. **Previous run** marks earlier evidence. **Source changed** lists
@@ -50,8 +50,9 @@ shows the others.
 
 ## First modelling session
 
-1. In an empty project, choose **Open the plan** to start with a
-   requirement or decision, or **Start with a recipe** for a small checked design.
+1. In an empty project, choose **Start a design** in Designs for a small
+   checked design, or **Write the first record** in Plan to start with a
+   requirement or decision.
    With existing source, choose a file in the explorer. A file argument opens it
    first; project configuration can also set `defaultFile`.
    If the open file matches your filters but is on a later page, its path

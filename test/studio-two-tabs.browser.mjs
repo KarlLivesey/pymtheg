@@ -149,7 +149,7 @@ try {
         await B.evaluate(() => window.dispatchEvent(new Event("drop-stream")));
         await expect(B.locator(".connection")).toHaveText("Offline");
         await expect(
-          B.getByRole("button", { name: "Retry now" }),
+          B.getByRole("button", { name: "Try again" }),
         ).toBeVisible();
         await B.evaluate(() => window.retryStarted);
         console.log(mode + ": B draft ready, reconnect held");
