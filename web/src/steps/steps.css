@@ -86,6 +86,11 @@
 .step-when code {
   font-size: var(--text-caption);
 }
+/* Two spaces in a text are two. */
+.step-row :is(strong, code),
+.step-when :is(strong, code) {
+  white-space: pre-wrap;
+}
 .step-row code.is-long {
   display: block;
   padding: var(--space-1) 0;
