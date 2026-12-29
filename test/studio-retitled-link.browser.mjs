@@ -135,6 +135,9 @@ try {
   assert.ok(reworded.previousDecision);
   await again.click();
   await expect(again).toHaveCount(0);
+  // The page can have read that before the line to undo it is there: until then
+  // the line is still about the title.
+  await expect(page.getByText(/^Changed the status of D1/)).toBeVisible();
   await undo.click();
   await expect(again).toBeVisible();
   assert.deepEqual(await decision(), reworded);
@@ -166,11 +169,17 @@ try {
   await expect(tickets.getByRole("listitem")).toHaveText(["SHOP-142", "BO-7"]);
   await expect(undo).toBeVisible();
   assert.deepEqual((await decision()).tickets, ["SHOP-142", "BO-7"]);
+  // The next change is told of in the same words: this line goes first, or Undo
+  // could still be the one of this.
+  const changed = page.getByText(/^Changed the tickets of D1/);
+  await expect(changed).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(changed).toHaveCount(0);
   await tickets.getByRole("button", { name: "Change tickets" }).click();
   await names.fill("BO-7");
   await names.press("Enter");
   await expect(tickets.getByRole("listitem")).toHaveText(["BO-7"]);
-  await expect(page.getByText(/^Changed the tickets of D1/)).toBeVisible();
+  await expect(changed).toBeVisible();
   await undo.click();
   await expect(tickets.getByRole("listitem")).toHaveText(["SHOP-142", "BO-7"]);
   const withTickets = await decision();
@@ -193,6 +202,9 @@ try {
   await goTo("");
   await expect(names).toHaveAccessibleDescription(/Enter keeps it/);
   await names.press("Escape");
+  const revisionNow = async () =>
+      (await queries.architectureOverview(app.service.architecture)).index.id,
+    withThem = await revisionNow();
   await tickets.getByRole("button", { name: "Change tickets" }).click();
   await names.fill("");
   await names.press("Enter");
@@ -204,11 +216,13 @@ try {
   // about another version once one says so.
   await work.getByRole("button", { name: "Add to this record" }).click();
   await work.getByRole("menuitem", { name: "Evidence" }).click();
-  const seen = await queries.architectureOverview(app.service.architecture);
+  const without = await revisionNow();
   await work.getByLabel("its evidence", { exact: true }).fill("Tried it twice");
   await page.keyboard.press("Enter");
   const about = work.getByLabel("Version its evidence is about");
-  await expect(about).toHaveValue(seen.index.id);
+  // What one saw is the plan as the page had read it by then: before the tickets
+  // were taken off, or since. Either is right.
+  await expect(about).toHaveValue(new RegExp(`^(${withThem}|${without})$`));
   await about.selectOption(baseline.id);
   await expect
     .poll(async () => (await decision()).evidenceRevision)
