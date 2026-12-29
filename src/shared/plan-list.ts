@@ -94,8 +94,8 @@ export interface RowTrouble {
   waitsForAnswer?: string;
 }
 /** What needs attention, by what it asks for: a person's word first, then what
- * is broken, what has come apart, what changed under others or was
- * dropped, and the rest. */
+ * is broken, what has come apart, what changed or was dropped under others,
+ * and the rest. */
 export const causeSorts = [
   "undecided",
   "broken",
