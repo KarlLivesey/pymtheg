@@ -20,9 +20,20 @@
 .results-head .run-now {
   color: var(--ink);
 }
-.results-head:not(.older) .faults {
+.results-head .text-link {
+  color: var(--ink);
+  cursor: pointer;
+}
+.results-head :is(.found, .not-proven > span) {
+  font-size: var(--text-lead);
+  overflow-wrap: anywhere;
+}
+.results-head:not(.older) :is(.fault, .faults) {
   color: var(--danger);
   font-weight: 600;
+}
+.results-head:not(.older) .stopped {
+  color: var(--lichen);
 }
 .results-head .not-proven,
 .results-head:not(.older) .not-proven .text-link {
@@ -41,13 +52,8 @@
     display: contents;
   }
   .results-head :is(.found, .not-proven > span) {
-    line-height: var(--control-bar);
-  }
-  .results-head p:has(+ .not-proven) > .found::after {
-    content: " ·";
-  }
-  .results-head p:has(+ .not-proven) > .found {
-    margin-right: calc(-1 * var(--space-2));
+    flex-basis: 100%;
+    padding-block: var(--space-2);
   }
   .results-head :is(.run-now, .before-run) {
     flex-basis: 100%;

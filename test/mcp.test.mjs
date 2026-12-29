@@ -140,7 +140,10 @@ test("one MCP session: source targets before an architecture store; discovery an
       });
       assert.equal(details.items[0].code, "T002");
       assert.ok(details.items[0].related.length);
-      assert.match(details.items[0].why, /caller/i);
+      assert.equal(
+        details.items[0].title,
+        "Here a Nat is needed, and this is a Bool",
+      );
       assert.equal(details.items[0].location.line, 1);
       assert.ok(
         details.items[0].relatedLocations[0].excerpt.includes("op save"),

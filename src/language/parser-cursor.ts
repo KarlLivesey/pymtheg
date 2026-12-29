@@ -14,8 +14,7 @@ export const declarationStarts = [
   "interface",
   "impl",
 ];
-const semicolonBoundaries = new Set([
-  ...declarationStarts,
+const statementStarts = new Set([
   "let",
   "call",
   "return",
@@ -31,6 +30,10 @@ const semicolonBoundaries = new Set([
   "move",
   "transition",
   "unknown",
+]);
+const semicolonBoundaries = new Set([
+  ...declarationStarts,
+  ...statementStarts,
   "state",
   "event",
   "invariant",
@@ -48,6 +51,8 @@ export class ParseError extends Error {
   constructor(
     readonly token: Token,
     message: string,
+    /** The one sign that is surely missing, in words. */
+    readonly missing?: string,
   ) {
     super(message);
   }
@@ -82,8 +87,18 @@ export function need(c: Cursor, s: string): Token {
       throw new ParseError(
         { ...previous, span: { ...previous.span, start: previous.span.end } },
         `Expected ';' after '${previous.text}'. Add ';' at the highlighted position to finish this statement or declaration.`,
+        `a ; is missing after ${previous.text}`,
       );
-    throw new ParseError(peek(c), `Expected '${s}', found '${peek(c).text}'`);
+    const { kind, text } = peek(c);
+    throw new ParseError(
+      peek(c),
+      `Expected '${s}', found '${text}'`,
+      s === "}" && kind === "eof"
+        ? "a } is missing at the end"
+        : s === "{" && statementStarts.has(text)
+          ? `a { is missing before ${text}`
+          : undefined,
+    );
   }
   return take(c);
 }

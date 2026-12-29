@@ -4,13 +4,30 @@ import {
   type Stmt,
   blocks,
   nodeKey,
-  receiverOf,
+  type Arg,
   type Expr,
-  exprChildren,
 } from "../language/ast.js";
 import { safeToSuggestHoist } from "../shared/judgements.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
-import { finding, hash, json } from "../shared/identity.js";
+import { finding, hash } from "../shared/identity.js";
+/** What is handed over, word for word: all that the source says of it, but not
+ * where it stands. */
+const inWords = (args: readonly Arg[]) =>
+  JSON.stringify(args, (key, value: unknown) =>
+    /[sS]pans?$/.test(key)
+      ? undefined
+      : typeof value === "bigint"
+        ? { integer: String(value) }
+        : value,
+  );
+/** What a call is given: first, what it is made on (`a` of `a.read()`). */
+const given = (
+  { span, args }: Extract<Stmt, { kind: "invoke" }>,
+  on: string | null,
+): Arg[] =>
+  on === null
+    ? args
+    : [{ mode: "value", expr: { kind: "name", name: on, span } }, ...args];
 export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
   const results: AnalysisResult[] = [];
   let effectVisits = 0;
@@ -18,46 +35,22 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
     if (flow.kind !== "flow" || !flow.body) continue;
     const entries: {
       stmt: Extract<Stmt, { kind: "invoke" }>;
+      args: Arg[];
       target: string;
       loopVars: Set<string>;
       loop: boolean;
-      /** It is reached in every round of the loop it stands in. */
-      eachRound: boolean;
-      /** How often it is reached at most; null: not known. */
-      times: bigint | null;
     }[] = [];
-    /** A number, or a size the flow says a bound of. */
-    const most = (count: Expr | null): bigint | null =>
-      count?.kind === "literal" && typeof count.value === "bigint"
-        ? count.value
-        : count?.kind === "name" && Object.hasOwn(flow.meta.bounds, count.name)
-          ? flow.meta.bounds[count.name]!
-          : null;
-    const product = (a: bigint | null, b: bigint | null) =>
-      a === null || b === null ? null : a * b;
-    /** Nothing in it can leave the round it stands in. */
-    const goesOn = (s: Stmt) =>
-      (s.kind === "let" || s.kind === "assign") &&
-      (s.expr.kind === "name" || s.expr.kind === "literal");
-    function walk(
-      body: Stmt[],
-      loopVars: Set<string>,
-      loop = false,
-      times: bigint | null = 1n,
-      isRound = false,
-    ): void {
-      let eachRound = isRound;
+    function walk(body: Stmt[], loopVars: Set<string>, loop = false): void {
       for (const s of body) {
         if (s.kind === "invoke") {
-          const target = ir.info.get(nodeKey(s.span))?.target;
+          const { target, local } = ir.info.get(nodeKey(s.span)) ?? {};
           if (target)
             entries.push({
               stmt: s,
+              args: given(s, local ?? null),
               target,
               loopVars: new Set(loopVars),
               loop,
-              eachRound,
-              times,
             });
         }
         if (s.kind === "for") {
@@ -66,35 +59,11 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
             typeof s.count.value === "bigint" &&
             s.count.value <= 1n
           ) {
-            if (s.count.value === 1n)
-              walk(s.body, loopVars, loop, times, eachRound);
-          } else
-            walk(
-              s.body,
-              new Set([...loopVars, s.name]),
-              true,
-              product(times, most(s.count)),
-              true,
-            );
+            if (s.count.value === 1n) walk(s.body, loopVars, loop);
+          } else walk(s.body, new Set([...loopVars, s.name]), true);
         } else if (s.kind === "retry" || s.kind === "while")
-          walk(
-            s.body,
-            loopVars,
-            true,
-            product(times, most(s.kind === "retry" ? s.count : s.bound)),
-            true,
-          );
-        else {
-          const each = s.kind === "parallel" ? s.each : undefined;
-          for (const b of blocks(s))
-            walk(
-              b,
-              loopVars,
-              loop,
-              each ? product(times, most(each.count)) : times,
-            );
-        }
-        eachRound &&= goesOn(s);
+          walk(s.body, loopVars, true);
+        else for (const b of blocks(s)) walk(b, loopVars, loop);
       }
     }
     walk(flow.body, new Set());
@@ -111,48 +80,8 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
         effectTargets.set(effect, targets);
       }
     const mutationCache = new Map<string, boolean>();
-    const canonical = (e: Expr): unknown => {
-      switch (e.kind) {
-        case "name":
-          return ["local", e.name];
-        case "literal":
-          return ["literal", e.value];
-        case "field":
-          return ["field", canonical(e.base), e.name];
-        case "call":
-          return [
-            "call",
-            ir.info.get(nodeKey(e.span))?.target,
-            canonical(
-              receiverOf(e) ?? { kind: "literal", value: null, span: e.span },
-            ),
-            e.args.map((a) => canonical(a.expr)),
-          ];
-        case "unary":
-          return [e.kind, e.op, canonical(e.expr)];
-        case "binary":
-          return [e.kind, e.op, canonical(e.left), canonical(e.right)];
-        case "record":
-          return [
-            e.kind,
-            ir.info.get(nodeKey(e.span))?.type,
-            e.fields.map((f) => [f.name, canonical(f.value)]),
-            e.base ? canonical(e.base) : null,
-          ];
-        case "match":
-          return [
-            e.kind,
-            canonical(e.expr),
-            e.arms.map((a) => [a.tag, a.binding, canonical(a.value)]),
-          ];
-        default:
-          return [e.kind, ...exprChildren(e).map(canonical)];
-      }
-    };
     for (const e of entries) {
-      const key =
-          e.target +
-          hash(json(e.stmt.args.map((a) => [a.mode, canonical(a.expr)]))),
+      const key = e.target + inWords(e.args),
         g = groups.get(key) ?? [];
       g.push(e);
       groups.set(key, g);
@@ -168,7 +97,7 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
           !loopVars.has(e.name) &&
           valueParameters.has(e.name));
       const stableArgs = group.every((e) =>
-          e.stmt.args.every(
+          e.args.every(
             (a) => a.mode === "value" && inputsStable(a.expr, e.loopVars),
           ),
         ),
@@ -186,11 +115,6 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
               );
             }));
       mutationCache.set(target.id, mutationAbsent);
-      const loops = group.filter((e) => e.loop),
-        times = group.reduce<bigint | null>(
-          (all, e) => (all === null || e.times === null ? null : all + e.times),
-          0n,
-        );
       const hoist = safeToSuggestHoist(
           target.meta.stable,
           stableArgs,
@@ -220,14 +144,6 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
                   calls: target.name,
                   places: group.length,
                   isSame: hoist,
-                  ...(loops.length && {
-                    loop: { eachRound: loops.some((e) => e.eachRound) },
-                  }),
-                  ...(times !== null &&
-                    times > BigInt(group.length) &&
-                    times <= BigInt(Number.MAX_SAFE_INTEGER) && {
-                      atMost: Number(times),
-                    }),
                 },
               ),
             ],

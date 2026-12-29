@@ -98,7 +98,8 @@ export function invocation(
   ctx.ir.info.set(nodeKey(span), {
     type: resolve(ctx, d.result, d),
     target: d.id,
-    local: null,
+    // What it is made on, where that is no type.
+    local: method ? name.slice(0, name.indexOf(".")) : null,
   });
   if (args.length !== d.params.length)
     add(
@@ -452,7 +453,10 @@ export function expression(
       break;
     case "unknown":
       ctx.ir.holes.add(owner.id);
-      add(ctx, "U001", `Unknown decision: ${e.reason}`, e.span, [], "warning");
+      add(ctx, "U001", `Unknown decision: ${e.reason}`, e.span, [], "warning", {
+        kind: "undecided",
+        what: e.reason,
+      });
       break;
     case "name": {
       const v = env.get(e.name);

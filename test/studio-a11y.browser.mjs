@@ -169,7 +169,7 @@ try {
   await app.close();
   app = await startStudio({ path: typed });
   await page.goto(app.url + "&view=editor");
-  await expect(page.locator(".results-head .run-scope")).toBeVisible();
+  await expect(page.locator(".results-head .found")).toBeVisible();
   // The page's heading is the view's title; the file it edits heads the
   // editing area.
   await expect(
@@ -216,7 +216,7 @@ try {
   await expect(places).toHaveCount(counted);
   const looks = page
     .locator(".results-head")
-    .getByRole("button", { name: `${counted} worth a look` });
+    .getByRole("button", { name: "Ten things are worth a look" });
   await expect(looks).toBeVisible();
   const search = page.getByLabel("Search findings");
   await search.fill("no matching finding");

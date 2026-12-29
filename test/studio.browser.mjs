@@ -46,7 +46,7 @@ try {
   );
   await page.keyboard.insertText(edited);
   await expect(
-    page.getByText("Before your last edit.", {
+    page.getByText("Before your last edit", {
       exact: false,
     }),
   ).toBeVisible();

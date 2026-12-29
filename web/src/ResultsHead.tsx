@@ -2,8 +2,12 @@
 // How the design stands, above whichever view of a run is open: what was
 // found, what is not proven, and from which text that is. Each number leads
 // to what it counts.
-import type { ReactNode } from "react";
-import { standingWords, type Standing } from "../../src/reporting/standing";
+import {
+  endOf,
+  standingWords,
+  type Sentence,
+  type Standing,
+} from "../../src/reporting/standing";
 import type { StudioRun } from "../../src/studio/protocol";
 import { runProgress } from "./app-helpers";
 import type { RunContext } from "./run-context";
@@ -14,6 +18,7 @@ export function ResultsHead({
   title,
   file,
   stands,
+  told,
   run,
   active,
   context,
@@ -33,6 +38,8 @@ export function ResultsHead({
   file: string;
   /** Null before the first check. */
   stands: Standing | null;
+  /** What the first of it says. */
+  told: Parameters<typeof standingWords>[2];
   run: StudioRun | null;
   /** One of this file that is under way. */
   active: StudioRun | undefined;
@@ -51,32 +58,61 @@ export function ResultsHead({
   verify: { name: string; onVerify: () => void } | undefined;
   onCheck: () => void;
 }) {
-  const words = stands && standingWords(stands);
-  const hasFailed = run?.status === "failed";
-  const link = (text: string, onClick: () => void, look = "") => (
-    <button type="button" className={`text-link ${look}`} onClick={onClick}>
-      {text}
-    </button>
-  );
-  const found = words && [
-    ...(words.faults ? [link(words.faults, onFaults, "faults")] : []),
-    ...(words.rest
-      ? [
-          <strong key="rest">
-            {active || isBefore
-              ? words.rest[0]!.toLowerCase() + words.rest.slice(1)
-              : words.rest}
-          </strong>,
-        ]
-      : []),
-    ...(words.looks ? [link(words.looks, onLooks)] : []),
-    ...(words.proven ? [link(words.proven, onProven)] : []),
-  ];
-  const open = words && [
-    ...(words.unproven ? [link(words.unproven, onUnproven)] : []),
-    ...(words.untried && !active && !isBefore ? [words.untried] : []),
-  ];
-  const again = context?.warning && !active && !isBefore;
+  const hasFailed = run?.status === "failed",
+    inShort = !!active || isBefore,
+    isEdited = !inShort && !!context?.isEdited;
+  const words =
+    stands &&
+    standingWords(
+      stands,
+      inShort ? "in-short" : isEdited ? "before-edit" : "now",
+      told,
+    );
+  const goals = {
+    fault: onFaults,
+    look: onLooks,
+    unproven: onUnproven,
+    proven: onProven,
+  };
+  const spoken = (sentences: readonly Sentence[]) =>
+    sentences.map((pieces, i) => (
+      <span key={i}>
+        {i > 0 && " "}
+        {pieces.map(({ text, to, look = "" }, k) =>
+          to ? (
+            // A button is a box of its own: a sentence could not go on beside
+            // the end of a long one.
+            <span
+              key={k}
+              role="button"
+              tabIndex={0}
+              className={`text-link ${look}`}
+              onClick={goals[to]}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                goals[to]();
+              }}
+            >
+              {text}
+            </span>
+          ) : look ? (
+            <strong key={k} className={look}>
+              {text}
+            </strong>
+          ) : (
+            text
+          ),
+        )}
+        {endOf(pieces)}
+      </span>
+    ));
+  const open = words?.open ?? [];
+  const again =
+    (context?.warning || stands?.by === "stopped") && !active && !isBefore;
+  // Beside something to put right it is only noise how it was looked for.
+  const scope =
+    stands?.faults || stands?.by === "stopped" ? "" : context?.scope;
   return (
     <div className={`results-head ${isOlder ? "older" : ""}`}>
       <h2 className="sr-only">{title}</h2>
@@ -88,23 +124,20 @@ export function ResultsHead({
         )}
         {hasFailed ? (
           <strong className="faults">The check did not finish</strong>
-        ) : found ? (
-          <span className={active || isBefore ? "found before-run" : "found"}>
-            {(active || isBefore) &&
+        ) : words ? (
+          <span className={inShort ? "found before-run" : "found"}>
+            {inShort &&
               (!active && run
                 ? `${run.request.file} · before this run: `
                 : "Before this run: ")}
-            <Dotted parts={found} />
+            {spoken(words.found)}
           </span>
         ) : (
           !active && "Not checked yet"
         )}
         {!active && !isBefore && context && !hasFailed && (
           <span className="run-scope">
-            {[
-              context.file !== file && context.file,
-              context.detail || context.scope,
-            ]
+            {[context.file !== file && context.file, context.detail || scope]
               .filter(Boolean)
               .join(" · ")}
           </span>
@@ -121,9 +154,9 @@ export function ResultsHead({
           )
         )}
       </p>
-      {!!open?.length && (
+      {open.length > 0 && (
         <p className="not-proven">
-          <Dotted parts={open} />
+          <span>{spoken(open)}</span>
           {verify && !isOlder && (
             <Button
               bar
@@ -138,14 +171,3 @@ export function ResultsHead({
     </div>
   );
 }
-
-const Dotted = ({ parts }: { parts: readonly ReactNode[] }) => (
-  <span>
-    {parts.map((part, i) => (
-      <span key={i}>
-        {i > 0 && " · "}
-        {part}
-      </span>
-    ))}
-  </span>
-);

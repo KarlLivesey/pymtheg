@@ -19,8 +19,14 @@ import {
   resourceResult,
 } from "../semantic/core.js";
 import { obligationDischarged } from "../shared/judgements.js";
-import { finding, type Finding, type Span } from "../shared/identity.js";
+import {
+  finding,
+  type Finding,
+  type AboutFor,
+  type Span,
+} from "../shared/identity.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
+type LeftOpen = Extract<AboutFor<"O004">, { kind: "left-open" }>;
 interface Owned {
   resource: Resource;
   states: Set<string>;
@@ -103,12 +109,13 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
       }
     };
     if (d.body) collectAliases(d.body);
-    const emit = (
-      code: string,
+    const emit = <C extends string>(
+      code: C,
       message: string,
       span: Span,
       related: Span[] = [],
       severity: Finding["severity"] = "error",
+      about?: AboutFor<C>,
     ): void => {
       if (quiet) return;
       if (
@@ -119,8 +126,27 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             x.message === message,
         )
       )
-        ds.push(finding(code, message, span, severity, related, [d.name]));
+        ds.push(
+          finding(code, message, span, severity, related, [d.name], about),
+        );
     };
+    /** What is said of a resource that nobody has settled there. */
+    const leftOpen = (
+      name: string,
+      r: Owned,
+      at: LeftOpen["at"],
+    ): LeftOpen => ({
+      kind: "left-open",
+      // What a result holds goes by the name of the result.
+      name: name.replace(/:Ok$/, ""),
+      ...(name.endsWith(":Ok") && { inResult: true }),
+      resource: r.resource.name,
+      within: d.name,
+      isSome: !!r.collection,
+      states: [...r.states].filter((t) => !r.resource.terminal.includes(t)),
+      settled: [...r.resource.terminal],
+      at,
+    });
     const initial: State = new Map();
     for (const p of d.params) {
       const t = ir.types.get(nodeKey(p.type.span));
@@ -162,7 +188,12 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
       if (e.kind === "name") use(e.name, s, e.span);
       for (const c of exprChildren(e)) checkExpr(c, s);
     }
-    function exit(s: State, span: Span, kind: string): void {
+    function exit(
+      s: State,
+      span: Span,
+      kind: string,
+      at: LeftOpen["at"],
+    ): void {
       for (const [name, r] of s)
         if (!r.borrow) {
           const unfinished = [...r.states].filter(
@@ -180,6 +211,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               `${kind} may leave ${r.collection ? "elements of " : ""}${name} unsettled in ${unfinished.join("|")}`,
               span,
               [r.origin],
+              "error",
+              leftOpen(name, r, at),
             );
         }
     }
@@ -206,7 +239,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           }
         }
       const after = walk(d.cancel, cancelled, true);
-      if (after) exit(after, span, "Cancellation");
+      if (after) exit(after, span, "Cancellation", { exit: "cancel" });
     }
     function walk(body: Stmt[], input: State, inCancel = false): State | null {
       let current: State | null = clone(input);
@@ -438,7 +471,18 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                   `${target.name} must declare creates result or define resource-return provenance`,
                 );
               if (!s.binding)
-                emit("O004", "Returned owned resource is discarded", s.span);
+                emit(
+                  "O004",
+                  "Returned owned resource is discarded",
+                  s.span,
+                  [],
+                  "error",
+                  target && {
+                    kind: "thrown-away",
+                    calls: target.name,
+                    settled: [...returned.resource.terminal],
+                  },
+                );
               else
                 state.set(returned.wrapped ? s.binding + ":Ok" : s.binding, {
                   resource: returned.resource,
@@ -659,6 +703,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                       `Iteration may leave ${name} unsettled`,
                       s.span,
                       [r.origin],
+                      "error",
+                      leftOpen(name, r, { exit: "round" }),
                     );
               return outerOnly(after, outer);
             };
@@ -736,7 +782,9 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               failed = clone(state);
             for (const [key, r] of [...failed])
               if (r.guard && r.guard.result === result) failed.delete(key);
-            exit(failed, s.span, inCancel ? "Cancellation return" : "Return");
+            exit(failed, s.span, inCancel ? "Cancellation return" : "Return", {
+              exit: inCancel ? "cancel" : "error",
+            });
             for (const [key, r] of [...state])
               if (r.guard && r.guard.result === result) {
                 state.delete(key);
@@ -766,7 +814,14 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                 for (const a of e.args) mark(a.expr);
             };
             mark(s.expr);
-            exit(state, s.span, inCancel ? "Cancellation return" : "Return");
+            exit(state, s.span, inCancel ? "Cancellation return" : "Return", {
+              exit: inCancel ? "cancel" : "return",
+              ...((s.expr.kind === "name" ||
+                (s.expr.kind === "call" &&
+                  !ir.info.get(nodeKey(s.expr.span))?.target)) && {
+                gives: s.expr.name,
+              }),
+            });
             current = null;
             break;
           }
@@ -793,6 +848,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               `Scope exit may leave ${name} unsettled`,
               body.at(-1)?.span ?? d.span,
               [r.origin],
+              "error",
+              leftOpen(name, r, { exit: "block" }),
             );
           current.delete(name);
         }
@@ -801,7 +858,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
     }
     if (d.body) {
       const end = walk(d.body, initial);
-      if (end) exit(end, d.span, "Flow exit");
+      if (end) exit(end, d.span, "Flow exit", { exit: "end" });
     }
     const ok =
       !blocked.has(d.id) &&

@@ -5,7 +5,12 @@ import { nearbyName } from "../shared/names.js";
 import type { Decl, Expr, TypeDecl, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
-import { finding, type Finding, type Span } from "../shared/identity.js";
+import {
+  finding,
+  type Finding,
+  type AboutFor,
+  type Span,
+} from "../shared/identity.js";
 import {
   compatible,
   implementsInterface,
@@ -13,6 +18,7 @@ import {
   primitive,
   substitute,
   typeKey,
+  typeName,
   type Edge,
   type ProjectIR,
   type Type,
@@ -152,15 +158,32 @@ export function lapseFloors(ctx: CheckContext, name: string): void {
   for (const key of [...ctx.floors.keys()])
     if (key.split(/[^A-Za-z0-9_]+/).includes(name)) ctx.floors.delete(key);
 }
-export function add(
+const rangeText = ({
+  name,
+  min,
+  max,
+}: {
+  name: string;
+  min: bigint;
+  max: bigint;
+}) => `${name} of ${min} to ${max}`;
+/** Two types by their names, and with their files where the names are one. */
+function twoNames(wanted: Type, got: Type) {
+  const called = typeName(wanted) === typeName(got) ? typeKey : typeName;
+  return { wanted: called(wanted), got: called(got) };
+}
+export function add<C extends string>(
   ctx: CheckContext,
-  code: string,
+  code: C,
   msg: string,
   span: Span,
   related: Span[] = [],
   severity: Finding["severity"] = "error",
+  about?: AboutFor<C>,
 ): void {
-  ctx.ir.diagnostics.push(finding(code, msg, span, severity, related));
+  ctx.ir.diagnostics.push(
+    finding(code, msg, span, severity, related, [], about),
+  );
 }
 export function hint(
   ctx: CheckContext,
@@ -422,6 +445,12 @@ export function expect(
             : ""),
       span,
       related,
+      "error",
+      {
+        kind: "wrong-type",
+        ...twoNames(b, a),
+        ...(subtraction && { isSubtraction: true }),
+      },
     );
   } else if (b.kind === "primitive" && b.range && a.kind === "primitive") {
     // A ranged type takes its own range, a narrower one, or a literal it
@@ -436,6 +465,14 @@ export function expect(
         `Expected ${r.name}, got ${a.range?.name ?? typeKey(a)}; convert with a typed let, for example let v: ${r.name} = x;`,
         span,
         related,
+        "error",
+        {
+          kind: "wrong-type",
+          // Of one name, from two files: by what they hold.
+          ...(a.range?.name === r.name
+            ? { wanted: rangeText(r), got: rangeText(a.range) }
+            : { wanted: r.name, got: a.range?.name ?? typeName(a) }),
+        },
       );
     else if (!within && (literal! < r.min || literal! > r.max))
       add(
@@ -444,6 +481,14 @@ export function expect(
         `${literal} is outside ${r.name}'s range ${r.min}..${r.max}`,
         span,
         related,
+        "error",
+        {
+          kind: "out-of-range",
+          value: String(literal),
+          range: r.name,
+          from: String(r.min),
+          to: String(r.max),
+        },
       );
   } else if (elementsOutside(a, b))
     add(
