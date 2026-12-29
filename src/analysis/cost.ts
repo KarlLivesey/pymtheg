@@ -13,158 +13,47 @@ import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import { implementationsOf } from "../semantic/core-interfaces.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/finding.js";
+import type { Span } from "../shared/identity.js";
 import { compareBudget, budgetLimits } from "./budget.js";
+import {
+  add,
+  constant,
+  containsUnknown,
+  evaluate,
+  maximum,
+  multiply,
+  samePlace,
+  show,
+  shownSize,
+  sizeKey,
+  zero,
+  type Bounds,
+  type Cost,
+  type Place,
+  type Size,
+} from "./cost-terms.js";
+import {
+  held,
+  inputsOf,
+  nothing,
+  pathOf,
+  sized,
+  sizeOf,
+  typeOf,
+  valueOf,
+  withSizes,
+  type Known,
+  type Scope,
+} from "./sizes.js";
 import { guaranteeCheck } from "./feasibility.js";
 import { sendsTo, sentChannels } from "./cost-channels.js";
-export type Cost =
-  /** `ms`: a time as the design states one, and no count of something. */
-  | { kind: "constant"; value: bigint; ms?: true }
-  | { kind: "variable"; name: string }
-  | { kind: "unknown"; reason: string }
-  | { kind: "add" | "multiply" | "maximum"; terms: Cost[] };
-export const constant = (value: bigint, isTime = false): Cost => ({
-  kind: "constant",
-  value,
-  ...(isTime && { ms: true }),
-});
-const isTime = (c: Cost | undefined) => c?.kind === "constant" && !!c.ms;
-const zero = constant(0n);
-/** A cost as text; `constantText` writes its numbers (durations for time).
- * In a product only one part is a time, and the others say how often. */
-export function show(
-  c: Cost,
-  constantText: (value: bigint) => string = String,
-  isInProduct = false,
-): string {
-  const inner = (t: Cost) =>
-    show(t, constantText, isInProduct || c.kind === "multiply");
-  switch (c.kind) {
-    case "constant":
-      return isInProduct && !c.ms ? String(c.value) : constantText(c.value);
-    case "variable":
-      return c.name;
-    case "unknown":
-      return `unknown(${c.reason})`;
-    case "add":
-      return c.terms.map(inner).join(" + ");
-    case "multiply":
-      return c.terms
-        .map((t) => (t.kind === "add" ? `(${inner(t)})` : inner(t)))
-        .join(" * ");
-    case "maximum":
-      return `max(${c.terms.map(inner).join(", ")})`;
-  }
-}
-export function multiply(...values: Cost[]): Cost {
-  const terms: Cost[] = [];
-  let factor = 1n,
-    time = false;
-  for (const v of values) {
-    const a = v.kind === "multiply" ? v.terms : [v];
-    for (const t of a)
-      if (t.kind === "constant") {
-        factor *= t.value;
-        time ||= isTime(t);
-      } else terms.push(t);
-  }
-  if (factor === 0n) return zero;
-  if (factor !== 1n || time || !terms.length)
-    terms.unshift(constant(factor, time));
-  if (terms.length > 256)
-    return { kind: "unknown", reason: "expression size limit" };
-  return terms.length === 1 ? terms[0]! : { kind: "multiply", terms };
-}
-/** Of two numbers of one kind. */
-const sum = (a: Cost, b: Cost) =>
-  constant(evaluate(a, {})! + evaluate(b, {})!, isTime(a) || isTime(b));
-export function add(...values: Cost[]): Cost {
-  const groups = new Map<string, { term: Cost; factor: Cost }>();
-  let total = zero;
-  for (const v of values)
-    for (const t of v.kind === "add" ? v.terms : [v]) {
-      if (t.kind === "constant") {
-        total = sum(total, t);
-        continue;
-      }
-      let factor = constant(1n);
-      let term: Cost = t;
-      if (t.kind === "multiply" && t.terms[0]?.kind === "constant") {
-        factor = t.terms[0];
-        term =
-          t.terms.length === 2
-            ? t.terms[1]!
-            : { kind: "multiply", terms: t.terms.slice(1) };
-      }
-      const key = show(term),
-        g = groups.get(key);
-      if (g) g.factor = sum(g.factor, factor);
-      else groups.set(key, { term, factor });
-    }
-  const terms: Cost[] = [];
-  if (evaluate(total, {})) terms.push(total);
-  for (const { term, factor } of groups.values())
-    terms.push(multiply(factor, term));
-  if (terms.length > 256)
-    return { kind: "unknown", reason: "expression size limit" };
-  return !terms.length
-    ? zero
-    : terms.length === 1
-      ? terms[0]!
-      : { kind: "add", terms };
-}
-export function maximum(...values: Cost[]): Cost {
-  const unique = new Map<string, Cost>();
-  for (const v of values)
-    for (const t of v.kind === "maximum" ? v.terms : [v])
-      unique.set(show(t), t);
-  const terms = [...unique.values()];
-  if (terms.every((t) => t.kind === "constant"))
-    return constant(
-      terms.reduce(
-        (n, t) => (t.kind === "constant" && t.value > n ? t.value : n),
-        0n,
-      ),
-      terms.some(isTime),
-    );
-  return terms.length === 1 ? terms[0]! : { kind: "maximum", terms };
-}
-export function evaluate(
-  c: Cost,
-  bounds: Record<string, bigint>,
-): bigint | null {
-  switch (c.kind) {
-    case "constant":
-      return c.value;
-    case "variable":
-      return Object.hasOwn(bounds, c.name) ? bounds[c.name]! : null;
-    case "unknown":
-      return null;
-    default: {
-      const v = c.terms.map((t) => evaluate(t, bounds));
-      if (v.some((x) => x === null)) return null;
-      const ns = v as bigint[];
-      return c.kind === "add"
-        ? ns.reduce((a, b) => a + b, 0n)
-        : c.kind === "multiply"
-          ? ns.reduce((a, b) => a * b, 1n)
-          : ns.reduce((a, b) => (a > b ? a : b), 0n);
-    }
-  }
-}
 /** The binding that counts every value sent on `channel` so far. */
 const sentSoFar = (channel: string) => `\0sent ${channel}`;
-const containsUnknown = (c: Cost): boolean =>
-  c.kind === "unknown" || ("terms" in c && c.terms.some(containsUnknown));
-/** Sizes a branch or loop body reassigns are no longer known after it. */
-function forgetReassigned(s: Stmt, bindings: Map<string, Cost>): void {
+/** What a branch or loop body reassigns is no longer known after it. */
+function forgetReassigned(s: Stmt, scope: Scope): void {
   for (const b of blocks(s))
     for (const name of assignedNames(b))
-      for (const key of [name, ...bindings.keys()])
-        if (key === name || key.startsWith(name + "."))
-          bindings.set(key, {
-            kind: "unknown",
-            reason: `${name} is reassigned in a branch or loop`,
-          });
+      scope.set(name, nothing(`${name} is reassigned in a branch or loop`));
 }
 /** Whether `e` reads the local `name`. */
 function mentions(e: Expr, name: string): boolean {
@@ -181,9 +70,10 @@ function mentions(e: Expr, name: string): boolean {
  * `changed` (every name the loop assigns, `name` included): its size before
  * the loop is not its size on every run, so the size after is not known. */
 function joinGrowth(
+  ir: ProjectIR,
   body: Stmt[],
   name: string,
-  bindings: Map<string, Cost>,
+  scope: Scope,
   changed: ReadonlySet<string>,
 ): Cost | null {
   const fixed = (e: Expr) => ![...changed].some((n) => mentions(e, n));
@@ -202,23 +92,23 @@ function joinGrowth(
                 : null
             : null;
       if (!other || !fixed(other)) return null;
-      step = resolvedSize(other, bindings);
+      step = sizeOf(valueOf(ir, other, scope));
     } else if (s.kind === "if" || s.kind === "match") {
       const sides = blocks(s).map((b) =>
-        joinGrowth(b, name, bindings, changed),
+        joinGrowth(ir, b, name, scope, changed),
       );
       if (sides.some((x) => x === null)) return null;
       step = maximum(...(sides as Cost[]));
     } else if (s.kind === "for" || s.kind === "retry" || s.kind === "while") {
-      const inner = joinGrowth(s.body, name, bindings, changed),
+      const inner = joinGrowth(ir, s.body, name, scope, changed),
         bound = s.kind === "while" ? s.bound : s.count;
       if (inner === null || (bound && !fixed(bound))) return null;
       const count: Cost =
         s.kind === "while"
           ? s.bound
-            ? resolvedSize(s.bound, bindings)
+            ? sizeOf(valueOf(ir, s.bound, scope))
             : { kind: "unknown", reason: "while loop without a bound" }
-          : resolvedSize(s.count, bindings);
+          : sizeOf(valueOf(ir, s.count, scope));
       step = multiply(count, inner);
     } else if (blocks(s).some((b) => assignedNames(b).has(name))) return null;
     total = add(total, step);
@@ -228,82 +118,20 @@ function joinGrowth(
 /** The sizes a loop of `count` runs leaves on the locals it only adds onto:
  * each one's size before the loop plus `count` runs' growth. */
 function grownSizes(
+  ir: ProjectIR,
   body: Stmt[],
   count: Cost,
-  bindings: Map<string, Cost>,
-): Map<string, Cost> {
-  const grown = new Map<string, Cost>(),
+  scope: Scope,
+): Scope {
+  const grown: Scope = new Map(),
     changed = assignedNames(body);
   for (const name of changed) {
-    const before = bindings.get(name);
-    const growth = before && joinGrowth(body, name, bindings, changed);
-    if (before && growth) grown.set(name, add(before, multiply(count, growth)));
+    const before = scope.get(name);
+    const growth = before && joinGrowth(ir, body, name, scope, changed);
+    if (before && growth)
+      grown.set(name, sized(add(sizeOf(before), multiply(count, growth))));
   }
   return grown;
-}
-/** `a.b.c` for a chain of field reads on a name, else null. */
-function pathOf(e: Expr): string | null {
-  if (e.kind === "name") return e.name;
-  if (e.kind !== "field") return null;
-  const base = pathOf(e.base);
-  return base === null ? null : base + "." + e.name;
-}
-/** The sizes known for a Result value at `subject` (its Ok payload's) and
- * at its field paths, as the sizes of `name`, the Ok payload's binding. */
-function okPayloadSizes(
-  bindings: Map<string, Cost>,
-  subject: string,
-  name: string,
-): [string, Cost][] {
-  return [...bindings]
-    .filter(([k]) => k === subject || k.startsWith(subject + "."))
-    .map(([k, v]) => [name + k.slice(subject.length), v]);
-}
-function resolvedSize(e: Expr, bindings: Map<string, Cost>): Cost {
-  const path = pathOf(e);
-  if (path !== null && bindings.has(path)) return bindings.get(path)!;
-  if (e.kind === "name") return size(e);
-  if (e.kind === "field" && (e.name === "count" || e.name === "size")) {
-    const base = pathOf(e.base);
-    if (base !== null && bindings.has(base)) return bindings.get(base)!;
-    return size(e);
-  }
-  if (e.kind === "binary" && e.op === "+")
-    return add(resolvedSize(e.left, bindings), resolvedSize(e.right, bindings));
-  if (e.kind === "binary" && e.op === "*")
-    return multiply(
-      resolvedSize(e.left, bindings),
-      resolvedSize(e.right, bindings),
-    );
-  return size(e);
-}
-export function size(e: Expr): Cost {
-  switch (e.kind) {
-    case "list":
-      return constant(BigInt(e.items.length));
-    case "literal":
-      return typeof e.value === "bigint" && e.value >= 0n
-        ? constant(e.value, e.duration)
-        : { kind: "unknown", reason: "not a nonnegative integer" };
-    case "name":
-      return { kind: "variable", name: e.name };
-    // A list's count or a map's size is the collection's bounded size.
-    case "field":
-      return (e.name === "count" || e.name === "size") && e.base.kind === "name"
-        ? { kind: "variable", name: e.base.name }
-        : { kind: "unknown", reason: "dependent size" };
-    case "binary":
-      return e.op === "+"
-        ? add(size(e.left), size(e.right))
-        : e.op === "*"
-          ? multiply(size(e.left), size(e.right))
-          : { kind: "unknown", reason: "unsupported size expression" };
-    default:
-      return {
-        kind: "unknown",
-        reason: e.kind === "unknown" ? e.reason : "unsupported size expression",
-      };
-  }
 }
 interface Summary {
   cost: Cost;
@@ -382,17 +210,18 @@ export function analyseCosts(
     active.add(key);
     let upper = false;
     const assumptions = new Set<string>(),
-      path = [d.name];
-    function expression(
-      e: Expr,
-      bindings: Map<string, Cost> = new Map(),
-    ): Cost {
+      path = [d.name],
+      bounds = inputBounds(d);
+    /** How much `e` is at most, in terms of the inputs. */
+    const size = (e: Expr, scope: Scope = inputsOf(d)) =>
+      sizeOf(valueOf(ir, e, scope));
+    function expression(e: Expr, scope: Scope = inputsOf(d)): Cost {
       if (e.kind === "unknown") return { kind: "unknown", reason: e.reason };
       if (e.kind === "call") {
         const target = ir.info.get(nodeKey(e.span))?.target,
           callee = target ? ir.symbols.get(target) : undefined;
         const argumentCost = add(
-          ...e.args.map((a) => expression(a.expr, bindings)),
+          ...e.args.map((a) => expression(a.expr, scope)),
         );
         return callee && callable(callee)
           ? add(
@@ -400,7 +229,7 @@ export function analyseCosts(
               call(
                 callee,
                 e.args.map((a) => a.expr),
-                bindings,
+                scope,
               ),
             )
           : argumentCost;
@@ -412,63 +241,78 @@ export function analyseCosts(
           e.left.value === false) ||
           (e.op === "||" && e.left.kind === "literal" && e.left.value === true))
       )
-        return expression(e.left, bindings);
+        return expression(e.left, scope);
       if (e.kind === "quantifier") {
         // The body runs at most once per element.
         upper = true;
         return add(
-          expression(e.binder.size, bindings),
+          expression(e.binder.size, scope),
           multiply(
-            resolvedSize(e.binder.size, bindings),
-            expression(e.body, bindings),
+            size(e.binder.size, scope),
+            expression(
+              e.body,
+              new Map(scope).set(e.binder.name, held(e.binder)),
+            ),
           ),
         );
       }
       if (e.kind === "if" || e.kind === "match") {
-        const test = expression(e.kind === "if" ? e.test : e.expr, bindings);
+        const test = expression(e.kind === "if" ? e.test : e.expr, scope);
         if (
           e.kind === "if" &&
           e.test.kind === "literal" &&
           typeof e.test.value === "boolean"
         )
-          return add(test, expression(e.test.value ? e.yes : e.no, bindings));
+          return add(test, expression(e.test.value ? e.yes : e.no, scope));
         upper = true;
         const branches =
-          e.kind === "if" ? [e.yes, e.no] : e.arms.map((a) => a.value);
-        return add(
-          test,
-          branches.reduce<Cost | null>(
-            (n, b) => join(n, expression(b, bindings)),
-            null,
-          ) ?? zero,
-        );
+          e.kind === "if"
+            ? [e.yes, e.no].map((one) => expression(one, scope))
+            : e.arms.map((arm) =>
+                expression(arm.value, inArm(e.expr, arm, scope)),
+              );
+        return add(test, branches.reduce<Cost | null>(join, null) ?? zero);
       }
       if (e.kind === "binary" && ["&&", "||"].includes(e.op)) {
         upper = true;
-        return add(expression(e.left, bindings), expression(e.right, bindings));
+        return add(expression(e.left, scope), expression(e.right, scope));
       }
-      return add(
-        ...exprChildren(e).map((child) => expression(child, bindings)),
-      );
+      return add(...exprChildren(e).map((child) => expression(child, scope)));
     }
-    /** A cost of `callee` as its caller counts it: `values` are those of its
-     * inputs. Any other name in it is something of its own. The caller cannot
-     * know that, and may call something else the same. */
+    /** The names in an arm of a match: the size known of a Result is that of
+     * what it holds when it is Ok. */
+    function inArm(
+      subject: Expr,
+      arm: { tag: string; binding: string | null; span: Span },
+      scope: Scope,
+    ): Scope {
+      const inner = new Map(scope);
+      if (!arm.binding) return inner;
+      const isOk = arm.tag === "Ok" && typeOf(ir, subject)?.kind === "result";
+      const own = held({ name: arm.binding, span: arm.span }),
+        value = isOk ? valueOf(ir, subject, scope) : own;
+      return inner.set(arm.binding, value.kind === "nothing" ? own : value);
+    }
+    /** A cost or a size of `callee` as its caller counts it: that of an input is
+     * that of what is handed over. Anything else there is something of its own,
+     * which the caller cannot know. */
     function asCalled(
       c: Cost,
       callee: Callable,
-      values: ReadonlyMap<string, Cost>,
+      given: readonly Known[],
     ): Cost {
       const of = (terms: Cost[]) =>
-        terms.map((t) => asCalled(t, callee, values));
+        terms.map((t) => asCalled(t, callee, given));
       switch (c.kind) {
-        case "variable":
-          return (
-            values.get(c.name) ?? {
-              kind: "unknown",
-              reason: `size of ${c.name} in ${callee.name}`,
-            }
-          );
+        case "variable": {
+          const input = callee.params.findIndex((p) => samePlace(p, c.size.of));
+          return input < 0
+            ? {
+                kind: "unknown",
+                reason: `size of ${shownSize(c.size)} in ${callee.name}`,
+              }
+            : sizeOf(pathOf(given[input]!, c.size.path));
+        }
         case "add":
           return add(...of(c.terms));
         case "multiply":
@@ -479,10 +323,14 @@ export function analyseCosts(
           return c;
       }
     }
+    const handedOver = (callee: Callable, args: Expr[], scope: Scope) =>
+      callee.params.map((_, i) =>
+        args[i] ? valueOf(ir, args[i], scope) : nothing("missing argument"),
+      );
     function call(
       callee: Callable,
       args: Expr[],
-      bindings: Map<string, Cost> = new Map(),
+      scope: Scope = inputsOf(d),
     ): Cost {
       const summary = infer(callee, metric);
       if (callee.meta.requires.length)
@@ -492,103 +340,84 @@ export function analyseCosts(
       upper ||= summary.upper;
       for (const a of summary.assumptions) assumptions.add(a);
       path.push(...summary.path);
-      return asCalled(
-        summary.cost,
-        callee,
-        new Map(
-          callee.params.map((p, i) => [
-            p.name,
-            args[i]
-              ? resolvedSize(args[i], bindings)
-              : { kind: "unknown", reason: "missing argument" },
-          ]),
-        ),
-      );
+      return asCalled(summary.cost, callee, handedOver(callee, args, scope));
     }
-    // An `ensures result.count <= E` (or `result.f.count`, with `<`, `==`
-    // or the mirrored form) on the callee bounds the size of what it returns.
-    // Returns the bounded paths relative to `result` ("" for the result).
-    function resultSizes(
+    /** What comes back of a call, as `binding`: with the sizes that the callee
+     * says it has (`ensures result.f.count <= E`, with `<`, `==` or the
+     * mirrored form, or `bound result <= N`). */
+    function cameBack(
       callee: Callable,
       args: Expr[],
-      bindings: Map<string, Cost>,
-    ): Map<string, Cost> {
-      const sizes = new Map<string, Cost>();
-      // `root.count` or `root.f.count`: the sized path relative to root.
-      const counter = (root: string) => (e: Expr) => {
-        if (e.kind !== "field" || e.name !== "count") return null;
-        const path = pathOf(e.base);
-        return path === root
-          ? ""
-          : path?.startsWith(root + ".")
-            ? path.slice(root.length)
-            : null;
-      };
-      const values = new Map<string, Cost>(
-        callee.params.map((p, i) => [
-          p.name,
-          args[i]
-            ? resolvedSize(args[i], bindings)
-            : { kind: "unknown", reason: "missing argument" },
-        ]),
-      );
-      // Size clauses of a condition: comparisons, also inside `&&`.
-      const sizeClauses = (
-        e: Expr,
-        counted: (x: Expr) => string | null,
-      ): void => {
-        if (e.kind === "binary" && e.op === "&&") {
-          sizeClauses(e.left, counted);
-          sizeClauses(e.right, counted);
+      scope: Scope,
+      binding: Place,
+    ): Known {
+      const sizes: { path: readonly string[]; cost: Cost }[] = [],
+        given = handedOver(callee, args, scope);
+      // In a postcondition `result` is what comes back, also where an input
+      // is called so.
+      const back = { name: "result", span: callee.result.span },
+        own = inputsOf(callee).set("result", held(back));
+      const isKnown = (path: readonly string[]) =>
+        sizes.some((one) => one.path.join(".") === path.join("."));
+      // Comparisons, also inside `&&`.
+      const clauses = (e: Expr, names: Scope): void => {
+        if (e.kind !== "binary") return;
+        if (e.op === "&&") {
+          clauses(e.left, names);
+          clauses(e.right, names);
           return;
         }
-        if (e.kind !== "binary") return;
-        const left = counted(e.left),
-          right = counted(e.right);
-        const [path, limit] =
-          ["<=", "<", "=="].includes(e.op) && left !== null
-            ? [left, e.right]
-            : [">=", ">", "=="].includes(e.op) && right !== null
-              ? [right, e.left]
-              : [null, null];
-        if (path === null || !limit || sizes.has(path)) return;
-        const bound = size(limit);
-        if (containsUnknown(bound)) return;
-        assumptions.add(
-          `Result size of ${callee.id} assumes its declared postcondition`,
-        );
-        sizes.set(path, asCalled(bound, callee, values));
+        const [small, large] = ["<=", "<", "=="].includes(e.op)
+          ? [e.left, e.right]
+          : [e.right, e.left];
+        for (const [part, limit] of e.op === "=="
+          ? [
+              [small, large],
+              [large, small],
+            ]
+          : [">=", ">", "<=", "<"].includes(e.op)
+            ? [[small, large]]
+            : []) {
+          const what = size(part!, names);
+          if (what.kind !== "variable" || !samePlace(what.size.of, back))
+            continue;
+          const { path } = what.size,
+            cost = asCalled(size(limit!, names), callee, given);
+          if (containsUnknown(cost) || isKnown(path)) continue;
+          assumptions.add(
+            `Result size of ${callee.id} assumes its declared postcondition`,
+          );
+          sizes.push({ path, cost });
+        }
       };
       // An impossible contract sizes nothing: no result satisfies it.
       const possible = guaranteesPossible(callee);
       for (const e of possible ? callee.meta.ensures : []) {
-        sizeClauses(e, counter("result"));
-        // `match result { Ok(items) => items.count <= E, _ => true }`: the
-        // Ok arm sizes the Ok payload, which a match on the bound value
-        // hands to its Ok binding.
-        if (e.kind === "match" && pathOf(e.expr) === "result")
+        clauses(e, own);
+        // `match result { Ok(items) => items.count <= E, _ => true }`.
+        if (
+          e.kind === "match" &&
+          e.expr.kind === "name" &&
+          e.expr.name === "result"
+        )
           for (const arm of e.arms)
             if (
               arm.tag === "Ok" &&
               arm.binding &&
               guaranteesPossible(callee, arm)
             )
-              sizeClauses(arm.value, counter(arm.binding));
+              clauses(arm.value, inArm(e.expr, arm, own));
       }
-      // `bound result <= N`: the result's size, or its Ok payload's.
       const stated = declaredResultBound(callee);
-      if (stated !== undefined && !sizes.has("")) {
+      if (stated !== undefined && !isKnown([])) {
         assumptions.add(
           `Result size of ${callee.id} assumes its declared bound`,
         );
-        sizes.set("", constant(stated));
+        sizes.push({ path: [], cost: constant(stated) });
       }
-      return sizes;
+      return withSizes(sizes, held(binding));
     }
-    function walk(
-      body: Stmt[],
-      bindings: Map<string, Cost> = new Map(),
-    ): Paths {
+    function walk(body: Stmt[], scope: Scope = inputsOf(d)): Paths {
       let next: Cost | null = zero,
         returned: Cost | null = null,
         up = false;
@@ -597,28 +426,31 @@ export function analyseCosts(
         if (next === null) break;
         let item: Paths = { next: zero, returned: null, upper: false };
         // Locals a loop only adds onto keep a size after it.
-        let grown: Map<string, Cost> | undefined;
+        let grown: Scope | undefined;
         switch (s.kind) {
           case "invoke": {
             const id = ir.info.get(nodeKey(s.span))?.target,
               callee = id ? ir.symbols.get(id) : undefined;
             item.next = add(
-              ...s.args.map((a) => expression(a.expr, bindings)),
+              ...s.args.map((a) => expression(a.expr, scope)),
               callee && callable(callee)
                 ? call(
                     callee,
                     s.args.map((a) => a.expr),
-                    bindings,
+                    scope,
                   )
                 : { kind: "unknown", reason: `unknown callee ${s.name}` },
             );
             if (s.binding && callee && callable(callee))
-              for (const [path, bound] of resultSizes(
-                callee,
-                s.args.map((a) => a.expr),
-                bindings,
-              ))
-                bindings.set(s.binding + path, bound);
+              scope.set(
+                s.binding,
+                cameBack(
+                  callee,
+                  s.args.map((a) => a.expr),
+                  scope,
+                  { name: s.binding, span: s.span },
+                ),
+              );
             break;
           }
           case "parallel": {
@@ -627,13 +459,16 @@ export function analyseCosts(
             if (s.each) {
               // One call per element, all at once: time is one call's,
               // other work is per element.
-              const count = resolvedSize(s.each.count, bindings);
+              const count = size(s.each.count, scope);
               // A provably empty fan-out makes no call, as a loop.
-              if (evaluate(count, d.meta.bounds) === 0n) {
+              if (evaluate(count, bounds) === 0n) {
                 item.next = zero;
                 break;
               }
-              const one = walk(s.body, new Map(bindings)).next ?? zero;
+              const element = held({ name: s.each.name, span: s.span }),
+                one =
+                  walk(s.body, new Map(scope).set(s.each.name, element)).next ??
+                  zero;
               item = {
                 next: metric === "time" ? one : multiply(count, one),
                 returned: null,
@@ -649,17 +484,18 @@ export function analyseCosts(
             const shared = s.body.some((b) => b.kind === "branch");
             if (shared)
               for (const channel of sentChannels(s.body)) {
+                const before = scope.get(sentSoFar(channel));
                 const sent = add(
-                  bindings.get(sentSoFar(channel)) ?? zero,
-                  sendsTo(channel, s.body, (e) => resolvedSize(e, bindings)),
+                  before ? sizeOf(before) : zero,
+                  sendsTo(channel, s.body, (e) => size(e, scope)),
                 );
-                bindings.set(sentSoFar(channel), sent);
-                bindings.set(channel, sent);
+                scope.set(sentSoFar(channel), sized(sent));
+                scope.set(channel, sized(sent));
               }
             const branches = s.body.map((b) =>
               b.kind === "branch"
-                ? walk(b.body, new Map(bindings))
-                : walk([b], bindings),
+                ? walk(b.body, new Map(scope))
+                : walk([b], scope),
             );
             const costs = branches.map((b) => b.next ?? zero);
             item = {
@@ -672,15 +508,21 @@ export function analyseCosts(
             };
             break;
           }
+          case "recv":
+            scope.set(s.name, held({ name: s.name, span: s.span }));
+            break;
           case "send":
-            item.next = expression(s.value, bindings);
+            item.next = expression(s.value, scope);
             break;
           case "select": {
             // One arm runs: its send's value, then its statements.
             const parts = s.arms.map((arm) => {
-              const body = walk(arm.body, new Map(bindings));
+              const inner = new Map(scope);
+              if (arm.op === "recv")
+                inner.set(arm.name, held({ name: arm.name, span: arm.span }));
+              const body = walk(arm.body, inner);
               const value =
-                arm.op === "send" ? expression(arm.value, bindings) : zero;
+                arm.op === "send" ? expression(arm.value, scope) : zero;
               return {
                 next: body.next === null ? null : add(value, body.next),
                 returned:
@@ -699,31 +541,19 @@ export function analyseCosts(
           }
           case "let":
           case "assign": {
-            // A new value drops any sizes known for the old one's fields.
-            const size = resolvedSize(s.expr, bindings);
-            for (const key of [...bindings.keys()])
-              if (key.startsWith(s.name + ".")) bindings.delete(key);
-            bindings.set(s.name, size);
-            item.next = expression(s.expr, bindings);
+            item.next = expression(s.expr, scope);
+            scope.set(s.name, valueOf(ir, s.expr, scope));
             break;
           }
           case "assert":
-            item.next = expression(s.expr, bindings);
+            item.next = expression(s.expr, scope);
             break;
           case "try": {
             // The error leaves here; the Ok payload continues, bound to the
             // name with the size known for the Result, as a match's Ok arm.
-            const work = expression(s.expr, bindings),
-              subject = pathOf(s.expr),
-              sizes =
-                subject !== null &&
-                ir.info.get(nodeKey(s.expr.span))?.type?.kind === "result"
-                  ? okPayloadSizes(bindings, subject, s.name)
-                  : [];
-            for (const key of [...bindings.keys()])
-              if (key === s.name || key.startsWith(s.name + "."))
-                bindings.delete(key);
-            for (const [key, bound] of sizes) bindings.set(key, bound);
+            const work = expression(s.expr, scope),
+              arm = { tag: "Ok", binding: s.name, span: s.span };
+            scope.set(s.name, inArm(s.expr, arm, scope).get(s.name)!);
             item = { next: work, returned: work, upper: true };
             break;
           }
@@ -731,23 +561,23 @@ export function analyseCosts(
           case "propagate":
             item = {
               next: null,
-              returned: expression(s.expr, bindings),
+              returned: expression(s.expr, scope),
               upper: false,
             };
             break;
           case "if": {
-            const test = expression(s.test, bindings);
+            const test = expression(s.test, scope);
             if (
               s.test.kind === "literal" &&
               typeof s.test.value === "boolean"
             ) {
-              item = walk(s.test.value ? s.yes : s.no, new Map(bindings));
+              item = walk(s.test.value ? s.yes : s.no, new Map(scope));
               item.next = item.next === null ? null : add(test, item.next);
               item.returned =
                 item.returned === null ? null : add(test, item.returned);
             } else {
-              const a = walk(s.yes, new Map(bindings)),
-                b = walk(s.no, new Map(bindings));
+              const a = walk(s.yes, new Map(scope)),
+                b = walk(s.no, new Map(scope));
               const n = join(a.next, b.next),
                 r = join(a.returned, b.returned);
               item = {
@@ -759,23 +589,10 @@ export function analyseCosts(
             break;
           }
           case "match": {
-            // The size known for a Result value is its Ok payload's size,
-            // so the Ok arm's binding takes it (and its field paths).
-            const subject = pathOf(s.expr),
-              result =
-                ir.info.get(nodeKey(s.expr.span))?.type?.kind === "result";
-            const test = expression(s.expr, bindings),
-              parts = s.arms.map((a) => {
-                const inner = new Map(bindings);
-                if (result && subject !== null && a.tag === "Ok" && a.binding)
-                  for (const [k, v] of okPayloadSizes(
-                    bindings,
-                    subject,
-                    a.binding,
-                  ))
-                    inner.set(k, v);
-                return walk(a.body, inner);
-              });
+            const test = expression(s.expr, scope),
+              parts = s.arms.map((arm) =>
+                walk(arm.body, inArm(s.expr, arm, scope)),
+              );
             const n = parts.reduce<Cost | null>(
                 (n, p) => join(n, p.next),
                 null,
@@ -793,16 +610,19 @@ export function analyseCosts(
           }
           case "for":
           case "retry": {
-            const count = resolvedSize(s.count, bindings);
-            grown = grownSizes(s.body, count, bindings);
+            const count = size(s.count, scope);
+            grown = grownSizes(ir, s.body, count, scope);
             // Every iteration may see any value the body assigns.
-            forgetReassigned(s, bindings);
-            if (evaluate(count, d.meta.bounds) === 0n) {
+            forgetReassigned(s, scope);
+            if (evaluate(count, bounds) === 0n) {
               item.next = zero;
               break;
             }
-            const a = walk(s.body, new Map(bindings)),
-              n = evaluate(count, {});
+            const round = new Map(scope);
+            if (s.kind === "for")
+              round.set(s.name, held({ name: s.name, span: s.span }));
+            const a = walk(s.body, round),
+              n = evaluate(count);
             if (a.next === null && a.returned !== null) {
               item = {
                 next: n !== null && n > 0n ? null : zero,
@@ -819,7 +639,7 @@ export function analyseCosts(
                 ),
                 work =
                   s.kind === "retry" && s.within && metric === "time"
-                    ? withinLimit(attempts, size(s.within.expr), all)
+                    ? withinLimit(attempts, size(s.within.expr, scope), all)
                     : attempts;
               item = {
                 next: work,
@@ -833,14 +653,14 @@ export function analyseCosts(
             // Only a stated bound limits the iterations; without one the
             // work stays unknown.
             grown = s.bound
-              ? grownSizes(s.body, resolvedSize(s.bound, bindings), bindings)
+              ? grownSizes(ir, s.body, size(s.bound, scope), scope)
               : undefined;
-            forgetReassigned(s, bindings);
+            forgetReassigned(s, scope);
             const count: Cost = s.bound
-                ? resolvedSize(s.bound, bindings)
+                ? size(s.bound, scope)
                 : { kind: "unknown", reason: "while loop without a bound" },
-              test = expression(s.test, bindings),
-              a = walk(s.body, new Map(bindings)),
+              test = expression(s.test, scope),
+              a = walk(s.body, new Map(scope)),
               work = add(
                 test,
                 multiply(count, add(test, join(a.next, a.returned) ?? zero)),
@@ -860,8 +680,8 @@ export function analyseCosts(
           case "transition":
             break;
         }
-        forgetReassigned(s, bindings);
-        for (const [name, size] of grown ?? []) bindings.set(name, size);
+        forgetReassigned(s, scope);
+        for (const [name, value] of grown ?? []) scope.set(name, value);
         if (item.returned !== null)
           returned = join(returned, add(next, item.returned));
         next = item.next === null ? null : add(next, item.next);
@@ -901,13 +721,10 @@ export function analyseCosts(
               asCalled(
                 s.cost,
                 impls[i]!,
-                new Map(
-                  impls[i]!.params.map(({ name }, at) => [
-                    name,
-                    d.params[at]
-                      ? { kind: "variable", name: d.params[at].name }
-                      : { kind: "unknown", reason: "missing argument" },
-                  ]),
+                impls[i]!.params.map((_, at) =>
+                  d.params[at]
+                    ? held(d.params[at])
+                    : nothing("missing argument"),
                 ),
               ),
             ),
@@ -924,7 +741,7 @@ export function analyseCosts(
       } else if (!annotations.length && declaresCosts)
         assumptions.add(`${d.id}: ${metric} exact 0 (not declared)`);
       // A timeout bounds the stated time; it is not more time.
-      const timeout = metric === "time" ? timeoutOf(d) : null,
+      const timeout = metric === "time" ? timeoutOf(ir, d) : null,
         stated = annotations.filter((c) => c.expr !== d.meta.timeout?.expr);
       if (!iface || annotations.length) {
         cost = stated.length
@@ -1000,7 +817,7 @@ export function analyseCosts(
         for (const b of costClauses(d.meta).filter(
           (c) => c.kind === "budget" && c.metric === metric,
         )) {
-          const constraint = size(b.expr);
+          const constraint = sizeOf(valueOf(ir, b.expr, inputsOf(d)));
           const comparison = compareBudget(
             s.cost,
             constraint,
@@ -1042,7 +859,7 @@ export function analyseCosts(
             );
         }
         if (metric === "time" && d.kind === "op") {
-          const over = statedOverTimeout(d);
+          const over = statedOverTimeout(ir, d);
           if (over) diagnostics.push(over);
         }
         const unvalidatedBudget =
@@ -1084,9 +901,17 @@ export function analyseCosts(
               expression: display(s.cost),
               classification: unknown ? "unknown" : s.upper ? "upper" : "exact",
               maximum: maximumValue === null ? null : String(maximumValue),
-              bounds,
+              bounds: {
+                ...d.meta.bounds,
+                ...Object.fromEntries(
+                  [...bounds.values()].map(({ size, most }) => [
+                    shownSize(size),
+                    most,
+                  ]),
+                ),
+              },
               contributors: s.path,
-              algebra: s.cost,
+              algebra: named(s.cost),
               budgetChecks,
             },
           }),
@@ -1106,8 +931,8 @@ function backoffWaits(
   count: Cost,
   backoff: NonNullable<Extract<Stmt, { kind: "retry" }>["backoff"]>,
 ): Cost {
-  const base = size(backoff.base),
-    cap = backoff.cap ? size(backoff.cap) : null;
+  const base = duration(backoff.base),
+    cap = backoff.cap ? duration(backoff.cap) : null;
   if (base.kind !== "constant" || (cap && cap.kind !== "constant"))
     return { kind: "unknown", reason: "backoff durations are not fixed" };
   if (count.kind === "constant") {
@@ -1153,8 +978,10 @@ function withinLimit(attempts: Cost, within: Cost, attempt: Cost): Cost {
     : limit;
 }
 /** An operation's `timeout d` as a time cost, or null. */
-function timeoutOf(d: Callable): Cost | null {
-  return d.meta.timeout ? size(d.meta.timeout.expr) : null;
+function timeoutOf(ir: ProjectIR, d: Callable): Cost | null {
+  return d.meta.timeout
+    ? sizeOf(valueOf(ir, d.meta.timeout.expr, inputsOf(d)))
+    : null;
 }
 /** The stated time of an operation bounded by its timeout: the smaller when
  * both are fixed, else the fixed one (a call never outlasts its timeout). */
@@ -1173,11 +1000,13 @@ function bounded(
     : { cost, upper: true };
 }
 /** A warning when an operation states more fixed time than its timeout. */
-function statedOverTimeout(d: Callable): Finding | null {
-  const timeout = timeoutOf(d);
+function statedOverTimeout(ir: ProjectIR, d: Callable): Finding | null {
+  const timeout = timeoutOf(ir, d);
   const stated = d.meta.costs.filter((c) => c.metric === "time");
   if (!timeout || timeout.kind !== "constant" || !stated.length) return null;
-  const total = add(...stated.map((c) => size(c.expr)));
+  const total = add(
+    ...stated.map((c) => sizeOf(valueOf(ir, c.expr, inputsOf(d)))),
+  );
   if (total.kind !== "constant" || total.value <= timeout.value) return null;
   const exact = stated.every((c) => c.quality === "exact");
   return finding(
@@ -1192,13 +1021,19 @@ function statedOverTimeout(d: Callable): Finding | null {
 /** The largest value of each input a budget may assume: `bound p <= N`, and
  * `requires p <= N` (or `p < N`, or the mirrored form, also inside `&&`) on a
  * Nat or Duration parameter, a precondition every caller must establish. */
-function inputBounds(d: Callable): Record<string, bigint> {
-  const bounds = { ...d.meta.bounds };
-  const sized = new Set(
-    d.params
-      .filter((p) => p.type.name === "Nat" || p.type.name === "Duration")
-      .map((p) => p.name),
-  );
+function inputBounds(d: Callable): Bounds {
+  const bounds = new Map<string, { size: Size; most: bigint }>();
+  const atMost = (size: Size, most: bigint) => {
+    const key = sizeKey(size),
+      known = bounds.get(key);
+    if (!known || most < known.most) bounds.set(key, { size, most });
+  };
+  const input = (name: string) => d.params.find((p) => p.name === name);
+  for (const [name, most] of Object.entries(d.meta.bounds)) {
+    const [root, ...path] = name.split("."),
+      of = input(root!);
+    if (of) atMost({ of, path }, most);
+  }
   const limit = (e: Expr): void => {
     if (e.kind !== "binary") return;
     if (e.op === "&&") {
@@ -1216,11 +1051,25 @@ function inputBounds(d: Callable): Record<string, bigint> {
               ({ ">=": "<=", ">": "<" } as Record<string, string>)[e.op] ?? "",
             ]
           : [null, null, ""];
-    if (name === null || !sized.has(name) || typeof value !== "bigint") return;
+    const of = name === null ? undefined : input(name);
+    if (!of || !["Nat", "Duration"].includes(of.type.name)) return;
+    if (typeof value !== "bigint") return;
     const most = op === "<=" ? value : op === "<" ? value - 1n : null;
-    if (most === null || most < 0n) return;
-    if (bounds[name] === undefined || most < bounds[name]) bounds[name] = most;
+    if (most !== null && most >= 0n) atMost({ of, path: [] }, most);
   };
   d.meta.requires.forEach(limit);
   return bounds;
 }
+/** A cost as the report has it, with the names that are shown. */
+function named(c: Cost): unknown {
+  return c.kind === "variable"
+    ? { kind: c.kind, name: shownSize(c.size) }
+    : "terms" in c
+      ? { kind: c.kind, terms: c.terms.map(named) }
+      : c;
+}
+/** A time that a design writes with its unit. */
+const duration = (e: Expr): Cost =>
+  e.kind === "literal" && typeof e.value === "bigint" && e.value >= 0n
+    ? constant(e.value, e.duration)
+    : { kind: "unknown", reason: "a time that is not fixed" };

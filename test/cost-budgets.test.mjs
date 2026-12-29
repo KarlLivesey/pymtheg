@@ -57,6 +57,53 @@ test("an unconstrained work variable cannot establish a constant budget", () => 
       ),
     ).outstandingObligations.some((o) => o.includes("size of c in inner")),
   );
+  // A size is that of one field of one record, and what comes back of a call
+  // is not an input that is called `result`.
+  const page =
+    "type Page = { count: Nat, size: Nat }; type Pile = { count: Nat, items: List<Nat> }; op read() -> Unit cost calls exact 1; op scan(p: Page) -> Unit cost calls exact p.size; op pile(result: List<Nat>) -> Pile ensures result.items.count <= result.count cost calls exact 0; op cut(xs: List<Nat>) -> Pile ensures result.items.count <= xs.count cost calls exact 0; ";
+  for (const [source, isHeld] of [
+    [
+      "flow main(p: Page) -> Unit budget calls <= p.count { for i in p.size { call read(); } }",
+      false,
+    ],
+    [
+      "flow main(p: Page) -> Unit budget calls <= p.size { for i in p.size { call read(); } }",
+      true,
+    ],
+    [
+      "flow main(p: Page) -> Unit budget calls <= p.count { call scan(p); }",
+      false,
+    ],
+    [
+      "flow main(p: Page) -> Unit budget calls <= p.count { call scan(Page { size: p.count, ..p }); }",
+      true,
+    ],
+    [
+      "flow main(xs: List<Nat>) -> Unit budget calls <= xs.count { call pile(xs) as p; for i in p.items { call read(); } }",
+      false,
+    ],
+    [
+      "flow main(xs: List<Nat>) -> Unit budget calls <= xs.count { call cut(xs) as p; for i in p.items { call read(); } }",
+      true,
+    ],
+    [
+      "flow main(xs: List<Nat>) -> Unit budget calls <= xs.count { call cut(xs) as p; for i in p.count { call read(); } }",
+      false,
+    ],
+    [
+      "flow main(p: Pile) -> Unit budget calls <= p.count { for i in p.items.count { call read(); } }",
+      false,
+    ],
+    [
+      "flow main(p: Pile) -> Unit bound p.items <= 4 budget calls <= 4 { for i in p.items { call read(); } }",
+      true,
+    ],
+  ])
+    assert.equal(
+      main(check(page + source)).outcome === "established",
+      isHeld,
+      source,
+    );
 });
 test("the maximum of a variable budget is not a lower bound on that budget", () => {
   // n=0 is permitted: five calls violate a budget of zero.
