@@ -2,71 +2,43 @@
 // Progress and drift between the plan and the code.
 import { useEffect, useRef, useState } from "react";
 import type { PlanDrift as DriftResult } from "../../src/architecture/plan-drift";
+import { writeAddress } from "./address";
 import { api } from "./api";
 import type { PlanStatus } from "./code-graph-plan";
+import { counted } from "./code/tie-words";
 import { driftEvidence } from "./display";
 import { GraphReadError } from "./GraphReadError";
 import { useOneAction } from "./OneAction";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { usePanelRead } from "./usePanelRead";
+import { follow } from "./Rail";
 import { SaveButton } from "./SaveButton";
+import { shownState } from "./ui/state";
+import { StateMark } from "./ui/StateMark";
 
+/** The version and how far it is, in one line: Versions says the rest. */
 export function PlanProgress({
   plan,
-  onSelect,
+  onVersions,
 }: {
   plan: PlanStatus;
-  onSelect: (id: string) => void;
+  onVersions: () => void;
 }) {
   const version = plan.version;
   if (!version) return null;
-  const { progress } = version;
-  // The first items still to build, with titles, from the server.
-  const waiting = plan.toBuild;
+  const { built, total, unverified } = version.progress;
   return (
-    <section aria-label="Plan progress">
-      <h2>
-        Plan {version.title || version.id}
-        {version.status === "finished" ? " (finished)" : ""}
-      </h2>
-      <p>
-        {progress.built} of {progress.total} built
-        {progress.unverified ? ` · ${progress.unverified} not checked` : ""}
-        {progress.planned ? ` · ${progress.planned} still planned` : ""}
-        {progress.dropped ? ` · ${progress.dropped} dropped` : ""}
-        {progress.carried ? ` · ${progress.carried} carried` : ""}
-      </p>
-      {version.groups.length > 1 && (
-        <ul className="code-graph-plan-items">
-          {version.groups.map((g) => (
-            <li key={g.group}>
-              {g.group || "Ungrouped"}: {g.progress.built}/{g.progress.total}{" "}
-              built
-            </li>
-          ))}
-        </ul>
-      )}
-      {waiting.length > 0 && (
-        <>
-          <h3>Still to build</h3>
-          <ul className="code-graph-plan-items">
-            {waiting.map((item) => (
-              <li key={item.item}>
-                <button
-                  className="text-link"
-                  onClick={() => onSelect("plan:" + item.item)}
-                >
-                  {item.title}
-                </button>
-              </li>
-            ))}
-            {version.toBuildTotal > waiting.length && (
-              <li>… {version.toBuildTotal - waiting.length} more</li>
-            )}
-          </ul>
-        </>
-      )}
-    </section>
+    <p className="plan-line">
+      <a
+        href={writeAddress({ view: "plan", show: "versions" })}
+        onClick={(event) => follow(event, onVersions)}
+      >
+        {version.title || version.id}
+      </a>{" "}
+      {version.status === "finished" && "finished, "}
+      {built.toLocaleString("en")} of {total.toLocaleString("en")} built
+      {unverified > 0 && `, ${unverified.toLocaleString("en")} not checked`}
+    </p>
   );
 }
 
@@ -96,24 +68,62 @@ interface Drift {
     partial: boolean;
   };
 }
+const differs = shownState("changed");
 interface DriftLeft {
   unplanned: number;
   missing: number;
   unconfirmed: number;
 }
 
-/** Where the code and the plan disagree about what connects to what. */
+const countsOf = (drift: Drift): DriftLeft => ({
+  unplanned: drift.unplanned.length,
+  missing: drift.missing.length,
+  unconfirmed: drift.unconfirmed.length,
+});
+
+/** What differs, in one line, by its kind where there is only one. */
+function differsInWords({ unplanned, missing, unconfirmed }: DriftLeft) {
+  const links = (n: number, of = "link") => counted(n, of),
+    be = (n: number) => (n === 1 ? "is" : "are");
+  const open =
+    unconfirmed &&
+    `${links(unconfirmed, "planned link")} ${be(unconfirmed)} not confirmed`;
+  const known =
+    unplanned && missing
+      ? `${links(unplanned + missing)} ${unplanned + missing === 1 ? "differs" : "differ"} from the plan`
+      : unplanned
+        ? `${links(unplanned)} in the code ${be(unplanned)} not in the plan`
+        : missing
+          ? `${links(missing, "planned link")} ${be(missing)} not in the code`
+          : "";
+  return [known, open].filter(Boolean).join(", ");
+}
+
+/** Where the code and the plan disagree about what connects to what: a line
+ * that asks to be looked at, with the lists behind it. Nothing where nothing
+ * differs. */
 export function PlanDrift({
   plan,
+  codeChanges,
   onSelect,
 }: {
   plan: PlanStatus;
+  /** Another number whenever the code was read again. */
+  codeChanges: number;
   onSelect: (id: string) => void;
 }) {
-  const read = usePanelRead<Drift>("code-graph/drift", plan.revision ?? "");
-  const drift = read.data;
-  const heading = useRef<HTMLHeadingElement>(null);
-  const leaving = useFocusOnRemoval(heading);
+  const read = usePanelRead<Drift>(
+    "code-graph/drift",
+    `${plan.revision ?? ""} ${codeChanges}`,
+  );
+  // What differed stays in sight while it is read again, but not where that
+  // failed: nobody knows then whether it still does. Only what was just read
+  // can be applied.
+  const drift = read.previous;
+  const section = useRef<HTMLElement>(null);
+  const leaving = useFocusOnRemoval(section);
+  // Kept while it is read again, when the lists are away.
+  const [isOpen, setOpen] = useState(false);
   const [left, setLeft] = useState<DriftLeft | null>(null);
   const [error, setError] = useState("");
   const result = useRef<HTMLDivElement>(null);
@@ -124,11 +134,6 @@ export function PlanDrift({
       focusResult.current = false;
     }
   });
-  const title = (
-    <h3 key="heading" ref={heading} tabIndex={-1}>
-      Drift
-    </h3>
-  );
   const outcome = (
     <div key="outcome" ref={result} tabIndex={-1}>
       {left && (
@@ -140,28 +145,36 @@ export function PlanDrift({
       {error && <p role="alert">{error}</p>}
     </div>
   );
-  // While drift is read again, an applied change's result stays (keyed, so
-  // it keeps its focus when the lists return).
+  const failure = (
+    <GraphReadError
+      error={read.error}
+      label="Retry drift comparison"
+      retry={read.retry}
+      focusTarget={section}
+    />
+  );
+  const said = drift ? differsInWords(drift.totals ?? countsOf(drift)) : "";
+  const region = {
+    ref: section,
+    tabIndex: -1,
+    // With nothing in it, it is no place to go to.
+    "aria-label":
+      said || left || error || read.error ? "Plan and code drift" : undefined,
+  };
   if (!drift)
     return (
-      <section aria-label="Plan and code drift">
-        {title}
+      <section {...region}>
         {outcome}
-        {read.error ? (
-          <GraphReadError
-            error={read.error}
-            label="Retry drift comparison"
-            retry={read.retry}
-            focusTarget={heading}
-          />
-        ) : (
+        {failure}
+        {/* That nothing differs is not known yet. */}
+        {!read.error && (
           <p className="muted" role="status">
             Comparing the plan with the code…
           </p>
         )}
       </section>
     );
-  const change = drift.change;
+  const change = read.data?.change;
   const apply = (offer: NonNullable<Drift["change"]>) =>
     api("code-graph/drift-fix", {
       revision: offer.revision,
@@ -198,101 +211,105 @@ export function PlanDrift({
       {named(record)}
     </button>
   );
-  const quiet =
-    !drift.unplanned.length &&
-    !drift.missing.length &&
-    !drift.unconfirmed.length;
   return (
-    <section aria-label="Plan and code drift">
-      {title}
-      {quiet && (
-        <p className="muted">
-          {drift.compared
-            ? `The code matches the ${drift.compared} planned connections between built records.`
-            : "No planned connection between built records to compare yet."}
-        </p>
-      )}
+    <section {...region}>
       {outcome}
-      {change && (
-        <div key={change.revision} ref={leaving}>
-          <DriftOffer
-            change={change}
-            titled={titled}
-            onOpen={() => setLeft(null)}
-            onApply={apply}
-          />
-        </div>
-      )}
-      {drift.unplanned.length > 0 && (
-        <>
-          <p>In the code, not in the plan:</p>
-          <ul className="code-graph-plan-items">
-            {drift.unplanned.map((d, i) => (
-              <li key={i}>
-                {item(d.from)} → {item(d.to)}{" "}
-                <span className="muted">
-                  {d.via.map((v) => `${v.kind} in ${v.path}`).join("; ")}
-                </span>
-                {d.next && (
-                  <details className="drift-next">
-                    <summary>What to do</summary>
-                    <p className="muted">{d.next}</p>
-                  </details>
+      {failure}
+      {said && (
+        <details
+          className="plan-differs"
+          open={isOpen}
+          onToggle={(event) => setOpen(event.currentTarget.open)}
+        >
+          <summary>
+            <StateMark state={differs}>{said}</StateMark>
+          </summary>
+          {change && (
+            <div key={change.revision} ref={leaving}>
+              <DriftOffer
+                change={change}
+                titled={titled}
+                onOpen={() => setLeft(null)}
+                onApply={apply}
+              />
+            </div>
+          )}
+          {drift.unplanned.length > 0 && (
+            <>
+              <p>In the code, not in the plan:</p>
+              <ul className="code-graph-plan-items">
+                {drift.unplanned.map((d, i) => (
+                  <li key={i}>
+                    {item(d.from)} → {item(d.to)}{" "}
+                    <span className="muted">
+                      {d.via.map((v) => `${v.kind} in ${v.path}`).join("; ")}
+                    </span>
+                    {d.next && (
+                      <details className="drift-next">
+                        <summary>What to do</summary>
+                        <p className="muted">{d.next}</p>
+                      </details>
+                    )}
+                  </li>
+                ))}
+                {(drift.totals?.unplanned ?? 0) > drift.unplanned.length && (
+                  <li>
+                    … {drift.totals!.unplanned - drift.unplanned.length} more
+                  </li>
                 )}
-              </li>
-            ))}
-            {(drift.totals?.unplanned ?? 0) > drift.unplanned.length && (
-              <li>… {drift.totals!.unplanned - drift.unplanned.length} more</li>
-            )}
-          </ul>
-        </>
-      )}
-      {drift.missing.length > 0 && (
-        <>
-          <p>Planned, not in the code:</p>
-          <ul className="code-graph-plan-items">
-            {drift.missing.map((d, i) => (
-              <li key={i}>
-                {item(d.from)} {d.kind} {item(d.to)}
-                {driftEvidence(d, named)}
-                {d.next && (
-                  <details className="drift-next">
-                    <summary>What to do</summary>
-                    <p className="muted">{d.next}</p>
-                  </details>
+              </ul>
+            </>
+          )}
+          {drift.missing.length > 0 && (
+            <>
+              <p>Planned, not in the code:</p>
+              <ul className="code-graph-plan-items">
+                {drift.missing.map((d, i) => (
+                  <li key={i}>
+                    {item(d.from)} {d.kind} {item(d.to)}
+                    {driftEvidence(d, named)}
+                    {d.next && (
+                      <details className="drift-next">
+                        <summary>What to do</summary>
+                        <p className="muted">{d.next}</p>
+                      </details>
+                    )}
+                  </li>
+                ))}
+                {(drift.totals?.missing ?? 0) > drift.missing.length && (
+                  <li>… {drift.totals!.missing - drift.missing.length} more</li>
                 )}
-              </li>
-            ))}
-            {(drift.totals?.missing ?? 0) > drift.missing.length && (
-              <li>… {drift.totals!.missing - drift.missing.length} more</li>
-            )}
-          </ul>
-        </>
-      )}
-      {drift.unconfirmed.length > 0 && (
-        <>
-          <p>Not confirmed either way:</p>
-          <ul className="code-graph-plan-items">
-            {drift.unconfirmed.map((d, i) => (
-              <li key={i}>
-                {item(d.from)} {d.kind} {item(d.to)}{" "}
-                <span className="muted">{d.reason}</span>
-                {driftEvidence(d, named)}
-                {d.next && (
-                  <details className="drift-next">
-                    <summary>What to do</summary>
-                    <p className="muted">{d.next}</p>
-                  </details>
+              </ul>
+            </>
+          )}
+          {drift.unconfirmed.length > 0 && (
+            <>
+              <p>Not confirmed either way:</p>
+              <ul className="code-graph-plan-items">
+                {drift.unconfirmed.map((d, i) => (
+                  <li key={i}>
+                    {item(d.from)} {d.kind} {item(d.to)}{" "}
+                    <span className="muted">{d.reason}</span>
+                    {driftEvidence(d, named)}
+                    {d.next && (
+                      <details className="drift-next">
+                        <summary>What to do</summary>
+                        <p className="muted">{d.next}</p>
+                      </details>
+                    )}
+                  </li>
+                ))}
+                {(drift.totals?.unconfirmed ?? 0) >
+                  drift.unconfirmed.length && (
+                  <li>
+                    … {drift.totals!.unconfirmed - drift.unconfirmed.length}{" "}
+                    more
+                  </li>
                 )}
-              </li>
-            ))}
-            {(drift.totals?.unconfirmed ?? 0) > drift.unconfirmed.length && (
-              <li>
-                … {drift.totals!.unconfirmed - drift.unconfirmed.length} more
-              </li>
-            )}
-          </ul>
-        </>
+              </ul>
+            </>
+          )}
+        </details>
       )}
     </section>
   );
