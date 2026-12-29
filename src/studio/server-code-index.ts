@@ -16,11 +16,14 @@ export interface CodeIndex {
   jobs: GraphJobs | null;
   last: GraphJob | null;
   root: string;
+  /** Studio has closed: nothing is begun any more that nobody would end. */
+  closed: boolean;
 }
 export const codeIndex = (root: string): CodeIndex => ({
   jobs: null,
   last: null,
   root,
+  closed: false,
 });
 
 /** Use the same job as the path, even if a newer index has replaced the file. */
@@ -133,11 +136,12 @@ export function codeIndexRoutes(
     if (req.method === "GET")
       return send({ ...view(index.last), autoSync: await autoSync() });
     if (req.method !== "POST") throw new StudioError(405, "Use GET or POST");
+    if (index.closed) throw new StudioError(503, "Studio is closing");
     index.jobs ??= graphJobs.createGraphJobs(index.root);
     // One run at a time: a second click shows the run already going.
     if (!graphJobs.activeId(index.jobs)) {
       const release = await hold();
-      if (graphJobs.activeId(index.jobs)) await release();
+      if (index.closed || graphJobs.activeId(index.jobs)) await release();
       else {
         index.last = graphJobs.start(index.jobs, { command: "index" });
         void index.last.done.finally(release);
@@ -149,5 +153,6 @@ export function codeIndexRoutes(
 }
 
 export async function closeCodeIndex(index: CodeIndex) {
+  index.closed = true;
   if (index.jobs) await graphJobs.close(index.jobs);
 }
