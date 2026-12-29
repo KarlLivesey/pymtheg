@@ -56,7 +56,9 @@ try {
   await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Attention", exact: true }).click();
   const row = page.locator(".plan-row").filter({ hasText: "Adopt WAL" });
-  await expect(row).toContainText("a linked record was renamed");
+  await expect(row).toContainText(
+    "“Write ahead log” is called “Separate journal” now",
+  );
   await row.click();
   const work = page.locator(".architecture-detail");
   await expect(work).toContainText("renamed since it was connected");

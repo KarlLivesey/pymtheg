@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   access,
+  mkdir,
   mkdtemp,
   readFile,
   rm,
@@ -13,7 +14,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
@@ -36,8 +37,10 @@ async function project(files, run) {
   const root = await mkdtemp(join(tmpdir(), "pym-source-attention-"));
   const service = { current: studio.createStudioService(root) };
   try {
-    for (const [name, text] of Object.entries(files))
+    for (const [name, text] of Object.entries(files)) {
+      await mkdir(dirname(join(root, name)), { recursive: true });
       await writeFile(join(root, name), text);
+    }
     await run(root, service);
   } finally {
     await studio.close(service.current);
@@ -63,6 +66,12 @@ test("source changes, deletions and parse failures each ask for the right attent
       "uses.pym":
         'import "types.pym"; flow use(money: Money) -> Bool { return true; }',
       "quiet.pym": "flow quiet() -> Bool { return true; }",
+      // A folder the project reads only where a design names it.
+      "vendor/price.pym": "op price() -> Unit stable;",
+      "till.pym":
+        'import "vendor/price.pym"; flow ring() -> Unit { call price(); }',
+      "shop.pym":
+        'import "vendor/price.pym"; flow sell() -> Unit { call price(); }',
       "ring-a.pym": "flow first() -> Bool { return true; }",
       "ring-b.pym": "flow second() -> Bool { return true; }",
     },
@@ -97,6 +106,8 @@ test("source changes, deletions and parse failures each ask for the right attent
         ["P6", "source:quiet.pym#quiet"],
         ["P7", "source:ring-a.pym#first"],
         ["P8", "source:ring-b.pym#second"],
+        ["P9", "source:shop.pym#sell"],
+        ["P10", "source:till.pym#ring"],
       ])
         revision = (
           await studio.savePlanItem(
@@ -169,6 +180,12 @@ test("source changes, deletions and parse failures each ask for the right attent
         "flow keep() -> Bool { return true; } flow refundOnce() -> Bool { return false; }",
       );
       await unlink(join(root, "types.pym"));
+      await writeFile(join(root, "shop.pym"), "flow sell() -> Unit { }");
+      // The call is still there, and nobody knows of what.
+      await writeFile(
+        join(root, "till.pym"),
+        "flow ring() -> Unit { call price(); }",
+      );
       const work = await queries.architectureWork(
         service.architecture,
         service.sources,
@@ -195,6 +212,40 @@ test("source changes, deletions and parse failures each ask for the right attent
         ),
       );
       assert.deepEqual(kinds("P6"), []);
+      // What is gone is said to be gone, and what is only not used as that.
+      for (const [id, target, brief] of [
+        [
+          "P2",
+          "deleted.pym#gone",
+          "is linked to gone of deleted.pym, which is not there any more",
+        ],
+        [
+          "P3",
+          "broken.pym#broken",
+          "the design broken.pym could not be checked",
+        ],
+        [
+          "P5",
+          "types.pym#Money",
+          "rested on Money of types.pym, which is not there any more",
+        ],
+        [
+          "P9",
+          "vendor/price.pym#price",
+          "is linked to sell, which no longer uses price of vendor/price.pym",
+        ],
+        [
+          "P10",
+          "vendor/price.pym#price",
+          "the design till.pym could not be checked in full, in ring",
+        ],
+      ])
+        assert.equal(
+          work.find(
+            (w) => w.id === `plan:${id}` && w.target === `source:${target}`,
+          )?.brief,
+          brief,
+        );
 
       const record = await queries.architectureRecord(
         service.architecture,

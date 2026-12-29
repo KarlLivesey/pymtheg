@@ -12,6 +12,7 @@ import {
   looksBuiltWords,
   type Remarks,
 } from "../../../src/shared/elsewhere";
+import { capital } from "../../../src/shared/project-sentence";
 import { shownRecordId } from "../display";
 import { remarkOf } from "../plan/useElsewhere";
 import { Button } from "../ui/Button";
@@ -218,8 +219,6 @@ function First({
     </RecordLink>
   );
 }
-
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Home of a version that was opened before there was any record. */
 export const EmptyVersion = ({

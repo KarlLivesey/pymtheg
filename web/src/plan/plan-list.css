@@ -440,8 +440,10 @@
     width: auto;
     clip-path: none;
   }
-  .plan-row-trouble {
+  /* It has the rest of its line. */
+  .plan-list > ul .plan-row > .plan-row-trouble {
     grid-area: 2 / 3;
+    max-width: none;
   }
   .plan-row-owner {
     display: none;
