@@ -12,7 +12,7 @@ import {
 import { Slot } from "../Slots";
 import { IconButton } from "../ui/IconButton";
 import { Popover } from "../ui/Popover";
-import { shownState } from "../ui/state";
+import { alikeStates, oneForEachWord, shownState } from "../ui/state";
 import type { PlanFilters, PlanListing } from "./usePlanList";
 
 const views: readonly (readonly [id: PlanListView, title: string])[] = [
@@ -56,6 +56,10 @@ export function PlanTools({
   const total = own ? shown?.head.total : undefined;
   const chosen = [owner, kind, state, group, conflicts].filter(Boolean).length;
   const what = total === 1 ? "record" : "records";
+  // One entry for each word: it stands for all the states that are said so.
+  const statuses = oneForEachWord(
+    state ? [...offer.statuses, state] : offer.statuses,
+  );
   return (
     <Slot name="filter">
       <div
@@ -133,14 +137,13 @@ export function PlanTools({
         {viewFilters[view].state && (
           <select
             aria-label="Record status"
-            value={state}
+            value={
+              statuses.find((one) => alikeStates(one).includes(state)) ?? ""
+            }
             onChange={(event) => onFilter({ state: event.target.value })}
           >
             <option value="">All statuses</option>
-            {state && !offer.statuses.includes(state) && (
-              <option value={state}>{shownState(state).word}</option>
-            )}
-            {[...offer.statuses].sort().map((name) => (
+            {statuses.map((name) => (
               <option key={name} value={name}>
                 {shownState(name).word}
               </option>

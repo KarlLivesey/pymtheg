@@ -8,12 +8,9 @@ import {
 } from "../../src/architecture/schema";
 import { OpenDocument } from "./documents/OpenDocument";
 import type { Titles } from "./documents/useDocumentTitles";
+import { DesignRecord } from "./plan/DesignRecord";
 import { Inspector } from "./plan/Inspector";
-import { RecordIssues, useRecordIssues } from "./plan/RecordIssues";
 import { lookupEntity } from "./useEntityLookup";
-import { RecordTitle } from "./RecordTitle";
-import { proseSummary, TextBody } from "./TextGist";
-import { statusFromCode } from "../../src/architecture/plan-status";
 import { useShownState } from "./ArchitectureViewBrowser";
 import {
   object,
@@ -21,9 +18,6 @@ import {
   type OpenedDocument,
   type PlanTarget,
 } from "./ArchitectureViewData";
-import { Button } from "./ui/Button";
-import { StateMark } from "./ui/StateMark";
-import { shownState } from "./ui/state";
 
 /**
  * The selected design record with its contract, connections and possible
@@ -126,8 +120,6 @@ export function ArchitectureViewDetail({
     detail?.entity.id,
     planningChanges,
   );
-  const data = detail && object(detail.data) ? detail.data : {};
-  const calls = detail?.edges ?? [];
   useEffect(() => {
     if (!detail) return;
     const parent = object(detail.data) ? detail.data.parent : undefined;
@@ -202,230 +194,21 @@ export function ArchitectureViewDetail({
           onSay={onSay}
         />
       ) : detail ? (
-        <>
-          <span className="eyebrow">
-            {displayStatus === detail.entity.status
-              ? "Status as it was recorded"
-              : detail.entity.kind === "question"
-                ? "Status from its answer"
-                : statusFromCode(detail.entity.kind)
-                  ? "Status from its linked code"
-                  : "Status from the plan’s versions"}
-          </span>
-          <h2>
-            <RecordTitle record={detail.entity} />
-          </h2>
-          {detail.entity.conflictOf && (
-            <p role="alert" className="message error-message">
-              Conflicting identity: {detail.entity.conflictOf}. This definition
-              comes from {detail.entity.document}; other definitions remain
-              separately visible.
-            </p>
-          )}
-          {proseSummary(detail.entity) ? (
-            <TextBody text={detail.entity.summary} />
-          ) : (
-            <p className="record-summary">{detail.entity.summary}</p>
-          )}
-          <p className="record-state">
-            <StateMark state={shownState(displayStatus)} />
-          </p>
-          <OtherRecordIssues
-            id={detail.entity.id}
-            revision={index.id}
-            changes={planningChanges}
-            onOpenCopy={openCopy}
-          />
-          <button
-            className="button primary"
-            disabled={planBlocked || stale}
-            onClick={() => onPropose(detail.entity)}
-          >
-            Propose a change
-          </button>
-          <p className="muted">
-            Create a linked decision while keeping this original contract
-            intact.
-          </p>
-          {detail.entity.id.startsWith("source:") ? (
-            <>
-              <h3>Retained source component</h3>
-              <p>
-                This is the source snapshot saved with a plan, not a live
-                verification result.
-              </p>
-              <pre>
-                {typeof data.source === "string"
-                  ? data.source
-                  : "Source unavailable"}
-              </pre>
-              {typeof data.file === "string" && onOpenSource && (
-                <button
-                  className="button secondary"
-                  onClick={() => onOpenSource(data.file as string)}
-                >
-                  Open {data.file} in source editor
-                </button>
-              )}
-            </>
-          ) : [
-              "type",
-              "document",
-              "heading",
-              "route",
-              "command",
-              "review",
-              "profile",
-              "release",
-            ].includes(detail.entity.kind) ? (
-            <>
-              <h3>
-                {detail.entity.kind === "type"
-                  ? "Type definition"
-                  : "Retained architecture record"}
-              </h3>
-              <pre>
-                {typeof detail.data === "string"
-                  ? detail.data
-                  : JSON.stringify(detail.data, null, 2)}
-              </pre>
-            </>
-          ) : (
-            <>
-              <h3>Inputs</h3>
-              {object(data.args) ? (
-                <dl>
-                  {Object.entries(data.args).map(([name, type]) => (
-                    <div key={name}>
-                      <dt>{name}</dt>
-                      <dd>
-                        {typeof type === "string" ? type : JSON.stringify(type)}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <p>No structured inputs were recorded.</p>
-              )}
-              <h3>Returns</h3>
-              <p>
-                {typeof data.returns === "string"
-                  ? data.returns
-                  : "See the source contract below."}
-              </p>
-            </>
-          )}
-          {detail.entity.kind === "function" && (
-            <details>
-              <summary>Failure, state and review contract</summary>
-              <dl>
-                {[
-                  ["errors", "Declared errors"],
-                  ["allowedErrors", "Allowed errors"],
-                  ["state", "State contract"],
-                  ["mode", "Execution mode"],
-                  ["scope", "Scope"],
-                  ["profile", "Ownership, cancellation and retry profile"],
-                  ["tests", "Recorded tests"],
-                  ["suite", "Test suite"],
-                  ["contractRevision", "Contract revision"],
-                ]
-                  .filter(([key]) => data[key!] !== undefined)
-                  .map(([key, title]) => (
-                    <div key={key}>
-                      <dt>{title}</dt>
-                      <dd>
-                        {typeof data[key!] === "string" ? (
-                          String(data[key!])
-                        ) : (
-                          <pre>{JSON.stringify(data[key!], null, 2)}</pre>
-                        )}
-                      </dd>
-                    </div>
-                  ))}
-              </dl>
-            </details>
-          )}
-          <h3>Connections from this record</h3>
-          {calls.map((e, i) => (
-            <button
-              key={i}
-              className="architecture-call"
-              disabled={e.unresolved}
-              onClick={() => void inspect(e.to)}
-            >
-              <strong>{byId.get(e.to)?.key ?? e.targetName}</strong>
-              <span>
-                {e.kind}
-                {e.binding !== "not-applicable" && (
-                  <> · argument bindings {e.binding}</>
-                )}
-                {e.unresolved ? " · target missing or ambiguous" : ""}
-              </span>
-            </button>
-          ))}
-          {Array.isArray(data.edges) && data.edges.length > 0 && (
-            <details>
-              <summary>
-                Conditions, argument mappings and error handling for these calls
-              </summary>
-              {data.edges.map((edge, i) => (
-                <div key={i}>
-                  <h4>Call {i + 1}</h4>
-                  <pre>{JSON.stringify(edge, null, 2)}</pre>
-                </div>
-              ))}
-            </details>
-          )}
-          {!calls.length && <p>No outgoing relationships recorded.</p>}
-          <h3>{detail.dependents.length} potentially affected records</h3>
-          <p>
-            Recorded dependencies only. Type mentions are conservative
-            references; unsupported syntax and missing external contracts can
-            leave gaps.
-          </p>
-          {(["direct", "transitive", "planning"] as const).map((kind) => (
-            <section key={kind}>
-              <h4>
-                {kind === "direct"
-                  ? "Direct consumers"
-                  : kind === "transitive"
-                    ? "Transitive consumers"
-                    : "Planning records"}{" "}
-                ({detail.impact[kind].length})
-              </h4>
-              {detail.impact[kind].slice(0, impactCount).map((id) => (
-                <button
-                  className="text-link"
-                  key={id}
-                  onClick={() => void inspect(id)}
-                >
-                  {byId.get(id)?.key ?? id} ↗
-                </button>
-              ))}
-              {detail.impact[kind].length > impactCount && (
-                <Button onClick={() => setImpactCount((n) => n + 100)}>
-                  Show more {kind} records
-                </Button>
-              )}
-            </section>
-          ))}
-          <details>
-            <summary>Structured record and obligations</summary>
-            <p>
-              Exact numeric literals that cannot be represented by the runtime
-              use a <code>$exactNumber</code> record. Open the original document
-              for its unchanged text.
-            </p>
-            <pre>{JSON.stringify(detail.data, null, 2)}</pre>
-          </details>
-          <button
-            className="text-link"
-            onClick={() => void openDocument(detail.entity.document)}
-          >
-            Open original document ↗
-          </button>
-        </>
+        <DesignRecord
+          detail={detail}
+          status={displayStatus}
+          revision={index.id}
+          changes={planningChanges}
+          byId={byId}
+          impactCount={impactCount}
+          setImpactCount={setImpactCount}
+          blocked={planBlocked || stale}
+          inspect={inspect}
+          openDocument={openDocument}
+          onOpenCopy={openCopy}
+          onOpenSource={onOpenSource}
+          onPropose={onPropose}
+        />
       ) : openedDocument ? (
         <OpenDocument
           key={openedDocument.path}
@@ -453,25 +236,5 @@ export function ArchitectureViewDetail({
         gone
       )}
     </div>
-  );
-}
-
-/** What is wrong with a record that is not one of the plan. */
-function OtherRecordIssues({
-  id,
-  revision,
-  changes,
-  onOpenCopy,
-}: {
-  id: string;
-  revision: string;
-  changes: number;
-  onOpenCopy: (record: string) => void;
-}) {
-  return (
-    <RecordIssues
-      read={useRecordIssues(id, revision, changes)}
-      onOpenCopy={onOpenCopy}
-    />
   );
 }

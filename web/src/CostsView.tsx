@@ -19,6 +19,7 @@ import type { useResultListSettings } from "./useAnalysisSelection";
 import { useWorkSource } from "./useWorkSource";
 import { derivation, WorkDerivation } from "./WorkDerivation";
 import { Empty } from "./ui/Empty";
+import { ResultLimit } from "./ResultLimits";
 
 function component(root: string | undefined, result: AnalysisResult) {
   return relativePath(root, propertyOwnerId(result.propertyId));
@@ -91,9 +92,8 @@ export function CostsView({
   return (
     <>
       <div className="view-intro">
-        <h2 title="Structural counters under declared assumptions, not elapsed-time predictions.">
-          Work
-        </h2>
+        <h2>Work</h2>
+        <ResultLimit of="work" />
         <select
           aria-label="Compare work with run"
           value={previous?.id ?? ""}

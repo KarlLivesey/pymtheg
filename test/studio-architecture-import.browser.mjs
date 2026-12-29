@@ -51,7 +51,7 @@ try {
     null,
   );
   const original =
-    '\uFEFF{"types":{},"functions":[{"id":"service.run","name":"run","owner":"service","metadata":"Retain café exactly"}]}';
+    '\uFEFF{"types":{"Money":{}},"functions":[{"id":"service.run","name":"run","owner":"service","metadata":"Retain café exactly"}]}';
   await files.setInputFiles({
     name: "bom.json",
     mimeType: "application/json",
@@ -71,6 +71,27 @@ try {
   await expect(
     page.locator(".plan-row").filter({ hasText: "service.run" }),
   ).toBeVisible();
+  // Its function and its type came in with states of their own; the list has one
+  // word for both, and the filter one entry, which finds both.
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  const standing = page.getByLabel("Record status");
+  await expect(
+    standing.getByRole("option", { name: "from a design", exact: true }),
+  ).toHaveCount(1);
+  // On a phone what is chosen moves the button, and the panel stays in sight.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await standing.selectOption({ label: "from a design" });
+  await expect(page.locator(".plan-row")).toHaveCount(2);
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  await page.setViewportSize({ width: 1500, height: 1050 });
+  await expect(page.getByText("2 records", { exact: true })).toBeVisible();
+  await standing.selectOption("");
+  await page.keyboard.press("Escape");
   const state = await queries.architectureOverview(app.service.architecture);
   assert.equal(
     (

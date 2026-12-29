@@ -52,6 +52,9 @@
 .architecture-detail > .inspector-top ~ h3 + p {
   margin-top: var(--space-1);
 }
+.architecture-detail > .inspector-top ~ .button {
+  margin-top: var(--space-3);
+}
 .architecture-detail .record-summary {
   max-width: 62ch;
   margin: 0;
@@ -407,7 +410,10 @@
   margin-top: 2px;
 }
 /* A part of a design has no state: its name begins where the others do. */
-.inspector-links li:not(:has(> .state-mark, > .verb)) > .text-link:first-child {
+.inspector-links
+  ul:has(.state-mark)
+  > li:not(:has(> .state-mark, > .verb))
+  > .text-link:first-child {
   margin-left: 22px;
 }
 .inspector-links .connection-off {

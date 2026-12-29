@@ -243,7 +243,18 @@ try {
     .getByLabel("title", { exact: true });
   await expect(itsTitle).toBeFocused();
   await expect(page.getByLabel("Kind", { exact: true })).toHaveValue("module");
+  // What was refused there is still what one goes on with from the map.
+  await interceptFirst(page, "**/api/architecture/plan", (route) =>
+    route.fulfill({ status: 400, json: { error: "Not now." } }),
+  );
   await itsTitle.fill("Pricing rules");
+  await itsTitle.press("Enter");
+  await expect(page.getByText("“Pricing rules” was not kept.")).toBeVisible();
+  await page.getByRole("button", { name: "Back to the map" }).click();
+  await graph
+    .getByRole("button", { name: "Edit module", disabled: false })
+    .press("Enter");
+  await expect(itsTitle).toHaveValue("Pricing rules");
   await itsTitle.press("Enter");
   await expect(page.getByText(/^Changed the title of /)).toBeVisible();
   await page.getByRole("button", { name: "Back to the map" }).click();

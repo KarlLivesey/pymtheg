@@ -5,7 +5,7 @@ import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { keyList } from "./useStudioKeys";
 
-export function KeyList() {
+function KeyList() {
   return (
     <dl className="key-list">
       {keyList.map(([what, keys]) => (

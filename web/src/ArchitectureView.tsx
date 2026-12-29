@@ -14,7 +14,7 @@ import {
   useState,
   type ComponentProps,
 } from "react";
-import { lookupEntity, useEntityLookup } from "./useEntityLookup";
+import { isThereTwice, lookupEntity, useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
 import { toTop } from "./useScrollMemory";
 import { useArchitectureDraft } from "./useArchitectureDraft";
@@ -66,6 +66,7 @@ import type { QuestionsWaiting } from "./questions/useQuestionsWaiting";
 import { QuestionsView } from "./questions/QuestionsView";
 import { Slot } from "./Slots";
 import { StudioAway } from "./StudioAway";
+import { saidId } from "../../src/shared/said-id";
 import { GoneDocument } from "./documents/GoneDocument";
 import { useDocumentTitles } from "./documents/useDocumentTitles";
 
@@ -479,6 +480,13 @@ export function ArchitectureView({
           await untilKnown();
           const named = readAddress(location.hash)?.record;
           if (goneOn() || (named && named !== again.id)) return;
+          // Another came to have its ID: neither has it now, and that is said.
+          const isTwice = await isThereTwice(at.id, again.id);
+          if (goneOn()) return;
+          if (isTwice) {
+            closeOpened();
+            return inspect(again.id, at, again.label);
+          }
         }
         if (target) cancelSelection();
         if (again) closeOpened();
@@ -729,6 +737,8 @@ export function ArchitectureView({
   useLayoutEffect(() => toTop(workspace.current?.closest("main")), [view]);
   const openError = opening?.error;
   const openTarget = opening?.target;
+  /** The ID that more than one was given, where that was to be opened. */
+  const several = opening?.several;
   const openName =
     openTarget?.kind === "record" ? openTarget.label : openTarget?.path;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
@@ -908,16 +918,31 @@ export function ArchitectureView({
           label={
             openError === undefined
               ? `Opening ${openTarget.kind} “${openName}”…`
-              : `Couldn’t open “${openName}”`
+              : several
+                ? `${saidId(several)} is there more than once`
+                : `Couldn’t open “${openName}”`
           }
           failure={
-            openError !== undefined
+            several
               ? {
-                  reason: openError,
-                  retry: () => finishSelection(true),
-                  retryLabel: "Retry opening",
+                  reason: "It cannot be opened by its ID alone.",
+                  retry: () => {
+                    clearRecordFilters({
+                      conflicts: true,
+                      query: several.slice(several.indexOf(":") + 1),
+                    });
+                    setView("records");
+                  },
+                  retryLabel: "Show them",
+                  retryWord: "Show them",
                 }
-              : undefined
+              : openError !== undefined
+                ? {
+                    reason: openError,
+                    retry: () => finishSelection(true),
+                    retryLabel: "Retry opening",
+                  }
+                : undefined
           }
           onClose={() => finishSelection(false)}
         />
@@ -985,14 +1010,14 @@ export function ArchitectureView({
                   setView("records");
                 }}
               >
-                Show conflicting records
+                Show them
               </Button>
             </>
           }
         >
-          {conflictCount} conflicting record
-          {conflictCount === 1 ? "identity" : "identities"}. All definitions are
-          shown; references to those identities are unresolved.
+          {conflictCount === 1
+            ? "1 ID is there more than once, so what names it is not connected."
+            : `${conflictCount} IDs are there more than once, so what names them is not connected.`}
         </Notice>
       )}
       {draft.error && (draft.ready || !isAway) && (

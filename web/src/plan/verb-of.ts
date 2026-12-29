@@ -21,5 +21,7 @@ const others: Record<string, string> = {
   "section-of": "is a section of",
   "declared-in": "is declared in",
 };
+const words: Record<string, string> = { ...said, ...others };
+/** A design can call a connection anything, "constructor" too. */
 export const verbOf = (kind: string) =>
-  said[kind as PlanConnectionKind] ?? others[kind] ?? kind.replaceAll("-", " ");
+  (Object.hasOwn(words, kind) && words[kind]) || kind.replaceAll("-", " ");

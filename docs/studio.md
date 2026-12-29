@@ -16,7 +16,8 @@ back to it. The address names what is shown; opened in a browser tab with no
 Studio session, it needs the private session URL first.
 
 Press G and then H, P, D, E or C for a place, / for the filter, and ? for the
-list of keys.
+list of keys. **Guide** says what each place is for and what a record's mark
+means.
 
 The colour theme is in **Settings** and follows your system by default. Choose
 **Light** or **Dark** to override it. Your browser remembers this choice for

@@ -2,7 +2,7 @@
 // The open record of the plan, beside the list: what it is and how it stands,
 // when it is done, its code, why it is so, what it needs and what needs it.
 // A part with nothing in it is offered in one line at the end, not shown.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   codeKinds,
   keptCodeStatuses,
@@ -56,6 +56,8 @@ import { AgreedWords } from "./AgreedWords";
 import { ownFields } from "./what-changed";
 import { designFields, HowItWorks } from "./HowItWorks";
 import { aboutPart, DesignParts, partName } from "./DesignParts";
+import { DefinedTwice } from "./DefinedTwice";
+import { Few } from "./Few";
 import { InPlace } from "./InPlace";
 import { EvidenceAbout, type SavedVersion } from "./EvidenceAbout";
 import { PartOf } from "./PartOf";
@@ -79,12 +81,10 @@ import {
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
 import { besideLink, Connections } from "./Connections";
-import { Named, NextStep } from "./NextStep";
+import { Named, tellApart } from "./Named";
+import { NextStep } from "./NextStep";
 import { RecordIssues } from "./RecordIssues";
 import "./inspector.css";
-
-/** Links shown before one asks for all of them. */
-const atFirst = 8;
 
 export function Inspector({
   detail,
@@ -365,13 +365,7 @@ export function Inspector({
   const seeKind = ({ currentTarget }: { currentTarget: HTMLSelectElement }) => {
     if (!isChoosing(currentTarget)) kindSeen.current = kind;
   };
-  /** What was begun, or refused, goes on where it was. */
-  const begin = (name: Added) => {
-    const of = editOf(entity.id, name),
-      now = editNow(of);
-    if (now && !now.isSent) beginEdit(of, now.was, now.words);
-    else beginEdit(of, "");
-  };
+  const begin = (name: Added) => beginEdit(editOf(entity.id, name), "");
   /** Nothing is said there yet: one can, in its place. */
   const add = (name: Added, words: string) => {
     if (!canChange) return null;
@@ -448,6 +442,10 @@ export function Inspector({
       }
     />
   );
+  const apart = tellApart(
+    [...needs.map(({ to }) => to), ...parts, ...near, ...far],
+    byId,
+  );
   const link = (target: string, note?: string) => (
     <>
       {stands?.around[target] && (
@@ -468,7 +466,7 @@ export function Inspector({
         className="text-link opens"
         onClick={() => void inspect(target)}
       >
-        <Named id={target} record={byId.get(target)} />
+        <Named id={target} record={byId.get(target)} apart={apart(target)} />
         {note && <small> {note}</small>}
       </button>
     </>
@@ -734,10 +732,7 @@ export function Inspector({
           />
         )}
       {entity.conflictOf && (
-        <p role="alert" className="message error-message">
-          Conflicting identity: {entity.conflictOf}. This definition comes from{" "}
-          {entity.document}; other definitions remain separately visible.
-        </p>
+        <DefinedTwice id={entity.conflictOf} document={entity.document} />
       )}
       <div data-field="detail">
         {!note && !written.detail ? (
@@ -1029,9 +1024,9 @@ export function Inspector({
           )}
           {typeof data.originRevision === "string" && (
             <p>
-              Based on stored revision{" "}
-              <code>{data.originRevision.slice(0, 12)}</code>. This is a
-              proposal, not a rewritten imported contract.
+              Proposed when the plan was at{" "}
+              <code>{data.originRevision.slice(0, 12)}</code>. The design it
+              changes stays as it is.
             </p>
           )}
           <p>
@@ -1040,7 +1035,7 @@ export function Inspector({
               className="text-link"
               onClick={() => void openDocument(entity.document)}
             >
-              Open original document ↗
+              Open its document
             </button>
           </p>
           {native && entity.conflictOf ? (
@@ -1178,30 +1173,6 @@ const withoutAnswer = (
         },
       }
     : read;
-
-/** A list with a heading; the first few, then all when asked. */
-function Few({ label, children }: { label: string; children: ReactNode[] }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? children : children.slice(0, atFirst);
-  return (
-    <section aria-label={label} className="inspector-links">
-      <h3 tabIndex={-1}>
-        {label}
-        {children.length > atFirst && <small> {children.length}</small>}
-      </h3>
-      <ul>{shown}</ul>
-      {shown.length < children.length && (
-        <button
-          type="button"
-          className="text-link"
-          onClick={() => setAll(true)}
-        >
-          Show all {children.length}
-        </button>
-      )}
-    </section>
-  );
-}
 
 /** The versions the record was in and its last changes, read when opened. */
 function History({ item, changes }: { item: string; changes: number }) {

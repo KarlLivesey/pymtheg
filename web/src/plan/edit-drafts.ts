@@ -57,9 +57,14 @@ export function dropIfKept(of: string, isKept: (words: string) => boolean) {
   const edit = edits.now(of);
   if ((edit?.isBack || edit?.refused) && isKept(edit.words)) dropEdit(of, edit);
 }
-/** Opens a field with what stands there. */
-export const beginEdit = (of: string, was: string, words = was) =>
+/** Opens a field, from wherever it is asked for: with what was begun or refused
+ * there, against what stood there then, or else with what stands there. */
+export function beginEdit(of: string, stands: string) {
+  const now = edits.now(of),
+    isBegun = now && !now.isSent && (!!now.refused || now.words !== now.was);
+  const { words, was } = isBegun ? now : { words: stands, was: stands };
   keepEdit(of, { words, was, isAsked: true });
+}
 
 const underWay = new Set<Promise<unknown>>();
 /** Counts as unsaved until it is known what became of it. */

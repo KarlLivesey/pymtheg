@@ -13,6 +13,16 @@ import {
 import { Button } from "./Button";
 import "./popover.css";
 
+/** Below its button, but wholly in the window. */
+function placeInWindow(panel: HTMLElement | null) {
+  if (!panel) return;
+  panel.style.left = "0px";
+  const { left, right } = panel.getBoundingClientRect();
+  const over = right - (document.documentElement.clientWidth - 8);
+  if (over > 0)
+    panel.style.left = `${-Math.min(over, Math.max(0, left - 8))}px`;
+}
+
 export function Popover({
   label,
   name,
@@ -35,20 +45,12 @@ export function Popover({
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
-  // Below its button, but wholly in the window.
   const panel = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
+  // Anew with each drawing: what is chosen in it can move its button.
+  useLayoutEffect(() => placeInWindow(panel.current));
+  useEffect(() => {
     if (!open) return;
-    const place = () => {
-      const { current } = panel;
-      if (!current) return;
-      current.style.left = "0px";
-      const { left, right } = current.getBoundingClientRect();
-      const over = right - (document.documentElement.clientWidth - 8);
-      if (over > 0)
-        current.style.left = `${-Math.min(over, Math.max(0, left - 8))}px`;
-    };
-    place();
+    const place = () => placeInWindow(panel.current);
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   }, [open]);

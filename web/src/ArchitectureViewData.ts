@@ -235,6 +235,8 @@ export function useArchitectureOverview({
     opener: Element | null;
     above: boolean;
     error?: string;
+    /** It is not one record: more than one was given this ID. */
+    several?: string | undefined;
   } | null>(null);
   // It is there again, in the version that is shown.
   if (
@@ -535,6 +537,7 @@ export function useArchitectureOverview({
       setOpening({
         ...pending,
         error: e instanceof Error ? e.message : String(e),
+        several: e instanceof ApiError ? e.several : undefined,
       });
     }
   }

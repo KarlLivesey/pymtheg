@@ -135,7 +135,8 @@ export function ArchitectureViewImport({
       <p>
         Select a catalogue and any supporting Markdown, JSON or text documents.
         Imported documents keep all their fields. Existing revisions remain
-        available.
+        available. Importing checks nothing: a record keeps the state that it
+        gives itself.
       </p>
       <label>
         Import action

@@ -144,7 +144,10 @@ export function sendError(res: ServerResponse, error: unknown): void {
   }
   let status: number;
   let message: string;
-  const goneAt = error instanceof StudioError ? error.goneAt : undefined;
+  const { goneAt, several } =
+    error instanceof StudioError
+      ? error
+      : { goneAt: undefined, several: undefined };
   if (error instanceof StudioError || error instanceof ArchitectureConflict) {
     status = error.status;
     message = errorMessage(error);
@@ -181,6 +184,7 @@ export function sendError(res: ServerResponse, error: unknown): void {
   const failure = {
     error: message,
     ...(goneAt === undefined ? {} : { goneAt }),
+    ...(several === undefined ? {} : { several }),
     ...(status === 409
       ? {
           conflictKind:

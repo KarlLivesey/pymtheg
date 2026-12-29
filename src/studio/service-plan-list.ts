@@ -64,7 +64,8 @@ export interface PlanListAsk {
   query?: string | undefined;
   kind?: string | undefined;
   owner?: string | undefined;
-  state?: string | undefined;
+  /** Those that stand in any of these. */
+  states?: readonly string[] | undefined;
   group?: string | undefined;
   conflicts?: boolean;
   /** Attention: the records that do not say when they are done instead. */
@@ -208,7 +209,10 @@ async function recordList(
   const { ask, store, current, stateOf, group } = reading;
   // Who waits for whom, and what the version counts.
   if (current) await orderStanding(standing, signal);
-  const states = ask.view === "built" ? doneStatuses : undefined;
+  const states =
+    ask.view === "built"
+      ? doneStatuses.filter((one) => ask.states?.includes(one) ?? true)
+      : ask.states;
   const page = (await architectureRecordsPage(
     architecture,
     ask.revision,
@@ -465,12 +469,12 @@ function kept(
     if (ask.kind) conditions.push(["r.kind = ?", ask.kind]);
     if (ask.owner)
       conditions.push(["IFNULL(CAST(r.owner AS TEXT), 'null') = ?", ask.owner]);
-    if (ask.state) conditions.push(["s.state = ?", ask.state]);
-    if (states)
-      conditions.push([
-        "s.state IN (SELECT value FROM json_each(?))",
-        JSON.stringify(states),
-      ]);
+    for (const some of [ask.states, states])
+      if (some)
+        conditions.push([
+          "s.state IN (SELECT value FROM json_each(?))",
+          JSON.stringify(some),
+        ]);
     if (group) conditions.push(inGroup(group));
     for (const word of words)
       conditions.push([
@@ -552,7 +556,7 @@ function kept(
       if (
         (ask.kind && record.kind !== ask.kind) ||
         (ask.owner && record.owner !== ask.owner) ||
-        (ask.state && state !== ask.state) ||
+        (ask.states && !ask.states.includes(state)) ||
         (group && !group.has(id)) ||
         !words.every((word) => text.includes(word))
       )

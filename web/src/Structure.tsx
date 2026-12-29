@@ -9,6 +9,7 @@ import { short } from "./app-helpers";
 import { AnalysisList } from "./AnalysisList";
 import { DependencyMap, type DependencyGraph } from "./DependencyMap";
 import { Empty } from "./ui/Empty";
+import { ResultLimit } from "./ResultLimits";
 
 export function Structure({
   symbols,
@@ -71,6 +72,7 @@ export function Structure({
     <>
       <div className="view-intro">
         <h2>Structure</h2>
+        <ResultLimit of="arrows" />
         <input
           className="search"
           aria-label={

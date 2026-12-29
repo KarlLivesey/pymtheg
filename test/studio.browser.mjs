@@ -251,8 +251,8 @@ try {
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(guide).toBeFocused();
   // Its one action, "Got it", is in view at 1440×900 without scrolling;
-  // scrolled to the end, the last note ends above it. It closes the guide
-  // the same way.
+  // scrolled to the end, what stands last ends above it. It closes the guide
+  // the same way, and so do the keys that one goes on to from there.
   await page.setViewportSize({ width: 1440, height: 900 });
   await guide.click();
   const guideDialog = page.getByRole("dialog");
@@ -261,14 +261,19 @@ try {
   const hidden = await guideDialog.evaluate((dialog) => {
     const body = dialog.querySelector(".modal-body");
     body.scrollTop = body.scrollHeight;
-    const last = dialog.querySelector(".guide-notes li:last-child");
+    const last = body.querySelector(".text-link");
     const bar = dialog.querySelector(".modal-actions");
     return (
       last.getBoundingClientRect().bottom - bar.getBoundingClientRect().top
     );
   });
   if (hidden > 0)
-    throw Error(`The guide's last note is ${hidden}px under its actions`);
+    throw Error(`The guide's last line is ${hidden}px under its actions`);
+  await guideDialog.getByRole("button", { name: "All keys" }).click();
+  await expect(page.getByRole("dialog", { name: "Keys" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(guide).toBeFocused();
+  await guide.click();
   await gotIt.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(guide).toBeFocused();

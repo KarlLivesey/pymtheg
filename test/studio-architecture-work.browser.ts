@@ -553,11 +553,13 @@ try {
   // Follow the direct link back to the decision behind the requirement.
   await page.getByRole("button", { name: "All", exact: true }).click();
   await page.locator(".plan-row").filter({ hasText: "Keep orders" }).click();
-  const source = page
-    .getByRole("region", { name: "Direct planning links" })
-    .getByRole("button", { name: /Track requirement/ });
-  await expect(source).toContainText("supports this requirement");
-  await expect(source).toContainText("accepted");
+  const evidence = page
+      .getByRole("region", { name: "Direct planning links" })
+      .getByRole("listitem")
+      .filter({ hasText: "Track requirement" }),
+    source = evidence.getByRole("button");
+  await expect(evidence).toContainText("supports this requirement");
+  await expect(evidence).toContainText("accepted");
   await page.getByRole("button", { name: "Change title" }).click();
   await page.getByLabel("title", { exact: true }).fill("Keep all orders");
   await page.keyboard.press("Enter");

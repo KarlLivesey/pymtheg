@@ -61,13 +61,10 @@ export function InPlace({
   const closed = useRef(false);
   const list = useId(),
     told = useId();
-  /** What was refused goes on where it was, and against what stood there then:
-   * what someone else wrote since is not taken for what one saw. */
   const open = () => {
     if (blocked) return;
     closed.current = false;
-    if (refused) beginEdit(of, edit.was, edit.words);
-    else beginEdit(of, value);
+    beginEdit(of, value);
   };
   const isTheirs = refused && (refused.elsewhere || value !== edit.was);
   /** To its place, also where an invitation stands in it again. */

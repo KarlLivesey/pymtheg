@@ -39,7 +39,7 @@ export function RemovePlanRecord({
     <>
       {confirming ? (
         <span role="group" aria-label={`Delete ${shownRecordId(id)}?`}>
-          Delete {shownRecordId(id)}? Earlier revisions keep it.{" "}
+          Delete {shownRecordId(id)}? Earlier versions of the plan keep it.{" "}
           <SaveButton type="button" disabled={busy} onClick={remove}>
             Delete
           </SaveButton>{" "}
@@ -49,7 +49,7 @@ export function RemovePlanRecord({
             disabled={busy}
             onClick={() => setConfirming(false)}
           >
-            Keep record
+            Keep it
           </button>
         </span>
       ) : (
@@ -61,7 +61,7 @@ export function RemovePlanRecord({
             setConfirming(true);
           }}
         >
-          Delete planning record
+          Delete this record
         </SaveButton>
       )}
       {error && (
