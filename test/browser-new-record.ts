@@ -43,9 +43,11 @@ export async function draftInForm(
   id: string,
   change: Partial<PlanItem> = {},
 ) {
-  const tab =
-      (await page.evaluate(() => sessionStorage.getItem("pymtheg.draftTab"))) ??
-      undefined,
+  // The tab names itself as its page starts: a draft of before that is not its.
+  const named = await page.waitForFunction(() =>
+    sessionStorage.getItem("pymtheg.draftTab"),
+  );
+  const tab = (await named.jsonValue()) ?? undefined,
     head = (await architectureHead(service.architecture)) ?? "",
     { version } = await studio.architectureDraft(service, tab);
   const known =
