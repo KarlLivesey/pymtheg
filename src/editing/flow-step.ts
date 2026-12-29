@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 /** A step of a flow by its place, and what else it could call. */
-import { blocks, nodeKey, type Param, type Stmt } from "../language/ast.js";
-import { callable, typeKey, type ProjectIR } from "../semantic/core.js";
+import { analyseSnapshot } from "../analysis/index.js";
+import { blocks, nodeKey, type Stmt } from "../language/ast.js";
+import { callable, type ProjectIR } from "../semantic/core.js";
 import { samePlace } from "../semantic/core-types.js";
+import type { Finding } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
+import { copyWith } from "./design-copy.js";
 import type { SourceChange } from "./source-edit.js";
 
 export type StepEdit =
@@ -36,8 +39,9 @@ export function calledBy(ir: ProjectIR, file: string, name: string) {
 }
 
 /**
- * Lets the call at `at` call something else. An input of the same name and
- * type stays as it is written; every other one becomes an open question.
+ * Lets the call at `at` call something else. What is given to an input of the
+ * same name stays if it may stand there, and that the check says of a copy;
+ * every other input becomes an open question.
  */
 export function callInstead(ir: ProjectIR, at: Span, name: string): StepEdit {
   const refused = (why: string) => ({ refused: why, at }),
@@ -50,7 +54,7 @@ export function callInstead(ir: ProjectIR, at: Span, name: string): StepEdit {
   if (!to) return refused(`${name} is not there to be called.`);
   const id = ir.info.get(nodeKey(step.span))?.target,
     was = id ? ir.symbols.get(id) : undefined,
-    before = was && callable(was) ? was : undefined;
+    before = was && callable(was) ? was.params : [];
   const written = ({ start, end }: Span) => source.text.slice(start, end);
   const span = { ...step.span, start: step.nameSpan.start };
   // What is written again loses a note that stands between its parts.
@@ -61,30 +65,6 @@ export function callInstead(ir: ProjectIR, at: Span, name: string): StepEdit {
   );
   if (between.includes("//"))
     return refused("A note stands inside this call. Change it in Text.");
-  const typeOf = ({ type }: Param) => {
-    const t = ir.types.get(nodeKey(type.span));
-    return t && t.kind !== "error" ? typeKey(t) : undefined;
-  };
-  // `T` of one is not `T` of another.
-  const isComparable =
-    before && !before.typeParams?.length && !to.typeParams?.length;
-  const args = to.params.map((input) => {
-    const index = isComparable
-        ? before.params.findIndex(
-            (p) =>
-              p.name === input.name &&
-              typeOf(p) !== undefined &&
-              typeOf(p) === typeOf(input),
-          )
-        : -1,
-      kept = index < 0 ? undefined : step.args[index];
-    return (
-      (input.mode === "value" ? "" : `${input.mode} `) +
-      (kept
-        ? written(kept.expr.span)
-        : `unknown ${JSON.stringify(`Choose ${input.name}`)}`)
-    );
-  });
   const { binding } = step,
     isUsed =
       binding !== null &&
@@ -93,13 +73,53 @@ export function callInstead(ir: ProjectIR, at: Span, name: string): StepEdit {
           !own && samePlace(of, { name: binding, span: step.span }),
       );
   const keeps = binding !== null && (isUsed || to.result.name !== "Unit");
-  return {
-    edits: [
-      {
-        span,
-        before: written(span),
-        text: `${name}(${args.join(", ")})${keeps ? ` as ${binding}` : ""};`,
-      },
-    ],
-  };
+  /** By the name of the input, what is given to it and stays. */
+  const kept = new Map(
+    before.flatMap((p, i) => {
+      const arg = step.args[i];
+      return arg && to.params.some((input) => input.name === p.name)
+        ? [[p.name, arg.expr.span] as const]
+        : [];
+    }),
+  );
+  const old = kept.size ? analyseSnapshot(ir.snapshot).report.diagnostics : [];
+  for (;;) {
+    // Where in the copy each that stays then stands.
+    const stands = new Map<string, number>();
+    let text = `${name}(`;
+    for (const [i, input] of to.params.entries()) {
+      const given = kept.get(input.name);
+      text += `${i ? ", " : ""}${input.mode === "value" ? "" : `${input.mode} `}`;
+      if (given) stands.set(input.name, span.start + text.length);
+      text += given
+        ? written(given)
+        : `unknown ${JSON.stringify(`Choose ${input.name}`)}`;
+    }
+    text += `)${keeps ? ` as ${binding}` : ""};`;
+    const edit = { span, before: written(span), text };
+    if (!kept.size) return { edits: [edit] };
+    const now = copyWith(ir, source, [edit]).check().report.diagnostics;
+    /** The errors in what is given, each by its place in there. */
+    const within = (
+      found: readonly Finding[],
+      start: number,
+      { start: from, end }: Span,
+    ) =>
+      found
+        .filter(
+          ({ severity, span: at }) =>
+            severity === "error" &&
+            at.file === span.file &&
+            at.start >= start &&
+            at.end <= start + end - from,
+        )
+        .map(({ code, span: at }) => `${code} ${at.start - start}`);
+    const unfit = [...stands].filter(([input, start]) => {
+      const given = kept.get(input)!,
+        known = within(old, given.start, given);
+      return within(now, start, given).some((one) => !known.includes(one));
+    });
+    if (!unfit.length) return { edits: [edit] };
+    for (const [input] of unfit) kept.delete(input);
+  }
 }

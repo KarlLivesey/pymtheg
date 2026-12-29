@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 /** Another name for what a flow is given or keeps, a first one, or none. */
+import { analyseSnapshot } from "../analysis/index.js";
 import { nodeKey } from "../language/ast.js";
 import { lex } from "../language/lexer.js";
-import { parse } from "../language/parser.js";
-import type { Source } from "../language/project.js";
-import { typecheck, type ProjectIR } from "../semantic/core.js";
+import type { ProjectIR } from "../semantic/core.js";
 import { samePlace, type LocalWord } from "../semantic/core-types.js";
-import type { Finding } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
-import { lineOf, lineStarts } from "../shared/lines.js";
+import { lineOf } from "../shared/lines.js";
+import { copyWith, newFindings } from "./design-copy.js";
 import { stepAt, type StepEdit } from "./flow-step.js";
 import type { SourceChange } from "./source-edit.js";
 
@@ -78,23 +77,11 @@ const lineIn = (ir: ProjectIR, { file, start }: Span) => {
   return source ? ` (line ${lineOf(source.lines, start)})` : "";
 };
 
-/** The errors one design has more of than another, by their codes. */
-function newErrors(before: readonly Finding[], after: readonly Finding[]) {
-  const left = new Map<string, number>();
-  for (const { code, severity } of before)
-    if (severity === "error") left.set(code, (left.get(code) ?? 0) + 1);
-  return after.filter(({ code, severity }) => {
-    if (severity !== "error") return false;
-    const n = left.get(code) ?? 0;
-    left.set(code, n - 1);
-    return n <= 0;
-  });
-}
-
 /**
  * No rule says which names will do: the edits are made on a copy, and there
- * every use has to lead to the same declaration, and every other name to its
- * own. `place` is where the one that is to be called `to` is declared.
+ * every use has to lead to the same declaration, every other name to its own,
+ * and the check may find nothing that it did not find before: a clean-up can
+ * mean two of one name, and only one would be renamed. `place` is where the one that is to be called `to` is declared.
  */
 function tried(
   ir: ProjectIR,
@@ -122,42 +109,23 @@ function tried(
       "A name begins with a letter or _, and has only letters, digits and _.",
     );
 
-  const inOrder = [...edits].sort((a, b) => a.span.start - b.span.start);
-  /** Where a place of the design is in the copy. */
-  const moved = (span: Span): Span => {
-    if (span.file !== file) return span;
-    const by = (offset: number) =>
-      inOrder
-        .filter((edit) => edit.span.start < offset)
-        .reduce(
-          (n, { before, text }) => n + text.length - before.length,
-          offset,
-        );
-    return { ...span, start: by(span.start), end: by(span.end) };
-  };
-  let text = source.text;
-  for (const { span, text: put } of [...inOrder].reverse())
-    text = text.slice(0, span.start) + put + text.slice(span.end);
-  const parsed = parse(file, text),
-    lines = lineStarts(text);
+  const copy = copyWith(ir, source, edits),
+    { moved, inOrder, unread } = copy;
   // No line is added or taken away: one in the copy is the same in the design.
-  const line = (span: Span) =>
-    span.file === file ? ` (line ${lineOf(lines, span.start)})` : "";
+  const line = (span: Span) => {
+    const at = copy.lineOf(span);
+    return at === undefined ? "" : ` (line ${at})`;
+  };
   /** A place of the copy, as near as the design has it: its line. */
   const back = (span: Span): Span => {
-    if (span.file !== file) return span;
-    const start = source.lines[lineOf(lines, span.start) - 1]!;
-    return { file, start, end: start };
+    const at = copy.lineOf(span),
+      start = at === undefined ? 0 : source.lines[at - 1]!;
+    return at === undefined ? span : { file, start, end: start };
   };
   // It could be read before, and only this word is another one.
-  const unread = parsed.diagnostics[0];
   if (unread)
     return refuse(`${to} is a word of the language.`, back(unread.span));
-  const copy: Source = { ...source, text, lines, parsed };
-  const checked = typecheck({
-    ...ir.snapshot,
-    sources: ir.snapshot.sources.map((one) => (one === source ? copy : one)),
-  });
+  const { ir: checked, report } = copy.check();
 
   const taken = (span: Span) =>
     refuse(`${to} is taken here already${line(span)}.`, back(span));
@@ -181,24 +149,25 @@ function tried(
         `${to} already means something else here${line(one.word)}.`,
         back(one.word),
       );
-  const [error] = newErrors(
-    typecheck(ir.snapshot).diagnostics,
-    checked.diagnostics,
+  const [found] = newFindings(
+    analyseSnapshot(ir.snapshot).report.diagnostics,
+    report.diagnostics,
+    moved,
   );
-  if (!error) return { edits: inOrder };
+  if (!found) return { edits: inOrder };
   const other = [...checked.localWords.values()].find(
     (one) =>
       one.own &&
       one.of.name === to &&
       !isOurs(one) &&
-      [error.span, ...error.related].some((span) =>
+      [found.span, ...found.related].some((span) =>
         samePlace(one.of, { name: to, span }),
       ),
   );
   return other
     ? taken(other.word)
     : refuse(
-        `${to ? `With ${to}` : "Then"} the check finds: ${error.message}${line(error.span)}`,
-        back(error.span),
+        `${to ? `With ${to}` : "Then"} the check finds: ${found.message}${line(found.span)}`,
+        back(found.span),
       );
 }

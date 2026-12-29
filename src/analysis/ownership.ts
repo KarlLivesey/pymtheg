@@ -119,28 +119,28 @@ function join(a: State | null, b: State | null): State | null {
   }
   return s;
 }
-/** What a resource is at a place among the steps of a block, where it is not
- * the flow's to change: handed over on some way there, or only lent to it. */
-export type NotOwned = ReadonlyMap<string, "gone" | "lent">;
+/** Where a resource is not the flow's own at a place among the steps of a
+ * block: handed over on some way there, or lent to it, only to read or also to
+ * change what it holds. */
+type Held = "gone" | "to-read" | "to-change";
+export type NotOwned = ReadonlyMap<string, Held>;
 /** Each block's places: before its first step, before the next, at its end. */
 export type OwnedPlaces = ReadonlyMap<
   readonly Stmt[],
   ReadonlyMap<number, NotOwned>
 >;
 export function ownedPlaces(ir: ProjectIR): OwnedPlaces {
-  const places = new Map<
-    readonly Stmt[],
-    Map<number, Map<string, "gone" | "lent">>
-  >();
+  const places = new Map<readonly Stmt[], Map<number, Map<string, Held>>>();
   analyseOwnership(ir, (body, place, state, isCancel) => {
     const block = places.get(body) ?? new Map<number, never>();
     places.set(body, block);
-    const here = block.get(place) ?? new Map<string, "gone" | "lent">();
+    const here = block.get(place) ?? new Map<string, Held>();
     block.set(place, here);
     // A step of the clean-up passes over what is gone.
-    for (const [name, { moved, borrow, iterating }] of state)
+    for (const [name, { moved, borrow, mutable, iterating }] of state)
       if (!isCancel && (moved !== "no" || iterating)) here.set(name, "gone");
-      else if (borrow && !here.has(name)) here.set(name, "lent");
+      else if (borrow && !here.has(name))
+        here.set(name, mutable ? "to-change" : "to-read");
   });
   return places;
 }

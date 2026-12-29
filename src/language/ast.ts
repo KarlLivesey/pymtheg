@@ -30,7 +30,8 @@ export type Expr = Located &
         /** A duration literal such as `30min`; `value` is in milliseconds. */
         duration?: true;
       }
-    | { kind: "name"; name: string }
+    /** `nameSpan`: the word itself, where brackets stand around it. */
+    | { kind: "name"; name: string; nameSpan?: Span }
     | { kind: "field"; base: Expr; name: string }
     | { kind: "index"; base: Expr; index: Expr }
     /** `xs[from..to]`, either bound optional: the elements from `from`
@@ -45,6 +46,8 @@ export type Expr = Located &
     | {
         kind: "call";
         name: string;
+        /** Where it begins, if brackets stand around all of it. */
+        nameSpan?: Span;
         args: Arg[];
         /** The receiver of `a.f.m(x)` (`a.f`) or of a method called on any
          * other value (`s.slice(0, 1).contains(x)`); a call on a local alone

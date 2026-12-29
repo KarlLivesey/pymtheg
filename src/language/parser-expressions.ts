@@ -166,6 +166,8 @@ export function expr(c: Cursor, min = 0): Expr {
   else if (t.text === "(") {
     e = expr(c);
     need(c, ")");
+    if (e.kind === "name" || e.kind === "call")
+      e = { ...e, nameSpan: e.nameSpan ?? e.span };
     e = { ...e, span: span(c, t.span) };
   } else if (t.text === "[") {
     const items: Expr[] = [];

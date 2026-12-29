@@ -497,7 +497,10 @@ export function expression(
       const v = env.get(e.name);
       if (v) {
         t = v.type;
-        local = standsFor(ctx, e.span, { name: e.name, span: v.span });
+        local = standsFor(ctx, e.nameSpan ?? e.span, {
+          name: e.name,
+          span: v.span,
+        });
         if (t.kind === "channel")
           add(
             ctx,
@@ -678,7 +681,7 @@ export function expression(
       }
       const typer = (x: Expr, scope: Env, want?: Type) =>
         expression(ctx, x, scope, owner, want);
-      if (!e.receiver) calledOn(ctx, e.name, e.span, env);
+      if (!e.receiver) calledOn(ctx, e.name, e.nameSpan ?? e.span, env);
       const on = methodReceiver(e, env, typer);
       const viaMap =
         mapCall(ctx, e, env, owner, expected, typer, on) ??

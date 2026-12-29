@@ -46,7 +46,7 @@ export function Called({
         </select>
         <small role={refused ? "alert" : undefined}>
           {refused ||
-            "Something else keeps the inputs of the same name and type. The others become open questions."}
+            "Something else keeps what is given to an input of the same name, if it may stand there. The others become open questions."}
         </small>
       </label>
     </div>

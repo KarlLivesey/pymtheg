@@ -203,7 +203,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
       const until = [...(places?.keys() ?? [])]
         .sort((a, b) => a - b)
         .find((place) => place >= from && at(place) === "gone");
-      return resource?.kind === "resource" && at(from) !== "lent"
+      return resource?.kind === "resource" && (at(from) ?? "gone") === "gone"
         ? [
             {
               name: binding.name,
@@ -380,7 +380,11 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             const info = ir.info.get(nodeKey(a.expr.span));
             input.suggestions = (info?.suggestions ?? []).filter((name) => {
               const as = notOwned?.get(name);
-              return as !== "gone" && !(as === "lent" && a.mode === "take");
+              if (!as) return true;
+              // What is lent can be lent on, for no more than it is.
+              return a.mode === "borrow"
+                ? as !== "gone"
+                : a.mode === "borrow mut" && as === "to-change";
             });
             input.suggestionsComplete = info?.suggestionsComplete ?? true;
           }

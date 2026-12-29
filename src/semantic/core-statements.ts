@@ -393,7 +393,12 @@ export function statements(
           env.get(s.count.name)?.type.kind === "channel"
         ) {
           // `for x in ch`: receives until the channel is closed and drained.
-          const t = channelUse(ctx, s.count.name, s.count.span, env),
+          const t = channelUse(
+              ctx,
+              s.count.name,
+              s.count.nameSpan ?? s.count.span,
+              env,
+            ),
             { type, span } = env.get(s.count.name)!;
           ctx.ir.info.set(nodeKey(s.count.span), {
             type,

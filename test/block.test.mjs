@@ -201,10 +201,12 @@ flow main(yes: Bool) -> Unit { if yes { own inner: File; } else { return unit; }
     `${text.split("\n")[0]}
 op close(take f: File) -> Unit settles f on (Unit, Cancelled);
 op look(borrow f: File) -> Unit;
-flow over(take a: File, take b: File, borrow c: File, yes: Bool) -> Unit {
+op alter(borrow mut f: File) -> Unit;
+flow over(take a: File, take b: File, borrow c: File, borrow mut d: File, yes: Bool) -> Unit {
   if yes { call close(take a); unknown "What now?"; }
   call look(borrow unknown "Choose f");
   call close(take unknown "Choose f");
+  call alter(borrow mut unknown "Choose f");
   move b;
   return unit;
 }`,
@@ -217,8 +219,8 @@ flow over(take a: File, take b: File, borrow c: File, yes: Bool) -> Unit {
   assert.deepEqual(names(handed, 1), ["b"]);
   assert.deepEqual(names(handed, endOf(handed)), []);
   assert.deepEqual(
-    handed.blocks.slice(1, 3).map(({ fields: [f] }) => f.suggestions),
-    [["b", "c"], ["b"]],
+    handed.blocks.slice(1, 4).map(({ fields: [f] }) => f.suggestions),
+    [["b", "c", "d"], ["b"], ["b", "d"]],
   );
 });
 
@@ -237,6 +239,10 @@ op askAll(n: Nat) -> Result<Nat, Answer>;
       "flow f(«it»: Nat) -> Nat requires «it» > 0 { let a = «it»; return «it» + a; }",
     "input in a rule of its own":
       "flow f(«it»: Nat) -> Nat bound «it» <= 4 { return «it»; }",
+    "in brackets":
+      "flow f(«it»: Nat) -> Nat { if («it») > 2 { return («it»); } return ((«it»)); }",
+    "map, asked in brackets":
+      "flow f(«it»: Map<Nat, Nat>) -> Option<Nat> { let v = («it».get(1)); return v; }",
     "input that is settled":
       "op f(take «it»: Door) -> Unit settles «it» on (Unit, Cancelled);",
     let: "flow f(n: Nat) -> Nat { let mut «it»: Nat = n; «it» = «it» + 1; return «it»; }",
@@ -284,7 +290,7 @@ op askAll(n: Nat) -> Result<Nat, Answer>;
   }
   const refused = (design, to) => {
     const { ir } = checked(start + design),
-      at = start.length + design.indexOf("it");
+      at = start.length + design.search(/\bit\b/);
     return renameLocal(ir, { file, start: at, end: at + 2 }, to).refused;
   };
   const two =
@@ -298,6 +304,18 @@ op askAll(n: Nat) -> Result<Nat, Answer>;
   assert.equal(refused(two, "if"), "if is a word of the language.");
   assert.match(refused(two, "two words"), /^A name begins with a letter/);
   assert.match(refused(two, "_"), /^A name begins with a letter/);
+  // The clean-up means both, but its word goes with the first: the other one
+  // is left open then, and only the check of what is owned sees it.
+  assert.match(
+    refused(
+      `flow f(b: Bool) -> Unit effects(state.Door) {
+  if b { own it: Door; transition it -> Shut; }
+  else { own it: Door; transition it -> Shut; }
+} on cancel { transition it -> Shut; }`,
+      "file",
+    ),
+    /^With file the check finds: Cancellation may leave it unsettled in Open \(line 9\)$/,
+  );
   // What a call gives back gets a first name, or none.
   const calls = (as) =>
     start +
@@ -326,12 +344,17 @@ op askAll(n: Nat) -> Result<Nat, Answer>;
   // Something else is called: what both are given stays, the rest is asked.
   const other = `${start}op weigh(n: Nat, by: String) -> Unit;
 op count(n: String) -> Nat;
+type Small = Nat in 0..10;
+op few(n: Small) -> Unit;
+op first<T>(n: Nat, item: T) -> Unit;
+op look(borrow n: Door) -> Unit;
+op shut(take n: Door) -> Unit settles n on (Unit, Cancelled);
 `;
   const call = (step) =>
-    `${other}flow f(a: Nat) -> Unit { ${step} return unit; }`;
+    `${other}flow f(a: Nat, take mine: Door, borrow lent: Door) -> Unit { ${step} return unit; }`;
   const instead = (step, to) => {
     const text = call(step),
-      at = text.indexOf("call size");
+      at = text.lastIndexOf("call ");
     const done = callInstead(
       checked(text).ir,
       { file, start: at, end: at + 9 },
@@ -357,6 +380,17 @@ op count(n: String) -> Nat;
     instead("call size(a /* */) as got;".replace("/* */", "// so\n"), "weigh"),
     "A note stands inside this call. Change it in Text.",
   );
+  // What is given stays where it may stand, and the check knows where.
+  for (const [step, to, then] of [
+    ["call size(4);", "few", "call few(4);"],
+    ["call size(42);", "few", 'call few(unknown "Choose n");'],
+    ["call size(a);", "few", 'call few(unknown "Choose n");'],
+    ["call first(5, a);", "weigh", 'call weigh(5, unknown "Choose by");'],
+    ["call size(5);", "first", 'call first(5, unknown "Choose item");'],
+    ["call look(borrow mine);", "shut", "call shut(take mine);"],
+    ["call look(borrow lent);", "shut", 'call shut(take unknown "Choose n");'],
+  ])
+    assert.equal(instead(step, to), call(then), step);
   assert.equal(
     instead("call size(a);", "nothing"),
     "nothing is not there to be called.",
