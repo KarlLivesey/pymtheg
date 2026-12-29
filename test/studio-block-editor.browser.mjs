@@ -8,7 +8,13 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs, finding, openStep, stepsOf } from "./studio-places.ts";
+import {
+  editAs,
+  finding,
+  openStep,
+  showSide,
+  stepsOf,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-ui-"));
 const original = `op touch(value: Nat) -> Unit cost calls exact 1;
@@ -46,6 +52,20 @@ try {
     blocks.getByLabel("Number of repetitions", { exact: true }),
   ).toHaveValue("3");
   console.log("Initial parsed block projection is ready");
+  const named = blocks.getByLabel("Each one is called", { exact: true });
+  await named.fill("n");
+  await named.press("Enter");
+  await expect(blocks.getByRole("alert")).toHaveText(
+    "n is taken here already (line 2).",
+  );
+  await named.fill("turn");
+  await blocks.getByRole("button", { name: "Rename", exact: true }).click();
+  await expect(source).toContainText("for turn in 3");
+  await expect(named).toHaveValue("turn");
+  await blocks.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(source).toContainText("for i in 3");
+  await expect(named).toHaveValue("i");
+  console.log("What a step keeps gets another name, or it says why not");
   await blocks.getByLabel("Number of repetitions", { exact: true }).fill("6");
   await expect(source).toContainText("for i in 6");
   const checked = page.waitForResponse(
@@ -107,6 +127,11 @@ try {
   ).toHaveValue("3");
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
   await page.setViewportSize({ width: 390, height: 844 });
+  // Narrowed while the steps were open, Back from the results leads to them.
+  await showSide(page, "Results");
+  await expect(blocks).toBeHidden();
+  await page.goBack();
+  await expect(blocks).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/block-editor-narrow.png"),
     fullPage: true,

@@ -11,6 +11,7 @@ import type {
   BlockField,
   BlockSection,
   DesignBlock,
+  KeptName,
 } from "./block-document.js";
 
 export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
@@ -21,6 +22,75 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
   let remaining = 1200,
     truncated = false;
   const says = sentencesOf(ir);
+  const used = new Set(
+    [...ir.localWords.values()].flatMap(({ of, own }) =>
+      own ? [] : [nodeKey(of.span) + of.name],
+    ),
+  );
+  /** The names a step gives, each with what it is the name of. */
+  const namesOf = (s: Stmt): KeptName[] => {
+    const one = (
+      label: string,
+      name: string | null,
+      word: Span | undefined,
+      declared = s.span,
+    ): KeptName[] =>
+      name !== null && word
+        ? [
+            {
+              label,
+              name,
+              span: { start: word.start, end: word.end },
+              isUsed: used.has(nodeKey(declared) + name),
+              canBeNone: false,
+            },
+          ]
+        : [];
+    switch (s.kind) {
+      case "let":
+      case "try":
+        return one("Kept as", s.name, s.nameSpan);
+      case "own":
+        return one("Kept as", s.name, s.nameSpan);
+      case "recv":
+        return one("Kept as", s.name, s.nameSpan, s.nameSpan);
+      case "for":
+        return one("Each one is called", s.name, s.nameSpan);
+      case "parallel":
+        return s.each
+          ? one(
+              "Each one is called",
+              s.each.name,
+              s.each.nameSpan,
+              s.each.nameSpan,
+            )
+          : [];
+      case "match":
+        return s.arms.flatMap((arm) =>
+          one(`${arm.tag}, kept as`, arm.binding, arm.bindingSpan, arm.span),
+        );
+      case "invoke": {
+        const [kept] = one("Kept as", s.binding, s.bindingSpan);
+        if (kept) return [{ ...kept, canBeNone: true }];
+        const type = ir.info.get(nodeKey(s.span))?.type;
+        return !type ||
+          type.kind === "error" ||
+          (type.kind === "primitive" && type.name === "Unit")
+          ? []
+          : [
+              {
+                label: "Kept as",
+                name: "",
+                span: { start: s.span.start, end: s.span.end },
+                isUsed: false,
+                canBeNone: true,
+              },
+            ];
+      }
+      default:
+        return [];
+    }
+  };
   const slice = (s: Span) => text.slice(s.start, s.end);
   const field = (
     id: string,
@@ -154,6 +224,8 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
       summary: "",
       says: says.ofStatement(s),
     };
+    const names = namesOf(s);
+    if (names.length) b.names = names;
     const f = (
       label: string,
       span: Span,

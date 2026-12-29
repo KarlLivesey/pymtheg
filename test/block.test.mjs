@@ -11,6 +11,7 @@ import {
   addResourceStep,
   createResourceStep,
 } from "../dist/studio/block-document.js";
+import { keepResult, renameLocal } from "../dist/editing/local-rename.js";
 import { initial, step } from "../dist/behaviour/model.js";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -194,6 +195,106 @@ flow main(yes: Bool) -> Unit { if yes { own inner: File; } else { return unit; }
 });
 
 // ---- block-studio
+test("a local gets another name wherever it is used, or it says why not", () => {
+  const start = `type Kept = { n: Nat };
+type Answer = Yes(Nat) | Declined;
+resource Door { states Open, Shut; initial Open; terminal Shut; Open -> Shut; }
+op ask(n: Nat) -> Answer;
+op size(n: Nat) -> Nat;
+op askAll(n: Nat) -> Result<Nat, Answer>;
+`;
+  // Each time the name is `it`; every use of it is written «it».
+  const designs = {
+    input:
+      "flow f(«it»: Nat) -> Nat requires «it» > 0 { let a = «it»; return «it» + a; }",
+    "input in a rule of its own":
+      "flow f(«it»: Nat) -> Nat bound «it» <= 4 { return «it»; }",
+    "input that is settled":
+      "op f(take «it»: Door) -> Unit settles «it» on (Unit, Cancelled);",
+    let: "flow f(n: Nat) -> Nat { let mut «it»: Nat = n; «it» = «it» + 1; return «it»; }",
+    try: "flow f(n: Nat) -> Result<Nat, Answer> { call askAll(n) as r; let «it» = r?; return Ok(«it»); }",
+    call: "flow f(n: Nat) -> Answer { call ask(n) as «it»; return «it»; }",
+    arm: "flow f(n: Nat) -> Nat { call ask(n) as r; match r { Yes(«it») => { return «it»; } Declined => { return 0; } } }",
+    "arm that gives a value":
+      "rule f(r: Answer) -> Nat = match r { Yes(«it») => «it», Declined => 0 };",
+    loop: "flow f(n: Nat) -> Unit { for «it» in n { call ask(«it») as r; match r { Yes(v) => {} Declined => {} } } }",
+    all: "rule f(xs: List<Nat>) -> Bool = all(«it» in xs, «it» > 0);",
+    resource:
+      "flow f() -> Unit effects(state.Door) { own «it»: Door; transition «it» -> Shut; } on cancel { transition «it» -> Shut; }",
+    channel:
+      "flow f(n: Nat) -> Unit { let «it»: Channel<Nat> = channel(2); parallel { branch { send «it»(n); close «it»; } branch { for v in «it» { let w = v; } } } }",
+    "taken from a channel":
+      "flow f(n: Nat) -> Unit { let ch: Channel<Nat> = channel(2); parallel { branch { send ch(n); close ch; } branch { recv ch as «it»; let w = «it»; } } }",
+    "map, asked":
+      "flow f(«it»: Map<Nat, Nat>) -> Option<Nat> { let v = «it».get(1); return v; }",
+    "each of several":
+      "flow f(n: Nat) -> Unit { parallel for «it» in n { call askAll(«it») as r; } }",
+    "one of two that are called the same":
+      "flow f(n: Nat) -> Unit { for «it» in n { let a = «it»; } for it in n { let b = it; } }",
+  };
+  const written = (text, name) => text.replaceAll(/«it»/g, name);
+  for (const [kind, design] of Object.entries(designs)) {
+    const text = start + written(design, "it"),
+      { ir } = checked(text);
+    const at =
+      start.length +
+      design.lastIndexOf("«it»") -
+      2 * (design.split("«it»").length - 2);
+    const done = renameLocal(ir, { file, start: at, end: at + 2 }, "another");
+    assert.ok(done.edits, `${kind}: ${done.refused}`);
+    let next = text;
+    for (const { span, before, text: put } of done.edits.toReversed()) {
+      assert.equal(next.slice(span.start, span.end), before);
+      next = next.slice(0, span.start) + put + next.slice(span.end);
+    }
+    assert.equal(next, start + written(design, "another"), kind);
+    assert.deepEqual(
+      checked(next).ir.diagnostics.map((d) => d.code),
+      ir.diagnostics.map((d) => d.code),
+      kind,
+    );
+  }
+  const refused = (design, to) => {
+    const { ir } = checked(start + design),
+      at = start.length + design.indexOf("it");
+    return renameLocal(ir, { file, start: at, end: at + 2 }, to).refused;
+  };
+  const two =
+    "flow f(n: Nat) -> Answer {\n  let it = n;\n  let b = it;\n  if b > 1 { return Declined; }\n  return Yes(it + b);\n}";
+  assert.equal(refused(two, "n"), "n is taken here already (line 7).");
+  assert.equal(refused(two, "b"), "b is taken here already (line 9).");
+  assert.equal(
+    refused(two, "Declined"),
+    "Declined already means something else here (line 10).",
+  );
+  assert.match(refused(two, "two words"), /^A name begins with a letter/);
+  assert.match(refused(two, "_"), /^A name begins with a letter/);
+  // What a call gives back gets a first name, or none.
+  const calls = (as) =>
+    start +
+    `flow f(n: Nat) -> Nat {\n  let a = n;\n  call size(a)${as};\n  return a;\n}`;
+  const keep = (text, to) => {
+    const { ir } = checked(text),
+      at = text.indexOf("call size");
+    const done = keepResult(ir, { file, start: at, end: at + 9 }, to);
+    return (
+      done.refused ??
+      done.edits.reduce(
+        (was, { span, text: put }) =>
+          was.slice(0, span.start) + put + was.slice(span.end),
+        text,
+      )
+    );
+  };
+  assert.equal(keep(calls(""), "got"), calls(" as got"));
+  assert.equal(keep(calls(""), "a"), "a is taken here already (line 8).");
+  assert.equal(keep(calls(" as got"), "had"), calls(" as had"));
+  assert.equal(keep(calls(" as got"), ""), calls(""));
+  assert.equal(
+    keep(calls(" as got").replace("return a", "let b = got; return a"), ""),
+    "got is still used (line 10).",
+  );
+});
 test("block API projects the checked unsaved snapshot without source writes", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-block-api-"));
   let app;
@@ -236,6 +337,27 @@ test("block API projects the checked unsaved snapshot without source writes", as
     assert.equal(model.text, text);
     const f = model.blocks[0].sections[0].blocks[0].fields[0];
     assert.equal(model.text.slice(f.span.start, f.span.end), "7");
+    const [each] = model.blocks[0].sections[0].blocks[0].names;
+    assert.equal(each.name, "i");
+    const named = async (from) =>
+      fetch(new URL("/api/name-in-flow", app.url), {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + app.token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          runId: run.id,
+          file: "main.pym",
+          text: from,
+          ...each.span,
+          to: "day",
+        }),
+      });
+    assert.deepEqual(await (await named(text)).json(), {
+      text: text.replace("for i", "for day"),
+    });
+    assert.equal((await named(text + " ")).status, 409);
     assert.equal(await readFile(file, "utf8"), original);
     await assert.rejects(
       studio.blockDocument(app.service, run.id, "../outside.pym"),

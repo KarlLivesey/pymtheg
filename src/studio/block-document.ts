@@ -46,6 +46,18 @@ export interface BlockField {
   suggestions?: string[] | undefined;
   suggestionsComplete?: boolean | undefined;
 }
+/** A name that a step gives to what it keeps. */
+const keptNameSchema = z.object({
+  label: z.string(),
+  /** Empty where nothing is kept. */
+  name: z.string(),
+  /** Where the name stands, or the step that could keep something. */
+  span: range,
+  isUsed: z.boolean(),
+  /** What a call gives back need not be kept. */
+  canBeNone: z.boolean(),
+});
+export type KeptName = z.infer<typeof keptNameSchema>;
 /** A sentence in parts (reporting/step-sentence.ts). */
 const sentenceSchema = z.array(
   z.object({
@@ -69,6 +81,7 @@ export interface DesignBlock {
   title: string;
   span: BlockRange;
   fields: BlockField[];
+  names?: KeptName[] | undefined;
   sections: BlockSection[];
   summary: string;
   /** The step in words, or what a flow, rule or operation is given and gives.
@@ -100,6 +113,7 @@ const block: z.ZodType<DesignBlock> = z.lazy(() =>
     title: z.string(),
     span: range,
     fields: z.array(field),
+    names: z.array(keptNameSchema).optional(),
     sections: z.array(section),
     summary: z.string(),
     says: sentenceSchema.optional(),
@@ -236,6 +250,9 @@ export function replaceBlockField(
           }
         : undefined,
     fields: b.fields.map((f) => ({ ...f, span: map(f.span) })),
+    ...(b.names && {
+      names: b.names.map((n) => ({ ...n, span: map(n.span) })),
+    }),
     sections: b.sections.map((s) => ({
       ...s,
       span: map(s.span),

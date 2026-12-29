@@ -26,6 +26,9 @@ import {
   readInterfaceDraft,
 } from "../editing/interface-data.js";
 import { rewriteType } from "../editing/type-edit.js";
+import { keepResult, renameLocal } from "../editing/local-rename.js";
+import { sourceEditPreview } from "../editing/source-edit.js";
+import { hash, type Span } from "../shared/identity.js";
 
 export async function blockDocument(
   ir: ProjectIR | undefined,
@@ -35,6 +38,32 @@ export async function blockDocument(
   if (!ir)
     throw new StudioError(409, "Check the current source to open its blocks.");
   return describeBlocks(ir, await resolvePath(file));
+}
+/** The text in which a name of a flow is another one, or why it cannot be. */
+export async function nameInFlow(
+  ir: ProjectIR | undefined,
+  resolvePath: (file: string) => Promise<string>,
+  text: string,
+  at: Span,
+  to: string,
+) {
+  if (!ir) throw new StudioError(409, "Check the design before renaming.");
+  const file = await resolvePath(at.file),
+    source = ir.snapshot.sources.find((one) => one.file === file);
+  if (source?.hash !== hash(text))
+    throw new StudioError(
+      409,
+      "The text has changed since it was checked. Check it, then rename.",
+    );
+  const here = { ...at, file },
+    isName = [...ir.localWords.values()].some(
+      ({ word }) =>
+        word.file === file && word.start === at.start && word.end === at.end,
+    ),
+    done = isName && to ? renameLocal(ir, here, to) : keepResult(ir, here, to);
+  return "refused" in done
+    ? { refused: done.refused }
+    : { text: sourceEditPreview(ir, file, done.edits, []).text };
 }
 export async function declarationContext(
   ir: ProjectIR | undefined,

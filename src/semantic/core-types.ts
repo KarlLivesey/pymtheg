@@ -79,10 +79,28 @@ export const compatible = (actual: Type, expected: Type): boolean =>
     actual.name === "Nat" &&
     expected.kind === "primitive" &&
     expected.name === "Int");
+/** Where a value got its name: an input, a local, what comes back of a call. */
+export interface Place {
+  name: string;
+  span: Span;
+}
+export const samePlace = (a: Place, b: Place) =>
+  a.name === b.name &&
+  a.span.file === b.span.file &&
+  a.span.start === b.span.start &&
+  a.span.end === b.span.end;
+/** A word that stands for a local, in its declaration or where it is used. */
+export interface LocalWord {
+  word: Span;
+  of: Place;
+  /** The word of the declaration itself. */
+  own?: true;
+}
 export interface ExprInfo {
   type: Type;
   target: string | null;
-  local: string | null;
+  /** The local it is, or is called on: its name and where it was declared. */
+  local: Place | null;
   suggestions?: string[];
   suggestionsComplete?: boolean;
 }
@@ -106,6 +124,8 @@ export interface ProjectIR {
   symbols: Map<string, Decl>;
   visibleSymbols: Map<string, Map<string, string[]>>;
   info: Map<string, ExprInfo>;
+  /** By the place of the word, for one may be read twice. */
+  localWords: Map<string, LocalWord>;
   blockResources: Map<string, { bindings: ResourceInScope[]; total: number }>;
   types: Map<string, Type>;
   edges: Edge[];

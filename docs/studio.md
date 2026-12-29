@@ -207,6 +207,10 @@ A call offers what can follow its answer: choose **Handle each outcome**, **Deci
 **Return this result** when its type fits. New branches contain open questions
 until you decide their behaviour.
 
+**Kept as** in an open step is the name of what it keeps. Another name goes to
+every step that uses it; where the name is taken, it says so and changes
+nothing.
+
 **Add a step** offers what can stand there: decide between two ways, repeat
 something, give something back, call something, create a resource or change one
 that is there already. It says in which states a resource may end. Whether it may

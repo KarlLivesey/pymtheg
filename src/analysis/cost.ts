@@ -11,7 +11,11 @@ import {
 import { formatDuration } from "../language/lexer.js";
 import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import { implementationsOf } from "../semantic/core-interfaces.js";
-import { fieldPathType } from "../semantic/core-types.js";
+import {
+  fieldPathType,
+  samePlace,
+  type Place,
+} from "../semantic/core-types.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
@@ -24,7 +28,6 @@ import {
   maximum,
   multiply,
   restsOnWrong,
-  samePlace,
   show,
   shownSize,
   sizeKey,
@@ -32,7 +35,6 @@ import {
   zero,
   type Bounds,
   type Cost,
-  type Place,
   type Size,
 } from "./cost-terms.js";
 import {

@@ -18,6 +18,7 @@ import {
   typeKey,
   typeName,
   type Edge,
+  type Place,
   type ProjectIR,
   type Type,
 } from "./core-types.js";
@@ -602,6 +603,8 @@ export function bind(
   name: string,
   type: Type,
   span: Span,
+  /** Where the name itself stands, if one wrote it. */
+  word?: Span,
 ): void {
   if (env.has(name))
     add(
@@ -612,4 +615,36 @@ export function bind(
       [env.get(name)!.span],
     );
   env.set(name, { type, span });
+  if (word)
+    ctx.ir.localWords.set(nodeKey(word), {
+      word,
+      of: { name, span },
+      own: true,
+    });
+}
+/** Notes which local a word stands for, and gives it back. */
+export function standsFor(
+  ctx: CheckContext,
+  word: Span,
+  { name, span }: Place,
+): Place {
+  const of = { name, span };
+  ctx.ir.localWords.set(nodeKey(word), { word, of });
+  return of;
+}
+/** The same for the local that a call `f.m(x)` is made on, if it is one. */
+export function calledOn(
+  ctx: CheckContext,
+  name: string,
+  at: Span,
+  env: Env,
+): void {
+  const [on, method] = name.split(".", 2),
+    local = method === undefined ? undefined : env.get(on!);
+  if (local)
+    standsFor(
+      ctx,
+      { ...at, end: at.start + on!.length },
+      { name: on!, span: local.span },
+    );
 }

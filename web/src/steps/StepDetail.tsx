@@ -12,6 +12,7 @@ import {
 import type { BlockCards } from "../BlockEditorContext";
 import { BlockEditorField } from "../BlockEditorField";
 import { AddStep } from "./AddStep";
+import { Kept } from "./Kept";
 
 export function StepDetail({
   cards,
@@ -45,6 +46,14 @@ export function StepDetail({
           ))}
         </div>
       )}
+      {step.names?.map((kept) => (
+        <Kept
+          // Another name or place: what was typed for the old one is done.
+          key={`${kept.span.start} ${kept.name}`}
+          cards={cards}
+          kept={kept}
+        />
+      ))}
       {step.kind === "unknown" && section && (
         <AddStep
           cards={cards}
