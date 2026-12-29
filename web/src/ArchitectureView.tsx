@@ -417,6 +417,13 @@ export function ArchitectureView({
    * not is said as long as that is so. */
   const [isHeld, setHeld] = useState(false);
   if (isHeld && !planningActionHelp) setHeld(false);
+  /** What was open, or being opened, as a new record was sent. */
+  const openAtAdd = useRef<string>(undefined);
+  /** What someone last asked to see, by its name: a reload opens it again. */
+  const wantedName = () => {
+    const target = wanted();
+    return target?.kind === "record" ? target.id : target?.path;
+  };
   /** Begins a new record, in the line above the list: now, or not at all. */
   function begin(ofMap?: RecordRequest) {
     if (planningActionHelp) return setHeld(true);
@@ -727,11 +734,20 @@ export function ArchitectureView({
         beside={isNew.beside}
         asked={isNew}
         round={planningChange.count}
+        onAdd={() => {
+          openAtAdd.current = wantedName();
+        }}
         onAdded={(id, goesOn) => {
           if (isNew.ofMap && !goesOn) {
             setIsNew(null);
             // Who has gone on by the time of the answer stays where they are.
-            onGraphEditorClosed(isNew.ofMap, id, moves() !== isNew.at);
+            const open = wantedName();
+            const hasOpened = !!open && open !== openAtAdd.current;
+            onGraphEditorClosed(
+              isNew.ofMap,
+              id,
+              hasOpened || moves() !== isNew.at,
+            );
             // And keep what they opened there.
             showNewest();
             return;

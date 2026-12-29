@@ -53,6 +53,7 @@ export function NewLine({
   beside: besideIt,
   asked,
   round,
+  onAdd,
   onAdded,
   onOpen,
   onClose,
@@ -64,6 +65,8 @@ export function NewLine({
   /** Another each time it is asked for, also while it is open. */
   asked: object;
   round: number;
+  /** Someone has pressed to add it; the answer comes later. */
+  onAdd: () => void;
   /** `goesOn`: one goes on writing on its own page. */
   onAdded: (id: string, goesOn: boolean) => void;
   onOpen: (id: string) => void;
@@ -85,8 +88,10 @@ export function NewLine({
   };
   const into = intoOf(where, now);
   const [isSaving, setSaving] = useState(false),
-    [isWaiting, setWaiting] = useState(false),
+    [waitingFor, setWaitingFor] = useState(""),
     [trouble, setTrouble] = useState("");
+  // Another draft can come into the line meanwhile: Enter was not for that one.
+  const isWaiting = waitingFor === now.key;
   const waits = useSavingWaits();
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => field.current?.focus(), [asked]);
@@ -96,7 +101,7 @@ export function NewLine({
   const title = now.words.trim();
   const write = (change: Partial<NewDraft>) => {
     setTrouble("");
-    setWaiting(false);
+    setWaitingFor("");
     // Without words there is no draft: what was chosen holds all the same.
     const next = { ...now, beside, ...change };
     setLast({
@@ -117,12 +122,13 @@ export function NewLine({
     goOn.current = goesOn;
     setTrouble("");
     if (!isPlaceKnown && where.error) where.retry();
-    setWaiting(true);
+    setWaitingFor(now.key);
+    onAdd();
   }
   const placeError = isPlaceKnown ? "" : where.error;
   const isDue = isWaiting && isPlaceKnown && !isSaving;
   async function save() {
-    setWaiting(false);
+    setWaitingFor("");
     setSaving(true);
     // Kept as sent before it is: whatever becomes of this page, the next try
     // asks what became of it.
@@ -291,7 +297,7 @@ export function NewLine({
               disabled={isAdding}
               onClick={() => {
                 // An Enter was for the words that stood there.
-                setWaiting(false);
+                setWaitingFor("");
                 turnNewDrafts();
                 field.current?.focus();
               }}

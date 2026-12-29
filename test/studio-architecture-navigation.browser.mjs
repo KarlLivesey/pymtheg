@@ -492,6 +492,21 @@ try {
   await expect(
     page.getByRole("region", { name: "Map of the plan", exact: true }),
   ).toHaveCount(0);
+  // Nor whoever only opened a row beside the line, and went nowhere.
+  await openMap(page);
+  await page.getByRole("button", { name: "Add module", exact: true }).click();
+  await page.getByLabel("What it is called").fill("Added beside a row");
+  saving = await holdSave();
+  await page.keyboard.press("Enter");
+  await saving.asked;
+  await row("Second record").click();
+  await expect(opened("Second record")).toBeVisible();
+  saving.answer();
+  await expect(row("Added beside a row")).toHaveCount(1);
+  await expect(opened("Second record")).toBeVisible();
+  await expect(page).toHaveURL(/#view=plan&record=plan:R2$/);
+  await row("First record").click();
+  await expect(opened("First record")).toBeVisible();
   // Back drops a record that waits for an open form to close.
   await changePlanVersion({
     root,
