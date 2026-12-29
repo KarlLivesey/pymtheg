@@ -14,7 +14,12 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import { architectureDocument } from "../dist/architecture/store-document.js";
-import { openHistory, openImport, openList } from "./studio-places.ts";
+import {
+  ofDocument,
+  openHistory,
+  openImport,
+  openList,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-arch-import-"));
 let app, browser, context;
@@ -347,9 +352,7 @@ try {
   // Planned from what the page shows: once it shows the heading.
   const reader = page.getByRole("region", { name: "Retained document" });
   await expect(reader).toContainText("R20 Export totals");
-  await page
-    .getByRole("button", { name: "Plan records from this document" })
-    .click();
+  await ofDocument(page, "Plan records from it");
   await expect(
     page.getByRole("status").filter({ hasText: "Planned from" }),
   ).toContainText("Planned from requirements.md: created 1");
@@ -391,12 +394,10 @@ try {
   );
   changedTo(await headNow());
   await heldRead;
-  const editCopy = page.getByRole("button", { name: "Edit stored copy" });
-  await expect(editCopy).toBeDisabled();
+  const editCopy = page.getByRole("button", { name: "Edit", exact: true });
+  await expect(editCopy).toHaveAttribute("aria-disabled", "true");
   await expect(reader).not.toContainText("R21 Import totals");
-  await page
-    .getByRole("button", { name: "Plan records from this document" })
-    .click();
+  await ofDocument(page, "Plan records from it");
   await expect(
     page.getByRole("alert").filter({ hasText: "changed since revision" }),
   ).toBeVisible();
@@ -407,10 +408,8 @@ try {
   release();
   await page.unroute(documentRead);
   await expect(reader).toContainText("R21 Import totals");
-  await expect(editCopy).toBeEnabled();
-  await page
-    .getByRole("button", { name: "Plan records from this document" })
-    .click();
+  await expect(editCopy).not.toHaveAttribute("aria-disabled");
+  await ofDocument(page, "Plan records from it");
   await expect(
     page.getByRole("status").filter({ hasText: "Planned from" }),
   ).toContainText("created 1, unchanged 1");
@@ -436,9 +435,7 @@ try {
     await firstReply;
     await route.fulfill({ response }).catch(() => {});
   });
-  await page
-    .getByRole("button", { name: "Plan records from this document" })
-    .click();
+  await ofDocument(page, "Plan records from it");
   await firstSent;
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "Versions", exact: true }).click();
@@ -448,9 +445,7 @@ try {
     .filter({ hasText: "requirements.md" })
     .click();
   await expect(reader).toContainText("R22 Check totals");
-  await page
-    .getByRole("button", { name: "Plan records from this document" })
-    .click();
+  await ofDocument(page, "Plan records from it");
   const report = page.getByRole("status").filter({ hasText: "Planned from" });
   await expect(report).toContainText("unchanged 3");
   const lateReply = page.waitForResponse(

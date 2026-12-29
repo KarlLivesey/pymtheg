@@ -118,6 +118,14 @@ export interface OpenedDocument {
   since: string;
 }
 
+/** It is no longer there; the revision it was last read at may still have it. */
+export interface Gone {
+  path: string;
+  /** The part that was asked for: the address stays as it is. */
+  fragment: string;
+  revision: string;
+}
+
 export type SelectionTarget =
   | { kind: "record"; id: string; label: string; revision: string }
   | { kind: "document"; path: string; fragment: string; revision: string };
@@ -202,10 +210,18 @@ export function useArchitectureOverview({
    * open, someone goes on (`cancelSelection`) or no reading brings it. */
   const underWay = useRef<SelectionTarget | null>(null);
   const opened = useRef<SelectionTarget | null>(null);
+  /** The reading of another version that was begun only to open something of
+   * it: who asks for anything else has let go of it. */
+  const carrying = useRef<AbortController | null>(null);
+  /** The revision each document was last read at here. */
+  const readAt = useRef(new Map<string, string>());
+  /** A document that was read here and that the version shown has no more. */
+  const [gone, setGone] = useState<Gone | null>(null);
   /** Closes it as part of drawing; what is noted follows with the drawing. */
   function hideOpened() {
     setDetail(null);
     setDocument(null);
+    setGone(null);
   }
   function closeOpened() {
     opened.current = null;
@@ -220,18 +236,26 @@ export function useArchitectureOverview({
     above: boolean;
     error?: string;
   } | null>(null);
+  // It is there again, in the version that is shown.
+  if (
+    gone &&
+    index?.documents.some(({ path }) => path === gone.path) &&
+    !(opening?.target.kind === "document" && opening.target.path === gone.path)
+  )
+    setGone(null);
   const comparison = useRef<AbortController | null>(null);
   // Loading an overview replaces every request and view of the previous one.
   function startLoad(keepSelection = false) {
     loading.current?.abort();
-    if (!keepSelection) cancelSelection();
+    if (!keepSelection || carrying.current) cancelSelection();
     comparison.current?.abort();
     const request = new AbortController();
     loading.current = request;
     return request;
   }
   function clearOverviewView() {
-    hideOpened();
+    setDetail(null);
+    setDocument(null);
     setDifference(null);
     setBaseline("");
     setOverviewPending(true);
@@ -305,20 +329,32 @@ export function useArchitectureOverview({
     clearOverviewView();
     return readOverview(request, revision, loadFolder);
   }
-  /** Opens a record of a plan of which nothing was read yet. A newer reading can
+  /** Opens something of a plan that was not read yet. A newer reading can
    * take the place of this one at any time: it finds what is to be opened, and
    * opens it (`refreshLatest`), or lets go of it where it fails. */
-  async function loadAndInspect(id: string) {
-    const reading = load();
-    const target = { kind: "record", id, label: id, revision: "" } as const;
+  function loadAndInspect(id: string) {
+    return loadAndOpen({ kind: "record", id, label: id, revision: "" });
+  }
+  /** Shows an earlier version of the plan with this document of it open. */
+  function loadDocument({ path, fragment, revision }: Gone) {
+    return loadAndOpen({ kind: "document", path, fragment, revision });
+  }
+  async function loadAndOpen(target: SelectionTarget) {
+    const reading = load(target.revision || undefined);
     underWay.current = target;
+    if (target.revision) {
+      carrying.current = loading.current;
+      setOpening({ target, opener: document.activeElement, above: false });
+    }
     try {
       const { index } = await reading;
+      carrying.current = null;
       // Someone has gone on, or another reading has opened it.
-      if (underWay.current === target) await inspect(id, index);
+      if (underWay.current === target && index)
+        await openSelection({ ...target, revision: index.id }, index);
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      if (underWay.current === target) underWay.current = null;
+      if (underWay.current === target) cancelSelection();
       throw error;
     }
   }
@@ -376,6 +412,7 @@ export function useArchitectureOverview({
     if (selectedIndex)
       await openSelection(
         { kind: "record", id, label, revision: selectedIndex.id },
+        selectedIndex,
         document.activeElement,
         isAgain,
       );
@@ -386,12 +423,10 @@ export function useArchitectureOverview({
     selectedIndex = index,
   ) {
     if (selectedIndex)
-      await openSelection({
-        kind: "document",
-        path,
-        fragment,
-        revision: selectedIndex.id,
-      });
+      await openSelection(
+        { kind: "document", path, fragment, revision: selectedIndex.id },
+        selectedIndex,
+      );
   }
   /** The list can have a record already that the design shown has not. */
   async function readListed(
@@ -413,9 +448,12 @@ export function useArchitectureOverview({
   // A retry keeps the original revision and document fragment.
   async function openSelection(
     target: SelectionTarget,
+    /** The version it is chosen in. */
+    at: ArchitectureIndex | null,
     opener = document.activeElement,
     isAgain = false,
   ) {
+    dropVersion();
     selection.current?.abort();
     const request = new AbortController();
     selection.current = request;
@@ -434,6 +472,7 @@ export function useArchitectureOverview({
     const read = await newer.current?.catch(() => null);
     if (signal.aborted) return;
     if (read?.index) {
+      at = read.index;
       target = { ...target, revision: read.index.id };
       underWay.current = target;
       pending = { ...pending, target };
@@ -447,8 +486,15 @@ export function useArchitectureOverview({
         setImpactCount(30);
         setDetail(record);
         setDocument(null);
+        setGone(null);
       } else {
         const { revision, path, fragment } = target;
+        if (
+          readAt.current.has(path) &&
+          at?.id === revision &&
+          !at.documents.some((one) => one.path === path)
+        )
+          return closeGone(path, fragment);
         const doc = documentSchema.parse(
           await readUntilAnswered(
             "architecture/document?revision=" +
@@ -461,6 +507,8 @@ export function useArchitectureOverview({
         if (signal.aborted) return;
         sayLeaving();
         opened.current = target;
+        readAt.current.set(path, revision);
+        setGone(null);
         setDocument((old) => ({
           ...doc,
           fragment,
@@ -477,6 +525,13 @@ export function useArchitectureOverview({
     } catch (e) {
       if (signal.aborted) return;
       underWay.current = null;
+      if (
+        target.kind === "document" &&
+        e instanceof ApiError &&
+        e.status === 404 &&
+        readAt.current.has(target.path)
+      )
+        return closeGone(target.path, target.fragment);
       setOpening({
         ...pending,
         error: e instanceof Error ? e.message : String(e),
@@ -488,7 +543,7 @@ export function useArchitectureOverview({
     const { target, opener } = opening;
     if (opener instanceof HTMLElement && opener.isConnected)
       opener.focus({ preventScroll: true });
-    if (retry) void openSelection(target, opener);
+    if (retry) void openSelection(target, index ?? null, opener);
     else cancelSelection();
   }
   function compareWith(current: string, previous: string) {
@@ -510,7 +565,22 @@ export function useArchitectureOverview({
           setError(String(e));
       });
   }
+  /** Says in its place that it is no longer there. */
+  function closeGone(path: string, fragment: string) {
+    cancelSelection();
+    closeOpened();
+    setGone({ path, fragment, revision: readAt.current.get(path)! });
+  }
+  /** The version that is shown stays: what is chosen in it opens in it. */
+  function dropVersion() {
+    if (!carrying.current) return;
+    carrying.current.abort();
+    carrying.current = null;
+    newer.current = null;
+    setOverviewPending(false);
+  }
   function cancelSelection() {
+    dropVersion();
     selection.current?.abort();
     underWay.current = null;
     setOpening(null);
@@ -550,6 +620,7 @@ export function useArchitectureOverview({
     privateConflicts,
     detail,
     openedDocument,
+    gone,
     closeOpened,
     hideOpened,
     /** What someone last asked to see, and has not closed. */
@@ -560,6 +631,7 @@ export function useArchitectureOverview({
     setImpactCount,
     load,
     loadAndInspect,
+    loadDocument,
     refreshLatest,
     inspect,
     openDocument,

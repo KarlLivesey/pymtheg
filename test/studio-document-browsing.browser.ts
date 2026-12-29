@@ -196,7 +196,7 @@ try {
     page.getByRole("region", { name: "Retained document", exact: true }),
   ).toContainText("pymtheg.sources/v1");
   await expect(
-    page.getByRole("button", { name: "Edit stored copy", exact: true }),
+    page.getByRole("button", { name: "Edit", exact: true }),
   ).toHaveCount(0);
   await expect(
     page.getByText("Managed by Pymtheg", { exact: false }),
@@ -232,8 +232,6 @@ try {
     await expect(reader).toContainText("at some length");
     await expect(page).toHaveURL(/#view=documents&doc=long\.md$/);
     const place = () => reader.evaluate((e) => Math.round(e.scrollTop));
-    // What stands above the text comes after it, and moves it down.
-    await expect(reader).toContainText("Start a plan version");
     await reader.evaluate((e) => e.scrollTo({ top: 1500 }));
     await expect.poll(place).toBe(1500);
     for (const via of ["Plan", "Home"]) {

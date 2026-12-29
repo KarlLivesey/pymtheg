@@ -44,6 +44,8 @@ test("retained Markdown reads as structured text without active HTML or image re
         path: "docs/plan.md",
         text: source,
         paths: new Set(["docs/plan.md", "docs/next.md"]),
+        isSource: false,
+        onSource() {},
         onOpen() {},
       }),
     );
@@ -52,14 +54,13 @@ test("retained Markdown reads as structured text without active HTML or image re
     assert.match(html, /<li>Flush first<\/li>/);
     assert.match(html, /<table>/);
     assert.match(html, /<code class="language-ts">/);
-    assert.match(html, /Not retained in this revision: docs\/missing.md/);
+    assert.match(html, /docs\/missing.md is not kept here/);
     assert.match(html, /rel="noopener noreferrer"/);
-    assert.match(html, /Exact source/);
     assert.doesNotMatch(
       html,
       /<script|<img|<iframe|href="javascript:|src="https:/i,
     );
-    assert.match(html, /remote content is not loaded/);
+    assert.match(html, /is not kept here/);
     assert.match(html, /&lt;script&gt;/);
   } finally {
     await rm(temp, { recursive: true, force: true });
