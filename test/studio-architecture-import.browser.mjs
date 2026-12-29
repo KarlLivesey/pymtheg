@@ -519,28 +519,41 @@ try {
     .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "requirements.md" });
   await expect(listed).toContainText("Told anew");
-  let titlesHeld, releaseTitles;
-  const titlesSent = new Promise((resolve) => (titlesHeld = resolve)),
-    titlesGo = new Promise((resolve) => (releaseTitles = resolve));
-  const titlesOf = "**/api/architecture/document-titles?revision=" + imported;
-  await page.route(titlesOf, async (route) => {
-    titlesHeld();
-    await titlesGo;
-    await route.continue();
-  });
+  const hold = async (url) => {
+    let sent, release;
+    const isSent = new Promise((resolve) => (sent = resolve)),
+      go = new Promise((resolve) => (release = resolve));
+    await page.route(url, async (route) => {
+      sent();
+      await go;
+      await route.continue();
+    });
+    return { isSent, release };
+  };
+  const goTo = (to) =>
+    page.evaluate((url) => {
+      location.href = url;
+    }, to);
   const now = page.url();
-  await page.evaluate((rev) => {
-    location.hash += "&rev=" + rev;
-  }, imported);
-  await titlesSent;
+  const titles = await hold(
+    "**/api/architecture/document-titles?revision=" + imported,
+  );
+  await goTo(now + "&rev=" + imported);
+  await titles.isSent;
   await expect(page.getByText("Told anew")).toHaveCount(0);
-  releaseTitles();
+  titles.release();
   await expect(listed).toContainText("Design");
-  await page.unroute(titlesOf);
-  await page.evaluate((url) => {
-    location.href = url;
-  }, now);
-  await expect(listed).toContainText("Told anew");
+  // So it is with what the texts say, on the way back.
+  await page.getByLabel("Search architecture").fill("counting");
+  await expect(listed).toContainText("# Design");
+  const texts = await hold(
+    `**/api/architecture/search-page?revision=${await headNow()}&*`,
+  );
+  await goTo(now + "&q=counting");
+  await texts.isSent;
+  await expect(page.getByText("# Design")).toHaveCount(0);
+  texts.release();
+  await expect(listed).toContainText("# Told anew");
   console.log("Architecture import, document planning and review gates: ok");
 } finally {
   await context?.close();

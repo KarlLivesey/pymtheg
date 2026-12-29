@@ -102,15 +102,16 @@ export function ArchitectureViewBrowser({
   /** The open document. */
   children: React.ReactNode;
 }) {
-  const documentResults = useDocumentSearch(index.id, query, visibleCount);
+  // What was read stays while the plan moves on, and is never that of another
+  // version that was chosen.
+  const of = past ? index.id : "current";
+  const documentResults = useDocumentSearch(index.id, of, query, visibleCount);
   const { page: documentPage } = documentResults;
   const { error, pending, retry, setSubmittedKey } = documentResults;
   const read = useRead<{ titles: Record<string, string> }>(
     `architecture/document-titles?revision=${encodeURIComponent(index.id)}`,
     index.id,
-    // They stay while the plan moves on, and are never those of another
-    // version that was chosen.
-    past ? index.id : "current",
+    of,
   );
   // Without the titles the file names stand for them, but not at first: they
   // would change under the reader's eyes.

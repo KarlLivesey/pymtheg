@@ -22,6 +22,9 @@ const enough = (page: Page, wanted: number) =>
  * and earlier matches, just like the design records list. */
 export function useDocumentSearch(
   revision: string,
+  /** What it is a revision of: while this is the same, what was found stays
+   * until it is read again. */
+  of: string,
   query: string,
   wanted: number,
 ) {
@@ -31,15 +34,15 @@ export function useDocumentSearch(
     error: "",
   });
   const { page: shown, coming, error } = listing;
-  const queryChanged = useChanged([query]);
-  const revisionChanged = useChanged([revision]);
+  const isOther = useChanged([query, of]);
+  const revisionChanged = useChanged([revision, of]);
   const { changed, typing, ...submission } = useSearchSubmission(
     query,
     revisionChanged,
   );
   if (changed)
     setListing(
-      queryChanged || !shown
+      isOther || !shown
         ? { page: null, coming: null, error: "" }
         : { page: shown, coming: { page: null }, error: "" },
     );
