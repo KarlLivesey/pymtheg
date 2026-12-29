@@ -31,6 +31,7 @@ import {
   type PlanListing,
 } from "./usePlanList";
 import { useRowHeight, useRowsInView } from "./useRowsInView";
+import { isWritingInForm } from "./writing-in-form";
 import "./plan-list.css";
 import { StudioAway } from "../StudioAway";
 
@@ -124,7 +125,7 @@ export function PlanList({
     () => selected === undefined && !!readAddress(location.hash)?.record,
   );
   const arrivePlace = useEffectEvent(() => {
-    if (left && !settled.current) begin(left.top);
+    if (left && !settled.current && !isWritingInForm()) begin(left.top);
     settled.current = true;
     placeShown();
   });

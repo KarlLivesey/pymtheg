@@ -28,6 +28,7 @@ import type { IsYours, SaidWaits } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
 import { WhileUnread } from "../StudioAway";
 import { alikeStates } from "../ui/state";
+import { isWritingInForm } from "./writing-in-form";
 
 const noFilters = {
   query: "",
@@ -160,6 +161,7 @@ export function PlanRecords({
     const list = back.current?.parentElement?.querySelector(".plan-list");
     // It may be in the record already, where one goes on writing.
     if (document.activeElement?.closest(".architecture-detail")) return;
+    if (isWritingInForm()) return;
     if (isOpen && !list?.getClientRects().length) back.current?.focus();
   }, [isOpen]);
   // From one record to another, forwards or back, the focus goes along where
