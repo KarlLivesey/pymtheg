@@ -4,7 +4,7 @@ import { QuestionAnswer } from "./QuestionAnswer";
 import { Named } from "./plan/Named";
 import { verbOf } from "./plan/verb-of";
 import type { EntityLookup } from "./useEntityLookup";
-import { shownState } from "./ui/state";
+import { shownRecordState } from "./ui/state";
 
 /** A decision can settle a question without delivering a requirement.
  * Only the question's recorded answers say which links actually settled it. */
@@ -56,7 +56,8 @@ export function PlanningEvidence({
                   </button>
                   {source && (
                     <small>
-                      {status(source.kind)}, {shownState(source.status).word}
+                      {status(source.kind)},{" "}
+                      {shownRecordState(from, source.status, source.kind).word}
                       {kind === "satisfies" &&
                         answers.has(from) &&
                         ", answers this question"}

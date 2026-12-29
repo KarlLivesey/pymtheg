@@ -16,7 +16,7 @@ import { readAddress } from "../address";
 import { recordId } from "../display";
 import { isPlainKey, pageStep } from "../search-keys";
 import { QuestionSign } from "../questions/QuestionSign";
-import { drifted, shownItemState, waitsForYou } from "../ui/state";
+import { drifted, shownRecordState, waitsForYou } from "../ui/state";
 import { listLines, type NamedGroup } from "./list-lines";
 import type { IsYours, SaidWaits } from "./slates";
 import { StateMark } from "../ui/StateMark";
@@ -433,7 +433,7 @@ function Line({
     gist,
     waitsForAnswers,
   } = record;
-  const plain = shownItemState(status, kind);
+  const plain = shownRecordState(id, status, kind);
   const state = waitsForAnswers?.some(isYours)
     ? waitsForYou
     : trouble?.drift

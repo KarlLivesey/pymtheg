@@ -221,6 +221,8 @@ async function recordList(
       ...ask,
       group,
       sections: false,
+      // Built is what the plan has done. That a design calls itself so is not.
+      ofPlan: ask.view === "built",
       ...(current ? { kept: { table: "temp.standing", of: stateOf } } : {}),
       ...(states ? { states } : {}),
     },

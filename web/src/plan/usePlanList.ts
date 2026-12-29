@@ -6,7 +6,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PlanList, PlanListView } from "../../../src/shared/plan-list";
 import { readUntilAnswered } from "../api";
-import { alikeStates } from "../ui/state";
 
 export interface PlanFilters {
   view: PlanListView;
@@ -44,9 +43,13 @@ export function lineOf(listing: Listing, id: string): number | undefined {
   return undefined;
 }
 
-const pathOf = (past: string, filters: PlanFilters, page: number) => {
-  const { conflicts, withoutCheck, withoutQuestions, state, ...named } =
-    filters;
+const pathOf = (
+  past: string,
+  { state, ...filters }: PlanFilters,
+  states: readonly string[],
+  page: number,
+) => {
+  const { conflicts, withoutCheck, withoutQuestions, ...named } = filters;
   const asks = new URLSearchParams({
     offset: String(page * pageSize),
     limit: String(pageSize),
@@ -55,7 +58,7 @@ const pathOf = (past: string, filters: PlanFilters, page: number) => {
   for (const [name, value] of Object.entries(named))
     if (value) asks.set(name, value);
   // All that the list says with the word that was chosen.
-  if (state) for (const one of alikeStates(state)) asks.append("state", one);
+  if (state) for (const one of states) asks.append("state", one);
   if (conflicts) asks.set("conflicts", "1");
   if (withoutCheck) asks.set("withoutCheck", "1");
   if (withoutQuestions) asks.set("withoutQuestions", "1");
@@ -77,6 +80,8 @@ export function usePlanList(
   past: string,
   active: boolean,
   filters: PlanFilters,
+  /** All that the list says with the word of the state that was chosen. */
+  states: readonly string[],
   /** Changes with the plan or its code: the rows are read again. */
   changes: string,
   /** The line the list begins at. */
@@ -90,7 +95,7 @@ export function usePlanList(
   const [failed, setFailed] = useState<{ key: string; reason: string }>();
   const [attempt, setAttempt] = useState(0);
   const [again, setAgain] = useState(0);
-  const filter = JSON.stringify(filters);
+  const filter = JSON.stringify([filters, states]);
   const key = `${changes} ${again} ${past} ${filter}`;
   const firstPage = Math.floor(start / pageSize);
   // The pages in view: another filter begins at its top.
@@ -109,7 +114,7 @@ export function usePlanList(
   const error = failed?.key === key ? failed.reason : "";
   const path =
     active && !error && missing !== undefined
-      ? pathOf(past, filters, missing)
+      ? pathOf(past, filters, states, missing)
       : null;
   // Letters follow each other: the first is read at once, the next when the
   // typing rests a moment.
