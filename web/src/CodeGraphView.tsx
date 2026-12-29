@@ -673,7 +673,6 @@ export function CodeGraphView({
             overlay={overlay}
             selected={selected}
             isYours={isYours}
-            firstProblem={firstProblem}
             planHere={(shown) => (
               <PlanHere
                 key={shown}

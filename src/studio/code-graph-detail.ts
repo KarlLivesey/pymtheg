@@ -261,7 +261,8 @@ export function searchNodes(
   if (!text.trim()) return [];
   if (scope === "selector") return selected(store, text);
   if (scope === "suggestions") return similar(store, text);
-  if (scope === "everywhere") return bestHits(store, text.trim());
+  if (scope === "everywhere")
+    return bestHits(store, text.trim(), checkedPath(path));
   if (scope === "files") return fileHits(store, text, SEARCH_LIMIT);
   if (scope === "folder-files")
     return fileHits(store, text, SEARCH_LIMIT, { folder: path });
@@ -338,7 +339,11 @@ const FILES_RANKED = 500,
  * nothing after the last dot, what has that name and what it holds; else,
  * while it is still being typed or in other letters, those whose shown name
  * holds it. */
-function placedHits(store: SqliteGraphStore, typed: string): SearchHit[] {
+function placedHits(
+  store: SqliteGraphStore,
+  typed: string,
+  within: SearchPath,
+): SearchHit[] {
   const text = typed.replace(/\s+/g, ".");
   const [, holder = "", own] = /^(.*?)(?:\.|::)([^.:]*)$/.exec(text) ?? [];
   if (own === undefined) return [];
@@ -369,7 +374,7 @@ function placedHits(store: SqliteGraphStore, typed: string): SearchHit[] {
   if (placed.length) return placed.slice(0, FILES_FOUND).map(hit);
   if (/\s/.test(typed)) return [];
   const dotted = (name: string) => plainText(name).replaceAll("::", ".");
-  return [...matchingNames(store, own, "").values()].filter(({ name }) =>
+  return [...matchingNames(store, own, within).values()].filter(({ name }) =>
     dotted(name).includes(dotted(text)),
   );
 }
@@ -377,14 +382,37 @@ function placedHits(store: SqliteGraphStore, typed: string): SearchHit[] {
 /** Files whose path holds every word, the best first, then declarations by
  * name (`place order` finds `placeOrder` and `PLACE_ORDER`), and by their
  * notes when there are few of either. After a miss, what is called nearly so. */
-function bestHits(store: SqliteGraphStore, typed: string): SearchHit[] {
+function bestHits(
+  store: SqliteGraphStore,
+  typed: string,
+  /** Only in this folder, or this file; all of the project without it. */
+  under: string,
+): SearchHit[] {
+  const isIn = (path: string) =>
+    !under || path === under || path.startsWith(under + "/");
   if (!canSuggestSelector(typed))
-    return pastedHits(store, typed).map((hit) => ({ ...hit, placed: true }));
+    return pastedHits(store, typed)
+      .filter(({ file }) => isIn(file))
+      .map((hit) => ({ ...hit, placed: true }));
   const words = searchWords(typed);
   if (!words.length) return [];
   const longest = words.reduce((a, b) => (b.length > a.length ? b : a));
-  const files = graphStore
-    .matchingFiles(store, longest, FILES_RANKED)
+  const isFile = !!under && !!graphStore.fileState(store, under);
+  const within: SearchPath = !under
+    ? ""
+    : isFile
+      ? { file: under }
+      : graphStore.folderSearch(store, under);
+  const files = (
+    isFile
+      ? []
+      : graphStore.matchingFiles(
+          store,
+          longest,
+          FILES_RANKED,
+          under ? { folder: under } : undefined,
+        )
+  )
     .flatMap(({ path }) => {
       const name = path.slice(path.lastIndexOf("/") + 1);
       const rank = matchRank(words, { names: [name, path], path });
@@ -395,25 +423,28 @@ function bestHits(store: SqliteGraphStore, typed: string): SearchHit[] {
     .map(({ path }) => fileHit(path));
   const text = typed.replace(/\s+/g, "");
   const first = text[0]!;
-  const names = matchingNames(store, text, "", [
+  const names = matchingNames(store, text, within, [
     (first === first.toUpperCase()
       ? first.toLowerCase()
       : first.toUpperCase()) + text.slice(1),
   ]);
   if (words.length > 1)
-    for (const [id, hit] of matchingNames(store, words.join("_"), ""))
+    for (const [id, hit] of matchingNames(store, words.join("_"), within))
       if (!names.has(id)) names.set(id, hit);
-  for (const hit of placedHits(store, typed))
-    if (hit.node.type === "symbol") names.set(hit.node.id, hit);
+  for (const hit of placedHits(store, typed, within))
+    if (hit.node.type === "symbol" && isIn(hit.file))
+      names.set(hit.node.id, hit);
   // A file's own entry is the file, which is there already.
   for (const [id, { kind, name, file }] of names)
     if (kind === "file" || name === file) names.delete(id);
   const found = [...files, ...names.values()];
   if (found.length >= FILES_FOUND) return found;
-  const all = [...found, ...noteHits(store, words.join(" "), "", names)];
+  const all = [...found, ...noteHits(store, words.join(" "), within, names)];
   return all.length
     ? all
-    : similar(store, typed).map((hit) => ({ ...hit, similar: true }));
+    : similar(store, typed)
+        .filter(({ file }) => isIn(file))
+        .map((hit) => ({ ...hit, similar: true }));
 }
 
 function matchingNames(

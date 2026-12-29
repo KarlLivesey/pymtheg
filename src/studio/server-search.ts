@@ -31,13 +31,14 @@ export function searchRoutes(
 ) {
   const inCode = async (
     text: string,
+    under: string,
     signal: AbortSignal,
   ): Promise<FoundInCode> => {
     const updating = indexing() || (await autoSync()).pending;
     const hits = text
       ? await readCodeGraph(
           jobs,
-          { op: "search", text, scope: "everywhere", path: "" },
+          { op: "search", text, scope: "everywhere", path: under },
           signal,
         )
       : await readCodeGraph(jobs, { op: "status", existsOnly: true }, signal);
@@ -97,7 +98,11 @@ export function searchRoutes(
       case "designs":
         return send(await searchDeclarations(sources, query, signal));
       case "code": {
-        const found = await inCode(query.trim(), signal);
+        const found = await inCode(
+          query.trim(),
+          url.searchParams.get("under") ?? "",
+          signal,
+        );
         return signal.aborted || send(found);
       }
     }

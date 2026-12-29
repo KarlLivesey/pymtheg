@@ -131,6 +131,8 @@ function request(url: URL): CodeGraphRequest | null {
     }
     case "/api/code-graph/file-ties":
       return { op: "file-ties", path: parameter(url, "path") };
+    case "/api/code-graph/not-read":
+      return { op: "not-read", under: parameter(url, "dir") };
     case "/api/code-graph/folder-ties":
       return { op: "folder-ties", path: parameter(url, "dir") };
     case "/api/code-graph/source":

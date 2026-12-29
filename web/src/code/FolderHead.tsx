@@ -18,22 +18,20 @@ import {
 export function FolderHead({
   page,
   order,
-  firstProblem,
   planHere,
   onOrder,
-  onProblem,
+  onNotRead,
   onDiffers,
   onItself,
   onDraw,
 }: {
   page: FolderPage;
   order: FolderOrder;
-  /** The first file of the project that could not be read whole. */
-  firstProblem: string | undefined;
   /** To plan something in this place. */
   planHere: ReactNode;
   onOrder: (order: FolderOrder) => void;
-  onProblem: (path: string) => void;
+  /** To the files that could not be read whole. */
+  onNotRead: () => void;
   /** To the records that differ from their code. */
   onDiffers: () => void;
   /** To who uses the folder, and what it uses. */
@@ -63,15 +61,9 @@ export function FolderHead({
           <p className="folder-look">
             {capital(few(notRead, "file could not", "files could not"))} be read
             whole.{" "}
-            {firstProblem?.startsWith(dir && dir + "/") && (
-              <button
-                type="button"
-                className="text-link"
-                onClick={() => onProblem(firstProblem)}
-              >
-                Look at {notRead === 1 ? "it" : "the first"}
-              </button>
-            )}
+            <button type="button" className="text-link" onClick={onNotRead}>
+              Look at {notRead === 1 ? "it" : "them"}
+            </button>
           </p>
         )}
         {beside && <p>{beside}</p>}
