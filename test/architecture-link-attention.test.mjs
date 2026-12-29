@@ -93,9 +93,20 @@ test("reviewed and newly added links are tracked separately, and any real change
     assert.equal(both.linkReviewRevision, reviewedAt);
     assert.deepEqual(both.linkBaselines, { "plan:c": added });
 
-    // Reviewing Y's own links is not a change to Y.
+    // Who does Y, how far it is, what it is connected with and that its links
+    // were reviewed is no change of what Y says.
     const y = await record(rev, "y");
-    rev = await save(rev, { ...y, linkReviewRevision: rev }, edit("y"));
+    rev = await save(
+      rev,
+      {
+        ...y,
+        linkReviewRevision: rev,
+        owner: "Pat",
+        status: "accepted",
+        links: [...y.links, { kind: "supports", target: "plan:c" }],
+      },
+      edit("y"),
+    );
     assert.deepEqual(await issues(rev, "x"), []);
     rev = await save(rev, item("c", "Gamma 2"), edit("c"));
     rev = await save(
