@@ -7,9 +7,10 @@
 /* Two rows, 88 px together, then the view. What does not fit in the row of
    tools goes to a next line, part by part: nothing in it shrinks but its
    search fields, so no control ever lies over another. */
-/* What floats at the bottom stands above a notice. */
-:root:has(.notice) {
-  --bar-below: 40px;
+/* What floats at the bottom stands above the notices, however high they are
+   (NoticeLine). */
+:root {
+  --bar-below: var(--notices-height, 0px);
 }
 .stage {
   display: grid;
@@ -278,11 +279,8 @@
   /* What covers the bottom of the page: the places, and a notice on them. */
   :root {
     --places: calc(52px + env(safe-area-inset-bottom));
-    --bar-below: var(--places);
+    --bar-below: calc(var(--places) + var(--notices-height, 0px));
     scroll-padding: 56px 0 var(--bar-below);
-  }
-  :root:has(.notice) {
-    --bar-below: calc(var(--places) + 76px);
   }
   .notice-line {
     position: fixed;

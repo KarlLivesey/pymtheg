@@ -67,12 +67,12 @@ try {
     path: browserEvidence("product-audit/foreign-draft-probe.png"),
     fullPage: true,
   });
-  await expect(
-    page.getByLabel("Decision or document text", { exact: true }),
-  ).toHaveValue("Unfinished remote decision.");
+  await expect(page.getByLabel("Document text", { exact: true })).toHaveValue(
+    "Unfinished remote decision.",
+  );
   await page
     .getByRole("button", {
-      name: "Save new architecture revision",
+      name: "Save",
       exact: true,
     })
     .click();
