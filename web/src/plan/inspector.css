@@ -131,6 +131,12 @@
   font-weight: 500;
   text-align: left;
 }
+/* A long name goes on below itself: its sign and × stay in its first line. */
+.inspector-links li > .opens {
+  flex: 1 1 0;
+  /* Beside a long word before it there is still room for a name. */
+  min-width: 8rem;
+}
 .inspector-links .text-link code {
   color: var(--ink-2);
   font-weight: 400;
@@ -230,6 +236,12 @@
   text-transform: uppercase;
 }
 @media (max-width: 700px) {
+  /* Its paper reaches down to the bar, as that of a document does. */
+  .app-shell:has(
+    .main-workspace > div:not([hidden]) > * > .record-reader.plan-records
+  ) {
+    background: var(--surface);
+  }
   .plan-records > .architecture-detail:has(> .inspector-top) {
     max-height: none;
     padding-top: 0;
