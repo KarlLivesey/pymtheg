@@ -4,8 +4,13 @@
  * for the records judged anew (plan-standing.ts). */
 import type { DatabaseSync as Database } from "node:sqlite";
 import { openVersion } from "../architecture/plan-versions-table.js";
-import { folderBounds } from "../graph/store-folders.js";
-import type { FolderRecords, PlanOfFolder } from "../shared/code-folder.js";
+import { folderBounds, folderRange } from "../graph/store-folders.js";
+import {
+  recordsListed,
+  type FolderRecords,
+  type PlanOfFolder,
+  type RecordsAt,
+} from "../shared/code-folder.js";
 import { counting, kindOf, namedAtMost } from "./plan-roof.js";
 import { pageRows, read, type PlanStanding } from "./plan-standing.js";
 
@@ -140,6 +145,41 @@ export async function planOfFolder(
     noCode: without ? (without.get("") ?? none) : null,
     entries: [...found],
   };
+}
+/** A page of the records with code in a folder or a file. */
+export async function recordsAt(
+  standing: PlanStanding,
+  asked: { path: string; offset: number },
+  signal: AbortSignal,
+): Promise<RecordsAt> {
+  await placeRecords(standing, signal);
+  const { path } = asked,
+    { db } = standing.store,
+    { prefix = "", end = "" } = path ? folderRange(path) : {};
+  const at = `SELECT DISTINCT '' AS child, id FROM temp.code_at ${path ? "WHERE path = :path OR (path >= :prefix AND path < :end)" : ""}`,
+    values = path ? { path, prefix, end } : {};
+  const total = counted(db, at, values).get("")?.total ?? 0;
+  const last = Math.floor(Math.max(0, total - 1) / recordsListed);
+  const offset = Math.min(asked.offset, last * recordsListed);
+  const items = db
+    .prepare(
+      `SELECT h.id, r.title, substr(json_extract(r.body, '$.detail'), 1, 300) AS gist, ${kinds} ${standingOf(at)}
+       LEFT JOIN plan_records AS r ON r.rowid = (SELECT rowid FROM plan_records WHERE id = h.id LIMIT 1)
+       ORDER BY o.place, h.id LIMIT ${recordsListed} OFFSET :offset`,
+    )
+    .all({ ...values, offset })
+    .map((row) => {
+      const gist = String(row.gist ?? "")
+        .trim()
+        .split("\n", 1)[0];
+      return {
+        id: "plan:" + String(row.id),
+        title: String(row.title ?? row.id),
+        ...kindOf(row),
+        ...(gist ? { gist } : {}),
+      };
+    });
+  return { total, offset, items };
 }
 export interface FolderAsk {
   dir: string;

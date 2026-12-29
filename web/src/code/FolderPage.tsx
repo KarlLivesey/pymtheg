@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: MIT
+// A folder of the code: one sentence that says how it stands (FolderHead.tsx),
+// a row for each folder and file in it (FolderRows.tsx), and beside them what
+// is chosen, and nothing else (FolderSide.tsx).
+import { useEffect, useRef, type ReactNode } from "react";
+import type { FolderEntry } from "../../../src/shared/code-folder";
+import type { FolderView, Level } from "../code-graph-draw";
+import type { PlanOverlay } from "../code-graph-plan";
+import { GraphReadError } from "../GraphReadError";
+import type { IsYours } from "../plan/slates";
+import { Button } from "../ui/Button";
+import { useRowKeys } from "../ui/useRowKeys";
+import { PlannedHere } from "./Columns";
+import { EntryTies } from "./EntryTies";
+import { FolderHead } from "./FolderHead";
+import { FolderRows } from "./FolderRows";
+import { AboutEntry, Differing, FolderSide } from "./FolderSide";
+import { nameIn } from "./folder-words";
+import { goingWith } from "./tie-words";
+import { useFolderPages } from "./useFolderPages";
+import "./folder-page.css";
+
+/** What stands beside the rows for who asked for it, chosen as a row is. */
+const differs = "@differs",
+  itself = "@itself";
+
+export function FolderPage({
+  dir: askedFor,
+  anchor,
+  round,
+  codeChanges,
+  links,
+  overlay,
+  selected,
+  isYours,
+  firstProblem,
+  planHere,
+  about,
+  drift,
+  foot,
+  onSelect,
+  onGo,
+  onParts,
+  onProblem,
+  onDraw,
+  onOpenRecord,
+}: {
+  dir: string;
+  /** The entry one comes from. */
+  anchor: string | undefined;
+  /** Another whenever the code or the plan is. */
+  round: string;
+  codeChanges: number;
+  /** The links between the largest of its entries, once they are counted. They
+   * come by a request of their own, and may be of another folder still. */
+  links: FolderView | null;
+  /** What is planned there. */
+  overlay: PlanOverlay | null;
+  selected: string | null;
+  isYours: IsYours;
+  firstProblem: string | undefined;
+  /** To plan something in this place. */
+  planHere: (dir: string) => ReactNode;
+  /** All that is known of a planned record. */
+  about: (record: string) => ReactNode;
+  /** Where the code and the plan disagree, with what can be done. */
+  drift: (rest: (told: ReadonlySet<string>) => ReactNode) => ReactNode;
+  /** How old it is, and how it is read anew. */
+  foot: ReactNode;
+  onSelect: (id: string | null) => void;
+  /** To another folder or file, and the entry it is gone into from. */
+  onGo: (level: Level, from?: string) => void;
+  /** Goes into a planned record, to its parts. */
+  onParts: (id: string) => void;
+  onProblem: (path: string) => void;
+  /** With an entry that the drawing would not have by itself. */
+  onDraw: (beyond?: string) => void;
+  onOpenRecord: (item: string) => void;
+}) {
+  const { read, error, order, retry, more, orderBy } = useFolderPages(
+    askedFor,
+    round,
+  );
+  const isAsked = selected === differs || selected === itself;
+  const list = useRef<HTMLDivElement>(null),
+    side = useRef<HTMLElement>(null);
+  /** What was pressed for what stands beside the rows. */
+  const pressed = useRef<HTMLElement | null>(null);
+  const ask = (what: string) => {
+    pressed.current = document.activeElement as HTMLElement | null;
+    onSelect(what);
+  };
+  const keys = useRowKeys(list, {
+    open: selected,
+    onSelect,
+    onLeave: () => {},
+    follows: true,
+  });
+  // One comes back from what is in it: its row has the focus.
+  const isRead = !!read;
+  useEffect(() => {
+    if (!isRead || !anchor) return;
+    const row = list.current?.querySelector<HTMLElement>(
+      `[data-row="${CSS.escape(anchor)}"]`,
+    );
+    const now = document.activeElement;
+    if (row && (now === document.body || now?.contains(row))) row.focus();
+  }, [isRead, anchor]);
+  // The focus goes to what one asked for, and back to what was pressed.
+  useEffect(() => {
+    if (isAsked) side.current?.focus();
+    else if (document.activeElement === document.body) pressed.current?.focus();
+  }, [isAsked, isRead]);
+  // Who planned something here goes on at its record: the form is done with.
+  const main = useRef<HTMLDivElement>(null);
+  const planned = selected?.startsWith("plan:") ? selected : null;
+  useEffect(() => {
+    const form = main.current?.querySelector<HTMLDetailsElement>(
+      ".folder-tools details[open]",
+    );
+    if (!planned || !form) return;
+    form.open = false;
+    side.current?.querySelector("h2")?.focus();
+  }, [planned]);
+  const failure = (
+    <GraphReadError error={error} label="Read it again" retry={retry} />
+  );
+  if (!read)
+    return (
+      <div className="folder-page">
+        <div className="folder-main">
+          {failure}
+          {!error && (
+            <p role="status" className="muted">
+              Reading the folder…
+            </p>
+          )}
+          <div className="folder-foot">{foot}</div>
+        </div>
+      </div>
+    );
+  const { page, entries } = read,
+    { dir, noCode } = page,
+    linked = links?.dir === dir ? links : null,
+    called = dir.slice(dir.lastIndexOf("/") + 1);
+  const goInto = ({ id, type, path }: FolderEntry) =>
+    onGo(
+      type === "dir" ? { type: "folder", dir: path } : { type: "file", path },
+      id,
+    );
+  const openRecord = (id: string) => onOpenRecord(id.replace(/^plan:/, ""));
+  const chosen = entries.find(({ id }) => id === selected);
+  const inSide: { name: string; shows: ReactNode } | null = chosen
+    ? {
+        name: `About ${nameIn(dir, chosen)}`,
+        shows: (
+          <AboutEntry
+            dir={dir}
+            entry={chosen}
+            round={round}
+            codeChanges={codeChanges}
+            onInto={() => goInto(chosen)}
+            onGo={(level) => onGo(level)}
+            onOpen={openRecord}
+          />
+        ),
+      }
+    : planned
+      ? {
+          name: "What is planned",
+          shows: (
+            <>
+              {about(planned.slice(5))}
+              <Button onClick={() => onParts(planned)}>
+                What is planned in it
+              </Button>
+            </>
+          ),
+        }
+      : selected === differs
+        ? {
+            name: "What differs",
+            shows: (
+              <>
+                <h2>What differs</h2>
+                {drift((told) => (
+                  <Differing
+                    entries={entries}
+                    told={told}
+                    onOpen={openRecord}
+                  />
+                ))}
+              </>
+            ),
+          }
+        : selected === itself
+          ? {
+              name: "What goes with it",
+              shows: (
+                <>
+                  <h2 className="folder-called">{called}/</h2>
+                  <EntryTies
+                    type="dir"
+                    path={dir}
+                    onGo={(level) => onGo(level)}
+                    codeChanges={codeChanges}
+                  />
+                </>
+              ),
+            }
+          : null;
+  return (
+    <div className="folder-page" data-beside={inSide ? "" : undefined}>
+      <div ref={main} className="folder-main">
+        <FolderHead
+          page={page}
+          order={order}
+          firstProblem={firstProblem}
+          planHere={planHere(dir)}
+          onOrder={orderBy}
+          onProblem={onProblem}
+          onDiffers={() => ask(differs)}
+          onItself={() => ask(itself)}
+          onDraw={() =>
+            onDraw(
+              chosen && !linked?.nodes.some(({ id }) => id === chosen.id)
+                ? chosen.id
+                : undefined,
+            )
+          }
+        />
+        {failure}
+        <FolderRows
+          page={page}
+          entries={entries}
+          selected={selected}
+          goes={goingWith(linked?.edges ?? [], chosen?.id ?? null).how}
+          isYours={isYours}
+          list={list}
+          keys={keys}
+          planned={
+            // At the top of the project they are among those without code.
+            !noCode && (
+              <div className="file-inside folder-planned">
+                <PlannedHere
+                  overlay={linked && overlay}
+                  selected={selected}
+                  onSelect={onSelect}
+                  onOpen={onParts}
+                />
+              </div>
+            )
+          }
+          onChoose={onSelect}
+          onInto={goInto}
+          onOpen={openRecord}
+          onMore={more}
+        />
+        <div className="folder-foot">{foot}</div>
+      </div>
+      {inSide && (
+        <FolderSide
+          ref={side}
+          name={inSide.name}
+          back={called || "The project"}
+          onClose={() => {
+            onSelect(null);
+            // Its row is there again once that is drawn.
+            if (chosen) requestAnimationFrame(() => keys.focus(chosen.id));
+          }}
+        >
+          {inSide.shows}
+        </FolderSide>
+      )}
+    </div>
+  );
+}

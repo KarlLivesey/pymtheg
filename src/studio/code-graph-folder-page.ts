@@ -10,9 +10,11 @@ import {
   checkedPath,
   folderBounds,
   folderChildren,
+  folderRange,
 } from "../graph/store-folders.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
+import type { FileDeclaration } from "../graph/store-view.js";
 import { isTestPath } from "../graph/test-paths.js";
 import { byPlace } from "./code-graph.js";
 import { firstWithChoice, folderNode } from "./code-graph-folders.js";
@@ -22,6 +24,7 @@ const NAMES = 4,
   /** Files of a folder whose names are looked at: those used most. */
   FILES = 12;
 const longestNote = 240;
+const notWhole: ReadonlySet<string> = new Set(["failed", "partial"]);
 
 type Entry = CodeOfFolder["entries"][number];
 
@@ -48,14 +51,20 @@ export function codeOfFolder(
     entries: children.map((child): Entry => {
       const { id, path, type, files, symbols } = folderNode(dir, child);
       const { places, most } = uses.get(id) ?? { places: [], most: [] };
+      const at = (dir && dir + "/") + id,
+        // Without the one that stands for the file itself.
+        own = type === "file" ? graphStore.fileDeclarations(store, at) : null;
       return {
         id,
         path,
         type,
         files,
-        symbols,
+        symbols: own?.length ?? symbols,
+        ...(own && notWhole.has(graphStore.fileState(store, at)?.status ?? "")
+          ? { isPartly: true as const }
+          : {}),
         note: noteOf(store, path, type),
-        ...namesOf(store, (dir && dir + "/") + id, type, most),
+        ...namesOf(store, at, own, most),
         usedBy: places.slice(0, USERS).map((path) => ({ path })),
         usedByTotal: places.length,
       };
@@ -163,18 +172,17 @@ function placeFrom(entry: string, file: string) {
   return steps.slice(0, shared + 1).join("/");
 }
 
-/** The names an entry is known by outside; those of a file that nobody uses
- * are its own first ones. */
+/** The names an entry is known by outside; of one that nobody uses its own
+ * first ones. */
 function namesOf(
   store: SqliteGraphStore,
   entry: string,
-  type: Entry["type"],
+  /** What is declared in it, of a file. */
+  own: readonly FileDeclaration[] | null,
   files: readonly string[],
 ): Pick<Entry, "names" | "namesTotal"> {
-  const isFile = type === "file";
   const stem = entry.slice(entry.lastIndexOf("/") + 1).replace(/\.[^.]*$/, "");
-  const says = (name: string) =>
-    !/[/.]/.test(name) && !(isFile && name === stem);
+  const says = (name: string) => !/[/.]/.test(name) && !(own && name === stem);
   const used = new Map<string, number>();
   for (const file of files)
     for (const { name, file: from, links } of graphStore.usedDeclarations(
@@ -183,24 +191,37 @@ function namesOf(
     ))
       if (says(name) && !isIn(from, entry) && !isTestPath(from))
         used.set(name, (used.get(name) ?? 0) + links);
-  let names = [...used].sort(mostFirst).map(([name]) => name);
-  if (!names.length && isFile)
-    names = [
-      ...new Set(
-        graphStore
-          .fileDeclarations(store, entry)
-          .filter(
-            ({ name, identity, kind, scoped }) =>
-              identity === name && !scoped && kind !== "module" && says(name),
-          )
-          .sort(byPlace)
-          .map(({ name }) => name),
-      ),
-    ];
+  const firstOf = (all: readonly FileDeclaration[]) =>
+    all
+      .filter(
+        ({ name, identity, kind, scoped }) =>
+          identity === name && !scoped && kind !== "module" && says(name),
+      )
+      .toSorted(byPlace)
+      .map(({ name }) => name);
+  const names = new Set([...used].sort(mostFirst).map(([name]) => name));
+  if (!names.size && own) for (const name of firstOf(own)) names.add(name);
+  // Of a folder that nobody uses the first files are looked at.
+  if (!names.size && !own)
+    for (const file of firstFiles(store, entry)) {
+      for (const name of firstOf(graphStore.fileDeclarations(store, file)))
+        names.add(name);
+      if (names.size >= NAMES) break;
+    }
   return {
-    names: names.slice(0, NAMES),
-    namesTotal: isFile ? names.length : null,
+    names: [...names].slice(0, NAMES),
+    namesTotal: own ? names.size : null,
   };
+}
+function firstFiles(store: SqliteGraphStore, dir: string): string[] {
+  const rollup = graphStore.currentRollup(store);
+  const { prefix, end } = folderRange(dir);
+  return rollup.db
+    .prepare(
+      `SELECT path FROM ${filesOf(rollup)} WHERE path>=:prefix AND path<:end ORDER BY path LIMIT ${FILES}`,
+    )
+    .all({ prefix, end })
+    .map((row) => row.path as string);
 }
 
 /** The first sentence an entry says of itself: a file in the comment it
