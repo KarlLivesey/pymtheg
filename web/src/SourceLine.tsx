@@ -84,7 +84,7 @@ export function SourceLine({
                 <span className={faults ? "line-faults" : ""}>
                   {faults
                     ? counted(faults, "fault", "faults")
-                    : "No faults found"}
+                    : "Nothing wrong found"}
                 </span>
               )}
               {!!faults && !!looks && " · "}
@@ -183,12 +183,14 @@ function Signs({
   return (
     <>
       <span className="sr-only">
-        {counted(faults, "fault", "faults")}, {looks} worth a look
+        {faults || looks
+          ? `${counted(faults, "fault", "faults")}, ${looks} worth a look`
+          : "Nothing wrong found"}
       </span>
       {(!!faults || !looks) && (
         <span className={faults ? "line-faults" : ""} aria-hidden="true">
           {!!faults && <i className={`fault-sign fault ${old}`} />}
-          {faults || "No faults"}
+          {faults || "Nothing wrong"}
         </span>
       )}
       {!!looks && (
