@@ -29,7 +29,12 @@ function keepOutcome(path: string, outcome: Outcome) {
  * a newer overview's): a document changed since is refused, as an edit
  * begun from it would be.
  */
-export function usePlanFromDocument(path: string, revision: string) {
+export function usePlanFromDocument(
+  path: string,
+  revision: string,
+  /** Counts changes of the plan: somebody can start a version, or finish it. */
+  changes: number,
+) {
   const [state, setLocal] = useState<Outcome>(
     () => outcomes.get(path) ?? { phase: "idle" },
   );
@@ -64,7 +69,7 @@ export function usePlanFromDocument(path: string, revision: string) {
         if (!signal.aborted) setOpen(false);
       });
     return () => request.abort();
-  }, [path, revision]);
+  }, [path, revision, changes]);
   const plan = async () => {
     const submission = (submissions.get(path) ?? 0) + 1;
     submissions.set(path, submission);

@@ -441,6 +441,7 @@ export function ArchitectureViewDetail({
             editWaits ?? (stale ? "Wait until it is read again." : undefined)
           }
           past={past}
+          changes={planningChanges}
           onEdit={() =>
             editDocument(
               openedDocument.path,

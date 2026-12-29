@@ -83,7 +83,18 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .documents-mode > .architecture-back {
-    margin: var(--space-3) var(--space-4);
+    justify-self: start;
+    min-height: 36px;
+    margin: 0;
+    padding: 0 var(--space-4);
+    border-color: transparent;
+    background: none;
+    color: var(--action);
+    font-weight: 500;
+    outline-offset: -2px;
+  }
+  .documents-mode > .architecture-detail {
+    border: 0;
   }
 }
 @media (max-width: 700px) {

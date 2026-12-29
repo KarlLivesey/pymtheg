@@ -97,7 +97,11 @@ export function DocumentReader({
     if (fragment && !source) setNotice(showFragment(reader.current, fragment));
   }, [fragment, source, text]);
   return (
-    <section className="document-reader" aria-label="Retained document">
+    <section
+      className="document-reader"
+      aria-label="Retained document"
+      tabIndex={-1}
+    >
       <div className="document-reader-toolbar">
         {projectQuery.trim() && (
           <button

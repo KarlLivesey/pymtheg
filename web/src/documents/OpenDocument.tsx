@@ -22,6 +22,7 @@ export function OpenDocument({
   newest,
   editWaits,
   past,
+  changes,
   onEdit,
   onOpen,
 }: {
@@ -34,13 +35,15 @@ export function OpenDocument({
   editWaits: string | undefined;
   /** An earlier version of the plan is shown: nothing is planned from it. */
   past: boolean;
+  /** Counts changes of the plan. */
+  changes: number;
   onEdit: () => void;
   onOpen: (path: string, fragment?: string) => void;
 }) {
   const reads = markdownDocument(path);
   const [isSource, setSource] = useState(!reads);
   const isOwn = path.startsWith(".pymtheg");
-  const planning = usePlanFromDocument(path, revision);
+  const planning = usePlanFromDocument(path, revision, changes);
   const waits = useSavingWaits();
   const download = () => {
     const url = URL.createObjectURL(

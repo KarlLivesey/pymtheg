@@ -330,9 +330,10 @@ export function ArchitectureViewBrowser({
         <button
           className="button secondary architecture-back"
           ref={back}
+          aria-label="Back to documents"
           onClick={returnToList}
         >
-          ← Back to documents
+          ← Documents
         </button>
       )}
       {children}

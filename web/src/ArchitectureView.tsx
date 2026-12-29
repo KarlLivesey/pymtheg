@@ -1364,7 +1364,10 @@ export function ArchitectureView({
                             failed,
                           )
                         }
-                        onList={closeSelection}
+                        onList={() => {
+                          returning.current = true;
+                          closeSelection();
+                        }}
                       />
                     )
                   }
