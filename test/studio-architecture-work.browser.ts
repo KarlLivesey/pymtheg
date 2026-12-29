@@ -336,7 +336,9 @@ try {
   });
   await write("Change owner", "owner", "Fifth");
   await page.getByRole("button", { name: "Change status" }).click();
-  await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
+  await page
+    .getByRole("menuitemradio", { name: "accepted", exact: true })
+    .click();
   pressed.release();
   await expect(
     page.getByText("The record was changed elsewhere since."),
@@ -354,7 +356,9 @@ try {
   });
   await write("Change title", "title", "Words that are refused");
   await page.getByRole("button", { name: "Change status" }).click();
-  await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
+  await page
+    .getByRole("menuitemradio", { name: "accepted", exact: true })
+    .click();
   accepted.release();
   await expect(
     page.getByText(
@@ -500,7 +504,9 @@ try {
   await expect(twice.getByRole("alert")).toContainText("already");
   await twice.getByRole("button", { name: "Add nothing" }).click();
   await page.getByRole("button", { name: "Change status" }).click();
-  await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
+  await page
+    .getByRole("menuitemradio", { name: "accepted", exact: true })
+    .click();
   await told(/^Changed the status of /);
   // One that came back as a draft says what it settles before it is saved. Save is
   // pressed before the server has said which record is meant: it waits for the

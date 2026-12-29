@@ -49,8 +49,8 @@
 .sheet section > button[aria-pressed="true"] {
   background: var(--selection);
 }
-.sheet section > button[aria-pressed="true"]::after {
-  content: " ✓" / "";
+.sheet .tick-sign {
+  margin-left: var(--space-2);
 }
 .sheet section > button:is(:disabled, [aria-disabled="true"]) {
   color: var(--ink-2);

@@ -41,7 +41,6 @@ export function ArchitectureViewOverview({
 }) {
   const kinds = summary?.kinds ?? {};
   const planningKinds = summary?.planningKinds ?? {};
-  const planningCount = Object.values(planningKinds).reduce((a, b) => a + b, 0);
   const sections = summary?.headings ?? { total: 0, first: [] };
   // Contracts are the design's own functions and types; planning records of
   // those kinds (planned code) are counted with the planning overview.
@@ -50,15 +49,8 @@ export function ArchitectureViewOverview({
   const hasContracts = !!contracts("function") || !!contracts("type");
   return (
     <div className="architecture-overview">
-      {planningCount > 0 && (
-        <section aria-label="Planning overview">
-          {planningCount} planning {planningCount === 1 ? "record" : "records"}{" "}
-          alongside {designDocumentCount} design{" "}
-          {designDocumentCount === 1 ? "document" : "documents"}.
-        </section>
-      )}
       <details id={designCounts} className="architecture-import-scope">
-        <summary>Design counts and imported sections</summary>
+        <summary>Counts and imported sections</summary>
         {hasContracts && (
           <div className="architecture-summary">
             <span>

@@ -92,7 +92,7 @@ try {
   await page.getByLabel("Search architecture").fill("notes");
   await expect(rows.locator("strong").first()).toHaveText("Notes");
   await page.getByRole("button", { name: "Clear filters" }).click();
-  const counts = page.getByText("Design counts and imported sections");
+  const counts = page.getByText("Counts and imported sections");
   await counts.click();
   // Imported sections are links; "Add planning record" is in the plan: here no
   // action stands out.

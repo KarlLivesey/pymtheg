@@ -57,7 +57,9 @@ try {
     designs.getByRole("button", { name: "It still fits" }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Change status" }).click();
-  await page.getByRole("menuitem", { name: "superseded", exact: true }).click();
+  await page
+    .getByRole("menuitemradio", { name: "superseded", exact: true })
+    .click();
   await expect(page.getByText(/^Changed the status of R1/)).toBeVisible();
   const kept = await queries.architectureOverview(app.service.architecture);
   const historical = (

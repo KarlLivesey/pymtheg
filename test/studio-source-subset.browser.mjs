@@ -62,7 +62,9 @@ try {
   await page.getByRole("button", { name: "Take off: supports b" }).click();
   await expect(page.getByText(/^Took off what P supports/)).toBeVisible();
   await page.getByRole("button", { name: "Change status" }).click();
-  await page.getByRole("menuitem", { name: "superseded", exact: true }).click();
+  await page
+    .getByRole("menuitemradio", { name: "superseded", exact: true })
+    .click();
   await expect(page.getByText(/^Changed the status of P/)).toBeVisible();
   const current = await queries.architectureOverview(app.service.architecture),
     record = await queries.architectureRecord(
