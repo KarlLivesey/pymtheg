@@ -134,6 +134,9 @@ export function answerPlan(
     };
     const { standing, architecture } = plan;
     keepRequestSnapshot(root, standing.store);
+    // Before anything is judged: that reads the index, which may not be one yet.
+    if (asked.what === "folder" && asked.ask.early)
+      return storeActiveRevisionId(standing.store) ? unknownPlaces : null;
     return withStanding(standing, signal, async () => {
       const source = { architecture, sources: service.sources, standing };
       if (asked.what === "elsewhere") {
@@ -156,7 +159,6 @@ export function answerPlan(
       if (asked.what === "list") return planList(source, asked.ask, signal);
       if (asked.what === "folder") {
         if (!storeActiveRevisionId(standing.store)) return null;
-        if (asked.ask.early) return unknownPlaces;
         await checkStanding(standing, true);
         await orderStanding(standing, signal);
         return planOfFolder(standing, asked.ask, signal);

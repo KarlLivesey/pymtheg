@@ -1262,13 +1262,21 @@ test("the code graph shows a folder's children with their links counted, a file'
     );
     // Without its index a Studio that is open knows no more than one that is
     // started then: not which records have code.
-    for (const end of ["", "-wal", "-shm"])
-      await rm(storagePath(dir, "graph") + end, { force: true });
-    const gone = await get("folder-page?dir=");
-    assert.deepEqual(
-      [gone.early, gone.total, gone.records.total, gone.noCode],
-      [true, 0, 0, null],
-    );
+    const withoutIndex = async () => {
+      for (const end of ["", "-wal", "-shm"])
+        await rm(storagePath(dir, "graph") + end, { force: true });
+      const gone = await get("folder-page?dir=");
+      return [gone.early, gone.total, gone.records.total, gone.noCode];
+    };
+    assert.deepEqual(await withoutIndex(), [true, 0, 0, null]);
+    // What was read of one index does not go with another made anew.
+    const madeAnew = async () => {
+      await executeGraph({ command: "index", root: dir });
+      return (await get("folder?dir=service")).snapshot;
+    };
+    const earlier = await madeAnew();
+    await withoutIndex();
+    assert.notEqual(await madeAnew(), earlier);
     // Also the very first two: the second goes into the version that the first
     // began.
     await app.close();

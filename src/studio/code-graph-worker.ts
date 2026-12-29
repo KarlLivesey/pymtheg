@@ -50,6 +50,8 @@ interface WorkerState {
   store: SqliteGraphStore | null;
   /** Which file that is: an index can be removed and made anew. */
   opened: string | null;
+  /** How many files that were: another counts its versions from the start. */
+  files: number;
   version: number | null;
   answers: Map<string, Answer>;
   locations: FocusLocations;
@@ -60,6 +62,7 @@ const state: WorkerState = {
   root: (workerData as { root: string }).root,
   store: null,
   opened: null,
+  files: 0,
   version: null,
   answers: new Map(),
   locations: new Map(),
@@ -143,6 +146,7 @@ function answer(
     state.store = null;
     state.version = null;
   }
+  if (state.opened !== there) state.files++;
   state.opened = there;
   try {
     state.store ??= openGraph(state.root);
@@ -222,7 +226,7 @@ function folderAnswer(
     return { ...value, snapshot: null };
   if (links) page.links = links;
   if (!cached) remember(state, key, page);
-  return { ...value, snapshot: `${threadId}:${version}` };
+  return { ...value, snapshot: `${threadId}:${state.files}:${version}` };
 }
 
 function answerForVersion(
