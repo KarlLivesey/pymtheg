@@ -135,6 +135,13 @@ interface SavedEditor {
   isCaretKept: boolean;
 }
 const historyCache = new Map<string, SavedEditor>();
+/** For a new state: what the old one had. Only these two are held on to; with
+ * the state itself each visit to a file would keep all those before it. */
+function asItWas(state: EditorState) {
+  const past = state.field(historyField),
+    said = state.field(saidField);
+  return [historyField.init(() => past), saidField.init(() => said)];
+}
 export type EditorActions = {
   find: () => void;
   goToLine: () => void;
@@ -507,11 +514,7 @@ export function Editor(props: {
         ? {
             doc,
             selection: old.selection,
-            extensions: [
-              historyField.init(() => old.field(historyField)),
-              saidField.init(() => old.field(saidField)),
-              config.extensions,
-            ],
+            extensions: [asItWas(old), config.extensions],
           }
         : config,
     );
