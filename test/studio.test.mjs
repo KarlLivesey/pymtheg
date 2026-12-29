@@ -16,6 +16,11 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
+import {
+  closeCodeGraph,
+  codeGraphJobs,
+  readCodeGraph,
+} from "../dist/studio/code-graph-jobs.js";
 import { commandFor, whyNotKnown } from "../dist/shared/not-known-words.js";
 import { DatabaseSync } from "node:sqlite";
 import { mergeRun } from "../dist/studio/state.js";
@@ -1146,6 +1151,14 @@ test("the code graph shows a folder's children with their links counted, a file'
     assert.equal((await undo(null))[0], 409);
     await move("a");
     assert.equal((await undo(added.entry))[0], 200);
+    // A page that asks while Studio closes begins no reader that nobody ends.
+    const reader = codeGraphJobs(dir);
+    await closeCodeGraph(reader);
+    await assert.rejects(
+      readCodeGraph(reader, { op: "status" }, new AbortController().signal),
+      { status: 503, message: "Studio is closing" },
+    );
+    assert.equal(reader.worker, null);
   } finally {
     await app?.close();
     if (fresh) await rm(fresh, { recursive: true, force: true });
