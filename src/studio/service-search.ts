@@ -381,6 +381,29 @@ export async function namedRecords(
   return { items, more: false };
 }
 
+/** The title of each document that has one, by its path: its first heading.
+ * Nothing but the headings that are kept already is read. */
+export async function documentTitles(
+  access: ArchitectureAccess,
+  revision: string,
+  signal: AbortSignal,
+): Promise<{ titles: Record<string, string> }> {
+  const titles: Record<string, string> = {};
+  const read = await revisionView(access, revision);
+  if (!read) return { titles };
+  const { view } = read;
+  const rest = pauses(signal);
+  for (const { kind, document, name } of view.residentEntities?.() ??
+    view.entities()) {
+    const pause = rest();
+    if (pause) await pause;
+    if (kind === "heading" && !Object.hasOwn(titles, document))
+      titles[document] = name.slice(0, longestTitle);
+  }
+  return { titles };
+}
+const longestTitle = 300;
+
 /** The name the document reader gives a heading (DocumentReader.tsx). */
 const slugOf = (title: string) =>
   title

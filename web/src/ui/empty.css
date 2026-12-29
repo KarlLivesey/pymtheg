@@ -31,9 +31,6 @@
 .plan-versions {
   --empty-lower: -8px;
 }
-.documents-mode {
-  --empty-lower: -12px;
-}
 .no-designs {
   flex: 1;
   min-height: 0;

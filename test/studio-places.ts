@@ -25,7 +25,8 @@ export async function openHistory(page: Page) {
 }
 export async function openImport(page: Page) {
   await press(page, "link", "Documents");
-  await press(page, "button", "Import documents");
+  await press(page, "button", "More");
+  await press(page, "menuitem", "Import documents");
 }
 /** One of the actions on the text of a design. */
 export async function editText(page: Page, action: string) {

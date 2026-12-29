@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import type { ComponentProps } from "react";
 import { NoDocuments } from "./ArchitectureViewOverview";
 import { Button } from "./ui/Button";
 import { Empty } from "./ui/Empty";
@@ -13,6 +12,11 @@ import type { ArchitectureIndex } from "../../src/architecture/schema";
 import { useDocumentSearch } from "./useDocumentSearch";
 import { useRecordNavigation } from "./useRecordNavigation";
 import { Slot } from "./Slots";
+import { documentsNamed, documentsOf, listed } from "./documents/documents-of";
+import { DocumentRows, type DocumentRow } from "./documents/DocumentRows";
+import { useRead } from "./home/useRead";
+import { WhileUnread } from "./StudioAway";
+import type { ComponentProps } from "react";
 
 /** A record's state as the plan's list shows it, at the head revision; an
  * earlier revision shows the status it stored. What was read for another
@@ -48,14 +52,9 @@ export function useShownState(
   return read && read.id === id ? read.state : undefined;
 }
 
-/** "26 of 40" for the eye, the whole sentence for the ear. */
-const Count = (said: { shown: number; total: number; what: string }) => (
-  <>
-    <span className="sr-only">Showing </span>
-    {said.shown} of {said.total}
-    <span className="sr-only"> {said.what}</span>
-  </>
-);
+const noTitles: Record<string, string> = {};
+/** Where Pymtheg's own files stand in the list. */
+export const ownFiles = "own-files";
 
 /** Filters and lists the documents, beside the one that is open. */
 export function ArchitectureViewBrowser({
@@ -63,10 +62,9 @@ export function ArchitectureViewBrowser({
   wentBack,
   onBack,
   index,
+  past,
   query,
   setQuery,
-  pathsOnly,
-  setPathsOnly,
   clearFilters,
   visibleCount,
   setVisibleCount,
@@ -76,15 +74,16 @@ export function ArchitectureViewBrowser({
   setWorkspaceFileLimit,
   openDocument,
   offers,
+  end,
   children,
 }: {
   /** The import, for where there is none yet; none where a form is open. */
   offers: ComponentProps<typeof NoDocuments> | false;
   index: ArchitectureIndex;
+  /** It is an earlier version of the plan. */
+  past: boolean;
   query: string;
   setQuery: (query: string) => void;
-  pathsOnly: boolean;
-  setPathsOnly: (enabled: boolean) => void;
   selected: string | undefined;
   onBack: () => void;
   /** The browser went back from one: the focus goes to its row. */
@@ -98,62 +97,87 @@ export function ArchitectureViewBrowser({
   workspaceFileLimit: number;
   setWorkspaceFileLimit: React.Dispatch<React.SetStateAction<number>>;
   openDocument: (path: string) => Promise<void>;
+  /** What stands at the end of the list. */
+  end: React.ReactNode;
   /** The open document. */
   children: React.ReactNode;
 }) {
-  const documentResults = useDocumentSearch(
-    index.id,
-    pathsOnly ? "" : query,
-    visibleCount,
-  );
+  // What was read stays while the plan moves on, and is never that of another
+  // version that was chosen.
+  const of = past ? index.id : "current";
+  const documentResults = useDocumentSearch(index.id, of, query, visibleCount);
   const { page: documentPage } = documentResults;
   const { error, pending, retry, setSubmittedKey } = documentResults;
+  const read = useRead<{ titles: Record<string, string> }>(
+    `architecture/document-titles?revision=${encodeURIComponent(index.id)}`,
+    index.id,
+    of,
+  );
+  // Without the titles the file names stand for them, but not at first: they
+  // would change under the reader's eyes.
+  const titles = read.value?.titles ?? (read.error ? noTitles : null);
+  const { workspaceFiles, documents, counts } = useMemo(() => {
+    const workspaceFiles: string[] = [];
+    const paths: string[] = [];
+    const planning = new Set(planningDocuments);
+    for (const { path } of index.documents)
+      if (path.startsWith(".pymtheg") || planning.has(path))
+        workspaceFiles.push(path);
+      else paths.push(path);
+    const documents = documentsOf(paths, titles ?? noTitles);
+    const counts = new Map<string, number>();
+    for (const { folder } of documents)
+      counts.set(folder, (counts.get(folder) ?? 0) + 1);
+    return { workspaceFiles, documents, counts };
+  }, [index.documents, planningDocuments, titles]);
+  const searching = !!query.trim();
+  // What a title or a path says is known here, and stands first; what the
+  // texts say comes after it.
+  const { rows, named } = useMemo((): {
+    rows: DocumentRow[];
+    named: number;
+  } => {
+    if (!searching) return { rows: documents, named: 0 };
+    const named = documentsNamed(documents, query);
+    const known = new Set(named.map(({ path }) => path));
+    const byPath = new Map(documents.map((one) => [one.path, one]));
+    return {
+      named: named.length,
+      rows: [
+        ...named,
+        ...(documentPage?.matches ?? []).flatMap(({ path, snippet }) => {
+          if (known.has(path)) return [];
+          // Pymtheg's own files are looked through as well.
+          return [{ ...(byPath.get(path) ?? listed(path, noTitles)), snippet }];
+        }),
+      ],
+    };
+  }, [documents, query, searching, documentPage]);
+  /** Nothing can be said yet of what is there: a key waits for the rows. */
+  const isAwaited =
+    !titles || (searching && !named && !documentPage && pending);
   const { back, search, results, navigate, remember, returnToList } =
     useRecordNavigation(
       selected,
       onBack,
-      query ? documentResults : undefined,
+      { ...documentResults, isAwaited },
       wentBack,
     );
-  // Keep paths in index order
-  // and look up sizes once per match instead of scanning for each result.
-  const { workspaceFiles, documents, sizes } = useMemo(() => {
-    const workspaceFiles: string[] = [];
-    const documents: string[] = [];
-    const sizes = new Map<string, number>();
-    const planning = new Set(planningDocuments);
-    for (const { path, bytes } of index.documents) {
-      sizes.set(path, bytes);
-      if (path.startsWith(".pymtheg") || planning.has(path))
-        workspaceFiles.push(path);
-      else documents.push(path);
-    }
-    return { workspaceFiles, documents, sizes };
-  }, [index.documents, planningDocuments]);
-  const searching = !pathsOnly && !!query.trim();
-  // Path filters and whitespace-only queries use the revision's directory.
-  const paths = useMemo(() => {
-    if (!query || searching) return documents;
-    const needle = query.toLowerCase();
-    return documents.filter((path) => path.toLowerCase().includes(needle));
-  }, [documents, query, searching]);
-  const visibleDocuments = searching
-    ? (documentPage?.matches.slice(0, visibleCount) ?? [])
-    : paths.slice(0, visibleCount).map((path) => ({ path, snippet: "" }));
-  const documentCount = searching ? documentPage?.total : paths.length;
+  const visibleDocuments = titles ? rows.slice(0, visibleCount) : [];
+  const isWhole = !searching || documentPage?.nextOffset === null;
+  const documentCount = isWhole
+    ? rows.length
+    : Math.max(rows.length, documentPage?.total ?? 0);
+  // Where the texts cannot be searched, the titles are all there.
   const moreAvailable =
-    !error &&
-    (searching
-      ? documentPage && documentPage.nextOffset !== null
-      : paths.length > visibleCount);
+    rows.length > visibleCount || (!error && !isWhole && !!documentPage);
   const hasNoMatch =
-    !!query && documentCount === 0 && !pending && !error && !moreAvailable;
-  const isNone = !documents.length || hasNoMatch;
+    searching && !rows.length && !pending && !error && !!documentPage;
   return (
     <div
       className="architecture-browser documents-mode"
-      // Without any there is none to choose, nor a place to show it in.
-      data-none={isNone && selected === undefined ? "" : undefined}
+      // What is open stands beside the list; nothing does before.
+      data-alone={selected === undefined ? "" : undefined}
     >
       <div className="architecture-list">
         {documents.length > 0 && (
@@ -168,26 +192,14 @@ export function ArchitectureViewBrowser({
               onKeyDown={navigate}
               onBlur={() => setSubmittedKey(null)}
               aria-label="Search architecture"
-              placeholder={
-                pathsOnly
-                  ? "Filter document paths…"
-                  : "Search paths and contents…"
-              }
+              placeholder="Filter  /"
               value={query}
               onChange={(e) => {
-                if (!pathsOnly) documentResults.delaySearch();
+                documentResults.delaySearch();
                 setQuery(e.target.value);
               }}
             />
-            <label className="compare-toggle">
-              <input
-                type="checkbox"
-                checked={pathsOnly}
-                onChange={(e) => setPathsOnly(e.target.checked)}
-              />
-              Paths only
-            </label>
-            {(query || pathsOnly) && (
+            {searching && !hasNoMatch && (
               <button
                 className="text-link"
                 onClick={() => {
@@ -199,18 +211,19 @@ export function ArchitectureViewBrowser({
               </button>
             )}
             <p className="muted count" role="status">
-              {documentCount !== undefined &&
-                (query && documentCount === 0 ? (
-                  "No matching documents."
-                ) : (
-                  <Count
-                    shown={visibleDocuments.length}
-                    total={documentCount}
-                    what={documentCount === 1 ? "document" : "documents"}
-                  />
-                ))}
+              {hasNoMatch ? (
+                // The page says it.
+                <span className="sr-only">No matching documents.</span>
+              ) : (
+                (!searching || !!documentPage || rows.length > 0) &&
+                `${
+                  titles && visibleDocuments.length < documentCount
+                    ? `${visibleDocuments.length.toLocaleString("en")} of `
+                    : ""
+                }${documentCount.toLocaleString("en")} ${documentCount === 1 ? "document" : "documents"}`
+              )}
               {pending &&
-                (documentPage ? " · Loading more…" : "Searching documents…")}
+                (documentPage ? " · Loading more…" : " · Searching the texts…")}
             </p>
           </Slot>
         )}
@@ -218,11 +231,7 @@ export function ArchitectureViewBrowser({
           ? offers && <NoDocuments {...offers} />
           : hasNoMatch && (
               <Empty title={`Nothing matches “${query.trim()}”`}>
-                <p>
-                  {pathsOnly
-                    ? "Only the paths were looked through."
-                    : "Paths and texts were looked through."}
-                </p>
+                <p>Titles, paths and texts were looked through.</p>
                 <Button
                   look="primary"
                   onClick={() => {
@@ -241,35 +250,17 @@ export function ArchitectureViewBrowser({
           role="list"
           aria-label="Documents"
         >
-          {visibleDocuments.map((d) => (
-            <li key={d.path}>
-              <button
-                className="architecture-row"
-                aria-current={selected === d.path ? "true" : undefined}
-                onClick={(event) => {
-                  remember(event.currentTarget);
-                  void openDocument(d.path);
-                }}
-              >
-                <strong>
-                  {d.path}
-                  {localDocuments.has(d.path) && (
-                    <span
-                      className="badge local-marker"
-                      title="From a private source: kept on this machine, never committed or exported"
-                    >
-                      local
-                    </span>
-                  )}
-                </strong>
-                {d.snippet && <span>{d.snippet}</span>}
-                <small>
-                  {(sizes.get(d.path) ?? 0).toLocaleString()} bytes · retained
-                  in full
-                </small>
-              </button>
-            </li>
-          ))}
+          <DocumentRows
+            rows={visibleDocuments}
+            isFound={searching}
+            counts={counts}
+            selected={selected}
+            local={localDocuments}
+            onOpen={(path, row) => {
+              remember(row);
+              void openDocument(path);
+            }}
+          />
         </ul>
         {error && (
           <ReadStatus
@@ -291,45 +282,49 @@ export function ArchitectureViewBrowser({
         )}
         {moreAvailable && (
           <button
-            className="button secondary"
+            className="button secondary documents-more"
             disabled={pending}
             onClick={() => setVisibleCount((n) => n + 100)}
           >
             {pending ? "Loading matches…" : "Show more documents"}
           </button>
         )}
-        <AttachmentsPanel revision={index.id} />
-        {workspaceFiles.length > 0 && (
-          <details>
-            <summary>Workspace data files ({workspaceFiles.length})</summary>
-            <section aria-label="Workspace data files">
-              <p>
-                Planning records and import metadata are kept here. These files
-                are also included in workspace exports.
-              </p>
-              {workspaceFiles.slice(0, workspaceFileLimit).map((path) => (
-                <button
-                  key={path}
-                  className="button secondary workspace-file-row"
-                  onClick={(event) => {
-                    remember(event.currentTarget);
-                    void openDocument(path);
-                  }}
-                >
-                  {path}
-                </button>
-              ))}
-              {workspaceFileLimit < workspaceFiles.length && (
-                <button
-                  className="button secondary"
-                  onClick={() => setWorkspaceFileLimit((n) => n + 100)}
-                >
-                  Show more workspace files
-                </button>
-              )}
-            </section>
-          </details>
-        )}
+        {!titles && <WhileUnread />}
+        <div className="documents-end">
+          <AttachmentsPanel revision={index.id} />
+          {workspaceFiles.length > 0 && (
+            <details id={ownFiles}>
+              <summary>Pymtheg’s own files ({workspaceFiles.length})</summary>
+              <section aria-label="Pymtheg’s own files">
+                <p>
+                  Planning records and import metadata are kept here. These
+                  files are also included in workspace exports.
+                </p>
+                {workspaceFiles.slice(0, workspaceFileLimit).map((path) => (
+                  <button
+                    key={path}
+                    className="button secondary workspace-file-row"
+                    onClick={(event) => {
+                      remember(event.currentTarget);
+                      void openDocument(path);
+                    }}
+                  >
+                    {path}
+                  </button>
+                ))}
+                {workspaceFileLimit < workspaceFiles.length && (
+                  <button
+                    className="button secondary"
+                    onClick={() => setWorkspaceFileLimit((n) => n + 100)}
+                  >
+                    Show more workspace files
+                  </button>
+                )}
+              </section>
+            </details>
+          )}
+          {end}
+        </div>
       </div>
       {selected !== undefined && (
         <button
