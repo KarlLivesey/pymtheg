@@ -1,5 +1,43 @@
 # Changes
 
+## 0.9.39
+
+This version fixes several cases where `pymtheg check` said a condition always held even though it could fail. In Studio, you can rename what a step keeps, change what it calls, and see a folder's code beside the records it is linked to.
+
+Upgrading from 0.9.38 does not change your planning database, and your code is not indexed again.
+
+### Please note
+
+- A design that passed `pymtheg check` before may now fail. The check may find a condition that can fail (exit 1), or say it cannot prove that it holds (exit 2) (#2971).
+- Earlier versions could rely on an earlier value after a name was used again, or miss a change made on only one path. They could also miss a bad call, a list position that no longer exists or a division by zero when a `while` condition was tested again (#2971).
+- `pymtheg check` now checks what calls require, and whether expressions can be evaluated, inside `parallel`, `parallel for` and each arm of `select` (#2971).
+- After a block ended, `pymtheg verify` could still use a local value named `approved` where the design meant the outcome `approved`. It could then pass a flow whose assertion fails (#2971).
+- If your file declares or imports `type Decision = approved | declined | later(Nat);`, you can no longer call a value `approved` or `declined`. `check` reports N001. Give the value another name. You can still use `later`, because that outcome takes a value (#2971).
+
+### What's new
+
+- Open a step to rename what it keeps. Every step that uses it changes with it, and one Undo takes it back. A call can also start to keep its result, or stop if nothing uses it (#2970).
+- Choose "What is called" to change a call. Studio keeps what you gave each input with the same name if it still fits, and leaves the other inputs as open questions (#2970).
+- A step no longer suggests a resource you have already handed over. It can still suggest a borrowed one when the call only needs to borrow it (#2970).
+- In a flow, Trace uses the words you see in Steps and adds what happened, such as which branch ran. Agents can read that sentence in `says` on trace steps (#2970).
+- In Code, a folder now shows how many plan records link to its code and how many differ from it. Its rows show linked records, a comment or names from the code, and where it is used (#2972).
+- On a wide screen, choose a row to see its records, what uses it and what it uses. On a narrow screen, a tap opens the folder or file (#2972).
+- "Look at them" shows how the code differs from the plan, and offers changes to the plan where it can (#2972).
+- At the top of the project, "No code yet" counts unfinished records in the open version that have no linked code (#2972).
+
+### Where things are in Code
+
+- The drawing is under "More", then "Draw it". On a phone, "Plan something here" is there too (#2972).
+- Folders with more than 80 entries show the largest first. You can sort by name and show more rows (#2972).
+
+### Fixes
+
+- When a list is known to be empty, `check` no longer reports a problem with a call or list access inside `all` or `any`, which never runs (#2971).
+- A folder says how many of its files could not be read in full, and a file's row says so if it has no linked records (#2972).
+- "Add a step" and the choices for resources say in plain words what each one does (#2970).
+- On a narrow screen, Back from Results returns to the Steps you had open (#2970).
+- In JSON reports, the new N001 finding has the kind `covers-outcome` (#2971).
+
 ## 0.9.38
 
 A flow in Studio now reads as numbered sentences. And if you drop a record from the open version, unfinished work that depends on it says so.
