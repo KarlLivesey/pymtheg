@@ -148,7 +148,7 @@ function stopsAt({ name, statement }: AboutOf<"stops-at">): Said {
 }
 
 /** "a Nat", "an Int". */
-const one = (type: string) =>
+export const one = (type: string) =>
   `${/^([AEIO]|U(?!ni|s))/.test(type) ? "an" : "a"} ${type}`;
 
 /** "a, b or c". */

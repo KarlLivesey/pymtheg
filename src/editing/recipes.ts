@@ -125,7 +125,7 @@ export const recipes = [
   {
     id: "blank",
     title: "Blank design",
-    description: "Add parts with friendly forms and Blocks, or write in Text.",
+    description: "Add parts with friendly forms and Steps, or write in Text.",
     filename: sourceFileName("my-design"),
     concepts: [
       [

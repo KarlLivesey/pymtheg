@@ -8,7 +8,13 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding, editAs } from "./studio-places.ts";
+import {
+  changeOf,
+  editAs,
+  finding,
+  openStep,
+  stepsOf,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-inputs-"));
 const source = `// Keep this decision visible until the user chooses.
@@ -30,9 +36,9 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("Choose amount");
   await page.getByLabel("Check as I edit").uncheck();
-  await editAs(page, "Blocks");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
-  const actions = blocks.locator(".visual-component-actions");
+  await editAs(page, "Steps");
+  const blocks = stepsOf(page);
+  const actions = await changeOf(blocks, "main");
   const inputAction = await actions
     .getByRole("button", { name: "Edit inputs and output", exact: true })
     .boundingBox();
@@ -46,6 +52,7 @@ try {
         inputAction.y + inputAction.height + 4 <= cancelAction.y),
     "Component action labels need visible separation",
   );
+  await openStep(blocks, /^1Call/);
   await expect(blocks.getByLabel("amount", { exact: true })).toHaveValue("");
   await expect(blocks.getByLabel("amount", { exact: true })).toHaveAttribute(
     "placeholder",

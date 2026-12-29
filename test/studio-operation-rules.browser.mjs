@@ -10,7 +10,14 @@ import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import * as studio from "../dist/studio/service.js";
-import { finding, editAs } from "./studio-places.ts";
+import {
+  editAs,
+  finding,
+  openStep,
+  showResults,
+  stepsAreRead,
+  stepsOf,
+} from "./studio-places.ts";
 
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-operation-rules-ui-"));
@@ -35,7 +42,7 @@ async function open() {
 try {
   await writeFile(join(root, "main.pym"), source);
   let page = await open();
-  await editAs(page, "Blocks");
+  await editAs(page, "Steps");
   await page
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();
@@ -165,6 +172,7 @@ try {
     .getByRole("button", { name: "Add to editor and check", exact: true })
     .click();
   await expect(finding(page, "C004")).toBeVisible();
+  await showResults(stepsOf(page));
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   const replay = page
     .locator(".evidence-card details")
@@ -180,16 +188,15 @@ try {
     "Condition violated",
   );
   await page.getByRole("button", { name: "Findings", exact: true }).click();
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
+  const blocks = stepsOf(page);
+  await openStep(blocks, "Call");
   await blocks.getByLabel("amount", { exact: true }).fill("1");
   await blocks.getByLabel("amount", { exact: true }).press("Enter");
-  await expect(blocks.getByRole("status")).toContainText(
-    "Blocks match the current source",
-  );
+  await stepsAreRead(blocks);
   await expect(finding(page, "C004")).toHaveCount(0);
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   console.log(
-    "Operation rules survive restart, expose assumed guarantees, produce a real precondition finding and clear it after a Blocks edit; source stays unsaved.",
+    "Operation rules survive restart, expose assumed guarantees, produce a real precondition finding and clear it after an edit in Steps; source stays unsaved.",
   );
 } finally {
   await context?.close();

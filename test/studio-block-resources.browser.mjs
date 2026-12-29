@@ -8,12 +8,18 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding, editAs } from "./studio-places.ts";
+import {
+  changeOf,
+  editAs,
+  finding,
+  openStep,
+  stepsOf,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-resource-blocks-"));
 const original =
   (await readFile("examples/mvp/files-fixed.pym", "utf8")) +
-  "\nflow createFile() -> Unit effects(state.File) { return unit; }\n";
+  '\nflow createFile() -> Unit effects(state.File) { unknown "Which file?"; return unit; }\n';
 let app, browser;
 try {
   await writeFile(join(root, "files.pym"), original);
@@ -30,8 +36,8 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("flow process");
   await page.getByLabel("Check as I edit").uncheck();
-  await editAs(page, "Blocks");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
+  await editAs(page, "Steps");
+  const blocks = stepsOf(page);
   await blocks
     .locator(".visual-definition")
     .filter({ hasText: "File" })
@@ -41,13 +47,14 @@ try {
   const lifecycle = blocks.getByLabel("File lifecycle", { exact: true });
   await expect(lifecycle).toContainText("Starts in Open");
   await expect(lifecycle).toContainText("Closed · cleanup complete");
-  const cancellation = blocks.getByRole("region", {
+  const cancellation = blocks.getByRole("group", {
     name: "If cancelled",
     exact: true,
   });
   const destination = cancellation.getByLabel("Destination state", {
     exact: true,
   });
+  await openStep(cancellation, "becomes");
   await expect(destination).toHaveValue("Closed");
   await destination.focus();
   await destination.press("Home");
@@ -58,6 +65,7 @@ try {
     "on cancel { transition f -> Open;",
   );
   await blocks.getByRole("button", { name: "Undo", exact: true }).click();
+  await openStep(cancellation, "becomes");
   await expect(
     cancellation.getByLabel("Destination state", { exact: true }),
   ).toHaveValue("Closed");
@@ -67,8 +75,8 @@ try {
     name: "createFile",
     exact: true,
   });
-  const steps = createdFlow.getByRole("region", { name: "Steps", exact: true });
-  await steps.getByText("Add a step", { exact: true }).click();
+  const steps = createdFlow.getByRole("group", { name: "Steps", exact: true });
+  await steps.getByText("Add a step at the end", { exact: true }).click();
   console.log(
     "Creation controls",
     await steps.locator(".visual-add").evaluate((el) => ({
@@ -92,12 +100,16 @@ try {
     .click();
   console.log("Created source", await page.locator(".cm-content").innerText());
   await expect(
-    steps.getByRole("article", {
-      name: "Create File · ownedFile",
-      exact: true,
-    }),
+    steps.locator(".step-row", { hasText: "Create a File as ownedFile" }),
   ).toBeVisible();
   console.log("Created resource block is ready");
+  // At a question that stands before it, the file is not there to be changed.
+  await openStep(steps, "Which file?");
+  const before = steps.getByRole("group", { name: "Decide it" });
+  await expect(before.getByLabel("Resource to create")).toBeVisible();
+  await expect(before.getByLabel("Resource to change")).toHaveCount(0);
+  await steps.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(steps.locator(".step-row").first()).toContainText("ownedFile");
   await steps
     .getByLabel("Resource to change", { exact: true })
     .selectOption("ownedFile");
@@ -107,43 +119,33 @@ try {
     .getByRole("button", { name: "Add state change", exact: true })
     .click();
   await expect(
-    steps.getByRole("article", {
-      name: "Change ownedFile to Closed",
-      exact: true,
-    }),
+    steps.locator(".step-row", { hasText: "ownedFile becomes Closed" }),
   ).toBeVisible();
   console.log("Normal cleanup block is ready");
-  await createdFlow
+  await (await changeOf(blocks, "createFile"))
     .getByRole("button", { name: "Add cancellation steps", exact: true })
     .click();
   console.log("Added cancellation section");
-  const cleanup = createdFlow.getByRole("region", {
+  const cleanup = createdFlow.getByRole("group", {
     name: "If cancelled",
     exact: true,
   });
   await expect(
     cleanup.getByLabel("What still needs deciding?", { exact: true }),
   ).toHaveValue("How are resources settled if cancelled?");
-  await cleanup.getByText("Add a step", { exact: true }).click();
-  await cleanup
+  // Decided where it stands: the step takes the place of the question.
+  const instead = cleanup.getByRole("group", { name: "Decide it" });
+  await instead
     .getByLabel("Resource to change", { exact: true })
     .selectOption("ownedFile");
-  await cleanup.getByLabel("New state", { exact: true }).selectOption("Closed");
-  await cleanup
+  await instead.getByLabel("New state", { exact: true }).selectOption("Closed");
+  await instead
     .getByRole("button", { name: "Add state change", exact: true })
     .click();
   await expect(
-    cleanup.getByRole("article", {
-      name: "Change ownedFile to Closed",
-      exact: true,
-    }),
+    cleanup.locator(".step-row", { hasText: "ownedFile becomes Closed" }),
   ).toBeVisible();
-  await cleanup
-    .getByRole("button", { name: "Remove Open question", exact: true })
-    .click();
-  await expect(
-    cleanup.getByLabel("What still needs deciding?", { exact: true }),
-  ).toHaveCount(0);
+  await expect(cleanup.locator(".step-row")).toHaveCount(1);
   await expect(finding(page, "O004")).toHaveCount(0);
   await expect(finding(page, "O001")).toHaveCount(0);
   await expect(finding(page, "C001")).toHaveCount(0);

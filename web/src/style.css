@@ -245,10 +245,17 @@
   border-bottom: 0;
   container-type: inline-size;
 }
+/* The first word stands on the edge of what is under it. */
+.analysis-views .tab:first-child {
+  margin-left: var(--space-2);
+}
 /* Too narrow for all of it: closer together, and only the counts that call. */
 @container (max-width: 312px) {
   .analysis-views .tab {
     padding-inline: var(--space-1);
+  }
+  .analysis-views .tab:first-child {
+    margin-left: var(--space-3);
   }
   .analysis-views .tab::after {
     inset-inline: var(--space-1);
@@ -2575,50 +2582,11 @@
   flex: 1;
   min-height: 0;
   padding: var(--space-6);
-  background: var(--surface-2);
-}
-.visual-intro {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.visual-intro h2 {
-  font-size: var(--text-title);
-  line-height: 1.25;
-  margin: 0 0 var(--space-2);
-  color: var(--ink);
-}
-.visual-intro p {
-  margin: 0 0 var(--space-4);
-  font-size: var(--text-body);
-  color: var(--ink-2);
-}
-.visual-history {
-  flex-wrap: wrap;
-  display: flex;
-  gap: var(--space-2);
-}
-.visual-history .button {
-  padding: var(--space-2) var(--space-2);
-  font-size: var(--text-body);
-}
-.visual-status {
-  padding: var(--space-3) var(--space-3);
-  border: 1px solid var(--line);
-  background: var(--selection);
-  border-radius: var(--corner-panel);
-  font-size: var(--text-body);
-  color: var(--action);
-  margin-bottom: var(--space-4);
-}
-.visual-status .text-link {
-  margin-left: var(--space-2);
+  background: var(--surface);
 }
 .visual-block {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-left: 4px solid var(--action);
   border-radius: var(--corner-panel);
   padding: var(--space-4);
   margin: var(--space-3) 0;
@@ -2706,24 +2674,10 @@
 .visual-suggestions small {
   flex-basis: 100%;
 }
-.visual-section {
-  border-left: 2px solid var(--line);
-  padding-left: var(--space-4);
-  margin: var(--space-4) 0 var(--space-1);
-}
 .visual-children {
   border-left: 2px solid var(--line);
   padding-left: var(--space-4);
   margin-top: var(--space-4);
-}
-.visual-event {
-  border-left-color: var(--violet);
-}
-.visual-state-value {
-  border-left-color: var(--info);
-}
-.visual-invariant {
-  border-left-color: var(--ochre);
 }
 .visual-lifecycle {
   margin: var(--space-4) 0;
@@ -2761,31 +2715,6 @@
   border-color: var(--action);
   color: var(--built);
 }
-.visual-section h4 {
-  font-size: var(--text-body);
-  font-weight: 600;
-  color: var(--ink-2);
-  margin: 0 0 var(--space-2);
-}
-.visual-section .visual-block {
-  padding: var(--space-3);
-  box-shadow: none;
-}
-.visual-section .visual-block h3 {
-  font-size: var(--text-lead);
-}
-.visual-for,
-.visual-retry {
-  border-left-color: var(--indigo);
-}
-.visual-if,
-.visual-match {
-  border-left-color: var(--ochre);
-}
-.visual-unknown {
-  border-left-color: var(--ochre);
-  background: var(--lichen-bg);
-}
 .visual-selected {
   outline: 3px solid var(--ochre);
 }
@@ -2797,52 +2726,16 @@
 .visual-source summary {
   cursor: pointer;
 }
-.visual-source pre,
-.visual-note pre {
+.visual-source pre {
   font-size: var(--text-caption);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 280px;
   overflow: auto;
 }
-.visual-note {
-  margin: var(--space-3) var(--space-1);
-  color: var(--ink-2);
-}
-.visual-note > span {
-  font-size: var(--text-small);
-}
-.visual-note pre {
-  margin: var(--space-1) 0;
-}
-.visual-empty,
 .visual-footnote {
   font-size: var(--text-body);
   color: var(--ink-2);
-}
-.visual-step-actions {
-  display: flex;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  padding-top: var(--space-2);
-  margin-top: var(--space-2);
-  border-top: 1px solid var(--line);
-}
-.visual-step-actions .text-link {
-  font-size: var(--text-caption);
-}
-.visual-add {
-  margin: var(--space-3) 0;
-  border: 1px dashed var(--line-control);
-  border-radius: var(--corner-panel);
-  background: var(--surface-2);
-}
-.visual-add > summary {
-  padding: var(--space-2) var(--space-3);
-  color: var(--action);
-  font-size: var(--text-body);
-  font-weight: 600;
-  cursor: pointer;
 }
 .visual-add-options {
   display: flex;
@@ -2871,31 +2764,18 @@
 }
 @media (max-width: 600px) {
   .block-editor {
-    padding: var(--space-3) var(--space-2);
-  }
-  .visual-intro {
-    flex-direction: column;
-    gap: 0;
-  }
-  .visual-history {
-    margin-bottom: var(--space-3);
+    padding: var(--space-3) var(--space-4);
   }
   .visual-block {
     padding: var(--space-3);
   }
-  .visual-section {
-    padding-left: var(--space-2);
-  }
 }
 .visual-definition {
-  margin: var(--space-2) 0;
-  border: 1px solid var(--line);
-  border-radius: var(--corner-panel);
-  background: var(--surface);
+  margin: 0 0 var(--space-1);
 }
 .visual-definition > summary {
   cursor: pointer;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-1) 0;
   color: var(--ink);
   font-size: var(--text-body);
 }
@@ -2911,29 +2791,8 @@
   border-top: 1px solid var(--line);
   border-radius: 0 0 var(--corner-panel) var(--corner-panel);
 }
-.visual-call-outcomes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  border-top: 1px solid var(--line);
-  padding-top: var(--space-3);
-  margin-top: var(--space-3);
-}
-.visual-call-outcomes p,
-.visual-call-outcomes small {
-  width: 100%;
-  margin: 0;
-}
-.visual-call-outcomes small {
-  color: var(--ink-2);
-  font-size: var(--text-caption);
-}
-.visual-call-outcomes .button {
-  font-size: var(--text-body);
-}
 /* Structural edits retain a visible keyboard destination. */
-.visual-block:focus,
-.visual-section:focus {
+.visual-block:focus {
   outline: 3px solid var(--action, var(--info));
   outline-offset: 3px;
 }

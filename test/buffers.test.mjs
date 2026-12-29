@@ -10,6 +10,7 @@ import {
   isTyping,
   openOver,
   placeAfter,
+  sideSeen,
 } from "../dist/studio/designs-layout.js";
 import { filesAfter, runToShow } from "../dist/studio/state.js";
 import { unsavedBuffers } from "../dist/studio/unsaved-buffers.js";
@@ -235,6 +236,27 @@ test("Designs shows both sides where there is room, and else the one that was as
       open ? over : null,
       JSON.stringify([over, width, side, form]),
     );
+  // The steps have all the room until one asks for the results.
+  for (const [width, side, form, seen] of [
+    [1440, "text", "text", "both"],
+    [1440, "text", "blocks", "text"],
+    [1440, "results", "blocks", "both"],
+    [390, "text", "blocks", "text"],
+    [390, "results", "text", "results"],
+  ])
+    assert.equal(
+      sideSeen({ side, form, view: "findings" }, designsLayout(width)),
+      seen,
+      JSON.stringify([width, side, form]),
+    );
+  assert.equal(
+    placeAfter(
+      { side: "results", view: "findings", form: "blocks" },
+      "line",
+      "both",
+    ).side,
+    "results",
+  );
   // Where one is at the trace, with the blocks in front, on a phone.
   const now = { side: "text", view: "trace", form: "blocks" };
   for (const [asked, side, view, form, sides = "one"] of [
@@ -247,13 +269,39 @@ test("Designs shows both sides where there is room, and else the one that was as
     ["new-design", "text", "findings", "blocks"],
     [{ behind: { view: "findings" } }, "text", "findings", "blocks"],
     [{ was: { side: "results" } }, "results", "trace", "blocks"],
-    [narrowed(false, null), "results", "trace", "blocks"],
-    [narrowed(false, "text"), "text", "trace", "blocks"],
-    [narrowed(true, "text"), "results", "trace", "blocks"],
+    [narrowed(false, null), "text", "trace", "blocks"],
+    [narrowed(true, "results"), "text", "trace", "blocks"],
   ])
     assert.deepEqual(
       placeAfter(now, asked, sides),
       { side, view, form },
       JSON.stringify([asked, sides]),
+    );
+  // The steps begin alone also after a restart, or behind a form.
+  for (const [asked, sides, side] of [
+    [{ was: { form: "blocks" } }, "both", "text"],
+    [{ behind: { form: "blocks" } }, "both", "text"],
+    [{ was: { form: "blocks", side: "results" } }, "both", "results"],
+    [{ was: { form: "blocks" } }, "one", "results"],
+  ])
+    assert.equal(
+      placeAfter(
+        { side: "results", view: "findings", form: "text" },
+        asked,
+        sides,
+      ).side,
+      side,
+      JSON.stringify([asked, sides]),
+    );
+  // Where the results were seen too, by what one was at.
+  for (const [asked, side] of [
+    [narrowed(false, null), "results"],
+    [narrowed(false, "text"), "text"],
+    [narrowed(true, "text"), "results"],
+  ])
+    assert.equal(
+      placeAfter({ ...now, side: "results" }, asked, "one").side,
+      side,
+      JSON.stringify(asked),
     );
 });

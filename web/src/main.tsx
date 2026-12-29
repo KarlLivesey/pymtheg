@@ -197,6 +197,8 @@ function App() {
   const report = current?.report ?? null;
   const sides = useDesignsSides(editorOpen);
   const { side, form: editorMode, ask: askPlace } = sides;
+  /** Where the steps say how the design stands, while the results are shut. */
+  const [standsAt, setStandsAt] = useState<HTMLElement | null>(null);
   /** To a place in the text; one the text only goes along to asks for none. */
   const setRange = useCallback(
     (next: SetStateAction<SourceRange | null>) => {
@@ -1330,6 +1332,8 @@ function App() {
                 text={
                   <SourcePane
                     side={side}
+                    isOneSided={sides.isOneSided}
+                    standsAt={setStandsAt}
                     onPlace={askPlace}
                     over={sides.over}
                     onOver={sides.setOver}
@@ -1375,6 +1379,7 @@ function App() {
                     }
                     onSave={() => void save()}
                     onNavigate={navigate}
+                    onJump={jumpToSource}
                     onTrace={selection.openTrace}
                     onFormat={() => void formatBuffer()}
                     onReviewDeleted={() => source.reviewGone(file)}
@@ -1406,6 +1411,17 @@ function App() {
                 results={
                   <AnalysisPane
                     isAlone={side !== "both"}
+                    headAt={
+                      editorMode === "blocks" && side === "text"
+                        ? standsAt
+                        : null
+                    }
+                    onOpen={() => askPlace("results")}
+                    onClose={
+                      editorMode === "blocks" && side === "both"
+                        ? () => askPlace("blocks")
+                        : undefined
+                    }
                     project={project}
                     file={file}
                     value={value}

@@ -178,6 +178,19 @@ flow main(yes: Bool) -> Unit { if yes { own inner: File; } else { return unit; }
   );
   assert.deepEqual(decision.sections[1].resources, []);
   assert.deepEqual(flow.sections[0].resources, []);
+  // One is there from the step after the one that makes it.
+  const later = model(
+    `${text.split("\n")[0]}\nflow late(take given: File) -> Unit { unknown "What first?"; own f: File; transition f -> Closed; if true { unknown "And here?"; } }`,
+  ).blocks.at(-1).sections[0];
+  const from = ({ resources }) => resources.map((r) => [r.name, r.from]);
+  assert.deepEqual(from(later), [
+    ["given", 0],
+    ["f", 2],
+  ]);
+  assert.deepEqual(from(later.blocks[3].sections[0]), [
+    ["given", 0],
+    ["f", 0],
+  ]);
 });
 
 // ---- block-studio

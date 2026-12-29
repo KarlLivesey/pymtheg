@@ -34,6 +34,7 @@ import {
   primitive,
   variants,
   type Type,
+  type ResourceInScope,
 } from "./core-types.js";
 import { optionOf } from "./core-maps.js";
 function consumes(name: string, body: Stmt[]): boolean {
@@ -507,15 +508,16 @@ export function statements(
         v.span,
       );
   if (bodySpan) {
-    const bindings: { name: string; resourceId: string }[] = [];
+    const bindings: ResourceInScope[] = [];
     let total = 0;
-    for (const [name, { type }] of env) {
+    for (const [name, { type, span }] of env) {
       if (
         type.kind === "nominal" &&
         ctx.ir.symbols.get(type.id)?.kind === "resource"
       ) {
         total++;
-        if (bindings.length < 100) bindings.push({ name, resourceId: type.id });
+        if (bindings.length < 100)
+          bindings.push({ name, resourceId: type.id, span });
       }
     }
     ctx.ir.blockResources.set(nodeKey(bodySpan), { bindings, total });

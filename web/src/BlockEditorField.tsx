@@ -6,7 +6,7 @@ import type {
 import type { BlockCards } from "./BlockEditorContext";
 import { isComposing } from "./search-keys";
 
-/** Source text between shown blocks, retained as a read-only note. */
+/** What stands between two steps in the text, as it is written. */
 export function BlockEditorNote({
   document,
   from,
@@ -18,11 +18,13 @@ export function BlockEditorNote({
 }) {
   const text = document.text.slice(from, to).trim();
   if (!text) return null;
-  return (
-    <div className="visual-note">
-      <span>Retained source · notes or syntax</span>
-      <pre>{text}</pre>
-    </div>
+  const lines = text.split("\n").map((line) => line.trim());
+  return lines.every((line) => line.startsWith("//")) ? (
+    <p className="visual-note">
+      {lines.map((line) => line.replace(/^\/\/+\s*/, "")).join(" ")}
+    </p>
+  ) : (
+    <pre className="visual-note">{text}</pre>
   );
 }
 

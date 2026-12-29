@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding, editAs } from "./studio-places.ts";
+import { editAs, finding, openStep, stepsOf } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-ui-"));
 const original = `op touch(value: Nat) -> Unit cost calls exact 1;
@@ -37,8 +37,11 @@ try {
   const source = page.locator(".cm-content");
   await expect(source).toContainText("flow main");
   await page.getByLabel("Check as I edit").uncheck();
-  await editAs(page, "Blocks");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
+  await editAs(page, "Steps");
+  const blocks = stepsOf(page);
+  // That the results are shut beside them is no step for the browser's Back.
+  assert.ok(!page.url().includes("side="), page.url());
+  await openStep(blocks, "times");
   await expect(
     blocks.getByLabel("Number of repetitions", { exact: true }),
   ).toHaveValue("3");
@@ -49,8 +52,8 @@ try {
     (r) => r.url().endsWith("/api/blocks") && r.status() === 200,
   );
   await blocks
-    .getByRole("button", { name: "Check source", exact: true })
-    .click();
+    .getByLabel("Number of repetitions", { exact: true })
+    .press("Enter");
   await checked;
   await expect(finding(page, "K002")).toBeVisible();
   console.log("Changing the repeat count causes a real budget finding");
@@ -60,7 +63,8 @@ try {
   await expect(source).toBeVisible();
   await expect(source).toContainText("the comment belongs to this repeat");
   await expect(source).toContainText("rule other()");
-  await editAs(page, "Blocks");
+  await editAs(page, "Steps");
+  await openStep(blocks, "times");
   await expect(
     blocks.getByLabel("Number of repetitions", { exact: true }),
   ).toHaveValue("3");
@@ -81,11 +85,11 @@ try {
     })),
     [],
   );
-  const stepSection = blocks.getByRole("region", {
+  const stepSection = blocks.getByRole("group", {
     name: "Steps",
     exact: true,
   });
-  await stepSection.getByText("Add a step", { exact: true }).last().click();
+  await stepSection.getByText("Add a step at the end", { exact: true }).click();
   await stepSection
     .getByRole("button", { name: "Open question", exact: true })
     .last()
@@ -97,6 +101,7 @@ try {
     .getByLabel("What still needs deciding?", { exact: true })
     .fill('What if the provider says "no"?');
   await expect(source).toContainText('What if the provider says \\"no\\"?');
+  await openStep(blocks, "times");
   await expect(
     blocks.getByLabel("Number of repetitions", { exact: true }),
   ).toHaveValue("3");

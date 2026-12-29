@@ -17,7 +17,7 @@ export function useDesignsAddress({
   places: { ask, shown, onShown },
   file,
   files,
-  sides: { side, view: tab, ask: askPlace, over, showOver },
+  sides: { side, isOneSided, view: tab, ask: askPlace, over, showOver },
   isDialogOpen,
   openFile,
 }: {
@@ -46,9 +46,11 @@ export function useDesignsAddress({
     askPlace({
       was: {
         ...((isView || count) && { view: isView ? view! : "findings" }),
-        ...((count || ask.address.side) && {
-          side: ask.address.side === "text" ? "text" : "results",
-        }),
+        // With room for both, the results beside the steps are no step.
+        ...(isOneSided &&
+          (count || ask.address.side) && {
+            side: ask.address.side === "text" ? "text" : "results",
+          }),
       },
     });
     if (wanted && wanted !== file && files?.some((f) => f.path === wanted))
@@ -64,7 +66,7 @@ export function useDesignsAddress({
     };
   }, [due, loaded, ask.count]);
   // That the window has room for both now, or no longer, is no step.
-  const isSplit = side === "both",
+  const isSplit = !isOneSided,
     wasSplit = useRef(isSplit);
   const say = useEffectEvent(() => {
     const isResized = wasSplit.current !== isSplit;
@@ -74,7 +76,7 @@ export function useDesignsAddress({
         view: "designs",
         file,
         tab: tab === "findings" ? "" : tab,
-        side: side === "text" ? side : "",
+        side: isOneSided && side === "text" ? side : "",
         // Back closes it, whatever it is, and stays here.
         over: [over, isDialogOpen && "dialog"].filter(Boolean).join(" "),
       },

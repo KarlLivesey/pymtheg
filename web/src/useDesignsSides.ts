@@ -14,6 +14,7 @@ import {
   openOver,
   overs,
   placeAfter,
+  sideSeen,
   type DesignPlace,
   type Over,
   type PlaceAsked,
@@ -110,8 +111,9 @@ export function useDesignsSides(isShown: boolean) {
     setPlace((now) => placeAfter(now, asked, designsLayout(innerWidth).sides));
   }, []);
   return {
-    /** The one that is seen; both where there is room. */
-    side: layout.sides === "one" ? side : ("both" as const),
+    side: sideSeen(place, layout),
+    /** There is no room for both: they take turns. */
+    isOneSided: layout.sides === "one",
     view: place.view,
     form: place.form,
     ask,

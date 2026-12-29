@@ -7,7 +7,14 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding, askBehaviour, editAs } from "./studio-places.ts";
+import {
+  askBehaviour,
+  editAs,
+  finding,
+  showResults,
+  stepsAreRead,
+  stepsOf,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-domain-ui-"));
 const original = "flow keep() -> Unit { return unit; }\n";
@@ -25,8 +32,8 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await editAs(page, "Blocks");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
+  await editAs(page, "Steps");
+  const blocks = stepsOf(page);
   await blocks
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();
@@ -80,6 +87,7 @@ try {
   await expect(
     page.getByText(/Backend witness failed source replay/),
   ).toHaveCount(0);
+  await showResults(blocks);
   await page.getByRole("button", { name: "Trace", exact: true }).click();
   // Each step stands beside the others, with what the value is after it.
   await expect(page.locator(".trace-way").getByRole("cell")).toHaveText([
@@ -98,9 +106,7 @@ try {
     await machine.locator("summary").first().click();
   await guard.fill("count < 2");
   await guard.press("Enter");
-  await expect(blocks.getByRole("status")).toContainText(
-    "Blocks match the current source",
-  );
+  await stepsAreRead(blocks);
   await askBehaviour(page, "Simulate");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
@@ -116,7 +122,7 @@ try {
   ).toBeVisible();
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
   console.log(
-    "Blocks-created range overflow is a located design finding with a three-event trace; adding the guard fixes the bounded simulation without writing source.",
+    "A range made in Steps: overflow is a located design finding with a three-event trace; adding the guard fixes the bounded simulation without writing source.",
   );
 } finally {
   await browser?.close();

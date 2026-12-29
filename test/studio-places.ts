@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The ways to Studio's places that take more than one press, for the
 // browser journeys: where a thing moves to is then changed once, here.
-import type { Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 const press = (
   page: Page,
@@ -34,14 +34,11 @@ export async function editText(page: Page, action: string) {
   await press(page, "menuitem", action);
 }
 /** How the open design is edited. */
-export async function editAs(page: Page, mode: "Text" | "Blocks") {
+export async function editAs(page: Page, mode: "Text" | "Steps") {
   await press(page, "button", mode);
 }
 /** What is seen of the open design, where the window has room for one side. */
-export async function showSide(
-  page: Page,
-  side: "Results" | "Text" | "Blocks",
-) {
+export async function showSide(page: Page, side: "Results" | "Text" | "Steps") {
   await page
     .getByRole("group", { name: "What is seen of the design" })
     .getByRole("button", { name: side, exact: true })
@@ -72,7 +69,38 @@ export async function askBehaviour(
 }
 /** The rows of the findings of one rule: its code is said only in an open one. */
 export function finding(page: Page, code: string) {
-  return page.locator(`.finding-rows [data-code="${code}"]`);
+  return page
+    .locator(`.finding-rows [data-code="${code}"]`)
+    .filter({ visible: true })
+    .first();
+}
+/** The steps of the open design. */
+export const stepsOf = (page: Page) =>
+  page.getByRole("region", { name: "Steps", exact: true });
+/** They are those of the text as it is, and can be changed. */
+export const stepsAreRead = (steps: Locator) =>
+  expect(steps.locator(".step-status")).toBeEmpty();
+/** Opens a step, a rule or an operation by its words. */
+export async function openStep(steps: Locator, words: string | RegExp) {
+  const row = steps.locator(".step-row").filter({ hasText: words }).first();
+  if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+}
+/** The results stand beside the steps only when asked for. */
+export async function showResults(steps: Locator) {
+  const show = steps.getByRole("button", { name: "Show the results" });
+  const results = steps
+    .page()
+    .getByRole("button", { name: "Close the results" });
+  await expect(show.or(results)).toBeVisible();
+  if (await show.isVisible()) await show.click();
+}
+/** What of a flow, an operation or a rule stands folded under its line. */
+export async function changeOf(steps: Locator, name: string) {
+  const one = steps.getByRole("article", { name, exact: true });
+  const isFlow = await one.evaluate((e) => e.classList.contains("is-flow"));
+  if (!isFlow) await openStep(one, name);
+  await one.getByText("Change its inputs, output and rules").click();
+  return one;
 }
 /** One of the views of a run by the menu of them all. */
 export async function openView(

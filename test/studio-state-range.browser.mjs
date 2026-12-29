@@ -10,11 +10,14 @@ import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import {
-  finding,
   askBehaviour,
   editAs,
+  finding,
   openDesignList,
+  showResults,
   showSide,
+  stepsAreRead,
+  stepsOf,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-range-ui-"));
@@ -42,8 +45,8 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await editAs(page, "Blocks");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
+  await editAs(page, "Steps");
+  const blocks = stepsOf(page);
   await blocks.locator(".visual-definition > summary").click();
   const form = page.getByRole("form", {
     name: "Range for Counter.count",
@@ -59,7 +62,7 @@ try {
   await waitForRecovery(app, (r) => r.context.rangeDrafts?.[0]?.min, "-");
   await expect(page.locator(".cm-content")).toContainText("0..2");
   await editAs(page, "Text");
-  await editAs(page, "Blocks");
+  await editAs(page, "Steps");
   await expect(min).toHaveValue("-");
   await page
     .getByRole("navigation", { name: "Design files" })
@@ -99,11 +102,9 @@ try {
       () => !!document.activeElement?.closest(".block-editor"),
     ),
     true,
-    "Range Apply must keep keyboard focus in Blocks while its check is pending",
+    "Range Apply must keep keyboard focus in Steps while its check is pending",
   );
-  await expect(blocks.getByRole("status")).toContainText(
-    "Blocks match the current source",
-  );
+  await stepsAreRead(blocks);
   await expect
     .poll(
       () =>
@@ -113,6 +114,7 @@ try {
     .toBe("Minimum for Counter.count");
   await page.getByLabel("Behaviour entry point").selectOption("Counter");
   await askBehaviour(page, "Simulate");
+  await showResults(blocks);
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
     page
@@ -191,14 +193,12 @@ try {
     ),
     true,
   );
-  await expect(blocks.locator(".visual-status")).toContainText(
-    "Blocks match the current source",
-  );
+  await stepsAreRead(blocks);
   await expect(min).toBeFocused();
   await showSide(page, "Results");
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await expect(finding(page, "B012")).toBeVisible();
-  await showSide(page, "Blocks");
+  await showSide(page, "Steps");
   const initial = blocks.getByLabel("Initial value", { exact: true });
   await initial.fill("1");
   await initial.press("Enter");
@@ -236,7 +236,7 @@ try {
     "Located initial-domain error, corrected starting value, Space-activated range focus and pending-call line/column verified.",
   );
   console.log(
-    `${engine}: incomplete range survives Text/Blocks and restart; invalid ranges keep source; Enter applies both bounds, one Undo restores; stale state requires explicit reset; narrow form has no axe violation.`,
+    `${engine}: incomplete range survives Text/Steps and restart; invalid ranges keep source; Enter applies both bounds, one Undo restores; stale state requires explicit reset; narrow form has no axe violation.`,
   );
 } finally {
   await browser?.close();
