@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { findingPresenter } from "../../src/reporting/explain";
 import type { AnalysisResult, Report } from "../../src/reporting/report";
 import {
+  isCancelled,
   isLong,
   statementLine,
   furtherSteps,
@@ -150,13 +151,18 @@ function TheWay({
   const { asked, setAsked, follow, setFollow, event, setEvent } = settings;
   if (!way) return null;
   const { steps, loopsTo, stops, isOfStatements } = way;
-  const last = steps.length - 1;
+  const last = steps.at(-1)!.index;
   const stepName = (step: WayStep) => {
     if (step.index === 0 && !step.span) return "at the start";
     if (step.event === null) return "nothing can happen";
     const text = isOfStatements && step.span && textOf(step.span);
     if (!text) return step.event ?? "a step that is not named";
-    return statementLine(text) + (step.went ? `: ${step.went}` : "");
+    const line = statementLine(text);
+    if (isCancelled(step)) return `cancelled at ${line.replace(/;$/, "")}`;
+    // Its answer comes at a step of its own, where one has asked before.
+    if (/ response(?: \[\d+\])?$/.test(step.event ?? ""))
+      return `${line} answers`;
+    return line + (step.went ? `: ${step.went}` : "");
   };
   const words = event.trim().toLowerCase();
   const isLooking = isLong(way) && (follow !== "" || words !== "");
@@ -179,7 +185,7 @@ function TheWay({
   // "invariant one = captures <= 1;" says of itself what it is called.
   const says = rule && /^invariant\s+([^=]*?)\s*=\s*([^]*?);?\s*$/.exec(rule);
   // Of a flow the last step is what went wrong, and says it in full.
-  const at = way.violation ? steps[last]!.span : undefined,
+  const at = way.violation ? steps.at(-1)!.span : undefined,
     isAssertion = at && /^assert\b/.test(textOf(at) ?? "");
   const isShortest =
     finding?.about?.kind === "broken-rule" && finding.about.isShortest;
@@ -202,7 +208,7 @@ function TheWay({
             <option value="">All {last.toLocaleString("en")} steps</option>
             {way.names.map((name) => (
               <option key={name} value={name}>
-                Where {way.labelOf(name)} changes
+                Where {name} changes
               </option>
             ))}
           </select>
@@ -300,10 +306,10 @@ function TheWay({
 }
 
 /** What is the same from the start to the end: in a sentence, or folded. */
-function Staying({ way: { stays, labelOf } }: { way: Way }) {
+function Staying({ way: { stays } }: { way: Way }) {
   if (!stays.length) return null;
   const said = stays
-    .map(({ name, value }) => `${labelOf(name)} stays ${wayValue(value)}`)
+    .map(({ name, value }) => `${name} stays ${wayValue(value)}`)
     .join(", ");
   if (stays.length <= mostStaying) return <p className="muted">{said}.</p>;
   return (

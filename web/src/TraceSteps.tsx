@@ -15,13 +15,13 @@ const widestValue = 24,
   widestStep = 28,
   /** Less room than this has no table. */
   narrow = 60,
-  /** So many names stand at the start, where there are lines. */
-  mostAtStart = 6;
+  /** So many names stand in a line that are only as they were. */
+  mostUnchanged = 6;
 
 /** The names that have a column in a room of so many letters: as many as fit
  * with their names whole. Null where there is no room for a table. */
 export function columnsOf(
-  { names, steps, labelOf }: Way,
+  { names, steps }: Way,
   shown: readonly WayStep[],
   stepName: (step: WayStep) => string,
   room: number,
@@ -40,7 +40,7 @@ export function columnsOf(
         Object.hasOwn(values, name) ? wayValue(values[name]).length : 0,
       ),
     );
-    const need = Math.max(labelOf(name).length, widest) + 3;
+    const need = Math.max(name.length, widest) + 3;
     if (widest > widestValue || need > left) return false;
     left -= need;
     return true;
@@ -78,13 +78,14 @@ export function TraceSteps({
   before: number;
   more: ReactNode;
 }) {
-  const end = way.steps.length - 1,
+  const end = way.steps.at(-1)!.index,
+    start = way.steps[0]!.index,
     { loopsTo } = way;
   const isEnd = ({ index }: WayStep) => index === end && loopsTo === undefined;
   const look = (step: WayStep) =>
     [
       isEnd(step) && "is-end",
-      step.index > 0 && step.index === chosen && "is-chosen",
+      step.index > start && step.index === chosen && "is-chosen",
       loopsTo !== undefined && step.index > loopsTo && "is-round",
     ]
       .filter(Boolean)
@@ -105,6 +106,7 @@ export function TraceSteps({
     return (
       <>
         <small>{step.index || ""}</small>
+        {isEnd(step) && <span className="sr-only">The rule breaks here: </span>}
         {go ? (
           <button type="button" className="way-step" onClick={go}>
             {stepName(step)}
@@ -120,7 +122,7 @@ export function TraceSteps({
     if (!Object.hasOwn(step.values, name))
       return (
         <>
-          {way.labelOf(name)} is <b>gone</b>
+          {name} is <b>gone</b>
         </>
       );
     const verb =
@@ -131,7 +133,7 @@ export function TraceSteps({
           : "stays";
     return (
       <>
-        {way.labelOf(name)} {verb} {value(step, name)}
+        {name} {verb} {value(step, name)}
       </>
     );
   };
@@ -142,11 +144,24 @@ export function TraceSteps({
         {names.map((name, i) => (
           <span key={name}>
             {i > 0 && ", "}
-            {said(step, name, way.steps[step.index - 1])}
+            {said(step, name, way.steps[step.index - start - 1])}
           </span>
         ))}
       </p>
     );
+  /** Of a step but the first: what there is to tell, and at the end the rest
+   * of what the rule speaks of, as far as it is not all too much. */
+  const toTell = (step: WayStep, apart: readonly string[] = []) => {
+    const told = way.names.filter((name) => tells(step, name));
+    const ofRule = isEnd(step)
+      ? [...way.speaksOf].filter(
+          (name) => !told.includes(name) && Object.hasOwn(step.values, name),
+        )
+      : [];
+    return [...told, ...ofRule.slice(0, mostUnchanged)].filter(
+      (name) => !apart.includes(name),
+    );
+  };
   const moreBefore = (step: WayStep) => more && step.index === before;
 
   if (!columns)
@@ -162,17 +177,11 @@ export function TraceSteps({
             {head(step)}
             {words(
               step,
-              step.index === 0
+              step.index === start
                 ? way.names
                     .filter((name) => Object.hasOwn(step.values, name))
-                    .slice(0, mostAtStart)
-                : way.names.filter(
-                    (name) =>
-                      tells(step, name) ||
-                      (isEnd(step) &&
-                        way.speaksOf.has(name) &&
-                        Object.hasOwn(step.values, name)),
-                  ),
+                    .slice(0, mostUnchanged)
+                : toTell(step),
             )}
           </li>,
         ])}
@@ -187,7 +196,7 @@ export function TraceSteps({
           </th>
           {columns.map((name) => (
             <th scope="col" key={name}>
-              {way.labelOf(name)}
+              {name}
             </th>
           ))}
         </tr>
@@ -202,13 +211,7 @@ export function TraceSteps({
           <tr key={step.index} className={look(step)}>
             <th scope="row">
               {head(step)}
-              {step.index > 0 &&
-                words(
-                  step,
-                  way.names.filter(
-                    (name) => tells(step, name) && !columns.includes(name),
-                  ),
-                )}
+              {step.index > start && words(step, toTell(step, columns))}
             </th>
             {columns.map((name) => (
               <td key={name}>

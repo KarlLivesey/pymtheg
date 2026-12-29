@@ -151,8 +151,14 @@ export interface FlowEdge {
   /** Which way it goes from here, where the statement has more than one: the
    * answer of a condition, the arm of a match, the round of a loop. */
   went?: string;
-  /** What an operation has given back here, by its name in a shown state. */
-  gives?: string;
+  /** Under which name an operation has given something back here. */
+  gives?: LocalName;
+}
+/** A local by its flow, and by the branch of a parallel block that has it. */
+export interface LocalName {
+  flow: string;
+  branch?: number;
+  name: string;
 }
 export interface FlowProgram {
   ir: ProjectIR;
@@ -177,7 +183,7 @@ export interface FlowGraph {
     operation: string;
     span: Span;
     went?: string;
-    gives?: string;
+    gives?: LocalName;
   }[];
   assumptions: string[];
   entryId: string;

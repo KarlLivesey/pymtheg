@@ -9,6 +9,7 @@ import { analyseFile } from "../dist/analysis/index.js";
 import { lower, replay } from "../dist/behaviour/model.js";
 import { runBackend } from "../dist/backends/adapter.js";
 import {
+  isCancelled,
   statementLine,
   stepsShown,
   wayOf,
@@ -90,19 +91,20 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
     (r) => r.outcome === "counterexample",
   );
   const { steps } = wayOf(wrong.witnessOrDerivation);
-  assert.deepEqual([steps[0].index, steps[0].event], [0, "start [0]"]);
+  // Numbered as the trace is, which begins before the flow does.
+  assert.deepEqual([steps[0].index, steps[0].event], [1, "start [0]"]);
   // Both calls give something back, the second the same again.
   assert.deepEqual(
     steps.flatMap(({ gives, values, changed }) =>
       gives ? [[gives, values[gives], changed.has(gives)]] : [],
     ),
     [
-      ["main.r", "Failed", true],
-      ["main.r", "Failed", false],
+      ["r", "Failed", true],
+      ["r", "Failed", false],
     ],
   );
   // What it has there as the design writes it, and a statement by its head.
-  const { "main.r": r, "main.p": p, "main.some": some } = steps.at(-1).values;
+  const { r, p, some } = steps.at(-1).values;
   assert.deepEqual(
     [r, p, some, statementLine("retry 2 on Failed {\n  call load();\n}")],
     ["Failed", "Pair { a: 1, b: true }", "[2, 3]", "retry 2 on Failed"],
@@ -114,6 +116,54 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
       ...["attempt 2", "Failed", "yes"],
     ],
   );
+  // What is told of a step is what happened: a cancelled call gave nothing
+  // back, a branch has what it was given at once, and two texts differ.
+  const told = async (source) => {
+    const { ir } = analyseFile("/tmp/told.pym", () => {}, {
+      buffers: { "/tmp/told.pym": source },
+    });
+    const [broken] = (await run(ir, { entry: "main" })).filter(
+      (r) => r.outcome === "counterexample",
+    );
+    return wayOf(broken.witnessOrDerivation).steps;
+  };
+  const cancelled = await told(
+    "op submit() -> Unit; flow main() -> Unit { call submit(); return unit; } on cancel { assert false; }",
+  );
+  assert.deepEqual(
+    cancelled.map((step) => [step.index, isCancelled(step), step.gives]),
+    [
+      [1, false, undefined],
+      [2, true, undefined],
+      [3, false, undefined],
+    ],
+  );
+  const ops = "type E = Busy; op load() -> Result<Unit, E>; ";
+  const branches = await told(
+    ops +
+      "flow main() -> Unit { parallel { branch { call load() as r; match r { Ok(v) => { } Busy => { assert false; } } } branch { assert true; } } }",
+  );
+  const given = branches.find(({ gives }) => gives);
+  assert.deepEqual(
+    [given.gives, given.values.r, given.changed.has("r")],
+    ["r", "Busy", true],
+  );
+  // Where two are called the same it is said whose it is.
+  const both = await told(
+    ops +
+      "flow inner() -> Unit { call load() as r; match r { Ok(v) => { } Busy => { assert false; } } } flow main() -> Unit { call load() as r; match r { Ok(v) => { } Busy => { } } call inner(); }",
+  );
+  assert.deepEqual(
+    both.flatMap(({ gives }) => gives ?? []),
+    ["main, r", "inner, r"],
+  );
+  const texts = await told(
+    'flow main() -> Unit { let mut s = [""]; s = []; s = ["a, b"]; s = ["a", "b"]; assert false; }',
+  );
+  assert.deepEqual(
+    texts.flatMap(({ values, changed }) => (changed.has("s") ? values.s : [])),
+    ['[""]', "[]", '["a, b"]', '["a", "b"]'],
+  );
   const found = await run(lease.ir, { entry: "Lease" });
   const twice = wayOf(property(found, "single").witnessOrDerivation).steps;
   assert.deepEqual(
@@ -123,6 +173,18 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
       ["put", "[3]"],
       ["put", "[3, 3]"],
     ],
+  );
+  // Of one of many, all of them are meant.
+  const pool = analyseFile("/tmp/pool.pym", () => {}, {
+    buffers: {
+      "/tmp/pool.pym":
+        "machine Pool(workers: Nat = 2) { state busy[workers]: Bool = false; event take(i in workers) when !busy[i] { busy[i] = true; } invariant free = all (i in workers, !busy[i]); }",
+    },
+  });
+  const taken = property(await run(pool.ir, { entry: "Pool" }), "free");
+  assert.deepEqual(
+    [...wayOf(taken.witnessOrDerivation).speaksOf],
+    ["busy[0]", "busy[1]"],
   );
   const old = property(found, "young");
   assert.deepEqual(wayOf(old.witnessOrDerivation).steps.at(-1).values, {

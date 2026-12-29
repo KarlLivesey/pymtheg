@@ -7,7 +7,8 @@ import { traceEnding, traceValues } from "./trace.js";
 
 type Values = Readonly<Record<string, unknown>>;
 export interface WayStep {
-  /** 0 is the start; of a flow, its head. */
+  /** As the trace has it: 0 is the start, which a flow's way leaves out, and
+   * its head is 1. */
   index: number;
   /** Null: nothing could happen, and only the time goes on; undefined: the
    * report does not say which it was. */
@@ -29,74 +30,25 @@ export interface Way {
   /** The rest is the same from the start to the end. */
   stays: readonly { name: string; value: unknown }[];
   isOfStatements: boolean;
-  /** What a name is called, where all are of the same flow. */
-  labelOf: (name: string) => string;
   /** What went wrong at the end, in words, where the last step says so. */
   violation: string | undefined;
   loopsTo?: number;
   stops?: true;
 }
 
-/** What a flow's step says of itself, and nothing that the design keeps. */
-const ofTheStep = (name: string, value: unknown) =>
-  name === "status" ||
-  name === "violation" ||
-  // It has none yet, or gives nothing back.
-  (name === "result" && value === "unit");
+/** What the engine says of a flow's step, and nothing that the design keeps:
+ * only where the report has not what the design writes, as older ones. */
+const ofTheStep = (name: string) => name === "status" || name === "violation";
 
-function valuesAt(witness: Record<string, unknown>, index: number): Values {
-  // As the design writes them, where the engines keep them otherwise.
-  const { states, written } = witness;
+/** As the design writes them, where the engines keep them otherwise. */
+function valuesAt(
+  { states, written }: Record<string, unknown>,
+  index: number,
+): Values {
   const one: unknown =
     (Array.isArray(written) ? (written as unknown[])[index] : undefined) ??
     (states as Record<string, unknown>[])[index]!.values;
-  if (!object(one)) return {};
-  if (witness.steps !== "statements") return one;
-  return Object.fromEntries(
-    Object.entries(one).map(([name, value]) => [name, asWritten(value)]),
-  );
-}
-
-/** What a flow has at a name as its design writes it: "Failed", "Ok(3)",
- * "Pair { a: 1, b: 2 }", "[1, 2]". The report has the engine's own form. */
-function asWritten(value: unknown): unknown {
-  if (value === "null") return "unit";
-  if (typeof value !== "string" || !/^[[{]/.test(value)) return value;
-  try {
-    return inWords(JSON.parse(value)) ?? value;
-  } catch {
-    // A text that only looks like it.
-    return value;
-  }
-}
-/** Undefined for what has no such form. */
-function inWords(value: unknown): string | undefined {
-  if (value === null) return "unit";
-  if (Array.isArray(value)) return listInWords(value);
-  if (!object(value))
-    return typeof value === "string" ? value : JSON.stringify(value);
-  const { tag, record, fields } = value;
-  if (typeof tag === "string") {
-    if (value.value === null || value.value === undefined) return tag;
-    const held = inWords(value.value);
-    return held && `${tag}(${held})`;
-  }
-  if (typeof record !== "string" || !object(fields)) return undefined;
-  const parts = Object.entries(fields).map(([name, one]) => {
-    const words = inWords(one);
-    return words && `${name}: ${words}`;
-  });
-  return parts.every((part) => part !== undefined)
-    ? parts.length
-      ? `${record} { ${parts.join(", ")} }`
-      : record
-    : undefined;
-}
-function listInWords(values: unknown[]) {
-  const parts = values.map(inWords);
-  return parts.every((part) => part !== undefined)
-    ? `[${parts.join(", ")}]`
-    : undefined;
+  return object(one) ? one : {};
 }
 
 const ways = new WeakMap<object, Way>();
@@ -132,7 +84,7 @@ export function wayOf(witness: unknown): Way | null {
       changed = new Set<string>();
     if (at > 0)
       for (const { name, changed: isOther } of traceValues(before, values))
-        if (isOther && !(isOfStatements && ofTheStep(name, values[name]))) {
+        if (isOther && !(isOfStatements && ofTheStep(name))) {
           changed.add(name);
           times.set(name, (times.get(name) ?? 0) + 1);
         }
@@ -141,7 +93,7 @@ export function wayOf(witness: unknown): Way | null {
       event = index > 0 && !isIdle && isWhole ? events[next++] : undefined;
     const operation = object(event) ? event.operation : undefined;
     return {
-      index: at,
+      index,
       went: wordAt(witness.went, index),
       gives: wordAt(witness.gives, index),
       event: isIdle
@@ -162,15 +114,6 @@ export function wayOf(witness: unknown): Way | null {
       : [],
   );
   const last = steps.at(-1)!.values;
-  // "pay.total" of a flow pay that calls no other is its total.
-  const flows = new Set(
-    isOfStatements
-      ? steps.flatMap(({ values }) =>
-          Object.keys(values).flatMap((name) => /^\w+\./.exec(name) ?? []),
-        )
-      : [],
-  );
-  const [only = ""] = flows.size === 1 ? flows : [];
   const way: Way = {
     steps,
     names: [
@@ -186,25 +129,34 @@ export function wayOf(witness: unknown): Way | null {
         ([name]) =>
           !times.has(name) &&
           !speaksOf.has(name) &&
-          !(isOfStatements && ofTheStep(name, last[name])),
+          !(isOfStatements && ofTheStep(name)),
       )
       .map(([name, value]) => ({ name, value })),
     isOfStatements,
-    labelOf: (name) => (name.startsWith(only) ? name.slice(only.length) : name),
-    violation:
-      isOfStatements && typeof last.violation === "string"
-        ? last.violation
-        : undefined,
-    ...traceEnding(witness, steps.length),
+    violation: isOfStatements ? violationOf(states.at(-1)) : undefined,
+    ...traceEnding(witness, states.length),
   };
   ways.set(witness, way);
   return way;
 }
 
+function violationOf(state: unknown): string | undefined {
+  const values = object(state) ? state.values : undefined;
+  return object(values) && typeof values.violation === "string"
+    ? values.violation
+    : undefined;
+}
+
+/** The step a cancellation is: it never comes to the statement it is at. */
+export const isCancelled = ({ event }: WayStep) =>
+  /^(?:cancel|parallel stop)(?: \[\d+\])?$/.test(event ?? "");
+
 /** A statement in one line: of one with a block, what stands before it. */
 export function statementLine(text: string): string {
   const head =
-    /^(?:flow|if|match|for|while|retry|parallel|branch|select|own)\b/.test(text)
+    /^(?:flow|if|match|for|while|retry|parallel|branch|select|own|event|fair)\b/.test(
+      text,
+    )
       ? text.split("{")[0]!
       : text;
   return head.trim().split("\n")[0]!.trim();

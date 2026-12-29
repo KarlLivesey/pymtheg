@@ -29,7 +29,7 @@ import {
 import { lowerInWorker } from "../behaviour/runner.js";
 import { replayLiveness } from "../behaviour/explore-liveness.js";
 import { composeMachine } from "../behaviour/machine-compose.js";
-import { valuesAsWritten } from "../behaviour/state-display.js";
+import { flowAsWritten, valuesAsWritten } from "../behaviour/state-display.js";
 import { lengthProof } from "../behaviour/machine-list-proof.js";
 
 /** What an expression speaks of, by the names that stand in this state: of
@@ -62,9 +62,24 @@ function namedValues(expr: Expr, state: TraceState["values"]) {
   });
 }
 
+/** Also those of which an expression means one of many: `busy[i]`. */
+function speaksOf(expr: Expr, state: TraceState["values"]): string[] {
+  const all = Object.keys(state),
+    names = new Set(namesIn(expr, state));
+  const visit = (e: Expr) => {
+    if (e.kind === "index" && e.base.kind === "name") {
+      const { name } = e.base;
+      for (const one of all) if (one.startsWith(`${name}[`)) names.add(one);
+    }
+    for (const child of exprChildren(e)) visit(child);
+  };
+  visit(expr);
+  return [...names];
+}
+
 /** What a trace needs besides the engines' states to be read as the design is
- * written: `speaksOf`, the states its rule speaks of; `written`, its values,
- * where the engines keep them otherwise; or that its steps are statements,
+ * written: `written`, its values, where the engines keep them otherwise;
+ * `speaksOf`, the states its rule speaks of; or that its steps are statements,
  * and which way each `went` and what a call `gives`, null where nothing. */
 function asRead(
   model: GeneratedModel,
@@ -81,10 +96,16 @@ function asRead(
       const place = places.get(sources.get(event) ?? "");
       return place === undefined ? undefined : edges[place - initial.length];
     });
+    const { written, label } = flowAsWritten(
+      trace.map(
+        ({ values }) => model.flow!.graph.states[Number(values.state) - 1],
+      ),
+    );
     return {
       steps: "statements",
+      written,
       went: taken.map((edge) => edge?.went ?? null),
-      gives: taken.map((edge) => edge?.gives ?? null),
+      gives: taken.map((edge) => (edge?.gives ? label(edge.gives) : null)),
     };
   }
   if (!declared) return {};
@@ -93,7 +114,7 @@ function asRead(
     (s) => s.length || s.type.name === "Duration",
   );
   return {
-    speaksOf: [...new Set(rule.flatMap((e) => namesIn(e, written[0]!)))],
+    speaksOf: [...new Set(rule.flatMap((e) => speaksOf(e, written[0]!)))],
     ...(isOtherwise ? { written } : {}),
   };
 }

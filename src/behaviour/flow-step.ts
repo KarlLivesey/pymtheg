@@ -60,9 +60,14 @@ export function ordinarySuccessors(
     ordinaryStep(plan, state)
   );
 }
-/** What a call has put under a name, as a shown state calls it. */
-const given = ({ flow }: Frame, binding: string | null) =>
-  binding === null ? {} : { gives: `${flow.split("#").at(-1)!}.${binding}` };
+/** The name that a call has given a value to. */
+function given({ flow, threads }: Frame, name: string | null) {
+  if (name === null) return {};
+  const branch = Object.values(threads ?? {})[0]?.active ?? undefined;
+  return {
+    gives: { flow, name, ...(branch !== undefined && { branch }) },
+  };
+}
 /** One step of the top frame's own next instruction. */
 function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
   if (state.status !== "running") return [];
@@ -236,7 +241,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
             : null);
       }
       frame.pc = instruction.next;
-      return [edge(next, "parallel join")];
+      return [edge(next, "parallel join", "ends")];
     }
     // Every waiting call may start next, each a state of its own: more
     // than the state budget can never be explored, so stop before
@@ -279,7 +284,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         };
         if (stopped) {
           current.pc = f.pc;
-          return edge(branch, "parallel skip");
+          return edge(branch, "parallel skip", "not started");
         }
         current.env[stmt.each!.name] = settled.items
           ? settled.items[Number(i)]!
@@ -289,7 +294,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         // may be stopped at any point.
         if (settled.failure) current.stopChild = true;
         current.pc = instruction.branches![0]!;
-        return edge(branch, "parallel branch");
+        return edge(branch, "parallel branch", "starts one");
       };
       if (submittable) choices.push(start(false));
       if (settled.failure) choices.push(start(true));
@@ -381,7 +386,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         if (!Object.keys(frame.parallel).length) delete frame.parallel;
       }
       frame.pc = instruction.next;
-      return [edge(next, "parallel join")];
+      return [edge(next, "parallel join", "ends")];
     }
     const edges: FlowEdge[] = [];
     for (const i of block.remaining) {
@@ -395,7 +400,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         running: i,
       };
       current.pc = instruction.branches![i]!;
-      edges.push(edge(branch, "parallel branch"));
+      edges.push(edge(branch, "parallel branch", "starts one"));
     }
     for (const [i, call] of Object.entries(block.pending)) {
       if (call.op === undefined) {
