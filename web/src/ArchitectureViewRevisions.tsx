@@ -11,6 +11,7 @@ import type {
   overviewSchema,
   ArchitectureIndex,
 } from "../../src/architecture/schema";
+import { moment } from "./home/moment";
 import { Button } from "./ui/Button";
 import { SaveButton } from "./SaveButton";
 
@@ -147,7 +148,7 @@ export function ArchitectureViewRevisions({
             </button>
           )}
           <div className="architecture-revision-context">
-            <strong>{revisions.find((r) => r.id === index.id)?.label}</strong>
+            <strong>{selectedRevision?.label}</strong>
             <div>
               {index.id === activeRevision
                 ? "Current saved version"
@@ -157,11 +158,8 @@ export function ArchitectureViewRevisions({
                     ? "Separate branch — reviewed; current design retained"
                     : displayedBranch
                       ? "Separate saved branch — review before using"
-                      : "Historical version"}{" "}
-              ·{" "}
-              {new Date(
-                revisions.find((r) => r.id === index.id)?.created ?? "",
-              ).toLocaleString()}
+                      : "Historical version"}
+              {selectedRevision && ` · ${moment(selectedRevision.created)}`}
             </div>
             <div>
               Stored claims are unverified{" "}

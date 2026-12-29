@@ -48,3 +48,13 @@ export function driftEvidence(
   if ("reason" in gap || !gap.codeKinds) return "";
   return ` (the code shows: ${gap.codeKinds.join(", ") || "other links"})`;
 }
+
+/** The words, or as many whole ones as `most` letters hold. */
+export function shortened(words: string, most: number) {
+  // By characters: a sign of two halves is not cut in the middle.
+  const all = [...words];
+  if (all.length <= most) return words;
+  const start = all.slice(0, most).join(""),
+    end = start.lastIndexOf(" ");
+  return `${end > 0 ? start.slice(0, end) : start}…`;
+}

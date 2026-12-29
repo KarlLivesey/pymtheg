@@ -56,9 +56,9 @@
   gap: var(--apart);
   --wide: min(52px, (100cqw - 16px) / var(--longest));
 }
-/* Each course covers the joints of the one below it. */
-.roof-course:nth-child(odd) .roof-line:nth-child(odd),
-.roof-course:nth-child(even) .roof-line:nth-child(even) {
+/* Each line of a group covers the joints of the one above it. Every group begins
+   at one edge: with a name before each nobody sees one roof in them. */
+.roof-line:nth-child(even) {
   padding-left: min(16px, var(--wide) / 3);
 }
 .roof-slate {

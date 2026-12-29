@@ -16,6 +16,8 @@ import { nextMoment } from "../moments";
 import { planEdit, readRecord, type Detail } from "../ArchitectureViewData";
 import { readAddress, writeAddress } from "../address";
 import { tellDone } from "../ui/undo";
+import { shortened, shownRecordId } from "../display";
+import { shownState } from "../ui/state";
 import { placeFields, type PlaceField } from "./PlannedPlace";
 import { functionDesignOf } from "../../../src/architecture/function-design";
 import { designFields, type DesignField } from "./HowItWorks";
@@ -89,6 +91,31 @@ const words: Record<EditedField, string> = {
   failures: "“can go wrong”",
   recovery: "“then”",
 };
+/** The value, or how it begins: two changes of one field one after the other
+ * are told apart by it. */
+function toValue(field: EditedField, whole: string) {
+  if (!whole) return "";
+  const value = shortened(whole, 40);
+  switch (field) {
+    case "title":
+    case "group":
+      return ` to “${value}”`;
+    case "status":
+      return ` to ${shownState(whole).word}`;
+    case "kind":
+      return ` to ${value.replaceAll("-", " ")}`;
+    case "parent":
+      return ` to ${shownRecordId(whole)}`;
+    case "owner":
+    case "tickets":
+    case "path":
+    case "symbol":
+    case "id":
+      return ` to ${value}`;
+    default:
+      return "";
+  }
+}
 /** Chosen, not written: why one was not kept is told at the top, of all else
  * beside its words (InPlace.tsx). */
 export type ChosenField =
@@ -518,7 +545,7 @@ export function useRecordEdit(
         dropEdit(ofNow(), sent);
         if (isFocusFree()) toField();
         tellDone({
-          text: `Changed the ${words[field]} of ${name}`,
+          text: `Changed the ${words[field]} of ${name}${toValue(field, value)}`,
           undo: async () => {
             const press = nextMoment();
             await takeBack(undo, toField);

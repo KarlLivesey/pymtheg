@@ -3,6 +3,7 @@
 // the last one first to go. Whoever does something tells it here
 // (`tellDone`); the one line that shows it is UndoLine.
 import { NoAnswer, NotKnown } from "../api";
+import { countSaving, isAnySaving, onSaving } from "./saving";
 
 export interface Done {
   /** What was done, in words: "Dropped R6". */
@@ -28,16 +29,23 @@ export interface Told extends Done {
 const shownFor = 10_000;
 const most = 20;
 let told: readonly Told[] = [];
+/** Those that can be shown now: while a change is on its way, none that can be
+ * taken back, as it may be about the same. */
+let shown: readonly Told[] = [];
 let ids = 0;
 /** Since when the line is held: nobody is hurried while they read or aim. */
 let held: number | null = null;
 const listeners = new Set<() => void>();
 function set(next: readonly Told[]) {
   told = next;
+  shown = isAnySaving()
+    ? told.filter(({ undo }) => !undo)
+    : told.filter((t) => !isOver(t));
   for (const listener of listeners) listener();
 }
 
-export const doneThings = () => told;
+export const doneThings = () => shown;
+onSaving(() => set(told));
 /** Whether its time has passed. */
 export const isOver = (done: Told) =>
   held === null && done.until <= performance.now();
@@ -77,7 +85,7 @@ export function holdDone(hold: boolean) {
 export async function takeBack(done: Told) {
   forgetDone(done.id);
   try {
-    await done.undo?.();
+    if (done.undo) await countSaving(done.undo());
   } catch (error) {
     // Nothing came of it: it can be tried again, with its time renewed.
     if (error instanceof NoAnswer) {

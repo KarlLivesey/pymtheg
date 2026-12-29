@@ -287,8 +287,10 @@ try {
     ["Third", "Fourth", true],
   ] as const) {
     await dismissAll();
-    const answers = [gate(), gate()] as const;
+    const answers = [gate(), gate()] as const,
+      nextIsSent = gate();
     await interceptFirst(page, "**/api/architecture/plan", async (route) => {
+      nextIsSent.release();
       await answers[1].wait;
       await (isRefused
         ? route.fulfill({ status: 400, json: { error: "Not now." } })
@@ -301,15 +303,20 @@ try {
     await write("Change owner", "owner", one);
     await write("Change owner", "owner", two);
     answers[0].release();
-    await told(/^Changed the owner of /);
+    // It is sent once the page has the answer to the first.
+    await nextIsSent.wait;
     await expect(owner).toContainText(two);
-    await dismissAll();
+    // While the second is on its way the first is not offered to be undone:
+    // looked at once, as its line would run out by itself.
+    const undo = page.getByRole("button", { name: /^Undo/ });
+    assert.equal(await undo.count(), 0);
     answers[1].release();
-    if (isRefused)
+    if (isRefused) {
+      await told(new RegExp(`^Changed the owner of .* to ${one}$`));
       await owner.getByRole("button", { name: "Throw it away" }).click();
-    else {
-      await told(/^Changed the owner of /);
-      await page.getByRole("button", { name: /^Undo/ }).click();
+    } else {
+      await told(new RegExp(`^Changed the owner of .* to ${two}$`));
+      await undo.click();
     }
     await expect(owner).toContainText(one);
   }

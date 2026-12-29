@@ -82,7 +82,7 @@
   margin-top: var(--space-3);
 }
 .inspector-facts dt {
-  min-width: 0;
+  flex: none;
   color: var(--ink-2);
   font-weight: 400;
 }
@@ -511,7 +511,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-  margin-top: var(--space-3);
+  margin-block: var(--space-2) var(--space-3);
 }
 .evidence-about {
   color: var(--ink-2);

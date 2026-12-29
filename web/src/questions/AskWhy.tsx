@@ -4,6 +4,7 @@
 import { useId, useRef, useState } from "react";
 import type { AskResult } from "../../../src/studio/questions-protocol";
 import { api } from "../api";
+import { shortened } from "../display";
 import { keepFocus } from "../home/NotRead";
 import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
@@ -20,13 +21,6 @@ const targets = ["anyone", "person", "agent"];
 /** Most letters a question has, and how much of them a name may take. */
 const most = 240,
   mostName = 200;
-function shortened(name: string) {
-  if (name.length <= mostName) return name;
-  const start = name.slice(0, mostName),
-    end = start.lastIndexOf(" ");
-  return `${end > 0 ? start.slice(0, end) : start}…`;
-}
-
 /** What a draft belongs to: a symbol by its name in the graph, which stays when
  * its lines change; a line that was typed by its number and its words. */
 const keyOf = (
@@ -105,7 +99,7 @@ export function AskWhy({
   const [chosen, setTarget] = useState("anyone"),
     target = draft?.target ?? chosen;
   // Until somebody changes it, it goes by what the thing is called now.
-  const called = `Why ${subject ? "is " : ""}“${shortened(title)}”`,
+  const called = `Why ${subject ? "is " : ""}“${shortened(title, mostName)}”`,
     words = isEmptied
       ? ""
       : (draft?.words ?? called + (subject ? " as it is?" : "?"));
@@ -132,7 +126,7 @@ export function AskWhy({
     // Nobody sees it here any more.
     if (!form.current)
       tellDone({
-        text: `${why} It is kept: Why “${shortened(title)}”.`,
+        text: `${why} It is kept: Why “${shortened(title, mostName)}”.`,
         here: () => false,
       });
   }

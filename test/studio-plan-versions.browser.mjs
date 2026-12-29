@@ -820,7 +820,7 @@ try {
   await days.getByRole("button", { name: "Today", exact: true }).click();
   await expect(page).toHaveURL(/time=today&kind=changes$/);
   await page.goto(ofAnswers);
-  await page.getByRole("link", { name: "‹ Home" }).click();
+  await page.getByRole("link", { name: "← Home" }).click();
   await expect(page).toHaveURL(/#view=home$/);
   await lately
     .getByRole("button", { name: "Who saved what in the plan" })

@@ -2,6 +2,7 @@
 import { lastPlanHeader } from "../../src/shared/last-plan";
 import { noteLastPlan } from "./last-plan-said";
 import { session } from "./session";
+import { countSaving, isChange } from "./ui/saving";
 import { workspaceSchema } from "../../src/shared/workspace";
 import { readRecipeFormDraft } from "../../src/editing/recipes";
 import { readInterfaceDraft } from "../../src/editing/interface-data";
@@ -304,8 +305,18 @@ export async function bytesOf(path: string): Promise<Blob> {
   );
 }
 
-/** Send a GET or a POST with an already serialized JSON body. */
-export async function apiJson(
+/** Send a GET or a POST with an already serialized JSON body. What is sent
+ * counts as being saved until it is answered (ui/saving.ts). */
+export function apiJson(
+  path: string,
+  post: { body: string } | undefined,
+  signal?: AbortSignal,
+  progress?: (message: string) => void,
+): Promise<unknown> {
+  const answer = ask(path, post, signal, progress);
+  return post && isChange(path) ? countSaving(answer) : answer;
+}
+async function ask(
   path: string,
   post: { body: string } | undefined,
   signal?: AbortSignal,
