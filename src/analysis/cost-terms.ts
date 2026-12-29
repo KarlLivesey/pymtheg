@@ -12,8 +12,14 @@ export interface Size {
 export const shownSize = ({ of, path }: Size) => [of.name, ...path].join(".");
 export const sizeKey = ({ of: { name, span }, path }: Size) =>
   JSON.stringify([span.file, span.start, span.end, name, ...path]);
-/** The most that sizes can be, by their keys. */
-export type Bounds = ReadonlyMap<string, { size: Size; most: bigint }>;
+/** What a size is at least, and at most where something says it. */
+export interface Ends {
+  size: Size;
+  least: bigint;
+  most?: bigint;
+}
+/** By the keys of the sizes. */
+export type Bounds = ReadonlyMap<string, Ends>;
 export type Cost =
   /** `ms`: a time as the design states one, and no count of something. */
   | { kind: "constant"; value: bigint; ms?: true }

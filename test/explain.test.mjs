@@ -294,19 +294,19 @@ const saidOf = [
     "K002",
     `${wait} flow main(d: Duration) -> Unit requires d <= 10ms budget time <= 3ms { call wait(d); call wait(d); }`,
     "main may take longer than the 3ms it is allowed",
-    "The check counts 2 * d, and cannot be sure that this stays within 3ms.",
+    "The check counts 2 * d. With d = 10ms it is 20ms.",
   ],
   [
     "K002",
     `${wait} flow main(d: Duration) -> Unit requires d <= 10ms budget time <= d + d { call wait(d); call wait(d); call wait(d); }`,
     "main may take longer than the 2 * d it is allowed",
-    "The check counts 3 * d, and cannot be sure that this stays within 2 * d.",
+    "The check counts 3 * d. With d = 10ms it is 30ms, and 20ms is allowed.",
   ],
   [
     "K002",
     "op rest() -> Unit cost time exact 2ms; flow main(n: Nat) -> Unit bound n <= 5 budget time <= 4ms { for i in n { call rest(); } }",
     "main may take longer than the 4ms it is allowed",
-    "The check counts 2ms * n, and cannot be sure that this stays within 4ms.",
+    "The check counts 2ms * n. With n = 5 it is 10ms.",
   ],
   ["U001", 'flow main() -> Unit { unknown ""; }', "Still to decide"],
   // The name as it is written, and one that is close, if there is one.
@@ -426,12 +426,12 @@ const saidOf = [
     "main cannot be tried out before it is settled",
     "Something it is made of is wrong, or still to decide.",
   ],
-  // Both never come to their most in one run.
+  // Both never come to their most in one run: that is no example.
   [
-    "K002",
+    "K006",
     "op read() -> Unit cost calls exact 1; flow main(n: Nat, m: Nat) -> Unit bound n <= 5 bound m <= 9 requires n + m <= 9 budget calls <= 10 { for i in n { call read(); } for j in m { call read(); } }",
-    "main may need more than the 10 calls it is allowed",
-    "The check counts n + m, and cannot be sure that this stays within 10.",
+    "The check cannot hold main to 10 calls",
+    "It counts n + m. The check cannot tell whether that stays within 10 for all inputs that main allows.",
   ],
   // One is taken off where there is one, which the check sees, and then two.
   [
@@ -735,7 +735,7 @@ test("budget guidance does not present a conservative work bound as measured run
         explanation.title,
         "main may need more than the 2 calls it is allowed",
       );
-      assert.match(explanation.why, /cannot be sure/);
+      assert.match(explanation.why, /^The check counts N\. /);
       assert.doesNotMatch(explanation.why, /measured|milliseconds/);
     },
   ));

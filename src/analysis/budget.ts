@@ -14,7 +14,16 @@ export interface BudgetWork {
 }
 export type BudgetComparison =
   | { status: "covered"; reason: string }
-  | { status: "exceeded"; reason: string; inputs: Record<string, string> }
+  | {
+      status: "exceeded";
+      reason: string;
+      inputs: Record<string, string>;
+      /** The same by the keys of the sizes, and what the work and the budget
+       * are with them. */
+      given: Record<string, bigint>;
+      actual: bigint;
+      limit: bigint;
+    }
   | { status: "unresolved"; reason: string };
 type Polynomial = Map<string, { variables: string[]; coefficient: bigint }>;
 class BudgetLimit extends Error {}
@@ -25,6 +34,9 @@ export function compareBudget(
   budget: Cost,
   bounds: Bounds,
   effort: BudgetWork,
+  /** Whether the flow can be given these, by the keys of the sizes. Only such
+   * an example breaks a budget. */
+  isAllowed: (inputs: Readonly<Record<string, bigint>>) => boolean = () => true,
 ): BudgetComparison {
   const spend = () => {
     if (effort.remaining-- <= 0)
@@ -124,9 +136,9 @@ export function compareBudget(
       let product = term.coefficient;
       for (const variable of term.variables) {
         spend();
-        const known = bounds.get(variable);
-        if (!known) return null;
-        product *= known.most;
+        const most = bounds.get(variable)?.most;
+        if (most === undefined) return null;
+        product *= most;
       }
       total += product;
     }
@@ -174,31 +186,37 @@ export function compareBudget(
         ),
       ),
     ];
-    const zero = Object.fromEntries(variables.map((v) => [v, 0n]));
-    const candidates = [zero];
-    if (variables.every((v) => bounds.has(v))) {
+    const least = (v: string) => bounds.get(v)?.least ?? 0n,
+      most = (v: string) => bounds.get(v)?.most;
+    const candidates = [
+      Object.fromEntries(variables.map((v) => [v, least(v)])),
+    ];
+    if (variables.every((v) => most(v) !== undefined)) {
       if (variables.length <= budgetLimits.witnessVariables) {
         for (let mask = 1; mask < 2 ** variables.length; mask++)
           candidates.push(
             Object.fromEntries(
               variables.map((v, i) => [
                 v,
-                mask & (1 << i) ? bounds.get(v)!.most : 0n,
+                mask & (1 << i) ? most(v)! : least(v),
               ]),
             ),
           );
       } else
         candidates.push(
-          Object.fromEntries(variables.map((v) => [v, bounds.get(v)!.most])),
+          Object.fromEntries(variables.map((v) => [v, most(v)!])),
         );
     }
     for (const inputs of candidates) {
       spend();
       const actual = at(left, inputs),
         limit = at(right, inputs);
-      if (actual > limit)
+      if (actual > limit && isAllowed(inputs))
         return {
           status: "exceeded",
+          given: inputs,
+          actual,
+          limit,
           reason: `Abstract work bound ${actual} exceeds budget ${limit} at the same inputs`,
           inputs: Object.fromEntries(
             Object.entries(inputs).map(([key, value]) => [

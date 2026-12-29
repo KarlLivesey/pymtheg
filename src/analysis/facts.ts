@@ -84,7 +84,7 @@ function fieldFacts(
       typeFact(field.type, bounds[field.collection?.path ?? field.path]),
     );
     if (field.collection) continue;
-    withinType(facts, field.path, ir.types.get(nodeKey(field.type.span)));
+    withinType(facts, field.path, field.resolved);
     // A String field's length, as a String parameter's.
     if (field.type.name === "String")
       facts.set(`${field.path}.length`, lengthFact(field.type));
@@ -93,6 +93,8 @@ function fieldFacts(
 export interface ScalarField {
   path: string;
   type: TypeRef;
+  /** What that is here, with the type arguments put in. */
+  resolved?: Type;
   /** Bounds name the collection, while expressions name its count or size. */
   collection?: { path: string; distinct: boolean };
 }
@@ -121,7 +123,7 @@ export function scalarFields(
     // A generic record's field is read with the value's type arguments.
     const resolved = memberType(ir, type!, field.type);
     return resolved?.kind === "primitive"
-      ? [{ path: key, type: { ...field.type, name: resolved.name } }]
+      ? [{ path: key, type: { ...field.type, name: resolved.name }, resolved }]
       : scalarFields(ir, key, resolved, field.type, depth + 1);
   });
 }
