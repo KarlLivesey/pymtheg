@@ -257,6 +257,8 @@ export function flowGraph(
         to: put(edge.state),
         operation: edge.operation,
         span: edge.span,
+        ...(edge.went && { went: edge.went }),
+        ...(edge.gives && { gives: edge.gives }),
       });
       if (edges.length > 100000)
         throw new FlowUnsupported("Flow transition budget exceeded");

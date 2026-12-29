@@ -42,21 +42,7 @@ try {
     .getByRole("button", { name: "Create and check", exact: true })
     .click();
   await page.getByRole("button", { name: "Trace", exact: true }).click();
-  await expect(page.locator(".trace-controls")).toBeVisible();
-  const count = await page.locator(".trace-timeline button").count();
-  await page
-    .getByRole("button", {
-      name: "Go to trace step " + (count - 1),
-      exact: true,
-    })
-    .click();
-  await expect(
-    page
-      .getByRole("row")
-      .filter({ hasText: "deliveries" })
-      .getByRole("cell")
-      .last(),
-  ).toHaveText("2");
+  await expect(page.locator(".trace-way .is-end .broken")).toHaveText("2");
   await page.getByRole("button", { name: "New design file" }).click();
   await page
     .getByRole("button", { name: /Describe inputs and outputs/ })

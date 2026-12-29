@@ -29,7 +29,9 @@ export function valuesAsWritten(declared: Machine, values: Values): Values {
       written[name] =
         state.timer && state.max !== null && time > state.max
           ? `more than ${formatDuration(state.max)}`
-          : formatDuration(time);
+          : time === 0n
+            ? "0s"
+            : formatDuration(time);
     } else written[name] = value;
   }
   return written;

@@ -8,6 +8,11 @@ import { join } from "node:path";
 import { analyseFile } from "../dist/analysis/index.js";
 import { lower, replay } from "../dist/behaviour/model.js";
 import { runBackend } from "../dist/backends/adapter.js";
+import {
+  statementLine,
+  stepsShown,
+  wayOf,
+} from "../dist/reporting/trace-way.js";
 const file = "test/fixtures/builtin-backend/branching.pym";
 const options = {
   entry: "M",
@@ -45,6 +50,85 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
     replay(lower(ir, "M").model, failed.witnessOrDerivation.states, ir).valid,
     true,
   );
+  // As a person reads it: the steps, and what of the design they change.
+  const way = wayOf(failed.witnessOrDerivation);
+  assert.deepEqual(
+    way.steps.map(({ event, changed }) => [event, ...changed]),
+    [[undefined], ["shortcut", "n"], ["advance", "n"]],
+  );
+  assert.deepEqual([way.names, [...way.speaksOf]], [["n"], ["n"]]);
+  // Of a long one the start and the last ten, the others when asked for.
+  const long = wayOf({
+    states: Array.from({ length: 59 }, (_, n) => ({ event: 0, values: { n } })),
+    events: Array.from({ length: 58 }, () => ({ operation: "up" })),
+  });
+  const seen = (...asked) => {
+    const { steps, left, before } = stepsShown(long, ...asked);
+    return [steps.length, left, before];
+  };
+  assert.deepEqual(seen(0), [11, 48, 49]);
+  assert.deepEqual(seen(200), [59, 0, 49]);
+  assert.deepEqual(
+    seen(0, ({ values }) => values.n === 7),
+    [3, 0, 58],
+  );
+  // A list and a time stand there as the design writes them.
+  const lease = analyseFile("/tmp/lease.pym", () => {}, {
+    buffers: {
+      "/tmp/lease.pym":
+        "machine Lease { state w: List<Nat> in 0..7 max 4 = []; timer age upto 5min; clock 1min; event put when w.count < 2 { w = w + [3]; } invariant young = age <= 1min; invariant single = w.count < 2; }",
+    },
+  });
+  // A flow begins with its head, and a step says which way it goes.
+  const asks = analyseFile("/tmp/asks.pym", () => {}, {
+    buffers: {
+      "/tmp/asks.pym":
+        "type E = Failed; type Pair = { a: Nat, b: Bool }; op load() -> Result<Unit, E>; flow main() -> Unit { for i in 2 { let mut failures = 0; let p = Pair { a: 1, b: true }; let some = [2, 3]; retry 2 on Failed { call load() as r; match r { Ok(v) => { } Failed => { failures = failures + 1; if failures > 1 { assert false; } } } } } }",
+    },
+  });
+  const [wrong] = (await run(asks.ir, { entry: "main" })).filter(
+    (r) => r.outcome === "counterexample",
+  );
+  const { steps } = wayOf(wrong.witnessOrDerivation);
+  assert.deepEqual([steps[0].index, steps[0].event], [0, "start [0]"]);
+  // Both calls give something back, the second the same again.
+  assert.deepEqual(
+    steps.flatMap(({ gives, values, changed }) =>
+      gives ? [[gives, values[gives], changed.has(gives)]] : [],
+    ),
+    [
+      ["main.r", "Failed", true],
+      ["main.r", "Failed", false],
+    ],
+  );
+  // What it has there as the design writes it, and a statement by its head.
+  const { "main.r": r, "main.p": p, "main.some": some } = steps.at(-1).values;
+  assert.deepEqual(
+    [r, p, some, statementLine("retry 2 on Failed {\n  call load();\n}")],
+    ["Failed", "Pair { a: 1, b: true }", "[2, 3]", "retry 2 on Failed"],
+  );
+  assert.deepEqual(
+    steps.flatMap(({ went }) => went ?? []),
+    [
+      ...["begins", "round 1", "attempt 1", "Failed", "no"],
+      ...["attempt 2", "Failed", "yes"],
+    ],
+  );
+  const found = await run(lease.ir, { entry: "Lease" });
+  const twice = wayOf(property(found, "single").witnessOrDerivation).steps;
+  assert.deepEqual(
+    twice.map(({ event, values }) => [event, values.w]),
+    [
+      [undefined, "[]"],
+      ["put", "[3]"],
+      ["put", "[3, 3]"],
+    ],
+  );
+  const old = property(found, "young");
+  assert.deepEqual(wayOf(old.witnessOrDerivation).steps.at(-1).values, {
+    w: "[]",
+    age: "2min",
+  });
   const holding = property(records, "bounded");
   assert.equal(holding.outcome, "no_counterexample");
   assert.equal(holding.completion, "complete");

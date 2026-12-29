@@ -181,28 +181,18 @@ try {
     .locator(".finding-detail")
     .getByRole("button", { name: /Open trace for TaskRunner · singleDelivery/ })
     .press("Enter");
-  await expect(page.locator(".trace-controls")).toBeVisible();
-  await expect(page.getByLabel("Trace property").locator("option")).toHaveText([
-    /singleDelivery/,
-  ]);
-  await page.getByRole("button", { name: "Show where it fails" }).click();
+  // The way there is a table: a row for each step, a column for what changes.
+  const way = page.locator(".trace-way"),
+    broken = way.locator(".is-end");
   await expect(
-    page.getByRole("button", {
-      name: /task-buggy\.pym:11:3 · Open event source/,
-    }),
+    way.getByRole("columnheader", { name: "deliveries", exact: true }),
   ).toBeVisible();
-  await expect(
-    page
-      .getByRole("row")
-      .filter({ hasText: "deliveries" })
-      .getByRole("cell")
-      .last(),
-  ).toHaveText("2");
-  const changes = page.getByRole("checkbox", { name: /Show changes only/ });
-  await changes.check();
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
-  await page.getByRole("button", { name: "Trace", exact: true }).click();
-  await expect(changes).toBeChecked();
+  await expect(broken.locator(".broken")).toHaveText("2");
+  await expect(way).toContainText("singleDelivery says deliveries <= 1.");
+  await expect(way).toContainText("No way there has fewer steps.");
+  await broken.getByRole("button").click();
+  await expect(page.locator(".cm-activeLine")).toContainText("event");
+  await expect(broken).toHaveClass(/is-chosen/);
   await askBehaviour(page, "Scenario…");
   await page.getByLabel("Seed", { exact: true }).fill("73");
   await page.getByLabel("Maximum steps", { exact: true }).fill("20");
@@ -221,7 +211,7 @@ try {
   ).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await askBehaviour(page, "Simulate");
-  await expect(page.locator(".trace-controls")).toContainText("Step 0 of");
+  await expect(way.getByRole("row", { name: "at the start" })).toBeVisible();
   await askBehaviour(page, "Scenario…");
   await expect(page.getByLabel("Seed", { exact: true })).toHaveValue("73");
   const steps = page.getByLabel("Maximum steps", { exact: true });

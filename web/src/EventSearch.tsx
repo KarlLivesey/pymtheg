@@ -113,7 +113,7 @@ export function EventSearch({
   };
   byStep: readonly Step[];
   index: number | null;
-  pathLabel?: string;
+  pathLabel: string;
   start?: number;
   onStep: (step: number) => void;
 }) {
@@ -151,86 +151,10 @@ export function EventSearch({
       setMessage("No matching events");
       return;
     }
-    setMessage(
-      step === index ? `Only match at step ${pathLabel ? step + 1 : step}` : "",
-    );
+    setMessage(step === index ? `Only match at step ${step + 1}` : "");
     onStep(step);
   }
 
-  const search = (
-    <form
-      className="trace-jump"
-      aria-label={pathLabel}
-      onSubmit={(event) => {
-        event.preventDefault();
-        find(1);
-      }}
-    >
-      <label>
-        Find event
-        <input
-          ref={input}
-          className="text-input"
-          type="search"
-          aria-label={pathLabel && `Find event · ${pathLabel}`}
-          value={eventQuery}
-          onChange={(event) => {
-            setEventQuery(event.target.value);
-            setMessage("");
-          }}
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              event.shiftKey &&
-              !isComposing(event)
-            ) {
-              event.preventDefault();
-              find(-1);
-            }
-          }}
-        />
-      </label>
-      <label>
-        <input
-          type="checkbox"
-          checked={exactEvent}
-          onChange={(event) => {
-            setExactEvent(event.target.checked);
-            setMessage("");
-          }}
-        />
-        Exact name
-      </label>
-      <button
-        className="button secondary"
-        type="button"
-        disabled={!matches}
-        onClick={() => find(-1)}
-      >
-        Previous match
-      </button>
-      <button className="button secondary" type="submit" disabled={!matches}>
-        Next match
-      </button>
-      {typeof selected === "string" && selected.trim() && (
-        <button
-          className="button secondary"
-          type="button"
-          onClick={() => {
-            settings.searchForEvent(selected);
-            setMessage("");
-            input.current?.focus();
-          }}
-        >
-          Find this event
-        </button>
-      )}
-      <output>
-        {message || (pathLabel && index !== null ? `Step ${index + 1}` : "")}
-      </output>
-    </form>
-  );
-  if (!pathLabel) return search;
   return (
     <>
       <StepJump
@@ -241,24 +165,92 @@ export function EventSearch({
           onStep(step);
         }}
       />
-      {search}
+      <form
+        className="trace-jump"
+        aria-label={pathLabel}
+        onSubmit={(event) => {
+          event.preventDefault();
+          find(1);
+        }}
+      >
+        <label>
+          Find event
+          <input
+            ref={input}
+            className="text-input"
+            type="search"
+            aria-label={`Find event · ${pathLabel}`}
+            value={eventQuery}
+            onChange={(event) => {
+              setEventQuery(event.target.value);
+              setMessage("");
+            }}
+            onKeyDown={(event) => {
+              if (
+                event.key === "Enter" &&
+                event.shiftKey &&
+                !isComposing(event)
+              ) {
+                event.preventDefault();
+                find(-1);
+              }
+            }}
+          />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={exactEvent}
+            onChange={(event) => {
+              setExactEvent(event.target.checked);
+              setMessage("");
+            }}
+          />
+          Exact name
+        </label>
+        <button
+          className="button secondary"
+          type="button"
+          disabled={!matches}
+          onClick={() => find(-1)}
+        >
+          Previous match
+        </button>
+        <button className="button secondary" type="submit" disabled={!matches}>
+          Next match
+        </button>
+        {typeof selected === "string" && selected.trim() && (
+          <button
+            className="button secondary"
+            type="button"
+            onClick={() => {
+              settings.searchForEvent(selected);
+              setMessage("");
+              input.current?.focus();
+            }}
+          >
+            Find this event
+          </button>
+        )}
+        <output>
+          {message || (index === null ? "" : `Step ${index + 1}`)}
+        </output>
+      </form>
     </>
   );
 }
 
-// Paths number their first event 1. Trace includes the initial state at 0,
-// even when an imported trace has no aligned events to search.
-export function StepJump({
+// Paths number their first event 1.
+function StepJump({
   steps,
   pathLabel,
   onStep,
 }: {
   steps: readonly unknown[];
-  pathLabel?: string;
+  pathLabel: string;
   onStep: (index: number) => void;
 }) {
-  const first = pathLabel ? 1 : 0;
-  const last = first + steps.length - 1;
+  const last = steps.length;
   const [value, setValue] = useState("");
   if (useChanged([steps])) setValue("");
   return (
@@ -267,23 +259,23 @@ export function StepJump({
       onSubmit={(event) => {
         event.preventDefault();
         const step = Number(value);
-        if (value && Number.isInteger(step) && step >= first && step <= last) {
-          onStep(step - first);
+        if (value && Number.isInteger(step) && step >= 1 && step <= last) {
+          onStep(step - 1);
           setValue("");
         }
       }}
     >
       <label>
-        {pathLabel ? "Path step" : "Trace step"}
+        Path step
         <input
           className="text-input"
-          aria-label={pathLabel && `Path step · ${pathLabel}`}
+          aria-label={`Path step · ${pathLabel}`}
           name="step"
           type="number"
-          min={first}
+          min={1}
           max={last}
           required
-          placeholder={`${first}–${last}`}
+          placeholder={`1–${last}`}
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />
@@ -291,7 +283,7 @@ export function StepJump({
       <button
         className="button secondary"
         type="submit"
-        aria-label={pathLabel && `Go to step · ${pathLabel}`}
+        aria-label={`Go to step · ${pathLabel}`}
       >
         Go to step
       </button>

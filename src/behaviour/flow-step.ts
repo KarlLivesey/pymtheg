@@ -16,6 +16,7 @@ import {
   type FlowEdge,
   type FlowProgram,
   type FlowState,
+  type Frame,
 } from "./flow-program.js";
 import { domain, someImplementation } from "./flow-domain.js";
 import {
@@ -59,6 +60,9 @@ export function ordinarySuccessors(
     ordinaryStep(plan, state)
   );
 }
+/** What a call has put under a name, as a shown state calls it. */
+const given = ({ flow }: Frame, binding: string | null) =>
+  binding === null ? {} : { gives: `${flow.split("#").at(-1)!}.${binding}` };
 /** One step of the top frame's own next instruction. */
 function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
   if (state.status !== "running") return [];
@@ -73,7 +77,8 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
   const edge = (
     s: FlowState,
     operation: string = stmt?.kind ?? "return",
-  ): FlowEdge => ({ state: s, operation, span });
+    went?: string,
+  ): FlowEdge => ({ state: s, operation, span, ...(went && { went }) });
   if (frame.pending) {
     const pending = frame.pending;
     // Outcome guards and values read the machine state and the call's arguments.
@@ -83,7 +88,12 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       delete current.pending;
       receive(plan, response, current, pending, d, output);
       current.pc = instruction.next;
-      return { state: response, operation: d.name + " response", span };
+      return {
+        state: response,
+        operation: d.name + " response",
+        span,
+        ...given(current, pending.binding),
+      };
     });
   }
   // A cancelled frame first cancels the branches it has parked.
@@ -113,7 +123,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       throw new FlowUnsupported("Invalid loop cardinality");
     frame.loops[String(instruction.loop)] = { index: 0n, values };
     frame.pc = instruction.next;
-    return [edge(next, "for")];
+    return [edge(next, "for", "begins")];
   }
   if (instruction.op === "for-test" && stmt.kind === "for") {
     const loop = frame.loops[String(instruction.loop)]!,
@@ -121,14 +131,15 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         typeof loop.values === "bigint"
           ? loop.values
           : BigInt(loop.values.length);
-    if (loop.index < length) {
+    const isOver = loop.index >= length;
+    if (!isOver) {
       frame.env[stmt.name] =
         typeof loop.values === "bigint"
           ? loop.index
           : loop.values[Number(loop.index)]!;
       frame.pc = instruction.yes!;
     } else frame.pc = instruction.next;
-    return [edge(next, "for")];
+    return [edge(next, "for", isOver ? "ends" : `round ${loop.index + 1n}`)];
   }
   if (instruction.op === "select" && stmt.kind === "select") {
     // The scheduler runs this only when an arm can go on: each arm that
@@ -161,16 +172,17 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         ? frame.channels?.[channelKey(frame.env, stmt.count.name)]
         : undefined;
     if (!channel) throw new FlowUnsupported("Receive from an unknown channel");
-    if (channel.items.length) {
+    const isDrained = !channel.items.length;
+    if (!isDrained) {
       frame.env[stmt.name] = channel.items.shift()!;
       frame.pc = instruction.yes!;
     } else frame.pc = instruction.next;
-    return [edge(next, "receive")];
+    return [edge(next, "receive", isDrained ? "ends" : "the next value")];
   }
   if (instruction.op === "for-next") {
-    frame.loops[String(instruction.loop)]!.index++;
+    const round = ++frame.loops[String(instruction.loop)]!.index;
     frame.pc = instruction.next;
-    return [edge(next, "for")];
+    return [edge(next, "for", `round ${round} is over`)];
   }
   if (instruction.op === "parallel" && stmt.kind === "parallel" && stmt.each) {
     const key = String(f.pc),
@@ -429,10 +441,11 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       throw new FlowUnsupported("While bound must be Nat");
     frame.loops[String(instruction.loop)] = { index: 0n, values: bound };
     frame.pc = instruction.next;
-    return [edge(next, "while")];
+    return [edge(next, "while", "begins")];
   }
   if (instruction.op === "while-test" && stmt.kind === "while") {
-    if (value(stmt.test) !== true) frame.pc = instruction.next;
+    const goesOn = value(stmt.test) === true;
+    if (!goesOn) frame.pc = instruction.next;
     else {
       const loop = frame.loops[String(instruction.loop)],
         bound = loop?.values as bigint | undefined;
@@ -448,7 +461,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         frame.pc = instruction.yes!;
       }
     }
-    return [edge(next, "while")];
+    return [edge(next, "while", goesOn ? "yes" : "no")];
   }
   if (instruction.op === "retry-enter" && stmt.kind === "retry") {
     const count = value(stmt.count);
@@ -456,7 +469,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       throw new FlowUnsupported("Retry bound must be Nat");
     frame.loops[String(instruction.loop)] = { index: 1n, values: count };
     frame.pc = count === 0n ? instruction.no! : instruction.next;
-    return [edge(next, "retry")];
+    return [edge(next, "retry", count === 0n ? "no attempt" : "attempt 1")];
   }
   if (instruction.op === "retry-test" && stmt.kind === "retry") {
     const loop = frame.loops[String(instruction.loop)]!;
@@ -471,8 +484,10 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       loop.index++;
       frame.pc = instruction.yes!;
       return [
-        edge(next, "retry"),
-        ...(stopped ? [edge(stopped, "retry time limit")] : []),
+        edge(next, "retry", `attempt ${loop.index}`),
+        ...(stopped
+          ? [edge(stopped, "retry time limit", "no time for another attempt")]
+          : []),
       ];
     } else frame.pc = instruction.next;
     return [edge(next, "retry")];
@@ -609,9 +624,11 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       if (value(stmt.expr) !== true)
         fail(next, "assertion", "Source assertion failed", stmt.span);
       break;
-    case "if":
-      frame.pc = value(stmt.test) === true ? instruction.yes! : instruction.no!;
-      break;
+    case "if": {
+      const holds = value(stmt.test) === true;
+      frame.pc = holds ? instruction.yes! : instruction.no!;
+      return [edge(next, "if", holds ? "yes" : "no")];
+    }
     case "match": {
       const outcome = value(stmt.expr);
       if (
@@ -627,7 +644,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         throw new FlowUnsupported("Unhandled runtime outcome " + outcome.tag);
       if (arm.binding) frame.env[arm.binding] = outcome.value;
       frame.pc = arm.target;
-      break;
+      return [edge(next, "match", outcome.tag)];
     }
     case "return":
     case "propagate":
@@ -784,7 +801,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
           "tag" in output
             ? output.tag
             : null;
-        return edge(branch, d.name);
+        return { ...edge(branch, d.name), ...given(current, stmt.binding) };
       });
     }
     case "for":

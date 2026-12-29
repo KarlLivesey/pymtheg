@@ -148,6 +148,11 @@ export interface FlowEdge {
   state: FlowState;
   operation: string;
   span: Span;
+  /** Which way it goes from here, where the statement has more than one: the
+   * answer of a condition, the arm of a match, the round of a loop. */
+  went?: string;
+  /** What an operation has given back here, by its name in a shown state. */
+  gives?: string;
 }
 export interface FlowProgram {
   ir: ProjectIR;
@@ -166,7 +171,14 @@ export interface FlowGraph {
   scopeIssues?: string[];
   states: FlowState[];
   initial: number[];
-  edges: { from: number; to: number; operation: string; span: Span }[];
+  edges: {
+    from: number;
+    to: number;
+    operation: string;
+    span: Span;
+    went?: string;
+    gives?: string;
+  }[];
   assumptions: string[];
   entryId: string;
   /**

@@ -5,7 +5,7 @@ import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { readFile, stat } from "node:fs/promises";
 import { finding, type AboutFor } from "../shared/finding.js";
 import { hash, json, type Span } from "../shared/identity.js";
-import { exprChildren, type Expr } from "../language/ast.js";
+import { exprChildren, type Expr, type Machine } from "../language/ast.js";
 import { parseIntegerJson } from "../shared/integer-json.js";
 import { decodeUtf8 } from "../shared/text.js";
 import { packageVersion } from "../shared/package-version.js";
@@ -32,9 +32,9 @@ import { composeMachine } from "../behaviour/machine-compose.js";
 import { valuesAsWritten } from "../behaviour/state-display.js";
 import { lengthProof } from "../behaviour/machine-list-proof.js";
 
-/** What an expression speaks of, as it is in this state: by the names of the
- * states, and of the fields of one that is a record. */
-function namedValues(expr: Expr, state: TraceState["values"]) {
+/** What an expression speaks of, by the names that stand in this state: of
+ * the states, and of the fields of one that is a record. */
+function namesIn(expr: Expr, state: TraceState["values"]) {
   const names = new Set<string>();
   const visit = (e: Expr) => {
     const name =
@@ -47,7 +47,12 @@ function namedValues(expr: Expr, state: TraceState["values"]) {
     for (const child of exprChildren(e)) visit(child);
   };
   visit(expr);
-  return [...names].flatMap((name) => {
+  return [...names];
+}
+
+/** The same, as it is then. */
+function namedValues(expr: Expr, state: TraceState["values"]) {
+  return namesIn(expr, state).flatMap((name) => {
     const value = state[name] ?? null;
     if (value === null) return [];
     return {
@@ -55,6 +60,42 @@ function namedValues(expr: Expr, state: TraceState["values"]) {
       value: typeof value === "bigint" ? value.toString() : value,
     };
   });
+}
+
+/** What a trace needs besides the engines' states to be read as the design is
+ * written: `speaksOf`, the states its rule speaks of; `written`, its values,
+ * where the engines keep them otherwise; or that its steps are statements,
+ * and which way each `went` and what a call `gives`, null where nothing. */
+function asRead(
+  model: GeneratedModel,
+  declared: Machine | undefined,
+  trace: TraceState[],
+  rule: Expr[],
+) {
+  if (model.flow) {
+    const { initial, edges } = model.flow.graph,
+      sources = new Map(model.events.map((e) => [e.index, e.source])),
+      // The events of its machine: how it can start, then its edges.
+      places = new Map(model.machine.events.map((e, i) => [e.name, i]));
+    const taken = trace.map(({ event }) => {
+      const place = places.get(sources.get(event) ?? "");
+      return place === undefined ? undefined : edges[place - initial.length];
+    });
+    return {
+      steps: "statements",
+      went: taken.map((edge) => edge?.went ?? null),
+      gives: taken.map((edge) => edge?.gives ?? null),
+    };
+  }
+  if (!declared) return {};
+  const written = trace.map((t) => valuesAsWritten(declared, t.values));
+  const isOtherwise = declared.states.some(
+    (s) => s.length || s.type.name === "Duration",
+  );
+  return {
+    speaksOf: [...new Set(rule.flatMap((e) => namesIn(e, written[0]!)))],
+    ...(isOtherwise ? { written } : {}),
+  };
 }
 
 // Verdicts refer to rules by name. Keep the first match in declaration order.
@@ -302,6 +343,7 @@ export async function runBackend(
   const declared =
     d?.kind === "machine" && !model.flow ? composeMachine(ir, d) : undefined;
   const writtenRules = rulesByName(declared?.invariants ?? []);
+  const writtenEventual = rulesByName(declared?.liveness ?? []);
   const checks = [...search.properties, search.domain];
   const deadlock: PropertyVerdict = {
     property: "deadlock-free",
@@ -382,6 +424,12 @@ export async function runBackend(
             ? {
                 events: validation!.events,
                 states: displayTrace(model, verdict.trace!),
+                ...asRead(
+                  model,
+                  declared,
+                  verdict.trace!,
+                  written ? [written.expr] : [],
+                ),
                 sourceReplay: true,
                 ...(isDeadlockCheck ? { stops: true } : {}),
                 ...(domain
@@ -461,6 +509,7 @@ export async function runBackend(
   const eventualRules = rulesByName(model.machine.liveness ?? []);
   const liveness = (search.liveness ?? []).map((verdict) => {
     const rule = eventualRules.get(verdict.property)!;
+    const written = writtenEventual.get(rule.name);
     const violation = verdict.verdict === "violated";
     const vacuous = verdict.verdict === "vacuous";
     const unresolved =
@@ -505,6 +554,14 @@ export async function runBackend(
           ? {
               events: validation!.events,
               states: displayTrace(model, verdict.trace!),
+              ...asRead(
+                model,
+                declared,
+                verdict.trace!,
+                written
+                  ? [...(written.after ? [written.after] : []), written.expr]
+                  : [],
+              ),
               ...(verdict.loopsTo === undefined
                 ? { stops: true }
                 : { loopsTo: verdict.loopsTo }),
@@ -523,6 +580,15 @@ export async function runBackend(
               "error",
               validation!.events.map((e) => e.span),
               validation!.events.map((e) => e.operation),
+              {
+                kind: "never-comes",
+                rule: rule.name,
+                ...(verdict.loopsTo === undefined
+                  ? {}
+                  : {
+                      repeats: verdict.trace!.length - 1 - verdict.loopsTo,
+                    }),
+              },
             ),
           ]
         : unresolved || vacuous
