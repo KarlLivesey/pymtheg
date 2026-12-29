@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { Expr, TypeRef } from "../language/ast.js";
-import { exprChildren } from "../language/ast.js";
+import { exprChildren, nodeKey } from "../language/ast.js";
+import type { Span } from "../shared/identity.js";
 import { relate, relations } from "./facts-relations.js";
 export type Fact = (
   | {
@@ -141,6 +142,19 @@ export function argumentFacts(
   }
   return facts;
 }
+/** What binds a name, or gives it another value, begins with no more than is
+ * known of that value: what was kept under the name goes, and what other facts
+ * say by it is of the binding before (`bindingId`). Two blocks one after the
+ * other can both keep something as `ok`. */
+export function bindFact(
+  env: Facts,
+  name: string,
+  at: Span,
+  value: Fact = unknown,
+): void {
+  forgetPaths(env, name);
+  env.set(name, { ...value, bindingId: nodeKey(at) });
+}
 /** Drop the facts of a value's paths (`xs.count`) when it is rebound. */
 export function forgetPaths(env: Facts, name: string): void {
   for (const key of env.keys()) if (key.startsWith(`${name}.`)) env.delete(key);
@@ -193,8 +207,11 @@ export function expressionAssumptions(e: Expr, env: Facts): string[] {
   visit(e);
   return [...found];
 }
-/** Conservative join of surviving paths; never carry one branch's narrowing across another. */
-export function joinFacts(paths: Facts[]): Facts {
+/** Conservative join of surviving paths; never carry one branch's narrowing across another.
+ * Where the paths have bound a name otherwise (`at` is where they part), what
+ * it is from there on is a binding of its own: a comparison made after it says
+ * nothing of what another join leaves under that name. */
+export function joinFacts(paths: Facts[], at?: Span): Facts {
   if (!paths.length) return new Map();
   const joined = new Map(paths[0]);
   for (const next of paths.slice(1)) {
@@ -245,6 +262,8 @@ export function joinFacts(paths: Facts[]): Facts {
         };
       if (a.bindingId && a.bindingId === b.bindingId)
         value = { ...value, bindingId: a.bindingId };
+      else if (at && a.bindingId !== b.bindingId)
+        value = { ...value, bindingId: `${nodeKey(at)}/join` };
       if (
         value.kind === "boolean" &&
         a.predicate &&

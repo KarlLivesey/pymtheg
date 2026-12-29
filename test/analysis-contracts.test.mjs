@@ -365,3 +365,286 @@ test("a file in a result goes with the result, and whoever gets that answers for
       source,
     );
 });
+test("a name that is bound again has nothing of what was known of it before", () => {
+  // Each design keeps something as NAME in one block, and in the next binds it
+  // again: it says the same as with two names, whatever binds it.
+  const ops = `type E = Failed; op need(ok: Bool) -> Unit requires ok; op above(n: Nat) -> Unit requires n > 2;
+op few(xs: List<Nat>) -> Unit requires xs.count >= 3; op atMost(a: Nat, b: Nat) -> Unit requires a <= b;
+op load() -> Result<List<Nat>, E>; op give() -> List<Nat>; op tick() -> Unit cost ticks exact 1;
+rule big(n: Nat) -> Nat requires n > 2 = n; resource Door { states Open, Shut; initial Open; terminal Shut; Open -> Shut; }
+`;
+  const given =
+    "c: Bool, n: Nat, xs: List<Nat>, xss: List<List<Nat>>, b: Option<Bool>, m: Option<Nat>, l: Option<List<Nat>>";
+  const known = {
+    truth: "let NAME = true;",
+    number: "let NAME = 5;",
+    list: "let NAME = [1, 2, 3];",
+    relation: "let NAME = n;",
+  };
+  const kinds = [
+    ["let", "truth", "let NAME = !c; call need(NAME);"],
+    [
+      "what a ? leaves",
+      "list",
+      "call load() as r; let NAME = r?; call few(NAME);",
+    ],
+    ["as", "list", "call give() as NAME; call few(NAME);"],
+    [
+      "as, of calls at once",
+      "list",
+      "parallel { call give() as NAME; call give() as other; } call few(NAME);",
+    ],
+    [
+      "an arm",
+      "truth",
+      "match b { Some(NAME) => { call need(NAME); } None => { } }",
+    ],
+    [
+      "an arm that holds a list",
+      "list",
+      "match l { Some(NAME) => { call few(NAME); } None => { } }",
+    ],
+    [
+      "an arm, and what others say of it",
+      "relation",
+      "match m { Some(NAME) => { call atMost(NAME, n); } None => { } }",
+    ],
+    [
+      "an arm of an expression",
+      "list",
+      "let v = match l { Some(NAME) => NAME.count >= 3, None => true }; call need(v);",
+    ],
+    [
+      "a call in an arm of an expression",
+      "number",
+      "let v = match m { Some(NAME) => big(NAME), None => 3 };",
+    ],
+    [
+      "an arm that is given back",
+      "truth",
+      "match b { Some(NAME) => { return Ok(NAME); } None => { } }",
+    ],
+    ["a loop over a list", "list", "for NAME in xss { call few(NAME); }"],
+    ["a loop that counts", "number", "for NAME in n { call above(NAME); }"],
+    ["all", "number", "let v = all(NAME in xs, big(NAME) > 0);"],
+    ["any", "number", "let v = any(NAME in n, big(NAME) > 0);"],
+  ];
+  const says = (first, then, name) => {
+    const path = "/tmp/bound-again.pym";
+    const { report } = analyseFile(path, () => {}, {
+      buffers: {
+        [path]: `${ops}flow f(${given}) -> Result<Bool, E> ensures match result { Ok(it) => it, Failed => true } { if c { ${first.replaceAll("NAME", "same")} } else { return Ok(true); } ${then.replaceAll("NAME", name)} return Ok(true); }`,
+      },
+    });
+    return [
+      ...report.diagnostics.map(({ code }) => code),
+      ...report.results.map(
+        ({ propertyId, outcome }) =>
+          `${propertyId
+            .split("#")
+            .at(-1)
+            .replace(/repeated\/\w+/, "repeated")
+            .replaceAll(/\d+/g, "")} ${outcome}`,
+      ),
+    ];
+  };
+  for (const [kind, what, then] of kinds) {
+    const twice = says(known[what], then, "same"),
+      two = says(known[what], then, "it2");
+    assert.deepEqual(twice, two, kind);
+    // And it is not held to be shown, as it would be of the one before.
+    assert.ok(
+      two.some((one) => /^C0|inconclusive|counterexample/.test(one)),
+      kind,
+    );
+  }
+  // What an arm gives back is what the flow promises, or it is not.
+  const promised = (name) =>
+    analyseFile("/tmp/promised.pym", () => {}, {
+      buffers: {
+        "/tmp/promised.pym": `flow f(c: Bool, b: Option<Bool>) -> Bool ensures result { if c { let same = true; } else { return true; } match b { Some(${name}) => { return ${name}; } None => { return true; } } }`,
+      },
+    }).report.results.map(({ propertyId, outcome }) => [
+      propertyId.split("#").at(-1),
+      outcome,
+    ]);
+  assert.deepEqual(promised("same"), promised("it2"));
+  assert.ok(
+    !promised("same").some(
+      ([id, outcome]) => /post/.test(id) && outcome === "established",
+    ),
+  );
+  // One that is given another value on one way only is another one from there
+  // on; and the guard of a loop is asked after each round as well. Each design
+  // breaks where it runs, and is not held to be shown.
+  const shown = (body) => {
+    const path = "/tmp/set-again.pym";
+    return analyseFile(path, () => {}, {
+      buffers: {
+        [path]: `type P = { a: Nat, b: Nat }; rule ready(xs: List<Bool>) -> Bool requires xs.count > 0 = xs[0]; ${ops}${body}`,
+      },
+    }).report;
+  };
+  for (const [kind, id, body] of [
+    [
+      "a promise",
+      "postconditions",
+      "flow f(a: Bool, b: Bool, limit: Nat) -> Nat bound limit <= 2 ensures result <= limit { let mut x = 0; if a { x = 1; } if x <= limit { if b { x = 2; } return x; } return limit; }",
+    ],
+    [
+      "a call",
+      "call-contract",
+      "flow f(a: Bool, b: Bool, m: Nat) -> Unit { let mut x = 0; if a { x = 1; } if x <= m { if b { x = 9; } call atMost(x, m); } }",
+    ],
+    [
+      "the arms of a match",
+      "call-contract",
+      "flow f(a: Option<Nat>, b: Option<Nat>, m: Nat) -> Unit { let mut x = 0; match a { Some(v) => { x = v; } None => { } } if x <= m { match b { Some(v) => { x = 9; } None => { } } call atMost(x, m); } }",
+    ],
+    [
+      "a field, rebuilt with ..",
+      "call-contract",
+      "flow f(a: Bool, b: Bool, q: P, m: Nat) -> Unit { let mut p = q; if a { p = P { a: 1, ..p }; } if p.a <= m { if b { p = P { a: 9, ..p }; } call atMost(p.a, m); } }",
+    ],
+    [
+      "what a condition remembers",
+      "call-contract",
+      "flow f(a: Bool, b: Bool, some: List<Nat>, more: List<Nat>) -> Unit { let mut xs = some; if a { xs = more; } let ok = xs.count >= 3; if b { xs = []; } if ok { call few(xs); } }",
+    ],
+    [
+      "a guard, a place in a list",
+      "index",
+      "flow f() -> Unit { let mut xs = [true]; while xs[0] bound 2 { xs = []; } }",
+    ],
+    [
+      "a guard, what a rule needs",
+      "call-contract",
+      "flow f() -> Unit { let mut jobs: List<Bool> = [true]; while ready(jobs) bound 2 { jobs = []; } }",
+    ],
+    [
+      "a guard, two divisions that begin at one place",
+      "division",
+      "flow f() -> Unit { let mut d = 1; while 10 / 2 / d > 0 bound 2 { d = 0; } }",
+    ],
+    [
+      "a guard, a place in a list that is in a list",
+      "index",
+      "flow f() -> Unit { let mut rows = [[true]]; while rows[0][0] bound 2 { rows = [[]]; } }",
+    ],
+  ]) {
+    const { results } = shown(body);
+    const asked = results.filter(({ propertyId }) =>
+      propertyId.includes(`#f/${id}`),
+    );
+    assert.equal(asked.length, 1, kind);
+    assert.notEqual(asked[0].outcome, "established", kind);
+  }
+  // And what does hold each time is still shown.
+  for (const body of [
+    "flow f(a: Bool, m: Nat) -> Unit { let mut x = 0; if a { x = 1; } if x <= m { call atMost(x, m); } }",
+    "flow f(xs: List<Nat>) -> Unit { let mut i = 0; while i < xs.count && xs[i] > 0 bound 9 { i = i + 1; } }",
+    "flow f(n: Nat) -> Unit { let mut x = 5; while big(x) > 0 bound 2 { x = 3; if n > 7 { x = 4; } } }",
+  ])
+    assert.deepEqual(
+      shown(body).diagnostics.map(({ code }) => code),
+      [],
+      body,
+    );
+  // It rests on what it needs any of the times: here what `get` promises.
+  const rests = shown(
+    "op get() -> Nat ensures result > 0 bound result <= 2; flow f() -> Unit { call get() as n; let mut d = n; while 10 / d > 0 bound 2 { d = 20; } }",
+  ).results.filter(({ propertyId }) => propertyId.includes("#f/division"));
+  assert.equal(rests.length, 1);
+  assert.match(rests[0].assumptions.join(), /get/);
+  // What is known of another name stays, also by way of one that has ended.
+  const kept = analyseFile("/tmp/kept-known.pym", () => {}, {
+    buffers: {
+      "/tmp/kept-known.pym": `${ops}flow f(n: Nat) -> Unit { let mut ok = false; if n > 0 { let positive = n > 3; ok = positive; } else { return unit; } if ok { call above(n); } }`,
+    },
+  });
+  assert.deepEqual(
+    kept.report.diagnostics.map(({ code }) => code),
+    [],
+  );
+});
+test("what a call requires is asked in a parallel block as it is one after the other", () => {
+  const ops = `op need(ok: Bool) -> Unit requires ok; op above(n: Nat) -> Unit requires n > 2;
+op give() -> Nat ensures result > 4; rule first(xs: List<Nat>) -> Nat requires xs.count > 0 = xs[0];
+`;
+  const says = (body) => {
+    const path = "/tmp/at-once.pym";
+    const { report } = analyseFile(path, () => {}, {
+      buffers: {
+        [path]: `${ops}flow f(c: Bool, n: Nat, xs: List<Nat>) -> Unit { ${body} }`,
+      },
+    });
+    return report.results
+      .filter(({ propertyId }) =>
+        /#f\/(call-contract|defined|index|arith)/.test(propertyId),
+      )
+      .map(({ outcome, diagnostics }) =>
+        [outcome, ...diagnostics.map(({ code }) => code)].join(" "),
+      );
+  };
+  // Each says at once what it says alone, as calls and as branches; only an
+  // example of the inputs is not played back inside a block.
+  const broken = "counterexample C004";
+  for (const [calls, alone, atOnce = alone] of [
+    [["need(true)", "above(3)"], "established"],
+    [["need(false)", "above(1)"], broken],
+    [["need(c)", "above(n)"], broken, "inconclusive C006"],
+  ]) {
+    const steps = calls.map((one) => `call ${one};`);
+    const branches = steps.map((one) => `branch { ${one} }`).join(" ");
+    assert.deepEqual(steps.flatMap(says), [alone, alone], calls.join());
+    for (const block of [steps.join(" "), branches])
+      assert.deepEqual(says(`parallel { ${block} }`), [atOnce, atOnce], block);
+  }
+  const same = [
+    [
+      "for i in 3 { call above(i); }",
+      "parallel for i in 3 { call above(i); }",
+      1,
+    ],
+    [
+      "if n > 2 { call above(n); }",
+      "if n > 2 { parallel { call above(n); } }",
+      0,
+    ],
+    // Over nothing nothing is asked, and what is gone through is not empty.
+    [
+      "let ys: List<Nat> = []; assert all(y in ys, y == first(ys)); for y in ys { call above(ys[0]); }",
+      "let ys: List<Nat> = []; parallel { branch { assert all(y in ys, y == first(ys)); } branch { call need(true); } } parallel for y in ys { call above(ys[0]); }",
+      0,
+    ],
+    [
+      "assert all(x in xs, x == first(xs)); for x in xs { call need(xs.count > 0); }",
+      "parallel { branch { assert all(x in xs, x == first(xs)); } branch { call need(true); } } parallel for x in xs { call need(xs.count > 0); }",
+      0,
+    ],
+    [
+      "assert all(x in xs, n == first([])); assert all(i in 3, first([]) == i);",
+      "parallel { branch { assert all(x in xs, n == first([])); } branch { assert all(i in 3, first([]) == i); } }",
+      2,
+    ],
+    // What a call promises holds after the block, and so does what was known.
+    [
+      "let k = 5; call give() as x; call above(x); call above(k);",
+      "let k = 5; parallel { call give() as x; call need(true); } call above(x); call above(k);",
+      0,
+    ],
+  ];
+  const open = (body) =>
+    says(body).filter((said) => !said.startsWith("established")).length;
+  for (const [one, atOnce, left] of same)
+    assert.deepEqual([open(one), open(atOnce)], [left, left], atOnce);
+  // What another branch sends is not known, and may never come.
+  const waits = says(
+    "let ch: Channel<Nat> = channel(1); parallel { branch { send ch(n); } branch { recv ch as got; call above(1); match got { Some(v) => { call above(v); } None => { } } } }",
+  );
+  assert.equal(waits.length, 2);
+  assert.ok(
+    waits.every((said) => !said.startsWith("established")),
+    waits.join(),
+  );
+});

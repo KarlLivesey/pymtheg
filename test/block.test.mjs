@@ -316,6 +316,32 @@ op askAll(n: Nat) -> Result<Nat, Answer>;
     ),
     /^With file the check finds: Cancellation may leave it unsettled in Open \(line 9\)$/,
   );
+  // Nor may it take the name of an outcome, wherever that is meant.
+  assert.equal(
+    refused(
+      "type Side = left | right;\nflow f(d: Side) -> Unit {\n  if d == right { let it = d; assert d == it; }\n  assert d == left;\n}",
+      "left",
+    ),
+    "With left the check finds: left is an outcome of Side. Give this value another name. (line 9)",
+  );
+  // One that has such a name gets another, whatever that brings to light.
+  const covers =
+    "type Side = left | right;\nop need(d: Side) -> Unit requires d == left;\nflow f() -> Unit {\n  let left = right;\n  call need(left);\n}";
+  assert.deepEqual(
+    renameLocal(
+      checked(covers).ir,
+      {
+        file,
+        start: covers.indexOf("left = right;\n  call"),
+        end: covers.indexOf("left = right;\n  call") + 4,
+      },
+      "mine",
+    ).edits?.map(({ before, text }) => [before, text]),
+    [
+      ["left", "mine"],
+      ["left", "mine"],
+    ],
+  );
   // What a call gives back gets a first name, or none.
   const calls = (as) =>
     start +

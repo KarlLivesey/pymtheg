@@ -7,6 +7,7 @@ import {
   expressionAssumptions,
   joinFacts,
   argumentFacts,
+  bindFact,
   pathKey,
   type Fact,
   type Facts,
@@ -310,7 +311,7 @@ function evaluateFact(ir: ProjectIR, e: Expr, env: Facts, depth = 0): Fact {
       return joinValues(
         e.arms.map((arm) => {
           const local = new Map(env);
-          if (arm.binding) local.set(arm.binding, unknown);
+          if (arm.binding) bindFact(local, arm.binding, arm.span);
           return fact(ir, arm.value, local, depth + 1);
         }),
       );

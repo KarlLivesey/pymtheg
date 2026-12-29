@@ -436,6 +436,11 @@ const saidOf = [
     "A Nat is a whole number that is never below zero. A subtraction can go below zero, and the check cannot be sure that this one never does.",
   ],
   [
+    "N001",
+    "type Answer = Yes | No; flow main() -> Unit { let Yes = 1; }",
+    "Yes is what an Answer can be",
+  ],
+  [
     "T002",
     "type Small = Nat in 0..7; op save(n: Small) -> Unit; flow main() -> Unit { call save(9); }",
     "9 is no Small: that goes from 0 to 7",
