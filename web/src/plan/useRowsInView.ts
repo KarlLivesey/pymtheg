@@ -152,20 +152,29 @@ export function useRowsInView(
     (scrollerOf(element) ?? window).scrollBy({ top });
   };
   /** Puts a row at the top of a list that scrolls by itself. Where the page
-   * scrolls, it knows its own place (useScrollMemory). */
+   * scrolls, it knows its own place (useScrollMemory). False where that would
+   * move what someone is at work in: nothing is moved then. */
   const begin = (index: number) => {
     const element = list.current;
     const scroller = element && scrollerOf(element);
-    if (!scroller) return;
+    if (!scroller) return true;
+    const at = document.activeElement;
+    if (at !== scroller && scroller.contains(at) && !element.contains(at))
+      return false;
     const top =
       element.getBoundingClientRect().top +
       lines.startOf(index) -
       windowOf(element).top;
     scroller.scrollBy({ top });
+    return true;
   };
+  const from = Math.min(range[0], Math.max(0, total - 1)),
+    to = Math.min(range[1], total - 1);
   return {
-    from: Math.min(range[0], Math.max(0, total - 1)),
-    to: Math.min(range[1], total - 1),
+    from,
+    to,
+    /** About the first in view: some above it are drawn as well. */
+    first: from && Math.min(to, from + beyond),
     reveal,
     begin,
     note,
