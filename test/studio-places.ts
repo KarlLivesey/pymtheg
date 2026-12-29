@@ -90,3 +90,8 @@ export async function openSetup(page: Page) {
 export async function allNotices(page: Page) {
   await page.getByRole("button", { name: /^\d+ more$/ }).click();
 }
+/** One of the actions on the document that is open. */
+export async function ofDocument(page: Page, action: string) {
+  await press(page, "button", "More for this document");
+  await press(page, "menuitem", action);
+}

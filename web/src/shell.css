@@ -331,7 +331,15 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  /* Who reads a record has the record; the list's tools come back with it. */
+  /* Who reads a record has the record; the list's tools come back with it.
+     So it is with a document. */
+  .stage:has(
+      .main-workspace
+        > div:not([hidden])
+        > *
+        > .documents-mode:not([data-alone])
+    )
+    > .tools,
   .stage:has(
       .main-workspace > div:not([hidden]) > * > .record-reader.plan-records
     )
