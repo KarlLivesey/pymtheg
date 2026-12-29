@@ -342,6 +342,13 @@ const saidOf = [
     "quote uses remote.Prices and does not say so",
     "It has that from price. Whoever calls it relies on what its effects say.",
   ],
+  // A rule cannot make a step of it.
+  [
+    "E001",
+    "op price() -> Nat effects(remote.Prices); rule charge() -> Nat = price();",
+    "charge is a rule, and calls price",
+    "price is an operation. A rule can only call rules.",
+  ],
   // It says so, and may not have one.
   [
     "E002",
@@ -794,7 +801,7 @@ test("an operation in an expression gets call syntax guidance rather than an unr
         /^Only rules can be called inside an expression; charge is an operation\./,
       );
       const explanation = findingPresenter(report)(finding);
-      assert.match(explanation.title, /separate step/);
+      assert.equal(explanation.title, "charge is called inside an expression");
       assert.match(explanation.nextStep, /call charge\(order\) as result;/);
       assert.doesNotMatch(explanation.nextStep, /Declare the effect/);
       const missing = report.diagnostics.find((d) => d.code === "E002");
@@ -1078,8 +1085,8 @@ test("the same title is said once, faults first, and an open finding is found ag
   // Where the text is not beside it, a row shows its line and those around it.
   for (const [offset, first, line, lines] of [
     [1, 1, 1, ["one", "  two"]],
-    [12, 1, 2, ["one", "  two", ""]],
-    [22, 3, 4, ["", "six"]],
+    [12, 1, 2, ["one", "  two"]],
+    [22, 4, 4, ["six"]],
   ])
     assert.deepEqual(linesAround("  one\r\n    two\r\n\r\n  six", offset), {
       first,

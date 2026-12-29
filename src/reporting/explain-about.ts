@@ -325,6 +325,22 @@ const notCompared = ({
         : "Write its work or its budget more simply.",
   };
 };
+const notInExpression = ({
+  name,
+  isFlow,
+  rule,
+  step,
+}: AboutOf<"not-in-expression">): Said => ({
+  title: rule
+    ? `${rule} is a rule, and calls ${name}`
+    : `${name} is called inside an expression`,
+  why: `${name} is ${isFlow ? "a flow" : "an operation"}. ${rule ? "A rule can only call rules." : "Only a rule can be called there."}`,
+  nextStep: rule
+    ? `Make ${rule} a flow, or take what ${name} gives as an input.`
+    : step
+      ? `Put "call ${step} as result;" before this step, and use result here.`
+      : `Take ${name} out of here, or say with a rule what is meant.`,
+});
 const effectNotNamed = ({
   name,
   isRule,
@@ -392,6 +408,8 @@ export function saidOfAbout(
       return notFoundYet(about);
     case "not-compared":
       return notCompared(about);
+    case "not-in-expression":
+      return notInExpression(about);
     case "effect-not-named":
       return effectNotNamed(about);
     case "file-left-out":

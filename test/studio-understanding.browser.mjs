@@ -29,8 +29,8 @@ try {
   await expect(wrong).toContainText("Here a Nat is needed, and this is a Bool");
   await wrong.click();
   await expect(page.locator(".finding-detail")).toContainText("do not agree");
-  await page.getByText("What to do next & evidence", { exact: true }).click();
-  await expect(page.locator(".finding-details")).toContainText("Give it a Nat");
+  await expect(page.locator(".finding-detail")).toContainText("Give it a Nat");
+  await page.locator(".finding-details > summary").click();
   await mkdir(browserEvidence("rework"), { recursive: true });
   await page.screenshot({
     path: browserEvidence("rework/finding-explanation.png"),

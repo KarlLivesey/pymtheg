@@ -662,6 +662,28 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["kind", "name", "isFlow"],
+          "properties": {
+            "kind": {
+              "const": "not-in-expression"
+            },
+            "name": {
+              "type": "string"
+            },
+            "isFlow": {
+              "type": "boolean"
+            },
+            "rule": {
+              "type": "string"
+            },
+            "step": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": ["kind", "name", "isRule", "effect"],
           "properties": {
             "kind": {

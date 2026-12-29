@@ -136,6 +136,15 @@ interface AboutByCode {
     byType?: { name: string; most: string }[];
   };
   B001: NotTried;
+  E001: {
+    kind: "not-in-expression";
+    name: string;
+    isFlow: boolean;
+    /** The rule that calls it. */
+    rule?: string;
+    /** The call as it is written, where a flow could make it as a step. */
+    step?: string;
+  };
   E002: {
     kind: "effect-not-named";
     name: string;
