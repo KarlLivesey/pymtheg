@@ -28,4 +28,8 @@
   .kept-words > p {
     flex: 1 0 100%;
   }
+  /* Its words begin where the sentence does, not its room at the side. */
+  .kept-words.elsewhere > .button {
+    margin-left: calc(-1px - var(--space-3));
+  }
 }

@@ -87,7 +87,7 @@ try {
     name: "Search architecture",
     exact: true,
   });
-  const filters = page.getByRole("button", { name: /^Filters/ }),
+  const filters = page.getByRole("button", { name: /^Filter/ }),
     count = page.locator(".tools .count");
   const showSections = async () => {
     await filters.click();
@@ -134,7 +134,10 @@ try {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   try {
+    // A phone has the field behind its sign; the panel goes with the focus.
+    await filters.press("Enter");
     await search.press("ArrowDown");
+    await expect(search).toHaveCount(0);
     await expect(rows.first().getByRole("button")).toBeFocused();
     await page.keyboard.press("End");
     await expect(lastRecord).toBeFocused();
@@ -181,9 +184,10 @@ try {
   await filters.press("Enter");
   await page.getByLabel("Record owner").selectOption("documents");
   await filters.press("Enter");
-  await expect(filters).toHaveText(/^Filters \(2\)/);
+  await expect(filters).toHaveAccessibleName("Filter, 3 chosen");
   await expect(rows.first()).toHaveAttribute("aria-setsize", "125");
   const clear = page.getByRole("button", { name: "Clear filters" });
+  await filters.press("Enter");
   await clear.click();
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
@@ -196,7 +200,10 @@ try {
   await expect(rows.first()).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("ArrowUp");
   await expect(search).toBeFocused();
-  await filters.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(filters).toBeFocused();
+  await page.keyboard.press("/");
+  await expect(search).toBeFocused();
   await page.getByRole("button", { name: "Next owners" }).click();
   await expect(page.getByLabel("Record owner")).toContainText("Team 9");
   await findOwner.fill("TEAM 14");
@@ -220,6 +227,13 @@ try {
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
     "Payment 7 f7",
   );
+  // An open panel whose button goes out of sight takes nothing along.
+  await filters.click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(filters).toHaveCount(0);
+  await expect(page.locator(".architecture-detail h2").first()).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await filters.press("Escape");
   await back.click();
   await expect(search).toHaveValue("Payment");
 

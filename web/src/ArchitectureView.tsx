@@ -1007,6 +1007,7 @@ export function ArchitectureView({
       <ArchitectureViewHeader
         index={index}
         onAsk={onAsk}
+        isAsked={!!question}
         empty={!index && !draft.restored}
         noDocuments={!index || !designDocumentCount}
         activeRevision={activeRevision}

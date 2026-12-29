@@ -6,7 +6,8 @@ import { createPortal } from "react-dom";
 
 /** `where` is the row that says where one is; the rest is the row of tools:
  * the views of the place, its filter, what can be done there, and a menu, on
- * a phone a sheet of groups. */
+ * a phone a sheet of groups. A phone has the menu, `more`, at the end of the
+ * first row. */
 export type SlotName =
   | "where"
   | "run"
@@ -14,6 +15,7 @@ export type SlotName =
   | "filter"
   | "actions"
   | "end"
+  | "more"
   | "sheet"
   | "notices"
   | "planNotice"

@@ -9,10 +9,13 @@ import { feedbackWords, rowWords } from "./question-words";
 export function QuestionList({
   list,
   selected,
+  isSaidAbove,
   onSelect,
   onMore,
 }: {
   list: TalkPage;
+  /** How many wait for you stands in the row of tools. */
+  isSaidAbove: boolean;
   selected: string;
   onSelect: (question: string) => void;
   onMore: () => void;
@@ -56,14 +59,18 @@ export function QuestionList({
   ];
   return (
     <nav className="question-list" aria-label="Talk">
-      {!list.waitsForYou && (
+      {!list.waitsForYou && !isSaidAbove && (
         <p className="question-none">Nothing waits for you.</p>
       )}
       {groups.map(
         ([name, count, look, rows]) =>
           rows.length > 0 && (
             <section key={name} aria-label={name}>
-              <h2>
+              <h2
+                className={
+                  isSaidAbove && look === "yours" ? "sr-only" : undefined
+                }
+              >
                 {name} <span>{count}</span>
               </h2>
               <ul>
