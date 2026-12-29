@@ -103,8 +103,8 @@ function heldOut(state: FlowState, depth: number) {
   return { state: out, restore };
 }
 
-const cancelling = (operation: string) =>
-  operation === "cancel" || operation === "parallel stop";
+const isCancelling = ({ kind }: FlowEdge) =>
+  kind === "cancelled" || kind === "stopped";
 
 /** Where the call entered by `entry` can end, each once per way of reaching
  * it: through a cancellation or not. */
@@ -125,6 +125,7 @@ function runEnds(
       ends.set(key, {
         state,
         operation: cancelled ? "cancel" : entry.operation,
+        ...(cancelled && { kind: "cancelled" as const }),
         span: entry.span,
       });
   };
@@ -139,7 +140,7 @@ function runEnds(
       continue;
     }
     for (const edge of successors(plan, state)) {
-      const through = cancelled || cancelling(edge.operation),
+      const through = cancelled || isCancelling(edge),
         key = (through ? "c" : "n") + valueKey(edge.state);
       if (seen.has(key)) continue;
       seen.add(key);

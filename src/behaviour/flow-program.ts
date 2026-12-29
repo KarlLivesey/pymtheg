@@ -144,10 +144,27 @@ export interface FlowState {
   result: Value;
   error: { code: string; message: string; span: Span; condition?: Span } | null;
 }
+/** What a step is where it does not run its statement: the flow is cancelled
+ * there; one of several calls at once is stopped, or given up while it waits;
+ * or what was asked before is answered. A step's operation is only for reading:
+ * one can be called "cancel". */
+export type StepKind = "cancelled" | "stopped" | "given-up" | "answered";
 export interface FlowEdge {
   state: FlowState;
   operation: string;
   span: Span;
+  /** Which way it goes from here, where the statement has more than one: the
+   * answer of a condition, the arm of a match, the round of a loop. */
+  went?: string;
+  kind?: StepKind;
+  /** Under which name an operation has given something back here. */
+  gives?: LocalName;
+}
+/** A local by its flow, and by the branch of a parallel block that has it. */
+export interface LocalName {
+  flow: string;
+  branch?: number;
+  name: string;
 }
 export interface FlowProgram {
   ir: ProjectIR;
@@ -166,7 +183,15 @@ export interface FlowGraph {
   scopeIssues?: string[];
   states: FlowState[];
   initial: number[];
-  edges: { from: number; to: number; operation: string; span: Span }[];
+  edges: {
+    from: number;
+    to: number;
+    operation: string;
+    span: Span;
+    went?: string;
+    kind?: StepKind;
+    gives?: LocalName;
+  }[];
   assumptions: string[];
   entryId: string;
   /**

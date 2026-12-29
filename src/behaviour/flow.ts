@@ -123,6 +123,7 @@ function stepSuccessors(plan: FlowProgram, state: FlowState): FlowEdge[] {
     cancelFrame(plan, current, stopping);
     return {
       state: cancelled,
+      kind: stopping ? "stopped" : "cancelled",
       operation: stopping ? "parallel stop" : "cancel",
       span: stmt?.span ?? program.flow.span,
     };
@@ -257,6 +258,9 @@ export function flowGraph(
         to: put(edge.state),
         operation: edge.operation,
         span: edge.span,
+        ...(edge.went && { went: edge.went }),
+        ...(edge.kind && { kind: edge.kind }),
+        ...(edge.gives && { gives: edge.gives }),
       });
       if (edges.length > 100000)
         throw new FlowUnsupported("Flow transition budget exceeded");
@@ -268,7 +272,7 @@ export function flowGraph(
   const finishing = new Set<number>(),
     predecessors = new Map<number, number[]>();
   for (const e of edges)
-    if (e.operation !== "cancel")
+    if (e.kind !== "cancelled")
       predecessors.set(e.to, [...(predecessors.get(e.to) ?? []), e.from]);
   const queue = states.flatMap((s, i) =>
     s.status === "returned" || s.status === "violated" ? [i] : [],

@@ -13,52 +13,23 @@ import {
 } from "react";
 import { useChanged } from "./useChanged";
 import type { AnalysisResult } from "../../src/reporting/report";
-import { eventTerm, type EventFilter } from "./EventSearch";
+import type { EventFilter } from "./EventSearch";
 
 export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
 
-// Keep the current trace's controls when a different analysis tab is open.
+// What one looks for among the steps of a trace, kept while another view is open.
 export function useTraceSettings(runId: string | undefined, property: string) {
-  const [eventQuery, setEventQuery] = useState("");
-  const [exactEvent, setExactEvent] = useState(false);
-  const [query, setQuery] = useState("");
-  const [onlyChanges, setOnlyChanges] = useState(false);
-  const [pinnedStep, setPinnedStep] = useState<number | null>(null);
-  const [follow, setFollow] = useState<string | null>(null);
-  const [matchingEventsOnly, setMatchingEventsOnly] = useState(false);
-  if (
-    matchingEventsOnly &&
-    (follow === null || !eventTerm({ query: eventQuery, exact: exactEvent }))
-  )
-    setMatchingEventsOnly(false);
+  /** How many of the steps between were asked for. */
+  const [asked, setAsked] = useState(0);
+  /** Only where this changes; empty: every step. */
+  const [follow, setFollow] = useState("");
+  const [event, setEvent] = useState("");
   if (useChanged([runId, property])) {
-    setEventQuery("");
-    setExactEvent(false);
-    setQuery("");
-    setOnlyChanges(false);
-    setPinnedStep(null);
-    setFollow(null);
+    setAsked(0);
+    setFollow("");
+    setEvent("");
   }
-  return {
-    eventQuery,
-    setEventQuery,
-    exactEvent,
-    setExactEvent,
-    searchForEvent: (name: string) => {
-      setEventQuery(name);
-      setExactEvent(true);
-    },
-    query,
-    setQuery,
-    onlyChanges,
-    setOnlyChanges,
-    pinnedStep,
-    setPinnedStep,
-    follow,
-    setFollow,
-    matchingEventsOnly,
-    setMatchingEventsOnly,
-  };
+  return { asked, setAsked, follow, setFollow, event, setEvent };
 }
 
 export type TraceSettings = ReturnType<typeof useTraceSettings>;

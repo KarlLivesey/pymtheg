@@ -163,43 +163,20 @@ shows the others.
    **Scenario…** in the same menu to edit finite inputs,
    results, seed, steps and sample count. Simulate uses the built-in
    seeded sampler. Verify uses the built-in exhaustive search on the same
-   source-derived model. By default, **Trace** opens the first available
-   counterexample trace. Use **Trace property** to switch between the
-   counterexamples that offer **Open trace** in Evidence.
-   Tab to the numbered steps and use Left or Right to move one step.
-   Home and End jump to the first and last steps. When the editor sits above
-   the trace, changing steps keeps the trace in view. **Open event source** jumps
-   to the code.
-   For long traces, enter a step number and press Enter to jump there.
-   Step 0 is the initial state. In **Find event**, type part of a recorded
-   event name. Select **Exact name** to match the full name, including case.
-   **Find this event** fills in the current step’s exact name and bindings.
-   Press Enter for the next match or Shift+Enter for the previous one.
-   Both wrap around. Switching tabs keeps your event search,
-   state filters and followed name. Switching properties or runs clears them.
-   In a long trace, select a state name in the table to follow it. **Next change**
-   and **Previous change** wrap around and include steps where the value enters
-   or leaves scope. To follow changes made by particular events, enter a
-   search in **Find event** and select **Only matching events**. Clear the
-   search to follow all changes again. **Stop following** restores the table filters.
-   The state table opens on the page with the first change. For tables with
-   more than 25 rows, use **Filter state names** to follow a variable across
-   steps. The filter resets when you switch properties. Select
-   **Show changes only** to follow changed values as you step through a trace.
-   Choose **Pin step** to compare the table against that step as you move
-   forwards or backwards. **Swap steps** takes you to the pinned step and
-   pins the one you just left. **Unpin step** restores the previous-step comparison.
-   The pin stays across tabs and clears on a new property or run.
-   **Next change** and **Previous change** still follow individual transitions.
+   source-derived model. **Trace** shows how it comes to a broken rule: a
+   row for each step, a column for each value that changes or that the rule
+   speaks of, and below it what the rule says. Press a step to go to it in the
+   text. Where several rules can be broken, choose one above the steps.
+   Of more than 15 steps it shows the start and the last ten; the others are
+   one press away, and you can follow one value or search the steps.
    For a machine, choose **Check for deadlocks** in that menu to verify that every
    reachable state enables an event. In Evidence, open the **Deadlock freedom**
-   trace and choose **Run stops** to inspect where the machine got stuck.
+   trace: its last step is where the machine got stuck.
    Use ordinary **Verify** when stopping is intentional.
    For an `eventually` rule, Evidence shows which events Verify assumes will
    run if they stay enabled. Simulation leaves the rule unresolved.
-   For a failed `eventually` rule, jump between **Loop start** and
-   **Loop end** or use **Run stops** to inspect the final state when no event
-   is enabled. A sampled no-counterexample result does not become an exhaustive one.
+   For a failed `eventually` rule, the trace says from which step on it goes
+   round for ever, or that nothing can happen any more. A sampled no-counterexample result does not become an exhaustive one.
 
 The interface preserves unsaved edits across file switches. A run freezes all
 buffers, so later edits make its evidence historical. Use “Back to editing” to
