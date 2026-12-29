@@ -277,3 +277,65 @@ test("costs follow local aliases and caller values", () => {
     assert.equal(cost.witnessOrDerivation.maximum, maximum, source);
   }
 });
+
+test("a file in a result goes with the result, and whoever gets that answers for it", () => {
+  const head =
+      "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; } type E = Failed; op open() -> Result<File, E> creates result; ",
+    main = "flow main() -> Result<File, E> effects(state.File) ",
+    use =
+      main +
+      "{ call open() as r; return r; } flow use() -> Unit effects(state.File) ",
+    close = "transition f -> Closed;",
+    left = (flow, name) =>
+      `${flow} O004 Return may leave ${name} unsettled in Open`;
+  for (const [source, ...found] of [
+    [main + "{ call open() as r; return r; }"],
+    [main + "{ call open() as r; propagate r; }"],
+    [
+      main +
+        "{ call open() as r; match r { Ok(f) => { return r; } Failed => { return r; } } }",
+    ],
+    [
+      `flow main() -> Result<Unit, E> effects(state.File) { call open() as r; match r { Ok(f) => { ${close} return Ok(unit); } Failed => { propagate r; } } }`,
+    ],
+    // Given back in one arm, and forgotten in the other.
+    [
+      "flow main(ok: Bool) -> Result<File, E> effects(state.File) { call open() as r; match r { Ok(f) => { if ok { return r; } return Failed; } Failed => { return r; } } }",
+      left("main", "f"),
+    ],
+    // Two results that both call theirs f: only the one is given back.
+    [
+      "flow main(ok: Bool) -> Result<File, E> effects(state.File) { call open() as r; call open() as q; match q { Ok(f) => { return r; } Failed => { return r; } } }",
+      left("main", "f"),
+    ],
+    // Who gets it answers for it.
+    [use + "{ call main(); }", "use O004 Returned owned resource is discarded"],
+    [
+      use +
+        "{ call main() as r; match r { Ok(f) => { return unit; } Failed => { return unit; } } }",
+      left("use", "f"),
+    ],
+    [
+      use +
+        `{ call main() as r; match r { Ok(f) => { ${close} return unit; } Failed => { return unit; } } }`,
+    ],
+    // Not seen, now as before: it was closed, or handed on, already.
+    [
+      main +
+        `{ call open() as r; match r { Ok(f) => { ${close} } Failed => { } } return r; }`,
+    ],
+    [
+      "op keep(take f: File) -> Unit; " +
+        main +
+        "{ call open() as r; match r { Ok(f) => { call keep(take f); } Failed => { } } return r; }",
+      "main O006 Transfer to keep preserves an unresolved cleanup obligation for f",
+    ],
+  ])
+    assert.deepEqual(
+      check(head + source)
+        .report.diagnostics.filter((d) => d.code.startsWith("O"))
+        .map((d) => `${d.path.join()} ${d.code} ${d.message}`),
+      found,
+      source,
+    );
+});

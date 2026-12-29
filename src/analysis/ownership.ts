@@ -36,6 +36,8 @@ interface Owned {
   mutable?: boolean;
   origin: Span;
   guard?: { result: string; tag: string };
+  /** The result it was taken out of: who gives that back, gives back this. */
+  from?: string;
   /** An owned `List<R>`: every element starts in R's initial state and is
    * settled one by one in a `for` loop over it, which consumes the list. */
   collection?: boolean;
@@ -45,6 +47,11 @@ interface Owned {
   element?: string;
 }
 type State = Map<string, Owned>;
+/** What a result holds, by a name of its own. */
+const takenOut = ({ guard, ...held }: Owned): Owned => ({
+  ...held,
+  ...(guard && { from: guard.result }),
+});
 const clone = (s: State): State =>
   new Map([...s].map(([k, v]) => [k, { ...v, states: new Set(v.states) }]));
 function outerOnly(s: State | null, outer: Set<string>): State | null {
@@ -58,6 +65,7 @@ function sameState(a: State, b: State): boolean {
     if (
       !y ||
       x.moved !== y.moved ||
+      x.from !== y.from ||
       x.states.size !== y.states.size ||
       [...x.states].some((t) => !y.states.has(t))
     )
@@ -77,6 +85,8 @@ function join(a: State | null, b: State | null): State | null {
     }
     for (const t of v.states) old.states.add(t);
     if (old.moved !== v.moved) old.moved = "maybe";
+    // Two of one name, out of two results: neither gives back both.
+    if (old.from !== v.from) delete old.from;
   }
   return s;
 }
@@ -232,10 +242,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
         if (r.guard) {
           const alias = aliases.get(r.guard.result);
           if (alias) {
-            const copy = { ...r };
-            delete copy.guard;
             cancelled.delete(key);
-            cancelled.set(alias, copy);
+            cancelled.set(alias, takenOut(r));
           }
         }
       const after = walk(d.cancel, cancelled, true);
@@ -617,9 +625,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                   if (r.guard?.result === s.expr.name) {
                     branch.delete(key);
                     if (r.guard.tag === arm.tag && arm.binding) {
-                      const copy = { ...r };
-                      delete copy.guard;
-                      branch.set(arm.binding, copy);
+                      branch.set(arm.binding, takenOut(r));
                     }
                   }
               }
@@ -679,7 +685,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             const height =
               1 +
               [...state.values()].reduce(
-                (n, r) => n + r.resource.states.length + 1,
+                (n, r) => n + r.resource.states.length + 2,
                 0,
               );
             // One iteration from `from`: findings are reported, a body-local
@@ -788,18 +794,22 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             for (const [key, r] of [...state])
               if (r.guard && r.guard.result === result) {
                 state.delete(key);
-                const copy = { ...r };
-                delete copy.guard;
-                state.set(s.name, copy);
+                state.set(s.name, takenOut(r));
               }
             break;
           }
           case "return":
           case "propagate": {
             const mark = (e: Expr): void => {
-              if (e.kind === "name") {
-                const r = state.get(e.name);
-                if (r) {
+              if (e.kind === "name")
+                for (const [key, r] of state) {
+                  // Itself, or a result, and with it what it holds.
+                  if (
+                    key !== e.name &&
+                    r.guard?.result !== e.name &&
+                    r.from !== e.name
+                  )
+                    continue;
                   if (r.borrow)
                     emit(
                       "O005",
@@ -809,7 +819,6 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                     );
                   else r.moved = "yes";
                 }
-              }
               if (e.kind === "call" && !ir.info.get(nodeKey(e.span))?.target)
                 for (const a of e.args) mark(a.expr);
             };
