@@ -127,8 +127,14 @@ export function allowedInputs(
     });
     const chosen: Facts = new Map();
     for (const [key, value] of given) {
-      const name = read(sizes.get(key)!),
+      const size = sizes.get(key)!,
+        name = read(size),
         known = others.get(name);
+      // Of a field of a generic record the facts leave the range out: another
+      // flow can hand one over that is not within it.
+      const type = typeOfInput(ir, d, size),
+        range = type?.kind === "primitive" ? type.range : undefined;
+      if (range && (value < range.min || value > range.max)) return false;
       if (
         known?.kind === "integer" &&
         ((known.min ?? value) > value || (known.max ?? value) < value)
