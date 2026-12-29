@@ -108,6 +108,26 @@ p.finding-row {
 .finding-detail p {
   margin: 0 0 var(--space-2);
 }
+/* Wrapped, each line behind its number: none is cut off at the right. */
+.finding-detail .code-graph-source {
+  max-height: none;
+  margin: 0 0 var(--space-2);
+  background: var(--surface);
+  white-space: pre-wrap;
+}
+.finding-detail .code-graph-source > span {
+  display: block;
+  padding-left: 2.6em;
+  text-indent: -2.6em;
+}
+.finding-detail .code-graph-source i {
+  width: 2.6em;
+  text-indent: 0;
+}
+/* With its lines beneath, the row need not say them, cut off as they are. */
+.is-open:has(.code-graph-source) > .finding-row .finding-text {
+  display: none;
+}
 .finding-actions {
   display: flex;
   flex-wrap: wrap;

@@ -109,8 +109,8 @@ export function checkEffects(ctx: CheckContext): void {
                 [...p, ctx.ir.symbols.get(e.to)?.name ?? e.to],
               ]);
           }
-          ctx.ir.diagnostics.push(
-            finding(
+          ctx.ir.diagnostics.push({
+            ...finding(
               "E002",
               `${d.kind === "rule" ? "Pure rule" : "Effect declaration"} does not cover ${effect}`,
               d.span,
@@ -125,7 +125,10 @@ export function checkEffects(ctx: CheckContext): void {
                 ...(path.length > 1 && { from: path.at(-1)! }),
               },
             ),
-          );
+            // Where a rule calls something that is none, that is what is wrong.
+            ...(d.kind === "rule" &&
+              path.length > 1 && { follows: true as const }),
+          });
         }
   // Cyclic pure-rule definitions are outside the total expression subset.
   const ruleEdges = new Map<string, string[]>();

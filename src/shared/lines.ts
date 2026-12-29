@@ -54,18 +54,22 @@ export function lineByNumber(text: string, wanted: number) {
   return { line: wanted, start, end };
 }
 
-/** The line at `offset` with the one before and the one after it, without the
- * indentation they share. */
+/** The line at `offset` with the one before and the one after it, where they
+ * have something, without the indentation they share. */
 export function linesAround(text: string, offset: number) {
   const starts = [0];
   extendLineStarts(text, starts, offset);
   const line = lineOf(starts, offset),
-    first = Math.max(1, line - 1);
+    hasText = (at: ReturnType<typeof lineAt>) =>
+      !!at && !!text.slice(at.start, at.end).trim(),
+    first =
+      line > 1 && hasText(lineAt(text, starts[line - 2]!)) ? line - 1 : line;
   const lines: string[] = [];
   for (let at = lineAt(text, starts[first - 1]!); at; ) {
     lines.push(text.slice(at.start, at.end));
     if (first + lines.length > line + 1) break;
     at = lineAt(text, at.next);
+    if (first + lines.length > line && !hasText(at)) break;
   }
   const indents = lines
     .filter((one) => one.trim())

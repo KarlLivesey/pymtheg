@@ -109,7 +109,8 @@ export function FindingRows({
               {title}
             </strong>
             <span className="finding-where">
-              {where(only)} · {only.words}
+              {where(only)}
+              <span className="finding-text"> · {only.words}</span>
             </span>
           </button>
           {isOpen(only) && detail(only)}

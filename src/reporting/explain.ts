@@ -122,21 +122,6 @@ export function findingPresenter(
       nextStep:
         "Inspect the source, related declarations and property evidence before changing the design.",
     };
-    if (finding.code === "E001") {
-      const expression = sourceAt(finding.span)?.text.slice(
-        finding.span.start,
-        finding.span.end,
-      );
-      if (
-        expression &&
-        expression.length <= 400 &&
-        /^[A-Za-z_][\w.]*\s*\(/.test(expression)
-      )
-        help = {
-          ...help,
-          nextStep: `In a flow, use call ${expression} as result; then use result in later expressions. In a pure rule, move this operation to its caller and pass the value into the rule.`,
-        };
-    }
     if (finding.code === "P002")
       help = {
         ...help,
