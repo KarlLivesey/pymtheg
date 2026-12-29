@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { RequestError } from "../shared/request-error.js";
+import { saidId } from "../shared/said-id.js";
 import type { ArchitectureView } from "./view.js";
 
 /** IDs named in the answer; the list has them all. */
@@ -11,14 +12,12 @@ export function noSuchRecord(index: ArchitectureView, id: string) {
   const several = index
     .recordsById(new Set([id]))
     .entities.filter((record) => record.conflictOf === id);
-  const [first] = several;
-  if (!first) return new RequestError(404, "Architecture record not found");
-  // A record of the plan is called by its ID, one of a design by its name there.
-  const name = first.planning ? id.replace(/^plan:/, "") : first.key;
+  if (!several.length)
+    return new RequestError(404, "Architecture record not found");
   const ids = several.slice(0, named).map((record) => record.id);
   return new RequestError(
     404,
-    `${name} is there more than once. Ask for one of them by its own ID: ${ids.join(", ")}${several.length > named ? ", …" : ""}`,
-    { several: name },
+    `${saidId(id)} is there more than once. Ask for one of them by its own ID: ${ids.join(", ")}${several.length > named ? ", …" : ""}`,
+    { several: id },
   );
 }

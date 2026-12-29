@@ -66,6 +66,7 @@ import type { QuestionsWaiting } from "./questions/useQuestionsWaiting";
 import { QuestionsView } from "./questions/QuestionsView";
 import { Slot } from "./Slots";
 import { StudioAway } from "./StudioAway";
+import { saidId } from "../../src/shared/said-id";
 import { GoneDocument } from "./documents/GoneDocument";
 import { useDocumentTitles } from "./documents/useDocumentTitles";
 
@@ -736,7 +737,7 @@ export function ArchitectureView({
   useLayoutEffect(() => toTop(workspace.current?.closest("main")), [view]);
   const openError = opening?.error;
   const openTarget = opening?.target;
-  /** What more than one is called, where that was to be opened. */
+  /** The ID that more than one was given, where that was to be opened. */
   const several = opening?.several;
   const openName =
     openTarget?.kind === "record" ? openTarget.label : openTarget?.path;
@@ -918,7 +919,7 @@ export function ArchitectureView({
             openError === undefined
               ? `Opening ${openTarget.kind} “${openName}”…`
               : several
-                ? `${several} is there more than once`
+                ? `${saidId(several)} is there more than once`
                 : `Couldn’t open “${openName}”`
           }
           failure={
@@ -928,7 +929,7 @@ export function ArchitectureView({
                   retry: () => {
                     clearRecordFilters({
                       conflicts: true,
-                      query: several,
+                      query: several.slice(several.indexOf(":") + 1),
                     });
                     setView("records");
                   },

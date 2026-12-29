@@ -11,7 +11,7 @@ import { StateMark } from "../ui/StateMark";
 import { saysOnlyWhence, shownState } from "../ui/state";
 import { DefinedTwice } from "./DefinedTwice";
 import { Few } from "./Few";
-import { Named } from "./NextStep";
+import { Named, tellApart } from "./Named";
 import { RecordIssues, useRecordIssues } from "./RecordIssues";
 import { verbOf } from "./verb-of";
 import "./inspector.css";
@@ -85,18 +85,28 @@ export function DesignRecord({
   const data = object(detail.data) ? detail.data : {};
   const { kind } = entity;
   const issues = useRecordIssues(entity.id, revision, changes);
+  const lists = [
+    ["Needed by", impact.direct],
+    ["Needed further on", impact.transitive],
+    ["In the plan", impact.planning],
+  ] as const;
+  const apart = tellApart(
+    [
+      ...edges.map(({ to }) => to),
+      ...lists.flatMap(([, ids]) => ids.slice(0, impactCount)),
+    ],
+    byId,
+  );
   const link = (id: string) => (
     <button
       type="button"
       className="text-link opens"
       onClick={() => void inspect(id)}
     >
-      <Named id={id} record={byId.get(id)} />
+      <Named id={id} record={byId.get(id)} apart={apart(id)} />
     </button>
   );
-  const isNeeded = [impact.direct, impact.transitive, impact.planning].some(
-    (some) => some.length > 0,
-  );
+  const isNeeded = lists.some(([, ids]) => ids.length > 0);
   return (
     <>
       <p className="inspector-top">
@@ -110,7 +120,7 @@ export function DesignRecord({
         </h2>
       </div>
       {entity.conflictOf && (
-        <DefinedTwice name={entity.key} document={entity.document} />
+        <DefinedTwice id={entity.conflictOf} document={entity.document} />
       )}
       {proseSummary(entity) ? (
         <TextBody text={entity.summary} />
@@ -192,13 +202,7 @@ export function DesignRecord({
           ))}
         </details>
       )}
-      {(
-        [
-          ["Needed by", impact.direct],
-          ["Needed further on", impact.transitive],
-          ["In the plan", impact.planning],
-        ] as const
-      ).map(
+      {lists.map(
         ([label, all]) =>
           all.length > 0 && (
             <Few
@@ -219,7 +223,7 @@ export function DesignRecord({
       <p className="muted">
         Read from the designs. What they do not say is missing here.
       </p>
-      <Everything detail={detail} byId={byId} />
+      <Everything detail={detail} byId={byId} apart={apart} />
       <button
         className="text-link"
         onClick={() => void openDocument(entity.document)}
@@ -284,9 +288,11 @@ function GivenAndBack({ data }: { data: Record<string, unknown> }) {
 function Everything({
   detail,
   byId,
+  apart,
 }: {
   detail: Detail;
   byId: Map<string, ArchitectureEntity>;
+  apart: ReturnType<typeof tellApart>;
 }) {
   const text = json(detail.data);
   const passes = detail.edges.filter(
@@ -303,7 +309,12 @@ function Everything({
         {passes.map((edge, i) => (
           <div key={i}>
             <dt>
-              What it passes to {byId.get(edge.to)?.name ?? edge.targetName}
+              What it passes to{" "}
+              <Named
+                id={edge.to}
+                record={byId.get(edge.to) ?? { name: edge.targetName }}
+                apart={apart(edge.to)}
+              />
             </dt>
             <dd>{edge.binding}</dd>
           </div>

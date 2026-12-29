@@ -268,7 +268,7 @@ export class ApiError extends SaidError {
     readonly conflictKind?: ConflictKind | undefined,
     /** The file it is about is not there: when the server saw that. */
     readonly goneAt?: number | undefined,
-    /** Of a 404: more than one is called this, and none is it alone. */
+    /** Of a 404: the ID that more than one was given, and none has alone. */
     readonly several?: string | undefined,
   ) {
     super(message);

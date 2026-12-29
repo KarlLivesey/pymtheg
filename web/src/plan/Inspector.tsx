@@ -81,7 +81,8 @@ import {
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
 import { besideLink, Connections } from "./Connections";
-import { Named, NextStep } from "./NextStep";
+import { Named, tellApart } from "./Named";
+import { NextStep } from "./NextStep";
 import { RecordIssues } from "./RecordIssues";
 import "./inspector.css";
 
@@ -364,13 +365,7 @@ export function Inspector({
   const seeKind = ({ currentTarget }: { currentTarget: HTMLSelectElement }) => {
     if (!isChoosing(currentTarget)) kindSeen.current = kind;
   };
-  /** What was begun, or refused, goes on where it was. */
-  const begin = (name: Added) => {
-    const of = editOf(entity.id, name),
-      now = editNow(of);
-    if (now && !now.isSent) beginEdit(of, now.was, now.words);
-    else beginEdit(of, "");
-  };
+  const begin = (name: Added) => beginEdit(editOf(entity.id, name), "");
   /** Nothing is said there yet: one can, in its place. */
   const add = (name: Added, words: string) => {
     if (!canChange) return null;
@@ -447,6 +442,10 @@ export function Inspector({
       }
     />
   );
+  const apart = tellApart(
+    [...needs.map(({ to }) => to), ...parts, ...near, ...far],
+    byId,
+  );
   const link = (target: string, note?: string) => (
     <>
       {stands?.around[target] && (
@@ -467,7 +466,7 @@ export function Inspector({
         className="text-link opens"
         onClick={() => void inspect(target)}
       >
-        <Named id={target} record={byId.get(target)} />
+        <Named id={target} record={byId.get(target)} apart={apart(target)} />
         {note && <small> {note}</small>}
       </button>
     </>
@@ -733,7 +732,7 @@ export function Inspector({
           />
         )}
       {entity.conflictOf && (
-        <DefinedTwice name={id} document={entity.document} />
+        <DefinedTwice id={entity.conflictOf} document={entity.document} />
       )}
       <div data-field="detail">
         {!note && !written.detail ? (

@@ -140,15 +140,3 @@
   font-size: var(--text-title);
   line-height: 1;
 }
-.planning-evidence {
-  overflow-wrap: anywhere;
-}
-.planning-evidence strong,
-.planning-evidence .answer-label {
-  color: var(--action);
-}
-.planning-evidence:hover,
-.planning-evidence:focus-visible {
-  border-color: var(--action);
-  background: var(--selection);
-}

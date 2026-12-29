@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { status, type Detail } from "./ArchitectureViewData";
 import { QuestionAnswer } from "./QuestionAnswer";
-import { RecordTitle } from "./RecordTitle";
+import { Named } from "./plan/Named";
+import { verbOf } from "./plan/verb-of";
 import type { EntityLookup } from "./useEntityLookup";
 import { shownState } from "./ui/state";
 
@@ -37,39 +38,34 @@ export function PlanningEvidence({
         />
       )}
       {incoming.length > 0 && (
-        <section aria-label="Direct planning links">
-          {incoming.slice(0, limit).map(({ from, kind }, i) => {
-            const source = byId.get(from);
-            const answersQuestion = kind === "satisfies" && answers.has(from);
-            return (
-              <button
-                className="architecture-call planning-evidence"
-                key={i}
-                onClick={() => void inspect(from)}
-              >
-                <strong>
-                  {source ? (
-                    <RecordTitle record={source} identifier={from} />
-                  ) : (
-                    from
-                  )}
-                </strong>
-                <span>
-                  {kind} this {detail.entity.kind}
+        <section className="inspector-links" aria-label="Direct planning links">
+          <ul>
+            {incoming.slice(0, limit).map(({ from, kind }, i) => {
+              const source = byId.get(from);
+              return (
+                <li key={i}>
+                  <small className="verb">
+                    {verbOf(kind)} this {detail.entity.kind}
+                  </small>
+                  <button
+                    type="button"
+                    className="text-link opens"
+                    onClick={() => void inspect(from)}
+                  >
+                    <Named id={from} record={source} />
+                  </button>
                   {source && (
-                    <>
-                      {" "}
-                      · {status(source.kind)} · recorded as{" "}
-                      {shownState(source.status).word}
-                    </>
+                    <small>
+                      {status(source.kind)}, {shownState(source.status).word}
+                      {kind === "satisfies" &&
+                        answers.has(from) &&
+                        ", answers this question"}
+                    </small>
                   )}
-                </span>
-                {answersQuestion && (
-                  <span className="answer-label">Answers this question</span>
-                )}
-              </button>
-            );
-          })}
+                </li>
+              );
+            })}
+          </ul>
           {incoming.length > limit && (
             <button className="text-link" onClick={showMore}>
               Show more links ({limit} of {incoming.length} shown)

@@ -4,29 +4,8 @@
 import { Fragment, type ReactNode } from "react";
 import type { RecordInVersion } from "../../../src/shared/plan-list";
 import type { NamedRecord, RecordNext } from "../../../src/shared/record-next";
-import { shownRecordId } from "../display";
 import { useSavingWaits } from "../SaveButton";
-
-export const Named = ({
-  id,
-  record,
-}: {
-  id: string;
-  record:
-    | { name?: string; key?: string; kind?: string; document?: string }
-    | undefined;
-}) => (
-  <>
-    {record?.name || record?.key || (id.startsWith("plan:") ? "" : id)}
-    {record?.kind === "heading" && ` (section of ${record.document})`}
-    {id.startsWith("plan:") && (
-      <>
-        {" "}
-        <code>{shownRecordId(id)}</code>
-      </>
-    )}
-  </>
-);
+import { Named } from "./Named";
 
 /** Something is not as the plan has it: the sentence wears that colour, and
  * nothing below it has to. */
