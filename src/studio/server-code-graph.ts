@@ -6,7 +6,6 @@ import {
   MOST_USES_LISTED,
   USES_LISTED,
 } from "../shared/graph-pages.js";
-import { isProblemScope } from "../shared/graph-problems.js";
 import type { FolderOrder } from "../shared/code-folder.js";
 import { folderPage, folderRecords } from "./service-code-folder.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
@@ -183,15 +182,9 @@ function request(url: URL): CodeGraphRequest | null {
       };
     }
     case "/api/code-graph/search": {
-      const scope = parameter(url, "scope") || "all";
-      const inFolder = scope === "this-folder" || scope === "folder-files";
+      const scope = parameter(url, "scope") || "declarations";
       if (
-        scope !== "all" &&
-        scope !== "this-file" &&
-        !inFolder &&
         scope !== "declarations" &&
-        scope !== "files" &&
-        !isProblemScope(scope) &&
         scope !== "names" &&
         scope !== "selector" &&
         scope !== "suggestions" &&
@@ -199,17 +192,7 @@ function request(url: URL): CodeGraphRequest | null {
       )
         throw new StudioError(400, "Unknown code graph search scope");
       const path = parameter(url, "path");
-      if (scope === "this-file" && !path)
-        throw new StudioError(400, "Choose a file to search");
-      if (inFolder && !path)
-        throw new StudioError(400, "Choose a folder to search");
-      if (
-        path &&
-        scope !== "this-file" &&
-        !inFolder &&
-        scope !== "names" &&
-        scope !== "notes"
-      )
+      if (path && scope !== "names" && scope !== "notes")
         throw new StudioError(
           400,
           "Choose Names or Notes to filter by file path",

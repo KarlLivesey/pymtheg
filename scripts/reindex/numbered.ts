@@ -393,20 +393,9 @@ function questionsFor(
     matchingFiles: [
       ...texts.map((text): [string, number] => [text, 41]),
       ...paths.map((path): [string, number] => [path, 3]),
-      ...["", "e"].flatMap((text) => [
-        ...(["problems", "messages", "failed"] as const).map(
-          (scope): [string, number, { problems: typeof scope }] => [
-            text,
-            41,
-            { problems: scope },
-          ],
-        ),
-        ...inside.map((folder): [string, number, { folder: string }] => [
-          text,
-          41,
-          { folder },
-        ]),
-      ]),
+      ...["", "e"].flatMap((text) =>
+        inside.map((folder): [string, number, string] => [text, 41, folder]),
+      ),
     ],
     matchingNotes: [
       ...searched.map(([text, path]): [string, number, string[], string] => [

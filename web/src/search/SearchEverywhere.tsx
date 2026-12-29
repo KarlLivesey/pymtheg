@@ -513,7 +513,8 @@ function SearchPanel({
               <kbd>Enter</kbd> open
             </span>
             <span>
-              <kbd>Tab</kbd> look in one kind
+              <kbd>Tab</kbd>{" "}
+              {only === "here" ? "look in everything" : "look in one kind"}
             </span>
           </>
         )}

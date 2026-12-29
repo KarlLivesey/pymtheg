@@ -154,24 +154,9 @@ export const matchingFiles = (
   store: NumberedStore,
   text: string,
   limit: number,
-  filter: search.FileFilter = {},
-): search.FileMatch[] =>
-  read(store, ({ result }) => {
-    const files = `(SELECT f.path,r.status,json_extract(r.diagnostics,'$[0].message') AS message
-      FROM file f CROSS JOIN ${result} r ON r.id=f.id)`;
-    return matchFiles(
-      store.db,
-      {
-        files,
-        exact: files,
-        messages: (alias) => `${files} ${alias}`,
-        message: "message",
-      },
-      text,
-      limit,
-      filter,
-    );
-  });
+  folder?: string,
+): { path: string }[] =>
+  read(store, () => matchFiles(store.db, "file", "file", text, limit, folder));
 
 export const matchingNotes = (
   store: NumberedStore,

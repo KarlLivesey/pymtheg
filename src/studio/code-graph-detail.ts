@@ -3,7 +3,6 @@
 // kind and class, its note, and its stored source.
 import { shownName } from "../shared/symbol-names.js";
 import { sourceDigestOf } from "../architecture/code-links-fingerprint.js";
-import { isProblemScope, type ProblemScope } from "../shared/graph-problems.js";
 import { canSuggestSelector } from "../shared/selector-suggestions.js";
 import { linesOfWords, wordsOf } from "../shared/line-words.js";
 import { lineOf } from "../shared/lines.js";
@@ -16,7 +15,7 @@ import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { checkedPath } from "../graph/store-folders.js";
-import type { FileFilter, SearchPath } from "../graph/store-search.js";
+import type { SearchPath } from "../graph/store-search.js";
 import type { NodeRef } from "../graph/store-view.js";
 import {
   fileSource,
@@ -69,22 +68,15 @@ export interface SymbolSource {
    * file as it was indexed. */
   repeated?: number[];
 }
-export type GraphSearchScope =
-  | "all"
-  | "this-file"
-  | "this-folder"
-  | "folder-files"
-  | "files"
+/** What is looked for: a declaration by its name or its note, or by either; one
+ * that a pasted text names, or that is called nearly so; or the best few files
+ * and declarations, for the search over everything. */
+export type SearchScope =
+  | "declarations"
   | "names"
   | "notes"
   | "selector"
-  | ProblemScope;
-/** Linking code uses both declaration names and notes, without file paths. */
-export type SearchScope =
-  | GraphSearchScope
-  | "declarations"
   | "suggestions"
-  /** The best few files and declarations, for the search over everything. */
   | "everywhere";
 export interface SearchHit {
   node: NodeRef;
@@ -95,15 +87,11 @@ export interface SearchHit {
   noteExcerpt?: string;
   /** Start of a selector match in the stored source. */
   at?: string;
-  /** A file to open with its indexing problem selected. */
-  problem?: "failed" | "partial";
   /** The text is its name with the path to it, as its language writes it. */
   placed?: true;
   /** Nothing is called what was typed: this is called nearly so. */
   similar?: true;
-  /** Excerpt from the first diagnostic in problem results. */
-  diagnosticExcerpt?: string;
-  /** Set on the last hit of a limited group, e.g. the last file in All. */
+  /** Set on the last hit of a limited group. */
   moreMatches?: true;
 }
 
@@ -253,33 +241,19 @@ function excerpt(symbol: GraphSymbol, file: GraphSource): SymbolSource {
 export function searchNodes(
   store: SqliteGraphStore,
   text: string,
-  scope: SearchScope = "all",
+  scope: SearchScope = "declarations",
   path = "",
 ): SearchHit[] {
-  if (isProblemScope(scope))
-    return fileHits(store, text.trim(), SEARCH_LIMIT, { problems: scope });
   if (!text.trim()) return [];
   if (scope === "selector") return selected(store, text);
   if (scope === "suggestions") return similar(store, text);
   if (scope === "everywhere")
     return bestHits(store, text.trim(), checkedPath(path));
-  if (scope === "files") return fileHits(store, text, SEARCH_LIMIT);
-  if (scope === "folder-files")
-    return fileHits(store, text, SEARCH_LIMIT, { folder: path });
   if (scope === "notes") return noteHits(store, text, path);
-  const within =
-    scope === "this-file"
-      ? { file: path }
-      : scope === "this-folder"
-        ? graphStore.folderSearch(store, path)
-        : path;
-  const names = matchingNames(store, text, within);
-  if (scope === "names") return [...names.values()];
-  return [
-    ...(scope === "all" ? fileHits(store, text, SEARCH_LIMIT / 4) : []),
-    ...names.values(),
-    ...noteHits(store, text, within, names),
-  ];
+  const names = matchingNames(store, text, path);
+  return scope === "names"
+    ? [...names.values()]
+    : [...names.values(), ...noteHits(store, text, path, names)];
 }
 
 /** What a pasted text names by itself: a declaration's ID, a place in a file
@@ -410,12 +384,14 @@ function bestHits(
           store,
           longest,
           FILES_RANKED,
-          under ? { folder: under } : undefined,
+          under || undefined,
         )
   )
     .flatMap(({ path }) => {
-      const name = path.slice(path.lastIndexOf("/") + 1);
-      const rank = matchRank(words, { names: [name, path], path });
+      const name = path.slice(path.lastIndexOf("/") + 1),
+        // The way to where one looks is in every path there.
+        below = under ? path.slice(under.length + 1) : path;
+      const rank = matchRank(words, { names: [name, below], path: below });
       return rank === null ? [] : [{ rank, path }];
     })
     .sort((a, b) => a.rank - b.rank || a.path.length - b.path.length)
@@ -499,40 +475,6 @@ function problemNeighbours(store: SqliteGraphStore, path: string) {
     ...(previous !== null && { previousProblem: previous }),
     ...(next !== null && { nextProblem: next }),
   };
-}
-
-function fileHits(
-  store: SqliteGraphStore,
-  text: string,
-  limit: number,
-  filter?: FileFilter,
-) {
-  const files = graphStore.matchingFiles(store, text, limit + 1, filter);
-  const exactPath = filter?.problems === "messages" ? undefined : text;
-  // Keep the extra row out of length ranking. An exact path always
-  // competes, even when it was found beyond the scanned page.
-  const hits = files
-    .filter((file, i) => i < limit || file.path === exactPath)
-    .map(
-      ({ path, status, excerpt }): SearchHit => ({
-        node: { type: "file", path },
-        name: path,
-        kind: "file",
-        file: path,
-        ...((status === "failed" || status === "partial") && {
-          problem: status,
-        }),
-        ...(excerpt !== undefined && { diagnosticExcerpt: excerpt }),
-      }),
-    )
-    .sort((a, b) => {
-      const exact = Number(b.name === exactPath) - Number(a.name === exactPath);
-      // Keep the problem list in path order after any exact match.
-      if (exact || filter?.problems) return exact;
-      return a.name.length - b.name.length || a.name.localeCompare(b.name);
-    });
-  if (files.length > limit) hits[limit - 1]!.moreMatches = true;
-  return hits.slice(0, limit);
 }
 
 function noteHits(

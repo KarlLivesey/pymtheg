@@ -15,7 +15,6 @@ import {
 import { useGraphPlace, type GraphStart } from "./code-graph-history";
 import { GraphBreadcrumbs } from "./GraphBreadcrumbs";
 import { GraphLevelLoading, GraphPages } from "./GraphPages";
-import { CodeGraphSearch } from "./CodeGraphSearch";
 import { draw, panelFor } from "./code-graph-draw";
 import { apiJson } from "./api";
 import { useGraphLevel } from "./useGraphLevel";
@@ -369,10 +368,6 @@ export function CodeGraphView({
     graph.current?.focus();
   };
   const failed = (status?.counts?.failed ?? 0) + (status?.counts?.partial ?? 0);
-  // The page of the folder it is in says so, and leads to it.
-  const at = dir ?? (level.type === "folder" ? level.dir : "");
-  const isProblemSaid =
-    isFolder && failed === 1 && !!firstProblem?.startsWith(at && `${at}/`);
   const leftOut = data && "focus" in data && data.leftOut && (
     <p className="muted">{data.leftOut}</p>
   );
@@ -501,19 +496,6 @@ export function CodeGraphView({
       </Slot>
       {statusFailure}
       {statusError && index}
-      <Slot name="filter">
-        <CodeGraphSearch
-          level={shownLevel}
-          codeChanges={codeChanges}
-          problems={isProblemSaid ? 0 : failed}
-          onOpen={(hit) => {
-            if (hit.problem) openProblem(hit.file);
-            else if (hit.node.type === "file")
-              setLevel({ type: "file", path: hit.node.path });
-            else setLevel({ type: "file", path: hit.file }, hit.node.id);
-          }}
-        />
-      </Slot>
       <Slot name="views">
         {(level.type === "file" || level.type === "folder") && isDrawn && (
           <Button bar onClick={() => drawIt(false)}>
