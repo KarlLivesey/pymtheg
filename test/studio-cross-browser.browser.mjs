@@ -10,7 +10,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { newRecordInForm } from "./browser-new-record.ts";
+import { addAndGoOn, sayOf } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -64,10 +64,13 @@ try {
   await expect(finding(page, "T002")).toHaveCount(0);
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  const form = await newRecordInForm(page, "Keep one customer record");
-  await form
-    .getByLabel("How will we know it is done?")
-    .fill("A repeated import keeps one record.");
+  await (await addAndGoOn(page, "Keep one customer record")).press("Escape");
+  await sayOf(
+    page,
+    "Say when it is done",
+    "when it is done",
+    "A repeated import keeps one record.",
+  );
   const audit = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();
@@ -78,14 +81,8 @@ try {
     })),
     [],
   );
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  await expect(form).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  await expect(form.getByLabel("Short title")).toHaveValue(
+  await page.getByRole("button", { name: "Change title" }).click();
+  await expect(page.getByLabel("title", { exact: true })).toHaveValue(
     "Keep one customer record",
   );
   await resize(page, { width: 390, height: 844 });
@@ -94,7 +91,7 @@ try {
       () => document.documentElement.scrollWidth > innerWidth,
     ),
     false,
-    "Planning form must not overflow narrow viewport",
+    "The page of a record must not overflow narrow viewport",
   );
   const layout = await page.evaluate(() => {
     const header = document.querySelector(".where").getBoundingClientRect();

@@ -68,6 +68,21 @@
   border-color: var(--line-control);
   color: var(--ink);
 }
+.new-line-belongs {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+.new-line-belongs strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.new-line-belongs .icon-button {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+}
 .new-line-actions {
   display: flex;
   gap: var(--space-2);

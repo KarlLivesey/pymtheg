@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { openMap } from "./studio-places.ts";
+import { draftInForm } from "./browser-new-record.ts";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -28,10 +28,9 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await openMap(page);
-  await page.getByRole("button", { name: "Add module" }).click();
-  const form = page.getByRole("region", { name: "Planning record" });
-  await form.getByLabel("Short title").fill("Keep my selected component");
+  const form = await draftInForm(page, app.service, "", {
+    title: "Keep my selected component",
+  });
   await form.getByRole("button", { name: "Link charge", exact: true }).click();
   const chosen = form
     .getByRole("region", {
@@ -49,7 +48,9 @@ try {
       new AbortController().signal,
     );
   }
-  await form.getByRole("button", { name: "Save module", exact: true }).click();
+  await form
+    .getByRole("button", { name: "Save planning record", exact: true })
+    .click();
   await expect(form).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Keep my selected component" }),
@@ -60,13 +61,14 @@ try {
   });
   // Of one that changed since it was chosen the draft stays, and it is saved
   // once what was chosen is read again.
-  await openMap(page);
-  await page.getByRole("button", { name: "Add module" }).click();
-  await form.getByLabel("Short title").fill("Keep the newer one");
+  await draftInForm(page, app.service, "", { title: "Keep the newer one" });
   await form.getByRole("button", { name: "Link charge", exact: true }).click();
   await expect(chosen).toContainText("flow charge");
   await writeFile(file, source.replace("return true", "return false"));
-  const save = form.getByRole("button", { name: "Save module", exact: true });
+  const save = form.getByRole("button", {
+    name: "Save planning record",
+    exact: true,
+  });
   await save.click();
   await expect(form.getByRole("alert")).toContainText(
     "selected component or a dependency changed",

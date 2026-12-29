@@ -9,7 +9,7 @@ import { newPlanItem } from "../dist/architecture/planning.js";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { newRecordInForm } from "./browser-new-record.ts";
+import { draftInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { interceptFirst } from "./browser-intercept.ts";
 import { openList, openMap } from "./studio-places.ts";
@@ -334,15 +334,17 @@ try {
   await expect(chosen).toHaveText(/New record “Nowhere yet”/);
   await page.keyboard.press("Enter");
   // It stands in the line for a new one; what more there is to say, its own
-  // page takes from there, and the form.
+  // page takes from there. A draft that came back opens in the form.
   await expect(page.getByLabel("What it is called")).toHaveValue("Nowhere yet");
   await page.getByRole("button", { name: "Add and go on" }).click();
   await page
     .getByRole("textbox", { name: "what it is", exact: true })
     .press("Escape");
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
+  await draftInForm(
+    page,
+    app.service,
+    /record=plan:([^&]+)/.exec(page.url())[1],
+  );
   await expect(page.getByLabel("Short title")).toHaveValue("Nowhere yet");
   await expect(page).toHaveURL(/#view=plan&.*edit=1/);
   await page.getByLabel("Short title").fill("Nowhere yet, but soon");
@@ -398,10 +400,10 @@ try {
     return { asked: asked.promise, answer: answer.resolve };
   };
   const newRecord = async (title) => {
-    await newRecordInForm(page, `To be ${title}`);
+    await draftInForm(page, app.service, "", { title: `To be ${title}` });
     await form.fill(title);
   };
-  const save = page.getByRole("button", { name: /^Save (planning|module)/ });
+  const save = page.getByRole("button", { name: /^Save planning/ });
   await shown("view=home", heading("Home"));
   await link("Plan").click();
   await filter.fill("");
@@ -470,9 +472,9 @@ try {
   await page.unroute("**/api/architecture/plan-map");
   // A late answer calls nobody back to the map.
   await page.getByRole("button", { name: "Add module", exact: true }).click();
-  await form.fill("Added from the map");
+  await page.getByLabel("What it is called").fill("Added from the map");
   saving = await holdSave();
-  await save.click();
+  await page.keyboard.press("Enter");
   await saving.asked;
   await page.goBack();
   await expect(page.getByRole("button", { name: "Map" })).toHaveAttribute(
@@ -495,9 +497,7 @@ try {
     items: [{ item: "R2" }],
   });
   await row("First record").click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
+  await draftInForm(page, app.service, "R1");
   await expect(form).toHaveValue("First record");
   await expect(page).toHaveURL(/#view=plan&record=plan:R1&edit=1$/);
   await link("Home").click();

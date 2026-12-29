@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: MIT
 // A new record as one adds it to say more of it: its title in the line of the
-// plan, then its own page, and from there the form for what the page cannot
-// change yet.
+// plan, then its own page. The form is met only by a draft that came back.
 import type { Page } from "@playwright/test";
+import type { StudioService } from "../dist/studio/service.js";
+import type { PlanItem } from "../dist/architecture/schema.js";
+import { architectureHead } from "../dist/architecture/access.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
+import * as queries from "../dist/studio/service-architecture-queries.js";
+import * as studio from "../dist/studio/service.js";
 
 export async function addAndGoOn(page: Page, title: string) {
   await page
@@ -15,10 +20,60 @@ export async function addAndGoOn(page: Page, title: string) {
   await field.waitFor();
   return field;
 }
-export async function newRecordInForm(page: Page, title: string) {
-  await (await addAndGoOn(page, title)).press("Escape");
+/** Says something of the open record that is not said there yet. */
+export async function sayOf(
+  page: Page,
+  invitation: string,
+  label: string,
+  words: string,
+) {
+  await page.getByRole("button", { name: invitation, exact: true }).click();
+  await page.getByLabel(label, { exact: true }).fill(words);
+  await page.keyboard.press("Enter");
   await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
+    .locator(".architecture-detail")
+    .getByRole("button", { name: `Change ${label}`, exact: true })
+    .waitFor();
+}
+/** Opens a record in the form as one meets it there: by a draft of this tab
+ * that came back. Without an ID it is a new one. */
+export async function draftInForm(
+  page: Page,
+  service: StudioService,
+  id: string,
+  change: Partial<PlanItem> = {},
+) {
+  const tab =
+      (await page.evaluate(() => sessionStorage.getItem("pymtheg.draftTab"))) ??
+      undefined,
+    head = (await architectureHead(service.architecture)) ?? "",
+    { version } = await studio.architectureDraft(service, tab);
+  const known =
+    id &&
+    (await queries.architectureRecord(
+      service.architecture,
+      head,
+      `plan:${id}`,
+    ));
+  await studio.saveArchitectureDraft(
+    service,
+    version,
+    {
+      kind: "plan",
+      baseRevision: head,
+      item: {
+        ...(known ? (known.data as PlanItem) : newPlanItem("")),
+        ...change,
+      },
+      ...(known && {
+        target: { document: known.entity.document, originalId: id },
+      }),
+    },
+    tab,
+  );
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Restore architecture draft", exact: true })
     .click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.waitFor();

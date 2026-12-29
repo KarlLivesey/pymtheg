@@ -669,7 +669,7 @@ try {
   await page.reload();
   await expect(field).toHaveValue("Step 1 mine and more");
   await field.focus();
-  // The form waits for what is being saved, and begins from that.
+  // What is saved next waits for what is being saved, and begins from that.
   let saveGoes = () => {};
   const saveHeld = new Promise<void>((resolve) => (saveGoes = resolve));
   await page.route(
@@ -681,14 +681,12 @@ try {
     { times: 1 },
   );
   await page.keyboard.press("Enter");
-  await detail.getByRole("button", { name: "Edit planning record" }).click();
-  const title = page.getByLabel("Short title");
-  await expect(title).toHaveCount(0);
+  await detail.getByRole("button", { name: "Add to this record" }).click();
+  await detail.getByRole("menuitem", { name: "Who does it" }).click();
+  await detail.getByLabel("owner", { exact: true }).fill("Ann");
+  await page.keyboard.press("Enter");
   saveGoes();
-  await expect(title).toHaveValue("Step 1 mine and more");
-  await page.getByLabel("Owner or team").fill("Ann");
-  await page.getByRole("button", { name: "Save planning record" }).click();
-  await expect(title).toHaveCount(0);
+  await expect(page.getByText(/^Changed the owner of /)).toBeVisible();
   await expect(heading).toContainText("Step 1 mine and more");
   await expect(detail.locator('[data-field="owner"]')).toContainText("Ann");
   await back.click();

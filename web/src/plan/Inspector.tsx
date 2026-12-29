@@ -519,14 +519,18 @@ export function Inspector({
         >
           {footSigns.say}
         </IconButton>
-        <SaveButton
-          bar
-          aria-label="Edit planning record"
-          disabled={blocked}
-          onClick={onEdit}
-        >
-          Edit
-        </SaveButton>
+        {/* All of it is changed where it stands. Of two with one ID neither
+            can be named by it: the form changes one of them. */}
+        {entity.conflictOf && (
+          <SaveButton
+            bar
+            aria-label="Edit planning record"
+            disabled={blocked}
+            onClick={onEdit}
+          >
+            Edit
+          </SaveButton>
+        )}
       </p>
       <div data-field="title">
         <InPlace label="title" needed most={240} {...field("title")}>
@@ -722,9 +726,8 @@ export function Inspector({
             next={next}
             stands={stands}
             accept={() => keep("status", "accepted", ownStatus)}
-            blocked={blocked}
-            isHeld={!!notNow}
-            onEdit={onEdit}
+            blocked={!!notNow}
+            onReword={() => beginEdit(editOf(entity.id, "title"), own.title)}
             inspect={inspect}
             goTo={goTo}
             pressAt={pressAt}

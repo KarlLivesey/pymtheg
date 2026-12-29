@@ -11,11 +11,18 @@ export interface NewDraft extends SentDraft {
   group?: string | undefined;
   /** It goes into the open version. */
   isPlanned: boolean;
+  /** What it is part of. */
+  parent?: { id: string; name: string } | undefined;
+  /** What it proposes to change, which stays as it was in that revision. */
+  changes?:
+    | { id: string; name: string; owner: string; revision: string }
+    | undefined;
   /** Begun before this one and not added. */
   others?: readonly NewDraft[];
 }
 const drafts = draftsIn<NewDraft>("new-record", {
-  isGone: ({ words, others }) => !words && !others?.length,
+  isGone: ({ words, parent, changes, others }) =>
+    !words && !parent && !changes && !others?.length,
   // Without a key it is of a Studio before there were keys.
   asLeft: (draft) => ({ ...draft, key: draft.key ?? crypto.randomUUID() }),
 });
@@ -24,12 +31,25 @@ export const useNewDraft = () => drafts.useDraft(of);
 export const keepNewDraft = (draft: NewDraft) => drafts.keep(of, draft);
 
 /** Puts words in the line. What stood there is kept behind them. */
-export function beginNewDraft(words: string, kind: PlanItem["kind"]) {
+export function beginNewDraft(
+  words: string,
+  kind: PlanItem["kind"],
+  belongs: Pick<NewDraft, "parent" | "changes"> = {},
+) {
   const { others = [], ...now } = drafts.now(of) ?? { words: "" };
-  if (now.words.trim() === words.trim()) return;
+  const { parent, changes } = "key" in now ? now : {};
+  if (
+    now.words.trim() === words.trim() &&
+    parent?.id === belongs.parent?.id &&
+    changes?.id === belongs.changes?.id &&
+    // The same again, or nothing at all.
+    (words || parent)
+  )
+    return;
   keepNewDraft({
     words,
     kind,
+    ...belongs,
     isPlanned: true,
     key: crypto.randomUUID(),
     others: "key" in now && now.words ? [now, ...others] : others,
@@ -87,6 +107,7 @@ export const newKinds: readonly (readonly [PlanItem["kind"], string])[] = [
   ["decision", "A decision"],
   ["risk", "A risk"],
   ["component", "A part of the system"],
+  ["module", "A module"],
   ["function", "A function"],
   ["test", "A test"],
 ];

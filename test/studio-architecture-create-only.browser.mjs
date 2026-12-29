@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
-import { openMap } from "./studio-places.ts";
+import { draftInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -64,21 +64,22 @@ try {
     "aria-busy",
     "false",
   );
-  await openMap(page);
-  await page.getByRole("button", { name: "Add module" }).click();
-  const form = page.getByRole("region", { name: "Planning record" });
+  const form = await draftInForm(page, app.service, "", {
+    title: "An idea",
+    owner: "design",
+  });
   await form.getByText("Record identity", { exact: true }).click();
   await form.getByLabel("Record ID", { exact: true }).fill("REQ-1");
   await form.getByLabel("Short title").fill("Unrelated new idea");
   await expect(
     form.getByRole("heading", {
-      name: "Add module",
+      name: "New requirement",
       exact: true,
     }),
   ).toBeVisible();
   await expect(form.getByRole("alert")).toContainText("already exists");
   await expect(
-    form.getByRole("button", { name: "Save module", exact: true }),
+    form.getByRole("button", { name: "Save planning record", exact: true }),
   ).toBeDisabled();
   const state = (await queries.architectureOverview(app.service.architecture))
     .index;
@@ -96,13 +97,17 @@ try {
   await form
     .getByLabel("Planning record or document", { exact: true })
     .fill("plan:REQ-1");
-  await form.getByRole("button", { name: "Save module", exact: true }).click();
+  await form
+    .getByRole("button", { name: "Save planning record", exact: true })
+    .click();
   await expect(form.getByRole("alert")).toContainText("unfinished link");
   await expect(
     form.getByLabel("Planning record or document", { exact: true }),
   ).toHaveValue("plan:REQ-1");
   await form.getByRole("button", { name: "Add link", exact: true }).click();
-  await form.getByRole("button", { name: "Save module", exact: true }).click();
+  await form
+    .getByRole("button", { name: "Save planning record", exact: true })
+    .click();
   await expect(form).toHaveCount(0);
   const after = (await queries.architectureOverview(app.service.architecture))
     .index;

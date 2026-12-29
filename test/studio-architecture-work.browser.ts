@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { addAndGoOn, connectWith } from "./browser-new-record.ts";
+import { addAndGoOn, connectWith, draftInForm } from "./browser-new-record.ts";
 import { interceptFirst } from "./browser-intercept.ts";
-import { openMap } from "./studio-places.ts";
 import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -496,17 +495,16 @@ try {
   await page.getByRole("button", { name: "Change status" }).click();
   await page.getByRole("menuitem", { name: "accepted", exact: true }).click();
   await told(/^Changed the status of /);
-  // A new one of the Map says what it settles before it is saved. Save is
+  // One that came back as a draft says what it settles before it is saved. Save is
   // pressed before the server has said which record is meant: it waits for the
   // connection, and saves the record with it.
-  await openMap(page);
-  await page.getByRole("button", { name: "Add module" }).click();
-  const form = page.getByRole("region", { name: "Planning record" }),
+  const form = await draftInForm(page, app.service, "", {
+      title: "Keep them for a year",
+      kind: "decision",
+    }),
     other = form.getByLabel("Planning record or document"),
     addLink = form.getByRole("button", { name: "Add link", exact: true }),
     impact = form.getByRole("region", { name: "Decision impact" });
-  await form.getByLabel("Short title").fill("Keep them for a year");
-  await form.getByLabel("Kind", { exact: true }).selectOption("decision");
   await form
     .getByLabel("Relationship", { exact: true })
     .selectOption("satisfies");

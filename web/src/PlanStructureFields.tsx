@@ -20,13 +20,11 @@ const placedKinds = new Set([
 
 /** A record's place in the design: what it is part of, and where it will live. */
 export function PlanStructureFields({
-  isParentFolded,
   item,
   byId,
   revision,
   onChange,
 }: {
-  isParentFolded: boolean;
   item: PlanItem;
   /** Records looked up by ID (the parent among them). */
   byId: Map<string, ArchitectureEntity>;
@@ -103,18 +101,7 @@ export function PlanStructureFields({
   );
   return (
     <>
-      {isParentFolded ? (
-        <details className="graph-parent">
-          <summary>
-            {item.parent
-              ? `Part of ${parent?.name ?? item.parent}`
-              : "Top level"}
-          </summary>
-          {parentFields}
-        </details>
-      ) : (
-        parentFields
-      )}
+      {parentFields}
       <details
         className="plan-location"
         open={placedKinds.has(item.kind) || !!item.location}

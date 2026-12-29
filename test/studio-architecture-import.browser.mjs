@@ -81,17 +81,19 @@ try {
   await page
     .getByRole("button", { name: "Propose a change", exact: true })
     .click();
-  const proposal = page.getByRole("region", { name: "Planning record" });
-  await expect(proposal.getByLabel("Short title")).toHaveValue(
+  // It goes through the line for a new record, which says what it changes.
+  const line = page.getByRole("region", { name: "New record", exact: true });
+  await expect(line.getByLabel("What it is called")).toHaveValue(
     "Change service.run",
   );
-  await proposal
-    .getByLabel("What and why")
+  await expect(line.getByLabel("Kind")).toHaveValue("decision");
+  await expect(line).toContainText(/changes\s*service\.run/);
+  await line.getByRole("button", { name: "Add and go on" }).click();
+  await page
+    .getByRole("textbox", { name: "what it is", exact: true })
     .fill("Require an idempotency key before retrying this operation.");
-  await proposal
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  await expect(proposal).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Changed the note of /)).toBeVisible();
   const saved = await queries.architectureOverview(app.service.architecture);
   const decision = saved.index.entities.find((e) => e.kind === "decision");
   assert.ok(decision);
@@ -489,7 +491,7 @@ try {
   await expect(page.getByLabel("Stored revision")).toHaveValue(await headNow());
   await page.getByRole("button", { name: "List", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Edit planning record" }),
+    page.getByRole("button", { name: "Change status", exact: true }),
   ).toBeDisabled();
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page

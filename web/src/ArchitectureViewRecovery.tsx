@@ -49,7 +49,6 @@ export function ArchitectureViewRecovery({
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
     recovered: boolean,
-    request: undefined,
     place: NewPlace | undefined,
   ) => void;
 }) {
@@ -163,7 +162,6 @@ export function ArchitectureViewRecovery({
               saved.item,
               saved.target,
               true,
-              undefined,
               saved.target ? undefined : draftPlace(),
             );
           else

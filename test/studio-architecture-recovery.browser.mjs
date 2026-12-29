@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
+import { draftInForm } from "./browser-new-record.ts";
 import { openList, openMap } from "./studio-places.ts";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
@@ -22,11 +23,13 @@ try {
   });
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
+  const form = page.getByRole("region", { name: "Planning record" });
+  // A line that was only opened leaves nothing.
   await openMap(page);
   await page.getByRole("button", { name: "Add module" }).click();
-  const form = page.getByRole("region", { name: "Planning record" });
-  await expect(form).toBeVisible();
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  const line = page.getByRole("region", { name: "New record", exact: true });
+  await expect(line).toBeVisible();
+  await line.getByRole("button", { name: "Close", exact: true }).click();
   await openList(page);
   // A reload stays on the screen the tab showed.
   await page.reload();
@@ -42,8 +45,7 @@ try {
       exact: true,
     }),
   ).toHaveCount(0);
-  await openMap(page);
-  await page.getByRole("button", { name: "Add module" }).click();
+  await draftInForm(page, app.service, "", { kind: "module" });
   const stored = page.waitForResponse(
     (r) =>
       r.url().endsWith("/api/architecture/draft") &&
@@ -99,10 +101,6 @@ try {
     .locator(".plan-row")
     .filter({ hasText: "Unfinished idea" })
     .click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.reload();
   await expect(
     page.getByRole("button", { name: "New record", exact: true }),
@@ -112,8 +110,7 @@ try {
   ).toHaveCount(0);
   // A draft is kept per tab: a new tab is not blocked by this one's, and
   // may take it over as its own recovered draft.
-  await openMap(page);
-  await page.getByRole("button", { name: "Add module" }).click();
+  await draftInForm(page, app.service, "", { kind: "module" });
   const left = page.waitForResponse(
     (r) =>
       r.url().endsWith("/api/architecture/draft") &&
@@ -181,7 +178,7 @@ try {
     // Nor on the page of a record.
     await screen.locator(".plan-row").first().click();
     await expect(
-      screen.getByRole("button", { name: "Edit planning record" }),
+      screen.getByRole("button", { name: "Change title" }),
     ).toHaveAttribute("aria-disabled", "true");
     screens.push(screen);
   }

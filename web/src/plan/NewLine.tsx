@@ -12,6 +12,7 @@ import { recordId, shownRecordId } from "../display";
 import { useSavingWaits } from "../SaveButton";
 import { isComposing } from "../search-keys";
 import { Button } from "../ui/Button";
+import { IconButton } from "../ui/IconButton";
 import { StateMark } from "../ui/StateMark";
 import { shownItemState } from "../ui/state";
 import { tellDone } from "../ui/undo";
@@ -124,9 +125,17 @@ export function NewLine({
         revision,
         item: {
           id: noId,
-          ...planItemSchema
-            .omit({ id: true })
-            .parse({ ...blank, kind: now.kind, title }),
+          ...planItemSchema.omit({ id: true }).parse({
+            ...blank,
+            kind: now.kind,
+            title,
+            ...(now.parent && { parent: now.parent.id }),
+            ...(now.changes && {
+              owner: now.changes.owner,
+              originRevision: now.changes.revision,
+              links: [{ kind: "depends-on", target: now.changes.id }],
+            }),
+          }),
         },
         label: `Add: ${title}`.slice(0, 150),
         ...into,
@@ -242,6 +251,20 @@ export function NewLine({
               </option>
             ))}
           </select>
+          {now.parent && (
+            <Belongs
+              words="part of"
+              name={now.parent.name}
+              onOff={() => write({ parent: undefined })}
+            />
+          )}
+          {now.changes && (
+            <Belongs
+              words="changes"
+              name={now.changes.name}
+              onOff={() => write({ changes: undefined })}
+            />
+          )}
           <WhereNewGoes where={where} place={now} onChange={write} />
         </div>
         {(trouble || (isWaiting && placeError)) && (
@@ -325,3 +348,21 @@ export function NewLine({
     </section>
   );
 }
+
+/** What it belongs to already, as it was asked for there. */
+const Belongs = ({
+  words,
+  name,
+  onOff,
+}: {
+  words: string;
+  name: string;
+  onOff: () => void;
+}) => (
+  <span className="new-line-belongs">
+    {words} <strong>{name}</strong>
+    <IconButton label={`Not: ${words} ${name}`} onClick={onOff}>
+      ×
+    </IconButton>
+  </span>
+);

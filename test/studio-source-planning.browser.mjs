@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { startStudio } from "../dist/studio/server.js";
-import { connectWith, newRecordInForm } from "./browser-new-record.ts";
+import { addAndGoOn, connectWith, sayOf } from "./browser-new-record.ts";
 import { interceptFirst } from "./browser-intercept.ts";
 import assert from "node:assert/strict";
 import * as queries from "../dist/studio/service-architecture-queries.js";
@@ -33,14 +33,13 @@ try {
   await page.goto(app.url + "&view=editor");
   console.log("Opened initialized project");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  const form = await newRecordInForm(page, "Charge every order once");
-  await form
-    .getByLabel("How will we know it is done?")
-    .fill("One provider request per order");
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
-  await expect(form).toHaveCount(0);
+  await (await addAndGoOn(page, "Charge every order once")).press("Escape");
+  await sayOf(
+    page,
+    "Say when it is done",
+    "when it is done",
+    "One provider request per order",
+  );
   const adding = await connectWith(page, "charge");
   await adding
     .getByRole("group", { name: "Parts of designs" })
@@ -73,8 +72,6 @@ try {
       .replace("amount: Nat", "amount: Int")
       .replace("order.amount > 0", "order.amount > 10"),
   );
-  // The form's own step in the history is gone back over first.
-  await expect(page).not.toHaveURL(/edit=1/);
   await page.reload();
   console.log("Reloaded after changing referenced type");
   await page.getByRole("link", { name: "Plan", exact: true }).click();

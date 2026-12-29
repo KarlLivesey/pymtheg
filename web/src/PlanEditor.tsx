@@ -13,7 +13,6 @@ import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
 import { PlanStructureFields } from "./PlanStructureFields";
 import { FunctionDesignFields } from "./FunctionDesign";
-import { graphEditable } from "./useGraphEditor";
 import {
   codeKinds,
   keptCodeStatuses,
@@ -52,7 +51,6 @@ function planValue(item: object) {
 }
 
 export function PlanEditor({
-  fromGraph,
   revision,
   entitiesRevision,
   revisions,
@@ -74,8 +72,6 @@ export function PlanEditor({
   onBaseChanged,
   onOpenSource,
 }: {
-  /** A new module or function of the map. */
-  fromGraph: boolean;
   revision: string;
   entitiesRevision: string;
   revisions: { id: string; label: string; created: string }[];
@@ -244,9 +240,8 @@ export function PlanEditor({
   const head = useRef<HTMLDivElement>(null);
   const save = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    head.current?.scrollIntoView({ block: fromGraph ? "start" : "nearest" });
-  }, [fromGraph]);
-  const graphKind = fromGraph && graphEditable(item.kind) ? item.kind : null;
+    head.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   const titleField = (
     <label>
       Short title
@@ -260,7 +255,6 @@ export function PlanEditor({
   );
   const structure = (
     <PlanStructureFields
-      isParentFolded={fromGraph}
       item={item}
       byId={byId}
       revision={revision}
@@ -289,7 +283,7 @@ export function PlanEditor({
   );
   return (
     <section
-      className={`architecture-import plan-editor${fromGraph ? " graph-editor" : ""}`}
+      className="architecture-import plan-editor"
       aria-label="Planning record"
       inert={busy}
       aria-busy={busy}
@@ -298,11 +292,9 @@ export function PlanEditor({
           any width; a refused save says why beside them. */}
       <div className="plan-editor-head" ref={head}>
         <h2>
-          {graphKind
-            ? `Add ${graphKind}`
-            : editing
-              ? initial?.title || "Edit planning record"
-              : `New ${item.kind.replaceAll("-", " ")}`}
+          {editing
+            ? initial?.title || "Edit planning record"
+            : `New ${item.kind.replaceAll("-", " ")}`}
         </h2>
         <div className="plan-editor-actions">
           <SaveButton
@@ -322,11 +314,7 @@ export function PlanEditor({
             }
             onClick={() => void saveRecord()}
           >
-            {busy
-              ? "Saving record…"
-              : graphKind
-                ? `Save ${graphKind}`
-                : "Save planning record"}
+            {busy ? "Saving record…" : "Save planning record"}
           </SaveButton>
           <button
             className="button secondary"
@@ -362,12 +350,6 @@ export function PlanEditor({
           }}
         />
       )}
-      {fromGraph && (
-        <div className="graph-purpose">
-          {titleField}
-          {behaviour}
-        </div>
-      )}
       {item.kind === "decision" && (
         <DecisionImpact links={item.links} byId={byId} />
       )}
@@ -382,7 +364,7 @@ export function PlanEditor({
           }}
         />
       )}
-      {!fromGraph && titleField}
+      {titleField}
       {item.originRevision && (
         <p>
           Proposal based on stored revision{" "}
@@ -474,7 +456,7 @@ export function PlanEditor({
         </label>
       </div>
       {hasAll && structure}
-      {!fromGraph && behaviour}
+      {behaviour}
       <label>
         How will we know it is done?
         <textarea
