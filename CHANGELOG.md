@@ -1,5 +1,43 @@
 # Changes
 
+## 0.9.30
+
+Everything about a record is changed on its own page now. Documents are listed by their titles, empty pages say what comes there and offer a first step, and "Attention" notices when a design changes.
+
+Upgrading from 0.9.29 does not change your planning database, and your code is not indexed again.
+
+### What's new
+
+- On a record's page you can now also change how a function works, its evidence and its ID, and undo each change. Evidence is about the version of the plan you were looking at when you wrote it, unless you choose another (#2922).
+- "Edit module" and "Edit function" on the map open the record's page with its title ready to change (#2922).
+- "Edit" is gone from a record's page, as everything is changed where it stands. It remains for an ID with two definitions (#2927).
+- "Add module" and "Add function" on the map, and "Propose a change" on a record from a design document, begin in the line for a new record. It shows what the new record is part of or changes, and × takes that off (#2927).
+- After "Add module" or "Add function", "Add" and "Close" take you back to the map. "Add and go on" opens the new record, where you set its ID, planned file and links (#2927).
+- When a design that a record is linked with has changed, press "Look at the change", then "It still fits" if it does. If the part is gone, Studio suggests possible replacements when it finds any (#2922).
+- If the wording of an accepted decision has changed, its page shows the old and the new words, with "Accept it again" and "Put the old words back" (#2922).
+- "Look at the change" says in sentences what is different in a connected record, for example "Its title was … and is … now", and shows the changed lines of long texts. Before, it showed the stored data. "More about this record" lists the fields you added yourself in place of the stored data (#2925).
+- Documents are listed by their titles, under the names of their folders. The list has the whole page until you open one. The filter shows first what a title or a path says, then what only the texts say; "Paths only" is gone. "Import documents" and Pymtheg's own files are under More (#2926).
+- An open document begins with its title and its text. "Edit" changes it. "More" lets you download it, plan records from it and see the source of a Markdown document. On a phone it has the page to itself (#2928).
+- If a document is removed while you read it, its page says that it is gone. "Show it as it was" opens the version you were reading. Before, it closed without a word (#2928).
+- An empty page says what comes there and offers a first step, for example "Write the first record" or "Start a design". On the empty Documents page "Import documents" and "Add document" are under More, on a phone too (#2921, #2923).
+- You can start a first version in a project that holds nothing yet (#2921).
+- When Studio does not answer, a page that was not read yet says so and goes on by itself once it does. If Studio was started again, it says what to do. Before, such a page stayed blank or said "Reading…" for ever (#2923).
+- The form for an import has a "Cancel". The button that opens the form no longer closes it, and what you chose stays when you look at another view (#2921).
+- In the editors of a design, the button that applies a change says what to do first, for example "Preview the changes first" (#2920).
+
+### Fixes
+
+- "Attention", and "Needs attention" on Home, follow by themselves when a design that a record is connected with changes or is put back. Before, they could show the old state until you changed the plan (#2924).
+- If somebody else changes the record you are looking at, Studio does not accept it, keep evidence or take "It still fits" from you until you have seen the changed record (#2922).
+- If somebody else changes a field while your save of it is slow, you see theirs (#2922).
+- You can change the status of a record or accept it right after a save. Before, Studio could ignore that press. The × beside a connection no longer disappears for a moment (#2922).
+- A record that you give another ID stays open, and what you had written there goes along (#2922).
+- If Studio's answer to a change on a record's page is lost, the page asks Studio whether the change was kept. Before, it could tell you that a change was not kept although it was (#2922).
+- Undoing a change of a record's group leaves alone what somebody else made of it since (#2922).
+- "Add call", "Remove call" and the form for a new design stay open until Studio has answered, whatever you press. Before, Escape could close them in the middle of a save, and you did not see a refusal (#2920).
+- While an import is open, New record and Add module say that you finish or cancel the import first (#2921).
+- In a window of middle width, an open record no longer covers "Filters", "New record" and "More" (#2927).
+
 ## 0.9.29
 
 Feedback now stands where it was given: on the record, in the plan's list, at the line of a design or of code. You change most of a record on its own page, also what it needs and what it is part of. Questions and answers take photos.
