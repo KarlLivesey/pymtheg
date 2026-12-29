@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: MIT
+// What the journeys of the code graph begin with: a project with code in two
+// languages, read and open in Studio at its first folder.
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { executeGraph } from "../dist/graph/commands.js";
+import { startStudio } from "../dist/studio/server.js";
+import { browserExecutable, browserType } from "./browser-launch.ts";
+
+export async function openCodeGraph() {
+  const root = await mkdtemp(join(tmpdir(), "pym-code-graph-ui-"));
+  let app: Awaited<ReturnType<typeof startStudio>> | undefined,
+    browser:
+      | Awaited<ReturnType<ReturnType<typeof browserType>["launch"]>>
+      | undefined;
+  const close = async () => {
+    await browser?.close();
+    await app?.close();
+    await rm(root, { recursive: true, force: true });
+  };
+  try {
+    await cp(
+      new URL("fixtures/acceptance/sample/service", import.meta.url),
+      join(root, "service"),
+      { recursive: true },
+    );
+    await writeFile(
+      join(root, "sample.ts"),
+      '/// <reference types="missing-env" />\n' +
+        "export function readValue() { return Math.max(1, 2) + Math.min(3, 4); }\n" +
+        'export function other() { unknownCall(); return import("./missing"); }\n' +
+        "export interface Shelf { find(id: string): string }\n" +
+        "export class Drawer implements Shelf { find(id: string) { return id; } }\n" +
+        'export function ask(shelf: Shelf) { const find = shelf.find("a"); return find; }\n' +
+        'export function guess(shelf: Shelf, any: any) { return shelf.find("b") + any.find(); }\n' +
+        "export function twice() {\n  readValue();\n  return readValue();\n}\n",
+    );
+    await writeFile(
+      join(root, "sample.test.ts"),
+      'import { readValue } from "./sample";\nimport { base } from "./busy";\n' +
+        "export function checks() { readValue(); }\nexport function checksBase() { base(); }\n",
+    );
+    // One more than a list begins with; the last calls on two lines.
+    await writeFile(
+      join(root, "busy.ts"),
+      "export function base() { return 1; }\n" +
+        Array.from(
+          { length: 50 },
+          (_, i) => `export function user${i}() { return base(); }\n`,
+        ).join("") +
+        "export function last() {\n  base() + base();\n  return base();\n}\n",
+    );
+    // More than a page of declarations; the last calls the first.
+    await writeFile(
+      join(root, "steps.ts"),
+      Array.from(
+        { length: 121 },
+        (_, i) =>
+          `export function step${i}() {${i === 120 ? " step0(); " : ""}}\n`,
+      ).join(""),
+    );
+    // Under another name, with its own inside a word beside it.
+    await writeFile(
+      join(root, "renamed.ts"),
+      'import { readValue as get } from "./sample";\n' +
+        "export function renamed(readValues: number) { return get() + readValues; }\n",
+    );
+    // The first calls the third past the second.
+    await writeFile(
+      join(root, "rules.ts"),
+      "export function save() { validate(); log(); }\n" +
+        "export function validate() { log(); }\nexport function log() {}\n",
+    );
+    // More calls of a name than are looked at.
+    await writeFile(
+      join(root, "loud.ts"),
+      `export function loud(any: any) {\n${"  any.base();\n".repeat(1001)}}\n`,
+    );
+    await executeGraph({ command: "index", root });
+    app = await startStudio({ path: root });
+    browser = await browserType().launch({
+      headless: true,
+      executablePath: browserExecutable(),
+    });
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 1000 },
+    });
+    page.setDefaultTimeout(0);
+    await page.goto(app.url + "&view=editor");
+    for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
+      await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "Code", exact: true }).click();
+    // The view with its rows of tools.
+    const graph = page.locator(".stage"),
+      panel = page.locator(".code-graph-panel");
+    // What is in a folder is a list; inside a planned record it is drawn.
+    const node = (id: string) =>
+      graph.locator(`[data-row="${id}"], .code-graph-node[data-node="${id}"]`);
+    return {
+      root,
+      app,
+      browser,
+      page,
+      close,
+      graph,
+      node,
+      open: async (id: string) => {
+        await node(id).focus();
+        await page.keyboard.press("Enter");
+      },
+      panel,
+      inFile: graph.locator(".file-inside [data-row]"),
+      search: page.getByRole("combobox", { name: "Search the code graph" }),
+      results: page.getByRole("listbox", { name: "Search results" }),
+      scope: page.getByRole("combobox", { name: "Search in", exact: true }),
+      more: async (name: string) => {
+        await panel.getByRole("button", { name: "More to do with it" }).click();
+        await panel.getByRole("menuitem", { name }).press("Enter");
+      },
+      /** Clipboard access is optional: a copy is offered to be taken by hand. */
+      withoutClipboard: () =>
+        page.evaluate(() => {
+          Object.defineProperty(navigator, "clipboard", { value: undefined });
+        }),
+    };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
