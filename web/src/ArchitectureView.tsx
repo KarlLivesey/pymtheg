@@ -1256,6 +1256,7 @@ export function ArchitectureView({
                 }
               }
               documents={{
+                past: !atHead,
                 onBack: closeSelection,
                 offers: offers && {
                   ...offers,

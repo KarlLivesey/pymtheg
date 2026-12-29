@@ -41,8 +41,8 @@ export function DocumentRows({
       >
         <strong>{title}</strong>
         {/* Heard whole, wherever it stands. */}
-        <span className="sr-only">{path}</span>
-        {(isFound || title !== file) && (
+        {path !== title && <span className="sr-only">{path}</span>}
+        {(isFound ? path : file) !== title && (
           <code aria-hidden="true">{isFound ? path : file}</code>
         )}
         {local.has(path) && (

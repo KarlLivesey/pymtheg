@@ -62,6 +62,7 @@ export function ArchitectureViewBrowser({
   wentBack,
   onBack,
   index,
+  past,
   query,
   setQuery,
   clearFilters,
@@ -79,6 +80,8 @@ export function ArchitectureViewBrowser({
   /** The import, for where there is none yet; none where a form is open. */
   offers: ComponentProps<typeof NoDocuments> | false;
   index: ArchitectureIndex;
+  /** It is an earlier version of the plan. */
+  past: boolean;
   query: string;
   setQuery: (query: string) => void;
   selected: string | undefined;
@@ -105,7 +108,9 @@ export function ArchitectureViewBrowser({
   const read = useRead<{ titles: Record<string, string> }>(
     `architecture/document-titles?revision=${encodeURIComponent(index.id)}`,
     index.id,
-    "titles",
+    // They stay while the plan moves on, and are never those of another
+    // version that was chosen.
+    past ? index.id : "current",
   );
   // Without the titles the file names stand for them, but not at first: they
   // would change under the reader's eyes.
@@ -147,11 +152,14 @@ export function ArchitectureViewBrowser({
       ],
     };
   }, [documents, query, searching, documentPage]);
+  /** Nothing can be said yet of what is there: a key waits for the rows. */
+  const isAwaited =
+    !titles || (searching && !named && !documentPage && pending);
   const { back, search, results, navigate, remember, returnToList } =
     useRecordNavigation(
       selected,
       onBack,
-      searching && !named ? documentResults : undefined,
+      { ...documentResults, isAwaited },
       wentBack,
     );
   const visibleDocuments = titles ? rows.slice(0, visibleCount) : [];
@@ -159,8 +167,9 @@ export function ArchitectureViewBrowser({
   const documentCount = isWhole
     ? rows.length
     : Math.max(rows.length, documentPage?.total ?? 0);
+  // Where the texts cannot be searched, the titles are all there.
   const moreAvailable =
-    !error && (rows.length > visibleCount || (!isWhole && !!documentPage));
+    rows.length > visibleCount || (!error && !isWhole && !!documentPage);
   const hasNoMatch =
     searching && !rows.length && !pending && !error && !!documentPage;
   return (

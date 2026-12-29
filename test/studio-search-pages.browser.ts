@@ -250,7 +250,12 @@ try {
 
   // Enter before the first page arrives still opens the exact ID, ahead
   // of mentions. Back returns to that result with the query intact.
-  const submitEarly = async (pattern: string, query: string, key = "Enter") => {
+  const submitEarly = async (
+    pattern: string,
+    query: string,
+    key = "Enter",
+    go = () => Promise.resolve(),
+  ) => {
     let resume!: () => void;
     const waiting = new Promise<void>((resolve) => {
       resume = resolve;
@@ -260,6 +265,7 @@ try {
       await route.continue();
     });
     try {
+      await go();
       await search.fill(query);
       await search.press(key);
     } finally {
@@ -291,10 +297,25 @@ try {
 
   // A shortcut resets its destination, even when opened from another tab.
   await search.fill("Payment");
-  await documentsTab.click();
-  await submitEarly("**/api/architecture/search-page?*q=doc124&*", "doc124");
+  // Neither the titles nor what the texts say is there yet.
+  const documents = page
+    .getByRole("list", { name: "Documents", exact: true })
+    .getByRole("button");
+  await submitEarly(
+    "**/api/architecture/document-titles?*",
+    "doc124",
+    "Enter",
+    () => documentsTab.click(),
+  );
   const lastDocument = page.getByRole("button", { name: /doc124\.md/ });
   await expect(lastDocument).toBeFocused();
+  await submitEarly(
+    "**/api/architecture/search-page?*q=mentions*",
+    "mentions B13",
+    "ArrowDown",
+  );
+  await expect(documents.first()).toBeFocused();
+  await search.fill("doc124");
   await page
     .getByText("Design counts and imported sections", { exact: true })
     .click();
@@ -306,9 +327,6 @@ try {
   await documentsTab.click();
   await expect(search).toHaveValue("doc124");
   await expect(count).toHaveText("1 document");
-  const documents = page
-    .getByRole("list", { name: "Documents", exact: true })
-    .getByRole("button");
   const retrySearch = alert.getByRole("button", {
     name: "Retry document search",
   });

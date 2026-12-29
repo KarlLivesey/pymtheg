@@ -513,6 +513,34 @@ try {
   const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
+  // An earlier version is listed by its own titles, once they are read.
+  await document("# Told anew\n\nStart counting.\n");
+  const listed = page
+    .locator(".architecture-rows .architecture-row")
+    .filter({ hasText: "requirements.md" });
+  await expect(listed).toContainText("Told anew");
+  let titlesHeld, releaseTitles;
+  const titlesSent = new Promise((resolve) => (titlesHeld = resolve)),
+    titlesGo = new Promise((resolve) => (releaseTitles = resolve));
+  const titlesOf = "**/api/architecture/document-titles?revision=" + imported;
+  await page.route(titlesOf, async (route) => {
+    titlesHeld();
+    await titlesGo;
+    await route.continue();
+  });
+  const now = page.url();
+  await page.evaluate((rev) => {
+    location.hash += "&rev=" + rev;
+  }, imported);
+  await titlesSent;
+  await expect(page.getByText("Told anew")).toHaveCount(0);
+  releaseTitles();
+  await expect(listed).toContainText("Design");
+  await page.unroute(titlesOf);
+  await page.evaluate((url) => {
+    location.href = url;
+  }, now);
+  await expect(listed).toContainText("Told anew");
   console.log("Architecture import, document planning and review gates: ok");
 } finally {
   await context?.close();
