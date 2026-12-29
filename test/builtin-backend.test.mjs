@@ -260,6 +260,28 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
   assert.equal(settles.completion, "complete");
   assert.match(settles.assumptions[1], /assume progress/);
   assert.deepEqual(settles.witnessOrDerivation.fairEvents, []);
+  // Another file may have a resource of the same name, in which it may end as
+  // it begins: the one of its own file is left open all the same.
+  const lifecycle = (terminal) =>
+    `resource File { states Draft, Done; initial Draft; terminal ${terminal}; Draft -> Done; } `;
+  const byFile = {
+    "one.pym": lifecycle("Draft, Done"),
+    "two.pym":
+      lifecycle("Done") +
+      "flow second() -> Unit effects(state.File) { own f: File; }",
+    "main.pym":
+      'import "one.pym"; import "two.pym"; flow main() -> Unit effects(state.File) { call second(); }',
+  };
+  const sameName = analyseFile("/tmp/own/main.pym", () => {}, {
+    buffers: Object.fromEntries(
+      Object.entries(byFile).map(([name, text]) => [`/tmp/own/${name}`, text]),
+    ),
+  });
+  assert.equal(
+    property(await run(sameName.ir, { entry: "main" }), "resourcesSettled")
+      .outcome,
+    "counterexample",
+  );
 });
 test("state budget is named and unresolved, not a safety pass", async () => {
   const { ir } = analyseFile(file);

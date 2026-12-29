@@ -356,6 +356,8 @@ export interface Parsed {
 }
 /** The match arm tag that covers every outcome no other arm names. */
 export const wildcard = "_";
+/** The fields of one path share a place: for `p.items` in `p.items.count` this
+ * is the key of the whole, and what is kept under it is said of the whole. */
 export const nodeKey = (s: Span): string => `${s.file}:${s.start}:${s.end}`;
 export function exprChildren(e: Expr): Expr[] {
   switch (e.kind) {

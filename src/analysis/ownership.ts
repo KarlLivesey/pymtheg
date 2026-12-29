@@ -16,6 +16,7 @@ import {
   variants,
   blockedSymbols,
   resourceCollection,
+  ownedResource,
   resourceResult,
 } from "../semantic/core.js";
 import { obligationDischarged } from "../shared/judgements.js";
@@ -291,17 +292,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
         switch (s.kind) {
           case "own": {
             used = true;
-            const resource =
-              ir.declarations.find(
-                (d) =>
-                  d.kind === "resource" &&
-                  d.name === s.resource &&
-                  d.span.file === s.span.file,
-              ) ??
-              ir.declarations.find(
-                (d) => d.kind === "resource" && d.name === s.resource,
-              );
-            if (resource?.kind === "resource") {
+            const resource = ownedResource(ir, s);
+            if (resource) {
               if (state.has(s.name))
                 emit(
                   "O007",

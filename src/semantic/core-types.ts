@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 // The typed project IR shared by every analysis: types, edges and the
 // type-level helpers that read a typechecked project.
-import type { Decl, Callable, Resource, TypeRef } from "../language/ast.js";
+import type {
+  Decl,
+  Callable,
+  Resource,
+  Stmt,
+  TypeRef,
+} from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
 import type { Finding } from "../shared/finding.js";
@@ -108,6 +114,16 @@ export interface ProjectIR {
 }
 export const callable = (d: Decl): d is Callable =>
   ["rule", "op", "flow"].includes(d.kind);
+/** The resource of an `own`, as the check of types has found it. Another file
+ * may have one of the same name. */
+export function ownedResource(
+  ir: ProjectIR,
+  own: Extract<Stmt, { kind: "own" }>,
+): Resource | undefined {
+  const target = ir.info.get(nodeKey(own.span))?.target,
+    d = target ? ir.symbols.get(target) : undefined;
+  return d?.kind === "resource" ? d : undefined;
+}
 export function resourceResult(
   ir: ProjectIR,
   t: Type | undefined,

@@ -2,7 +2,7 @@
 // How many values the branches of a parallel block can send on a channel:
 // the bound of every loop that receives from it.
 import { blocks, type Expr, type Stmt } from "../language/ast.js";
-import { add, constant, maximum, multiply, type Cost } from "./cost.js";
+import { add, constant, maximum, multiply, type Cost } from "./cost-terms.js";
 
 /** The channels `body` sends on, nested blocks included. */
 export function sentChannels(body: readonly Stmt[]): Set<string> {

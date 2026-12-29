@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { Cost } from "./cost.js";
+import { shownSize, sizeKey, type Bounds, type Cost } from "./cost-terms.js";
 export const budgetLimits = {
   operations: 100000,
   terms: 128,
@@ -23,7 +23,7 @@ class BudgetLimit extends Error {}
 export function compareBudget(
   work: Cost,
   budget: Cost,
-  bounds: Record<string, bigint>,
+  bounds: Bounds,
   effort: BudgetWork,
 ): BudgetComparison {
   const spend = () => {
@@ -43,7 +43,8 @@ export function compareBudget(
     if (poly.size > budgetLimits.terms)
       throw new BudgetLimit("Budget polynomial exceeds 128 terms");
   }
-  const cache = new Map<Cost, Polynomial[]>();
+  const names = new Map<string, string>(),
+    cache = new Map<Cost, Polynomial[]>();
   function expand(cost: Cost): Polynomial[] {
     spend();
     const cached = cache.get(cost);
@@ -57,9 +58,11 @@ export function compareBudget(
       const poly: Polynomial = new Map();
       if (cost.kind === "constant" && cost.value < 0n)
         throw new BudgetLimit("Budget costs require nonnegative quantities");
+      const key = cost.kind === "variable" ? sizeKey(cost.size) : null;
+      if (cost.kind === "variable") names.set(key!, shownSize(cost.size));
       insert(
         poly,
-        cost.kind === "variable" ? [cost.name] : [],
+        key === null ? [] : [key],
         cost.kind === "constant" ? cost.value : 1n,
       );
       result = [poly];
@@ -121,8 +124,9 @@ export function compareBudget(
       let product = term.coefficient;
       for (const variable of term.variables) {
         spend();
-        if (!Object.hasOwn(bounds, variable)) return null;
-        product *= bounds[variable]!;
+        const known = bounds.get(variable);
+        if (!known) return null;
+        product *= known.most;
       }
       total += product;
     }
@@ -172,17 +176,20 @@ export function compareBudget(
     ];
     const zero = Object.fromEntries(variables.map((v) => [v, 0n]));
     const candidates = [zero];
-    if (variables.every((v) => Object.hasOwn(bounds, v))) {
+    if (variables.every((v) => bounds.has(v))) {
       if (variables.length <= budgetLimits.witnessVariables) {
         for (let mask = 1; mask < 2 ** variables.length; mask++)
           candidates.push(
             Object.fromEntries(
-              variables.map((v, i) => [v, mask & (1 << i) ? bounds[v]! : 0n]),
+              variables.map((v, i) => [
+                v,
+                mask & (1 << i) ? bounds.get(v)!.most : 0n,
+              ]),
             ),
           );
       } else
         candidates.push(
-          Object.fromEntries(variables.map((v) => [v, bounds[v]!])),
+          Object.fromEntries(variables.map((v) => [v, bounds.get(v)!.most])),
         );
     }
     for (const inputs of candidates) {
@@ -194,7 +201,10 @@ export function compareBudget(
           status: "exceeded",
           reason: `Abstract work bound ${actual} exceeds budget ${limit} at the same inputs`,
           inputs: Object.fromEntries(
-            Object.entries(inputs).map(([key, value]) => [key, String(value)]),
+            Object.entries(inputs).map(([key, value]) => [
+              names.get(key)!,
+              String(value),
+            ]),
           ),
         };
     }
