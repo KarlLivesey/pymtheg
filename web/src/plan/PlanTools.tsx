@@ -27,13 +27,6 @@ const kindNames: Record<string, string> = {
   type: "Types",
 };
 
-/** To the text of the filter, or to the sign that has it on a phone. */
-export const toFilter = (field: HTMLElement | null) =>
-  (
-    field ??
-    document.querySelector<HTMLElement>(".filter-sign")?.closest("button")
-  )?.focus();
-
 export function PlanTools({
   filters,
   onFilter,

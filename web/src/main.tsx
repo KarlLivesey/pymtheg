@@ -128,6 +128,7 @@ import { NoSession } from "./NoSession";
 import { tellDone } from "./ui/undo";
 import { UndoLine } from "./ui/UndoLine";
 import { useCheckAsIEdit } from "./useCheckAsIEdit";
+import { useChanged } from "./useChanged";
 
 /** Counts the panels in which something was said. */
 let panels = 0;
@@ -844,6 +845,9 @@ function App() {
       hasUnsavedWork={hasUnsavedWork}
     />
   );
+  // Who was in Designs has seen there why a check did not start.
+  if (useChanged([editorOpen]) && !editorOpen && notStarted)
+    setNotStarted(null);
   const run = useRunSaid({
     place: editorOpen ? "designs" : "elsewhere",
     active,

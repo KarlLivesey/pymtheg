@@ -405,6 +405,14 @@ try {
     }, part);
   /** Few lines, none of them for one button, and one menu. */
   const isTidy = async (width: number, isChosen: boolean) => {
+    // It has decided, and does not go to and fro.
+    const turns = await page.evaluate(async () => {
+      const watch = new MutationObserver(() => {});
+      watch.observe(document.querySelector(".tools")!, { attributes: true });
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      return watch.takeRecords().length;
+    });
+    assert.equal(turns, 0, `the tools at ${width}`);
     const tools = await lines(".tools"),
       all = [...(await lines(".where")), ...tools],
       said = `${width}${isChosen ? ", filtered" : ""}: ${JSON.stringify(all)}`;

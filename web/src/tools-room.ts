@@ -40,8 +40,11 @@ export function useToolsRoom(row: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const tools = row.current;
     if (!tools) return;
-    const measure = () =>
+    // Always as one line is: its answer must not depend on the answer before.
+    const measure = () => {
+      tools.removeAttribute("data-in-two");
       tools.toggleAttribute("data-in-two", isTooNarrow(tools));
+    };
     const sizes = new ResizeObserver(measure);
     sizes.observe(tools);
     // What comes and goes in it, and a label that gets longer.

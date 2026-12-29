@@ -15,7 +15,7 @@ import type { PlanListRow } from "../../../src/shared/plan-list";
 import { readAddress } from "../address";
 import { recordId } from "../display";
 import { isPlainKey, pageStep } from "../search-keys";
-import { toFilter } from "./PlanTools";
+import { toFilter } from "./to-filter";
 import { QuestionSign } from "../questions/QuestionSign";
 import { drifted, shownRecordState, waitsForYou } from "../ui/state";
 import { listLines, type NamedGroup } from "./list-lines";
@@ -35,6 +35,7 @@ import { useRowHeight, useRowsInView } from "./useRowsInView";
 import { isWritingInForm } from "./writing-in-form";
 import "./plan-list.css";
 import { StudioAway } from "../StudioAway";
+import { isPhone } from "../useCompactArchitecture";
 
 /** A line, and the record on it: when the plan changes, the record counts. */
 interface Spot {
@@ -218,8 +219,11 @@ export function PlanList({
       comeBack(was?.index ?? 0, line ?? 0);
       window.dispatchEvent(new Event(placed));
     }
-    if (line === null) toFilter(search.current);
-    else go(line);
+    if (line !== null) go(line);
+    // There it would open a panel, and the keyboard over the page.
+    else if (isPhone())
+      list.current?.closest("main")?.focus({ preventScroll: true });
+    else toFilter();
   });
   useLayoutEffect(() => {
     if (selected === undefined) back();
@@ -245,8 +249,7 @@ export function PlanList({
       End: total - 1,
     };
     if (event.key === "Escape" && selected !== undefined) onClose();
-    else if (event.key === "Escape" || to[event.key] === -1)
-      toFilter(search.current);
+    else if (event.key === "Escape" || to[event.key] === -1) toFilter();
     else if (event.key in to) go(to[event.key]!);
     else return;
     event.preventDefault();

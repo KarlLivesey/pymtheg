@@ -199,8 +199,11 @@ try {
   await expect(rows.first().getByRole("button")).toBeFocused();
   await expect(rows.first()).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("ArrowUp");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(filters).toBeFocused();
-  await filters.press("Enter");
+  await page.keyboard.press("/");
+  await expect(search).toBeFocused();
   await page.getByRole("button", { name: "Next owners" }).click();
   await expect(page.getByLabel("Record owner")).toContainText("Team 9");
   await findOwner.fill("TEAM 14");
@@ -224,6 +227,13 @@ try {
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
     "Payment 7 f7",
   );
+  // An open panel whose button goes out of sight takes nothing along.
+  await filters.click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(filters).toHaveCount(0);
+  await expect(page.locator(".architecture-detail h2").first()).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await filters.press("Escape");
   await back.click();
   await expect(search).toHaveValue("Payment");
 

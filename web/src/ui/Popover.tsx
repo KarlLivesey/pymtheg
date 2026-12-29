@@ -15,10 +15,11 @@ import "./popover.css";
 
 /** Below its button, but wholly in the window. */
 function placeInWindow(panel: HTMLElement | null) {
-  if (!panel) return;
+  // One whose button is not shown has no place.
+  if (!panel?.offsetParent) return;
   panel.style.left = "0px";
   // Its own width, as it is drawn smaller while it opens.
-  const { left } = panel.offsetParent!.getBoundingClientRect(),
+  const { left } = panel.offsetParent.getBoundingClientRect(),
     right = left + panel.offsetWidth;
   const over = right - (document.documentElement.clientWidth - 8);
   if (over > 0)
