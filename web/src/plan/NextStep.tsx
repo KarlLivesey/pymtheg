@@ -29,6 +29,7 @@ export function NextStep({
   goTo,
   pressAt,
   faults,
+  isTakenOff,
 }: {
   next: RecordNext;
   stands: RecordInVersion;
@@ -43,6 +44,9 @@ export function NextStep({
   pressAt: (button: string, or: string) => void;
   /** What stands under "What needs attention". */
   faults: number;
+  /** Whether the connection with it was just taken off here: a line that tells
+   * of it keeps its place alone, for what is on its way. */
+  isTakenOff: (target: string) => boolean;
 }) {
   const savingWaits = useSavingWaits();
   const press = (words: string, onPress: () => void, off = false) => (
@@ -278,9 +282,13 @@ export function NextStep({
         return "No version is open: start one to work on it.";
     }
   }
+  const isPast =
+    next.do === "wait"
+      ? waitsFor.some(({ id }) => isTakenOff(id))
+      : next.do === "look-at-connections" && isTakenOff(next.first.id);
   return (
     <p
-      className={`next-step ${wrong.has(next.do) ? "wrong" : next.do === "nothing" ? "quiet" : ""}`.trim()}
+      className={`next-step ${wrong.has(next.do) ? "wrong" : next.do === "nothing" ? "quiet" : ""} ${isPast ? "awaited" : ""}`.trim()}
       role="group"
       aria-label="What to do next"
     >

@@ -211,6 +211,13 @@ export function Inspector({
     window.addEventListener("focus", look);
     return () => window.removeEventListener("focus", look);
   }, [hasDesigns]);
+  /** The connections that were taken off on this page, and when that was
+   * answered: what was read before still tells of them. */
+  const [takenOff, setTakenOff] = useState<{ target: string; at: number }[]>(
+    [],
+  );
+  const isTakenOff = (target: string) =>
+    takenOff.some((one) => one.target === target && read.began < one.at);
   const stands = read.value;
   const shown = stands?.shown;
   const next = stands?.next;
@@ -234,17 +241,18 @@ export function Inspector({
   // A connection removed elsewhere takes its button with it.
   const heading = useRef<HTMLHeadingElement>(null);
   const leaving = useFocusOnRemoval(heading);
-  const { valueOf, keep, change, refused, unsure, whenSaved } = useRecordEdit(
-    detail,
-    place,
-    top,
-    past || detail.revision !== revision,
-    { record: began, place: read.began },
-    () => {
-      setAgain((n) => n + 1);
-      onAnswer();
-    },
-  );
+  const { valueOf, keep, change, refused, unsure, whenSaved, answeredAt } =
+    useRecordEdit(
+      detail,
+      place,
+      top,
+      past || detail.revision !== revision,
+      { record: began, place: read.began },
+      () => {
+        setAgain((n) => n + 1);
+        onAnswer();
+      },
+    );
   const onEdit = () => whenSaved(openForm);
   const design = functionDesignOf(data);
   const asItem = planItemSchema.safeParse(detail.data).data,
@@ -667,7 +675,7 @@ export function Inspector({
       )}
       {answer && (
         <p
-          className="next-step waits"
+          className={`next-step waits${isTakenOff(answer.id) ? " awaited" : ""}`}
           role="group"
           aria-label="What to do next"
         >
@@ -730,6 +738,7 @@ export function Inspector({
             goTo={goTo}
             pressAt={pressAt}
             faults={wrong.length}
+            isTakenOff={isTakenOff}
           />
         )}
       {entity.conflictOf && (
@@ -826,12 +835,14 @@ export function Inspector({
         issues={issues}
         revision={revision}
         item={planEdit(detail).item}
-        onRemove={(gone) =>
-          change((item) => withoutLink(item, gone), {
+        onRemove={async (gone) => {
+          await change((item) => withoutLink(item, gone), {
             label: `Take off a connection: ${own.title}`,
             done: `Took off what ${id} ${verbOf(gone.kind)}: ${nameOf(gone.target)}`,
-          })
-        }
+          });
+          const at = answeredAt();
+          setTakenOff((old) => [...old, { target: gone.target, at }]);
+        }}
         onFits={(shown) => {
           // They fit as one saw them, whatever is newer by now: in the open
           // comparison, or as the page has read them.

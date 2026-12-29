@@ -269,6 +269,10 @@
   border-radius: var(--corner);
   background: var(--canvas);
 }
+/* Its place alone, for what comes: neither read out nor pressed. */
+.next-step.awaited {
+  visibility: hidden;
+}
 .architecture-detail .next-step.quiet {
   padding: 0;
   background: none;
