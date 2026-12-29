@@ -35,6 +35,7 @@ export {
   compatible,
   errorType,
   memberType,
+  ownedResource,
   primitive,
   resourceCollection,
   resourceResult,
