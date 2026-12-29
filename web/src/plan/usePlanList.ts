@@ -172,10 +172,12 @@ export function usePlanList(
     };
   }, [path, key, filter, missing, attempt, filters.query]);
   const own = shown?.filter === filter;
+  const butItsText = (one: PlanFilters) =>
+    JSON.stringify({ ...one, query: "" });
   const typing =
     !!shown &&
-    JSON.stringify({ ...filters, query: "" }) ===
-      JSON.stringify({ ...(JSON.parse(shown.filter) as object), query: "" });
+    butItsText(filters) ===
+      butItsText((JSON.parse(shown.filter) as [PlanFilters])[0]);
   return {
     /** The rows to show: those of another filter only while its own come. */
     listing: active && (own || !error) ? shown : undefined,

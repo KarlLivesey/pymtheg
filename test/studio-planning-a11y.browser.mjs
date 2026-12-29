@@ -15,10 +15,10 @@ import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-create-only-ui-"));
-const otherPlan = (id) =>
+const otherPlan = (id, title = "Another title") =>
   JSON.stringify({
     schema: "pymtheg.plan/v1",
-    items: [{ ...newPlanItem(id), title: "Another title" }],
+    items: [{ ...newPlanItem(id), title }],
   });
 let app, browser;
 try {
@@ -115,20 +115,32 @@ try {
   await unclear.getByRole("button", { name: "Show them", exact: true }).click();
   await expect(page.locator(".plan-row")).toHaveCount(2);
   await expect(detail).toHaveCount(0);
-  // Once it is the ID of one alone, that one opens.
+  // That is asked again at each change, also beside another record that is open:
+  // once it is the ID of one alone, that one opens.
+  const other = page.locator(".plan-row").filter({ hasText: "Another title" });
+  await other.click();
   await goToReq1();
   await expect(unclear).toBeVisible();
-  const { index } = await queries.architectureOverview(
-    app.service.architecture,
-  );
-  await edits.editArchitectureDocument(
-    app.service.architecture,
-    index.id,
-    "other/plan.json",
-    otherPlan("REQ-2"),
-    "Another ID",
-    new AbortController().signal,
-  );
+  for (const [id, title] of [
+    ["REQ-1", "A third title"],
+    ["REQ-2", "Another title"],
+  ]) {
+    const { index } = await queries.architectureOverview(
+      app.service.architecture,
+    );
+    await edits.editArchitectureDocument(
+      app.service.architecture,
+      index.id,
+      "other/plan.json",
+      otherPlan(id, title),
+      title,
+      new AbortController().signal,
+    );
+    if (id === "REQ-1")
+      await expect(
+        page.locator(".plan-row").filter({ hasText: title }),
+      ).toBeVisible();
+  }
   await expect(
     detail.getByRole("heading", { level: 2, name: "Original title" }),
   ).toBeVisible();
