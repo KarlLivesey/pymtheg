@@ -1,10 +1,10 @@
 # Changes
 
-## 0.9.32
+## 0.9.33
 
 On a phone, Plan, Designs and Code begin with what you came for. If you leave a document without saving, or somebody else changes it while you write, Studio says so in one place.
 
-Upgrading from 0.9.31 does not change your planning database, and your code is not indexed again.
+Upgrading from 0.9.31 does not change your planning database, and your code is not indexed again. There is no 0.9.32: its release stopped at a check, and nothing of it was published.
 
 ### What's new
 
