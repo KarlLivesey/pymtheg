@@ -61,13 +61,11 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
   // A shared interface default reaches its receiver as `self`.
   const container = d.member ? ctx.ir.symbols.get(d.member.of) : undefined;
   if (container?.kind === "interface" && d.kind === "flow")
-    bind(
-      ctx,
-      env,
-      "self",
-      { kind: "nominal", id: container.id },
-      container.nameSpan ?? container.span,
-    );
+    // The language binds it, and nobody has written it: it is not asked.
+    env.set("self", {
+      type: { kind: "nominal", id: container.id },
+      span: container.nameSpan ?? container.span,
+    });
   for (const p of d.params)
     bind(ctx, env, p.name, resolve(ctx, p.type, d), p.span, p.nameSpan);
   // Neither is an expression, in which a name is looked up.

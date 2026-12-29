@@ -108,6 +108,8 @@ interface AboutByCode {
     work: string;
   };
   U001: { kind: "undecided"; what: string };
+  /** A value is called as an outcome of that type is. */
+  N001: { kind: "covers-outcome"; name: string; type: string };
   N002:
     | {
         kind: "not-declared";

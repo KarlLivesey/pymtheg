@@ -21,6 +21,8 @@ export interface FolderEntry {
   type: "dir" | "file";
   files: number;
   symbols: number;
+  /** A file that was read in part or not at all. */
+  isPartly?: true;
   /** Those with code in it, whichever version they are of. */
   records: FolderRecords;
   /** The first sentence of the comment it opens with. */
@@ -55,6 +57,17 @@ export interface FolderPage {
   readAt: string | null;
   hasPlan: boolean;
 }
+
+/** The records with code in a folder or a file, by name. */
+export interface RecordsAt {
+  total: number;
+  /** Where the page begins: the last there is, where that asked for is gone. */
+  offset: number;
+  /** A page of them, each with how what it says begins. */
+  items: (PlanSlate & { gist?: string })[];
+}
+/** How many are named at once. */
+export const recordsListed = 20;
 
 /** What the plan says of it, and what the code does. */
 export interface PlanOfFolder {

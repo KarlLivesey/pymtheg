@@ -2,6 +2,7 @@
 // The typed project IR shared by every analysis: types, edges and the
 // type-level helpers that read a typechecked project.
 import type {
+  Expr,
   Decl,
   Callable,
   Resource,
@@ -320,6 +321,15 @@ export function variants(ir: ProjectIR, t: Type): Map<string, Type | null> {
       );
   }
   return new Map();
+}
+/** Whether a name stands for an outcome, as `Declined`: the check has found so
+ * where it stands. A local of that name can live beside it, in another block. */
+export function isOutcomeName(
+  ir: ProjectIR,
+  e: Extract<Expr, { kind: "name" }>,
+): boolean {
+  const info = ir.info.get(nodeKey(e.span));
+  return !!info && !info.local && variants(ir, info.type).has(e.name);
 }
 /** What a machine state value may be: Bool, Nat or Int; an enum (a union
  * whose variants carry no data); or a record whose fields are those. */

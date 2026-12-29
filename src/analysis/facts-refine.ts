@@ -75,6 +75,9 @@ export function refineResolved(
         }
       }
     }
+    // What an arm holds has names of its own, which are not known out here.
+    if (expr.kind === "match")
+      return { ...expr, expr: expand(expr.expr, depth + 1) };
     return mapFactChildren(expr, (child) => expand(child, depth + 1));
   }
   const resolved = expand(e);

@@ -35,6 +35,10 @@ export interface CheckContext {
   sourcesByFile: Map<string, Snapshot["sources"][number]>;
   visible: Map<string, Map<string, Decl[]>>;
   visibleSyntax: Map<string, Span[]>;
+  /** By file, the outcomes without a value that can be meant in it, each with
+   * its type; and the places where a name was found to cover one. */
+  outcomes: Map<string, Map<string, Decl>>;
+  covering: Set<string>;
   nameHintBudget: number;
   // Container ownership is deliberately excluded, rather than losing obligations.
   resourceTypes: Set<string>;
@@ -597,6 +601,44 @@ function rangedKey(t: Type): string {
     return `Map<${rangedKey(t.key)}, ${rangedKey(t.value)}>`;
   return typeKey(t);
 }
+/** A value may not be called as an outcome is that can be meant where it
+ * stands: nobody could tell which of the two a name is. */
+function coversNoOutcome(
+  ctx: CheckContext,
+  name: string,
+  span: Span,
+  word: Span | undefined,
+): void {
+  let outcomes = ctx.outcomes.get(span.file);
+  if (!outcomes) {
+    outcomes = new Map();
+    // All that is imported is seen, and so are the types of what is called.
+    for (const seen of ctx.visible.get(span.file)?.values() ?? [])
+      for (const d of seen)
+        if (d.kind === "type")
+          for (const v of d.variants)
+            if (!v.payload && !outcomes.has(v.name)) outcomes.set(v.name, d);
+    ctx.outcomes.set(span.file, outcomes);
+  }
+  const type = outcomes.get(name),
+    place = `${name} ${nodeKey(span)}`;
+  // One name can be bound twice, as for the steps of a cancellation.
+  if (!type || ctx.covering.has(place)) return;
+  ctx.covering.add(place);
+  // What a machine keeps has no place of its word: it is the first one.
+  const text =
+      ctx.sourcesByFile.get(span.file)?.text.slice(span.start, span.end) ?? "",
+    at = span.start + Math.max(0, text.search(RegExp(`\\b${name}\\b`)));
+  add(
+    ctx,
+    "N001",
+    `${name} is an outcome of ${type.name}. Give this value another name.`,
+    word ?? { ...span, start: at, end: at + name.length },
+    [type.span],
+    "error",
+    { kind: "covers-outcome", name, type: type.name },
+  );
+}
 export function bind(
   ctx: CheckContext,
   env: Env,
@@ -614,6 +656,7 @@ export function bind(
       span,
       [env.get(name)!.span],
     );
+  coversNoOutcome(ctx, name, span, word);
   env.set(name, { type, span });
   if (word)
     ctx.ir.localWords.set(nodeKey(word), {

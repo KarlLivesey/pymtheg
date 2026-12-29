@@ -150,10 +150,16 @@ function tried(
         `${to} already means something else here${line(one.word)}.`,
         back(one.word),
       );
-  const [found] = newFindings(
-    analyseSnapshot(ir.snapshot).report.diagnostics,
-    report.diagnostics,
-    moved,
+  const before = analyseSnapshot(ir.snapshot).report.diagnostics;
+  // A name that covers an outcome hides what else is wrong: that comes to
+  // light with a right one, and was so before.
+  const isMended = before.some(
+    ({ about, span }) =>
+      about?.kind === "covers-outcome" &&
+      edits.some((edit) => nodeKey(edit.span) === nodeKey(span)),
+  );
+  const [found] = newFindings(before, report.diagnostics, moved).filter(
+    ({ code }) => !isMended || code === "N001",
   );
   if (!found) return { edits: inOrder };
   const other = [...checked.localWords.values()].find(

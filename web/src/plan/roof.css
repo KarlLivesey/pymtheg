@@ -8,10 +8,13 @@
   justify-content: start;
   gap: var(--space-4) 48px;
   align-items: end;
+}
+.roof,
+.folder-rows {
   --line-high: 26px;
   --apart: 2px;
 }
-.roof[data-narrow] {
+:is(.roof, .folder-rows)[data-narrow] {
   --apart: 1px;
 }
 .roof-courses {
@@ -81,7 +84,7 @@
     border-color var(--calm),
     transform var(--quick);
 }
-.roof[data-narrow] .roof-line .roof-slate {
+:is(.roof, .folder-rows)[data-narrow] .roof-line .roof-slate {
   border-width: 1px;
   border-radius: 0 0 2px 2px;
 }
@@ -110,7 +113,7 @@
     var(--tone);
   background-origin: border-box;
 }
-.roof[data-narrow] .roof-line .roof-slate.waits {
+:is(.roof, .folder-rows)[data-narrow] .roof-line .roof-slate.waits {
   --hole: 1px;
 }
 .roof-legend .roof-slate.waits {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Progress and drift between the plan and the code.
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { PlanDrift as DriftResult } from "../../src/architecture/plan-drift";
 import { writeAddress } from "./address";
@@ -106,11 +107,17 @@ export function PlanDrift({
   plan,
   codeChanges,
   onSelect,
+  isAsked = false,
+  rest,
 }: {
   plan: PlanStatus;
   /** Another number whenever the code was read again. */
   codeChanges: number;
   onSelect: (id: string) => void;
+  /** One came to look at it: its lists are open. */
+  isAsked?: boolean;
+  /** What else is to be said, given the records that are told of here. */
+  rest?: ((told: ReadonlySet<string>) => ReactNode) | undefined;
 }) {
   const read = usePanelRead<Drift>(
     "code-graph/drift",
@@ -211,106 +218,118 @@ export function PlanDrift({
       {named(record)}
     </button>
   );
+  const offer = change && (
+    <div key={change.revision} ref={leaving}>
+      <DriftOffer
+        change={change}
+        titled={titled}
+        onOpen={() => setLeft(null)}
+        onApply={apply}
+      />
+    </div>
+  );
+  const lists = (
+    <>
+      {drift.unplanned.length > 0 && (
+        <>
+          <p>In the code, not in the plan:</p>
+          <ul className="code-graph-plan-items">
+            {drift.unplanned.map((d, i) => (
+              <li key={i}>
+                {item(d.from)} → {item(d.to)}{" "}
+                <span className="muted">
+                  {d.via.map((v) => `${v.kind} in ${v.path}`).join("; ")}
+                </span>
+                {d.next && (
+                  <details className="drift-next">
+                    <summary>What to do</summary>
+                    <p className="muted">{d.next}</p>
+                  </details>
+                )}
+              </li>
+            ))}
+            {(drift.totals?.unplanned ?? 0) > drift.unplanned.length && (
+              <li>… {drift.totals!.unplanned - drift.unplanned.length} more</li>
+            )}
+          </ul>
+        </>
+      )}
+      {drift.missing.length > 0 && (
+        <>
+          <p>Planned, not in the code:</p>
+          <ul className="code-graph-plan-items">
+            {drift.missing.map((d, i) => (
+              <li key={i}>
+                {item(d.from)} {d.kind} {item(d.to)}
+                {driftEvidence(d, named)}
+                {d.next && (
+                  <details className="drift-next">
+                    <summary>What to do</summary>
+                    <p className="muted">{d.next}</p>
+                  </details>
+                )}
+              </li>
+            ))}
+            {(drift.totals?.missing ?? 0) > drift.missing.length && (
+              <li>… {drift.totals!.missing - drift.missing.length} more</li>
+            )}
+          </ul>
+        </>
+      )}
+      {drift.unconfirmed.length > 0 && (
+        <>
+          <p>Not confirmed either way:</p>
+          <ul className="code-graph-plan-items">
+            {drift.unconfirmed.map((d, i) => (
+              <li key={i}>
+                {item(d.from)} {d.kind} {item(d.to)}{" "}
+                <span className="muted">{d.reason}</span>
+                {driftEvidence(d, named)}
+                {d.next && (
+                  <details className="drift-next">
+                    <summary>What to do</summary>
+                    <p className="muted">{d.next}</p>
+                  </details>
+                )}
+              </li>
+            ))}
+            {(drift.totals?.unconfirmed ?? 0) > drift.unconfirmed.length && (
+              <li>
+                … {drift.totals!.unconfirmed - drift.unconfirmed.length} more
+              </li>
+            )}
+          </ul>
+        </>
+      )}
+    </>
+  );
   return (
     <section {...region}>
       {outcome}
       {failure}
-      {said && (
-        <details
-          className="plan-differs"
-          open={isOpen}
-          onToggle={(event) => setOpen(event.currentTarget.open)}
-        >
-          <summary>
-            <StateMark state={differs}>{said}</StateMark>
-          </summary>
-          {change && (
-            <div key={change.revision} ref={leaving}>
-              <DriftOffer
-                change={change}
-                titled={titled}
-                onOpen={() => setLeft(null)}
-                onApply={apply}
-              />
-            </div>
-          )}
-          {drift.unplanned.length > 0 && (
-            <>
-              <p>In the code, not in the plan:</p>
-              <ul className="code-graph-plan-items">
-                {drift.unplanned.map((d, i) => (
-                  <li key={i}>
-                    {item(d.from)} → {item(d.to)}{" "}
-                    <span className="muted">
-                      {d.via.map((v) => `${v.kind} in ${v.path}`).join("; ")}
-                    </span>
-                    {d.next && (
-                      <details className="drift-next">
-                        <summary>What to do</summary>
-                        <p className="muted">{d.next}</p>
-                      </details>
-                    )}
-                  </li>
-                ))}
-                {(drift.totals?.unplanned ?? 0) > drift.unplanned.length && (
-                  <li>
-                    … {drift.totals!.unplanned - drift.unplanned.length} more
-                  </li>
-                )}
-              </ul>
-            </>
-          )}
-          {drift.missing.length > 0 && (
-            <>
-              <p>Planned, not in the code:</p>
-              <ul className="code-graph-plan-items">
-                {drift.missing.map((d, i) => (
-                  <li key={i}>
-                    {item(d.from)} {d.kind} {item(d.to)}
-                    {driftEvidence(d, named)}
-                    {d.next && (
-                      <details className="drift-next">
-                        <summary>What to do</summary>
-                        <p className="muted">{d.next}</p>
-                      </details>
-                    )}
-                  </li>
-                ))}
-                {(drift.totals?.missing ?? 0) > drift.missing.length && (
-                  <li>… {drift.totals!.missing - drift.missing.length} more</li>
-                )}
-              </ul>
-            </>
-          )}
-          {drift.unconfirmed.length > 0 && (
-            <>
-              <p>Not confirmed either way:</p>
-              <ul className="code-graph-plan-items">
-                {drift.unconfirmed.map((d, i) => (
-                  <li key={i}>
-                    {item(d.from)} {d.kind} {item(d.to)}{" "}
-                    <span className="muted">{d.reason}</span>
-                    {driftEvidence(d, named)}
-                    {d.next && (
-                      <details className="drift-next">
-                        <summary>What to do</summary>
-                        <p className="muted">{d.next}</p>
-                      </details>
-                    )}
-                  </li>
-                ))}
-                {(drift.totals?.unconfirmed ?? 0) >
-                  drift.unconfirmed.length && (
-                  <li>
-                    … {drift.totals!.unconfirmed - drift.unconfirmed.length}{" "}
-                    more
-                  </li>
-                )}
-              </ul>
-            </>
-          )}
-        </details>
+      {said &&
+        (isAsked ? (
+          <>
+            <p className="folder-look">{said}.</p>
+            {lists}
+          </>
+        ) : (
+          <details
+            className="plan-differs"
+            open={isOpen}
+            onToggle={(event) => setOpen(event.currentTarget.open)}
+          >
+            <summary>
+              <StateMark state={differs}>{said}</StateMark>
+            </summary>
+            {offer}
+            {lists}
+          </details>
+        ))}
+      {rest?.(
+        new Set([...drift.unplanned, ...drift.missing].map(({ from }) => from)),
       )}
+      {said && isAsked && offer}
     </section>
   );
 }

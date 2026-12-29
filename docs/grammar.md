@@ -154,7 +154,9 @@ without `bound` it is unresolved, never a pass. Behaviour reports a
 violation when the loop needs more than N iterations.
 `let mut x = e;` declares a local that `x = e;` may replace with a value of
 the same type; other locals and parameters stay immutable, and a second
-`let` of the same name is still N001.
+`let` of the same name is still N001. So is a value that has the name of an
+outcome without a payload: beside `type Answer = Yes | No;` nothing is called
+`Yes`.
 `let v = r?;` binds the Ok payload of a Result, or leaves the flow with
 the error. `?` and `propagate` may pass an error into a wider error union
 that has every one of its outcomes with the same payload; in a match arm
