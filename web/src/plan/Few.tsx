@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+import { useState, type ReactNode } from "react";
+
+/** Links shown before one asks for all of them. */
+const atFirst = 8;
+
+/** A list with a heading; the first few, then all when asked. */
+export function Few({
+  label,
+  total,
+  onMore,
+  children,
+}: {
+  label: string;
+  /** How many there are, where not all of them are here yet. */
+  total?: number;
+  /** Asks for more of those that are not here. */
+  onMore?: () => void;
+  children: ReactNode[];
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? children : children.slice(0, atFirst);
+  const count = total ?? children.length;
+  return (
+    <section aria-label={label} className="inspector-links">
+      <h3 tabIndex={-1}>
+        {label}
+        {count > atFirst && <small> {count}</small>}
+      </h3>
+      <ul>{shown}</ul>
+      {shown.length < count && (
+        <button
+          type="button"
+          className="text-link"
+          onClick={() => (all ? onMore?.() : setAll(true))}
+        >
+          {children.length < count ? "Show more" : `Show all ${count}`}
+        </button>
+      )}
+    </section>
+  );
+}

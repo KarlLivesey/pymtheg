@@ -985,14 +985,14 @@ export function ArchitectureView({
                   setView("records");
                 }}
               >
-                Show conflicting records
+                Show them
               </Button>
             </>
           }
         >
-          {conflictCount} conflicting record
-          {conflictCount === 1 ? "identity" : "identities"}. All definitions are
-          shown; references to those identities are unresolved.
+          {conflictCount === 1
+            ? "1 ID is there more than once, so what names it is not connected."
+            : `${conflictCount} IDs are there more than once, so what names them is not connected.`}
         </Notice>
       )}
       {draft.error && (draft.ready || !isAway) && (

@@ -1934,22 +1934,6 @@
   background: var(--surface-2);
   padding: var(--space-3);
 }
-.architecture-call {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: 1px solid var(--line);
-  background: var(--surface-2);
-  padding: var(--space-2);
-  margin: var(--space-2) 0;
-  border-radius: var(--corner);
-}
-.architecture-call span {
-  display: block;
-  font-size: var(--text-body);
-  color: var(--ink-2);
-  margin-top: var(--space-1);
-}
 .architecture-detail > .text-link {
   display: block;
   margin: var(--space-2) 0;

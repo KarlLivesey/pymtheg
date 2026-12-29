@@ -118,6 +118,25 @@
 .new-line-alike small {
   color: var(--ink-2);
 }
+/* What it belongs to and where it goes have the whole width, also below the
+   buttons: beside them the version would fall to a line of its own. */
+@media (min-width: 1101px) {
+  .new-line {
+    row-gap: 0;
+  }
+  .new-line-words {
+    display: contents;
+  }
+  .new-line-words > * {
+    grid-column: 2 / -1;
+  }
+  .new-line-words > textarea {
+    grid-area: 1 / 2;
+  }
+  .new-line-actions {
+    grid-area: 1 / 3;
+  }
+}
 /* In the list's own column: an open record keeps its place beside it. */
 @media (min-width: 1101px) {
   .architecture-browser.plan-records:has(> .new-line) {

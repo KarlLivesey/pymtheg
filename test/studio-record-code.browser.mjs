@@ -188,7 +188,7 @@ try {
   // Deleting a record asks first, and is refused while code links to it.
   const detail = page.getByRole("main");
   await detail.getByText("More about this record", { exact: true }).click();
-  await detail.getByRole("button", { name: "Delete planning record" }).click();
+  await detail.getByRole("button", { name: "Delete this record" }).click();
   await detail
     .getByRole("group", { name: "Delete R2?" })
     .getByRole("button", { name: "Delete", exact: true })
@@ -216,7 +216,7 @@ try {
     "No code clearly fits this record. Search for it below.",
   );
   await detail.getByText("More about this record", { exact: true }).click();
-  await detail.getByRole("button", { name: "Delete planning record" }).click();
+  await detail.getByRole("button", { name: "Delete this record" }).click();
   await detail
     .getByRole("group", { name: "Delete R4?" })
     .getByRole("button", { name: "Delete", exact: true })

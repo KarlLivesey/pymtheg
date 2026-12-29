@@ -218,7 +218,7 @@ try {
   await expect(design).toContainText("Refund the full amount once.");
   await expect(record).toContainText("Only one refund is issued.");
   await expect(outgoing).toContainText("Check the refund");
-  await record.getByRole("button", { name: "Open in the list" }).click();
+  await record.getByRole("button", { name: "Open its page" }).click();
   await expect(page.locator(".architecture-detail h2")).toHaveText("Refunds");
   await page.getByRole("button", { name: "Back to the map" }).click();
   await expect(record.getByRole("heading", { name: "Refunds" })).toBeFocused();

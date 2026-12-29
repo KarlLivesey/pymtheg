@@ -84,7 +84,7 @@ try {
     title = form.getByLabel("Short title"),
     restore = page.getByRole("button", { name: "Restore architecture draft" });
   await page.locator(".plan-row").filter({ hasText: "Another title" }).click();
-  await expect(detail).toContainText("Conflicting identity");
+  await expect(detail).toContainText("is there more than once");
   await expect(edit).toBeVisible();
   // Opened and left as saved is no edit, nor is what is changed back.
   await edit.click();

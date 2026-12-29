@@ -209,7 +209,7 @@ export function DesignFocusView({
           Retry
         </button>{" "}
         <button className="text-link" onClick={() => open({ id: stop.id })}>
-          Open in the list
+          Open its page
         </button>
       </div>
     );
@@ -233,7 +233,7 @@ export function DesignFocusView({
             {record.id.slice(5)} {record.kind}
           </span>
           <button className="text-link" onClick={() => open({ id: record.id })}>
-            Open in the list
+            Open its page
           </button>
         </div>
         <h2 ref={heading} tabIndex={-1}>
@@ -295,6 +295,21 @@ export function DesignFocusView({
             {notice && <span role="status">{notice}</span>}
           </div>
         )}
+        {record.detail ? (
+          <div className="design-note">{record.detail}</div>
+        ) : (
+          graphEditable(kind) && (
+            <button
+              className="text-link"
+              onClick={() => {
+                beginEdit(editOf(id, "detail"), "");
+                open({ id });
+              }}
+            >
+              Say what it is
+            </button>
+          )
+        )}
         {record.signature && <code>{record.signature}</code>}
         {(record.path || record.symbol) && (
           <dl className="design-location">
@@ -316,14 +331,6 @@ export function DesignFocusView({
             )}
           </dl>
         )}
-        <h3>
-          {isFunctionKind(record.kind) || record.functionDesign?.why?.trim()
-            ? "What it does"
-            : "What and why"}
-        </h3>
-        <div className="design-note">
-          {record.detail || "No description recorded yet."}
-        </div>
         <FunctionDesignSummary design={record.functionDesign} />
         {record.acceptance?.trim() && (
           <>
