@@ -9,7 +9,14 @@ import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs, finding, showSide } from "./studio-places.ts";
+import {
+  changeOf,
+  editAs,
+  finding,
+  showSide,
+  stepsAreRead,
+  stepsOf,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-operation-edit-"));
 const source =
@@ -32,14 +39,9 @@ try {
   });
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await editAs(page, "Blocks");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
-  await blocks
-    .locator(".visual-definition")
-    .filter({ hasText: "reserve" })
-    .locator("summary")
-    .first()
-    .click();
+  await editAs(page, "Steps");
+  const blocks = stepsOf(page);
+  await changeOf(blocks, "reserve");
   const open = blocks.getByRole("button", {
     name: "Edit operation rules and work",
     exact: true,
@@ -189,18 +191,19 @@ try {
     })
     .click();
   await expect(dialog).toHaveCount(0);
-  // The form was taken up again beside the results: it leads back to them.
+  // The form was taken up again at the steps, and it leads back to them, also
+  // where the window has become narrow meanwhile.
   await expect(finding(page, "C004")).toBeVisible();
   await expect(finding(page, "K002")).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Findings analysis" }),
-  ).toBeFocused();
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!document.activeElement?.closest(".block-editor")),
+    )
+    .toBe(true);
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), external);
   await waitForRecovery(app, (r) => r.context.operationDraft, null);
-  await showSide(page, "Blocks");
-  await expect(blocks.getByRole("status")).toContainText(
-    "Blocks match the current source",
-  );
+  await showSide(page, "Steps");
+  await stepsAreRead(blocks);
   await expect(
     blocks.getByRole("article", { name: "reserve", exact: true }),
   ).toBeVisible();
@@ -209,7 +212,7 @@ try {
   await finding(page, "C004").click();
   await page.getByRole("button", { name: /^Go to line/ }).click();
   await expect(page.locator(".cm-content")).toBeFocused();
-  await showSide(page, "Blocks");
+  await showSide(page, "Steps");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.locator(".cm-content")).toContainText("n + 2");
   console.log(

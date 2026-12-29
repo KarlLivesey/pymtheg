@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { browserLaunchOptions, browserType } from "./browser-launch.ts";
-import { editAs, editText } from "./studio-places.ts";
+import { changeOf, editAs, editText, stepsOf } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const engine = process.env.PYM_TEST_ENGINE ?? "chromium";
 const root = await mkdtemp(join(tmpdir(), "pym-preview-focus-"));
@@ -98,9 +98,9 @@ try {
     exact: true,
   });
   if (await discardInterface.count()) await discardInterface.click();
-  await editAs(page, "Blocks");
-  console.log("Blocks selected");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
+  await editAs(page, "Steps");
+  console.log("Steps selected");
+  const blocks = stepsOf(page);
   await blocks
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();
@@ -123,11 +123,7 @@ try {
   await page
     .getByRole("button", { name: "Discard declaration form", exact: true })
     .click();
-  const operation = blocks
-    .locator(".visual-definition")
-    .filter({ hasText: "reserve" })
-    .first();
-  await operation.locator("summary").first().click();
+  const operation = await changeOf(blocks, "reserve");
   await operation
     .getByRole("button", { name: "Edit operation rules and work", exact: true })
     .click();

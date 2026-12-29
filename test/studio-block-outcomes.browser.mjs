@@ -8,7 +8,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs } from "./studio-places.ts";
+import { editAs, openStep, stepsOf } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-outcomes-ui-"));
 const original =
@@ -28,21 +28,24 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("call send(n)");
-  await editAs(page, "Blocks");
-  const blocks = page.getByLabel("Visual block editor", { exact: true }),
-    call = blocks.getByRole("article", { name: "Call send", exact: true });
-  await expect(call).toContainText("Ok, Busy, Rejected");
+  await editAs(page, "Steps");
+  const blocks = stepsOf(page),
+    call = blocks.locator("li.step").filter({ hasText: "Call send" }).first();
+  await openStep(blocks, "Call send");
   await call
-    .getByRole("button", { name: "Handle each outcome", exact: true })
+    .getByRole("button", { name: "Handle Ok, Busy and Rejected", exact: true })
     .click();
   await expect(
-    blocks.getByLabel("What still needs deciding?", { exact: true }),
+    blocks.getByRole("button", { name: "Decide it", exact: true }),
   ).toHaveCount(3);
+  await openStep(blocks, "Call send");
   await expect(page.locator(".cm-content")).toContainText("match outcome");
   await expect(
-    call.getByRole("button", { name: "Handle each outcome", exact: true }),
+    call.getByRole("button", {
+      name: "Handle Ok, Busy and Rejected",
+      exact: true,
+    }),
   ).toHaveCount(0);
-  await expect(call).toContainText("Handled by the outcome steps below.");
   await expect(page.locator(".cm-content")).toContainText(
     "Rejected(returnedValue)",
   );
@@ -59,20 +62,24 @@ try {
   );
   await blocks.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.locator(".cm-content")).not.toContainText("match outcome");
+  await openStep(blocks, "Call send");
   await call
     .getByRole("button", { name: "Return this result", exact: true })
     .click();
   await expect(page.locator(".cm-content")).toContainText("propagate outcome;");
+  await openStep(blocks, "Call allowed");
   await blocks
-    .getByRole("article", { name: "Call allowed", exact: true })
     .getByRole("button", { name: "Decide from this result", exact: true })
     .click();
-  const decision = blocks.getByRole("article", { name: "Decide", exact: true });
+  const decision = blocks
+    .locator("li.step")
+    .filter({ hasText: "If answer" })
+    .first();
   await expect(
     decision.getByLabel("When this is true", { exact: true }),
   ).toHaveValue("answer");
   await expect(
-    decision.getByLabel("What still needs deciding?", { exact: true }),
+    decision.getByRole("button", { name: "Decide it", exact: true }),
   ).toHaveCount(2);
   await expect(page.locator(".cm-content")).toContainText("if answer");
   await page.setViewportSize({ width: 540, height: 960 });

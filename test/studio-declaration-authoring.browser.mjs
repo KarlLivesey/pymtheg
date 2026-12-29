@@ -8,7 +8,13 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding, editAs } from "./studio-places.ts";
+import {
+  changeOf,
+  editAs,
+  finding,
+  stepsAreRead,
+  stepsOf,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-create-blocks-"));
 let app, browser, page;
@@ -30,9 +36,9 @@ try {
   });
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await editAs(page, "Blocks");
+  await editAs(page, "Steps");
   console.log("Checked initial source");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
+  const blocks = stepsOf(page);
   await blocks
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();
@@ -87,30 +93,20 @@ try {
   console.log("Applied new declaration");
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".cm-content")).toContainText("op send");
-  await expect(blocks.getByRole("status")).toContainText(
-    "Blocks match the current source",
-  );
+  await stepsAreRead(blocks);
   await expect
     .poll(() =>
-      page.evaluate(
-        () =>
-          !!document.activeElement?.closest(
-            '[aria-label="Visual block editor"]',
-          ),
-      ),
+      page.evaluate(() => !!document.activeElement?.closest(".block-editor")),
     )
     .toBe(true);
-  const steps = blocks.getByRole("region", { name: "Steps", exact: true });
-  await steps.getByText("Add a step", { exact: true }).click();
-  await steps
-    .getByLabel("Component to call", { exact: true })
-    .selectOption("send");
-  await steps.getByRole("button", { name: "Add call", exact: true }).click();
+  const steps = blocks.getByRole("group", { name: "Steps", exact: true });
+  await steps.getByText("Add a step at the end", { exact: true }).click();
+  await steps.getByLabel("Call", { exact: true }).selectOption("send");
+  await steps.getByRole("button", { name: "Call it", exact: true }).click();
   await blocks.getByRole("button", { name: "Use amount", exact: true }).click();
   console.log("Typed call added");
   await expect(finding(page, "E002")).toBeVisible();
-  await blocks
-    .getByRole("article", { name: "main", exact: true })
+  await (await changeOf(blocks, "main"))
     .getByRole("button", { name: "Edit inputs and output", exact: true })
     .click();
   console.log("Opening caller inputs");
@@ -135,17 +131,10 @@ try {
     .click();
   await expect(inputs).toHaveCount(0);
   await expect(finding(page, "E002")).toHaveCount(0);
-  await expect(blocks.getByRole("status")).toContainText(
-    "Blocks match the current source",
-  );
+  await stepsAreRead(blocks);
   await expect
     .poll(() =>
-      page.evaluate(
-        () =>
-          !!document.activeElement?.closest(
-            '[aria-label="Visual block editor"]',
-          ),
-      ),
+      page.evaluate(() => !!document.activeElement?.closest(".block-editor")),
     )
     .toBe(true);
   await page.screenshot({
@@ -169,7 +158,7 @@ try {
     true,
   );
   console.log(
-    "Created an external operation entirely in Blocks, selected its typed input, saw the real missing-effect finding and corrected it. No source was saved; keyboard/axe/narrow checks passed.",
+    "Created an external operation entirely in Steps, selected its typed input, saw the real missing-effect finding and corrected it. No source was saved; keyboard/axe/narrow checks passed.",
   );
 } catch (error) {
   console.error(

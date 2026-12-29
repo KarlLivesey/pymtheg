@@ -29,7 +29,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("type Request");
-  await editAs(page, "Blocks");
+  await editAs(page, "Steps");
   await page
     .locator(".visual-definition")
     .filter({ hasText: "Request" })

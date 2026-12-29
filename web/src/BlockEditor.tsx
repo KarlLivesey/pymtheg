@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
 import {
   blockDocumentSchema,
@@ -17,8 +17,22 @@ import {
   type PendingFocus,
 } from "./BlockEditorFocus";
 import { BlockEditorCard } from "./BlockEditorBlock";
+import { FindingDetail } from "./FindingDetail";
+import { FindingRows } from "./FindingRows";
+import { findingTraces, TraceLink } from "./TraceLink";
+import { stepAt, stepById, stepFindings, textOf } from "./steps/step-findings";
+import { Steps } from "./steps/Steps";
+import { useRowKeys } from "./ui/useRowKeys";
+import "./steps/steps.css";
 import { BlockEditorNote } from "./BlockEditorField";
 import { Button } from "./ui/Button";
+
+/** What happens comes first, then what it is made of; each as the text has it. */
+const kinds = ["flow", "machine", "op", "rule"];
+const rank = ({ kind }: DesignBlock) => {
+  const at = kinds.indexOf(kind);
+  return at < 0 ? kinds.length : at;
+};
 
 /** To the unfinished range its notice asks for, once it is drawn. */
 function goToRange(blocks: HTMLElement, key: string) {
@@ -64,6 +78,8 @@ export function BlockEditor(props: BlockEditorProps) {
   const [resourceSteps, setResourceSteps] = useState<
     Record<string, { name: string; state: string }>
   >({});
+  const [chosen, choose] = useState<string | null>(null);
+  const [openFinding, setOpenFinding] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<PendingFocus | null>(null);
   // Handlers read the committed projection; a step in progress clears it.
@@ -108,21 +124,33 @@ export function BlockEditor(props: BlockEditorProps) {
     setOpenSections({});
     setResourceTypes({});
     setResourceSteps({});
+    choose(null);
+    setOpenFinding(null);
+  }
+  // Come from a place in the text, one is at the step that stands there.
+  const [cameFrom, setCameFrom] = useState<typeof props.range>(null);
+  if (props.range !== cameFrom && (!props.range || document)) {
+    setCameFrom(props.range);
+    const step =
+      props.range && document && stepAt(document.blocks, props.range.start);
+    if (step) choose(step.id);
   }
   useEffect(() => {
-    if (props.range)
-      root.current
-        ?.querySelectorAll(".visual-selected")
-        .item(root.current.querySelectorAll(".visual-selected").length - 1)
-        ?.scrollIntoView({ block: "center" });
-  }, [props.range, document]);
+    root.current
+      ?.querySelector(".is-chosen, .visual-selected")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [cameFrom]);
   const current = document?.text === props.value;
   const editable = current && !props.readonly && !structuring;
+  const ordered = useMemo(
+    () => document?.blocks.toSorted((a, b) => rank(a) - rank(b)) ?? [],
+    [document],
+  );
   // Show enough blocks for an applied edit's block to receive focus.
   const focusRequest = props.appliedFocus;
   const focusIndex =
     focusRequest?.file === props.file && focusRequest.text === document?.text
-      ? document.blocks.findIndex((block) => block.title === focusRequest.name)
+      ? ordered.findIndex((block) => block.title === focusRequest.name)
       : -1;
   if (focusIndex >= visible) setVisible(focusIndex + 1);
   useBlockEditorFocus({
@@ -131,11 +159,60 @@ export function BlockEditor(props: BlockEditorProps) {
     file: props.file,
     value: props.value,
     document,
+    blocks: ordered,
     visible,
     structuring,
     appliedFocus: props.appliedFocus,
     onAppliedFocus: props.onAppliedFocus,
+    chosen,
+    onGoTo: choose,
   });
+  const { report, standsAt, history } = props;
+  const found = useMemo(
+    () =>
+      report && document && current
+        ? stepFindings(report, document)
+        : undefined,
+    [report, document, current],
+  );
+  const traceFor = useMemo(() => findingTraces(report?.results), [report]);
+  const keys = useRowKeys(root, {
+    open: openFinding ?? chosen,
+    onSelect: (name) => {
+      if (name === null) (openFinding ? setOpenFinding : choose)(null);
+      else if (document && stepById(document.blocks, name)) choose(name);
+      else setOpenFinding(name);
+    },
+    onLeave: () => {},
+    follows: false,
+  });
+  const findingsAt = (id: string) => {
+    const groups = found?.at.get(id);
+    return (
+      groups && (
+        <FindingRows
+          label="Found here"
+          groups={groups}
+          open={openFinding}
+          isOlder={false}
+          file={document!.file}
+          onOpen={setOpenFinding}
+          detail={({ finding }) => (
+            <FindingDetail
+              finding={finding}
+              isElsewhere={finding.span.file !== document!.file}
+              explain={found!.explain}
+              text={textOf(report!, finding.span.file)}
+              onJump={props.onJump}
+              actions={
+                <TraceLink result={traceFor(finding)} onTrace={props.onTrace} />
+              }
+            />
+          )}
+        />
+      )
+    );
+  };
   // Open and show every definition that holds an unfinished range edit.
   if (
     useChanged([document, props.file, props.rangeDrafts]) &&
@@ -156,7 +233,7 @@ export function BlockEditor(props: BlockEditorProps) {
         ...old,
         ...Object.fromEntries(owners.map((b) => [`definition/${b.id}`, true])),
       }));
-      const last = Math.max(...owners.map((b) => document.blocks.indexOf(b)));
+      const last = Math.max(...owners.map((b) => ordered.indexOf(b)));
       setVisible((n) => Math.max(n, last + 1));
     }
   }
@@ -252,6 +329,7 @@ export function BlockEditor(props: BlockEditorProps) {
     props,
     editable,
     setError,
+    chosen: [chosen, choose],
     changeField,
     structure,
     disclosure,
@@ -260,58 +338,61 @@ export function BlockEditor(props: BlockEditorProps) {
     resourceSteps: [resourceSteps, setResourceSteps],
   };
   // Source text between shown blocks appears as notes in source order.
-  const shownBlocks = document?.blocks.slice(0, visible) ?? [];
-  const shownEnd = shownBlocks.at(-1)?.span.end ?? 0;
+  const shownBlocks = ordered.slice(0, visible);
+  /** Where the one before it in the text ends. */
+  const endBefore = (block: DesignBlock) =>
+    document!.blocks[document!.blocks.indexOf(block) - 1]?.span.end ?? 0;
   return (
-    <div className="block-editor" aria-label="Visual block editor" ref={root}>
-      <div className="visual-intro">
-        <div>
-          <h2>Build the design, step by step</h2>
-          <p>
-            These cards edit your source. Open questions stay visible until you
-            decide.
-          </p>
-        </div>
-        <div className="visual-history">
-          <button
-            className="button secondary"
-            disabled={!editable}
-            onClick={props.onCreate}
-          >
-            Add to this design
-          </button>
-          <button
-            className="button secondary"
-            disabled={props.readonly}
-            onClick={props.onUndo}
-          >
-            Undo
-          </button>
-          <button
-            className="button secondary"
-            disabled={props.readonly}
-            onClick={props.onRedo}
-          >
-            Redo
-          </button>
-        </div>
-      </div>
-      <div className="visual-status" role="status" tabIndex={-1}>
+    <div
+      className="block-editor"
+      role="region"
+      aria-label="Steps"
+      ref={root}
+      onFocus={keys.onFocus}
+      onKeyDown={keys.onKeyDown}
+    >
+      <div className="step-stands" ref={standsAt} />
+      <div className="step-status" role="status" tabIndex={-1}>
         {structuring
-          ? "Preparing source edit…"
+          ? "Preparing the change…"
           : loading
-            ? "Loading checked blocks…"
+            ? "Reading the steps…"
             : !document
-              ? "Check this source to open its blocks."
+              ? "Check this design to read its steps."
               : !current
-                ? "Source changed. Check to refresh the blocks before editing."
+                ? "The text has changed since. Check it to go on with the steps."
                 : !document.parsed
-                  ? "Some text is incomplete. Your fields and source are retained; check after correcting it."
-                  : "Blocks match the current source. Changes are unsaved until you save."}
-        <button className="text-link" onClick={props.onCheck}>
-          Check source
-        </button>
+                  ? "Something in the text is not finished. Nothing is lost: put it right, and check."
+                  : ""}
+        {!structuring && !loading && !(current && document.parsed) && (
+          <button className="text-link" onClick={props.onCheck}>
+            Check
+          </button>
+        )}
       </div>
+      {(history?.canUndo || history?.canRedo) && (
+        <p className="step-changed">
+          {history.canUndo && (
+            <button
+              className="text-link"
+              disabled={props.readonly}
+              onClick={props.onUndo}
+            >
+              Undo
+            </button>
+          )}{" "}
+          {history.canRedo && (
+            <button
+              className="text-link"
+              disabled={props.readonly}
+              onClick={props.onRedo}
+            >
+              Redo
+            </button>
+          )}
+        </p>
+      )}
+      {document && current && findingsAt("")}
       {error && (
         <p role="alert" className="message error">
           {error}
@@ -328,7 +409,7 @@ export function BlockEditor(props: BlockEditorProps) {
           .map((draft) => (
             <div className="message" role="status" key={draft.key}>
               Unfinished range for {draft.label}: this state was removed,
-              renamed, or cannot be edited in Blocks. Your input is preserved
+              renamed, or cannot be edited in Steps. Your input is preserved
               above. Inspect Text or discard the range edit; it will not be
               applied to another state.
               <Button bar onClick={() => props.onText()}>
@@ -338,43 +419,47 @@ export function BlockEditor(props: BlockEditorProps) {
           ))}
       {document && current && (
         <>
-          {shownBlocks.map((b, i) => {
+          {/* What the file begins with is said of all of it. */}
+          <BlockEditorNote
+            document={document}
+            from={0}
+            to={document.blocks[0]?.span.start ?? 0}
+          />
+          {shownBlocks.map((b) => {
             return (
               <div key={b.id}>
-                <BlockEditorNote
-                  document={document}
-                  from={shownBlocks[i - 1]?.span.end ?? 0}
-                  to={b.span.start}
-                />
-                {b.kind === "flow" ? (
-                  <BlockEditorCard
+                {b !== document.blocks[0] && (
+                  <BlockEditorNote
+                    document={document}
+                    from={endBefore(b)}
+                    to={b.span.start}
+                  />
+                )}
+                {["flow", "op", "rule"].includes(b.kind) ? (
+                  <Steps
                     cards={cards}
                     document={document}
                     block={b}
-                    depth={0}
+                    findingsAt={findingsAt}
                   />
                 ) : (
-                  <details
-                    className="visual-definition"
-                    {...disclosure(`definition/${b.id}`)}
-                  >
-                    <summary>
-                      <strong>{b.title}</strong>
-                      <span>
-                        {b.kind === "op"
-                          ? "External operation"
-                          : b.kind === "rule"
-                            ? "Reusable decision"
-                            : b.summary}
-                      </span>
-                    </summary>
-                    <BlockEditorCard
-                      cards={cards}
-                      document={document}
-                      block={b}
-                      depth={0}
-                    />
-                  </details>
+                  <>
+                    <details
+                      className="visual-definition"
+                      {...disclosure(`definition/${b.id}`)}
+                    >
+                      <summary>
+                        <strong>{b.title}</strong>
+                        <span>{b.summary}</span>
+                      </summary>
+                      <BlockEditorCard
+                        cards={cards}
+                        document={document}
+                        block={b}
+                      />
+                    </details>
+                    {findingsAt(b.id)}
+                  </>
                 )}
               </div>
             );
@@ -390,26 +475,27 @@ export function BlockEditor(props: BlockEditorProps) {
           ) : (
             <BlockEditorNote
               document={document}
-              from={shownEnd}
+              from={document.blocks.at(-1)?.span.end ?? 0}
               to={document.text.length}
             />
           )}
           {document.truncated && (
             <p className="message">
-              This view stops at 1,200 blocks. The complete source is available
-              in Text; omitted content is preserved.
+              This view stops at 1,200 steps. The rest is in Text, and nothing
+              of it is lost.
             </p>
           )}
           {!document.blocks.length && (
-            <p>
-              No complete components yet. Use the inputs-and-output builder or
-              edit the retained source in Text.
-            </p>
+            <p>Nothing yet. Add a flow, or write one in Text.</p>
           )}
-          <p className="visual-footnote">
-            Move actions take leading notes with the next step. Remove keeps its
-            notes. Undo uses the same history as Text.
-          </p>
+          <button
+            type="button"
+            className="text-link"
+            disabled={!editable}
+            onClick={props.onCreate}
+          >
+            Add to this design
+          </button>
         </>
       )}
     </div>

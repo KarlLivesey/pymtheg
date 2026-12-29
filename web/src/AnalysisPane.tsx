@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The analysis pane beside the source: run state and summary, the recipe
 // coach, input trials and the selected analysis view; and the view tabs.
+import { createPortal } from "react-dom";
 import {
   useEffect,
   useEffectEvent,
@@ -61,6 +62,9 @@ import { Tabs, type TabCount } from "./ui/Tabs";
 
 export function AnalysisPane({
   isAlone,
+  headAt,
+  onOpen,
+  onClose,
   project,
   file,
   value,
@@ -101,6 +105,11 @@ export function AnalysisPane({
 }: {
   /** The text is not seen beside it. */
   isAlone: boolean;
+  /** Where the steps say how the design stands while this is shut. */
+  headAt: HTMLElement | null;
+  onOpen: () => void;
+  /** Shuts it beside the steps. */
+  onClose: (() => void) | undefined;
   project: ProjectView | null;
   file: string;
   value: string;
@@ -310,6 +319,7 @@ export function AnalysisPane({
     const first = what === "error" ? theFault : theLook;
     // A broken property that no finding tells of: its steps do.
     if (!first) return selection.selectTab("trace", true);
+    if (headAt) onOpen();
     // Its row opens here; to a text that is not beside it one goes from there.
     if (isAlone && tab !== "findings") {
       selection.resetFindingFilters();
@@ -317,6 +327,32 @@ export function AnalysisPane({
     }
     onJump(first.span, isAlone);
   }
+  const head = (
+    <ResultsHead
+      title={analysisViews.find(([id]) => id === tab)?.[1] ?? "Findings"}
+      file={file}
+      stands={stands}
+      told={told}
+      run={current}
+      active={ownActive}
+      context={evidence}
+      isBefore={isBefore}
+      onNewer={onNewer}
+      isOlder={isOlder}
+      onFaults={() => goTo("error")}
+      onLooks={() => goTo("other")}
+      onUnproven={() => showEvidence("unresolved")}
+      onProven={() => showEvidence()}
+      verify={
+        onVerify &&
+        selectedEntry &&
+        stands?.untried.includes(selectedEntry.name)
+          ? { name: selectedEntry.name, onVerify }
+          : undefined
+      }
+      onCheck={onRecheck}
+    />
+  );
   return (
     <section className="analysis-pane" ref={pane}>
       <AnalysisTabs
@@ -324,31 +360,19 @@ export function AnalysisPane({
         report={shown}
         stands={stands}
         backToComparison={backToComparison}
+        onClose={onClose}
       />
-      <ResultsHead
-        title={analysisViews.find(([id]) => id === tab)?.[1] ?? "Findings"}
-        file={file}
-        stands={stands}
-        told={told}
-        run={current}
-        active={ownActive}
-        context={evidence}
-        isBefore={isBefore}
-        onNewer={onNewer}
-        isOlder={isOlder}
-        onFaults={() => goTo("error")}
-        onLooks={() => goTo("other")}
-        onUnproven={() => showEvidence("unresolved")}
-        onProven={() => showEvidence()}
-        verify={
-          onVerify &&
-          selectedEntry &&
-          stands?.untried.includes(selectedEntry.name)
-            ? { name: selectedEntry.name, onVerify }
-            : undefined
-        }
-        onCheck={onRecheck}
-      />
+      {headAt
+        ? createPortal(
+            <>
+              {head}
+              <button type="button" className="text-link" onClick={onOpen}>
+                Show the results
+              </button>
+            </>,
+            headAt,
+          )
+        : head}
       {tab !== "history" && exporting.progress && (
         <div className="snapshot-banner">
           <span role="status">{exporting.progress}</span>{" "}
@@ -581,11 +605,13 @@ export function AnalysisTabs({
   report,
   stands,
   backToComparison,
+  onClose,
 }: {
   selection: AnalysisSelection;
   report: Report | null;
   stands: Standing | null;
   backToComparison: (() => void) | undefined;
+  onClose: (() => void) | undefined;
 }) {
   const { tab, selectTab } = selection;
   const counts = useMemo<Partial<Record<string, TabCount>>>(() => {
@@ -641,6 +667,16 @@ export function AnalysisTabs({
               : selectTab(id, true),
         }))}
       />
+      {onClose && (
+        <button
+          type="button"
+          className="tab"
+          aria-label="Close the results"
+          onClick={onClose}
+        >
+          Close
+        </button>
+      )}
     </div>
   );
 }

@@ -7,7 +7,13 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, readFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { finding, openMap, openView } from "./studio-places.ts";
+import {
+  editAs,
+  finding,
+  openMap,
+  openView,
+  stepsOf,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-understanding-"));
 let app, browser;
@@ -47,6 +53,41 @@ try {
     .getByRole("button", { name: /main.pym/ })
     .click();
   await expect(page.locator(".cm-content")).toContainText("save(true)");
+  // The same from the steps: the other file, and not that place in this one.
+  await editAs(page, "Steps");
+  const steps = stepsOf(page);
+  await finding(page, "T002").click();
+  await steps.locator(".finding-details > summary").click();
+  await steps
+    .locator(".finding-details")
+    .getByRole("button", { name: /library.pym/ })
+    .click();
+  await expect(page.locator(".where")).toContainText("library.pym");
+  await page
+    .locator(".file-list")
+    .getByRole("button", { name: /main.pym/ })
+    .click();
+  await expect(page.locator(".cm-content")).toContainText("save(true)");
+  await page.locator(".cm-content").press("ControlOrMeta+a");
+  await page.keyboard.insertText(original.replace("library", "gone"));
+  // What belongs to no step stands above them; what was typed can be undone.
+  await editAs(page, "Steps");
+  await expect(
+    steps
+      .locator(":scope > .finding-rows")
+      .getByText(/gone.pym/)
+      .first(),
+  ).toBeVisible();
+  const undo = steps.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeVisible();
+  // Also after a look at another file, where nothing was done.
+  const list = page.locator(".file-list");
+  await list.getByRole("button", { name: /library.pym/ }).click();
+  await expect(page.locator(".cm-content")).toContainText("amount: Nat");
+  await expect(undo).toHaveCount(0);
+  await list.getByRole("button", { name: /main.pym/ }).click();
+  await expect(undo).toBeVisible();
+  await editAs(page, "Text");
   await page.locator(".cm-content").press("ControlOrMeta+a");
   await page.keyboard.insertText(original.replace("save(true)", "save(1)"));
   await page.getByRole("button", { name: /Check design/ }).click();

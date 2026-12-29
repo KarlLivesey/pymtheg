@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs } from "./studio-places.ts";
+import { editAs, stepsOf } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-declaration-import-ui-"));
 const original =
@@ -35,9 +35,8 @@ try {
   page.on("pageerror", (error) => console.error(error));
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await editAs(page, "Blocks");
-  await page
-    .getByLabel("Visual block editor", { exact: true })
+  await editAs(page, "Steps");
+  await stepsOf(page)
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();
   const dialog = page.getByRole("dialog", {

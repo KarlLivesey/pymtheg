@@ -1,87 +1,23 @@
 // SPDX-License-Identifier: MIT
-import {
-  moveBlock,
-  applyBlockEdit,
-  appendCallOutcome,
-  addCancellation,
-  type BlockDocument,
-  type BlockSection,
-  type DesignBlock,
+import type {
+  BlockDocument,
+  DesignBlock,
 } from "../../src/studio/block-document";
 import { applyRangeDraft } from "../../src/studio/range-data";
 import { StateRangeEditor } from "./StateRangeEditor";
 import type { BlockCards } from "./BlockEditorContext";
-import { BlockEditorAddStep } from "./BlockEditorAddStep";
-import { BlockEditorField, BlockEditorNote } from "./BlockEditorField";
+import { BlockEditorField } from "./BlockEditorField";
 
-/** One section of steps, with retained notes between them. */
-export function BlockEditorSection({
-  cards,
-  document,
-  section,
-  depth,
-}: {
-  cards: BlockCards;
-  document: BlockDocument;
-  section: BlockSection;
-  depth: number;
-}) {
-  // Each note starts where the previous step ends, or after the opening brace.
-  const start = section.span.start + 1;
-  return (
-    <section
-      className="visual-section"
-      aria-label={section.label}
-      data-section-id={section.id}
-      tabIndex={-1}
-    >
-      <h4>{section.label}</h4>
-      {section.blocks.map((b, i) => {
-        return (
-          <div key={b.id}>
-            <BlockEditorNote
-              document={document}
-              from={section.blocks[i - 1]?.span.end ?? start}
-              to={b.span.start}
-            />
-            <BlockEditorCard
-              cards={cards}
-              document={document}
-              block={b}
-              depth={depth}
-              position={{ section, index: i }}
-            />
-          </div>
-        );
-      })}
-      <BlockEditorNote
-        document={document}
-        from={section.blocks.at(-1)?.span.end ?? start}
-        to={section.span.end - 1}
-      />
-      {!section.blocks.length && (
-        <p className="visual-empty">
-          No steps yet. Add a step or an open question.
-        </p>
-      )}
-      <BlockEditorAddStep cards={cards} document={document} section={section} />
-    </section>
-  );
-}
-
-/** One block card: its fields, nested steps, outcomes and step actions. */
+/** The card of a definition: a data shape, a resource, a machine. A flow, a
+ * rule and an operation are read as steps (steps/Steps.tsx). */
 export function BlockEditorCard({
   cards,
   document,
   block: b,
-  depth,
-  position,
 }: {
   cards: BlockCards;
   document: BlockDocument;
   block: DesignBlock;
-  depth: number;
-  position?: { section: BlockSection; index: number } | undefined;
 }) {
   const { props, editable, structure, disclosure, setError } = cards;
   const focused =
@@ -98,24 +34,16 @@ export function BlockEditorCard({
       <div className="visual-block-heading">
         <div>
           <span className="visual-kind">
-            {b.kind === "flow"
-              ? "Component"
-              : b.kind === "op"
-                ? "External operation"
-                : b.kind === "rule"
-                  ? "Reusable decision"
-                  : position
-                    ? "Step"
-                    : ({
-                        "data-field": "Data field",
-                        outcome: "Possible outcome",
-                        "state-value": "State value",
-                        event: "Event",
-                        invariant: "Must always hold",
-                        machine: "Event model",
-                        resource: "Resource lifecycle",
-                        type: "Data shape",
-                      }[b.kind] ?? b.kind)}
+            {{
+              "data-field": "Data field",
+              outcome: "Possible outcome",
+              "state-value": "State value",
+              event: "Event",
+              invariant: "Must always hold",
+              machine: "Event model",
+              resource: "Resource lifecycle",
+              type: "Data shape",
+            }[b.kind] ?? b.kind}
           </span>
           <h3>{b.title}</h3>
         </div>
@@ -179,17 +107,6 @@ export function BlockEditorCard({
         </div>
       )}
       <div className="visual-component-actions">
-        {b.symbolId && ["op", "flow"].includes(b.kind) && (
-          <button
-            className="text-link"
-            disabled={!editable}
-            onClick={() => props.onOperation(b.symbolId!)}
-          >
-            {b.kind === "flow"
-              ? "Edit component rules, budgets and bounds"
-              : "Edit operation rules and work"}
-          </button>
-        )}
         {b.symbolId && b.kind === "resource" && (
           <button
             className="text-link"
@@ -206,28 +123,6 @@ export function BlockEditorCard({
             onClick={() => props.onType(b.symbolId!)}
           >
             Add or remove fields and outcomes
-          </button>
-        )}
-        {b.symbolId && ["flow", "op", "rule"].includes(b.kind) && (
-          <button
-            className="text-link"
-            disabled={!editable}
-            onClick={() => props.onInterface(b.symbolId!)}
-          >
-            Edit inputs and output
-          </button>
-        )}
-        {b.canAddCancellation && (
-          <button
-            className="text-link"
-            disabled={!editable}
-            onClick={() =>
-              void structure((doc) => addCancellation(doc, b), {
-                blockId: `${b.id}/cancel/0`,
-              })
-            }
-          >
-            Add cancellation steps
           </button>
         )}
       </div>
@@ -293,182 +188,16 @@ export function BlockEditorCard({
               cards={cards}
               document={document}
               block={item}
-              depth={depth + 1}
             />
           ))}
         </div>
       )}
-      {b.callResult?.hasOutcomeStep && (
-        <p className="visual-footnote">Handled by the outcome steps below.</p>
-      )}
-      {b.callResult && !b.callResult.hasOutcomeStep && (
-        <div className="visual-call-outcomes">
-          {b.callResult.canDecide && (
-            <>
-              <p>This call returns a yes/no value.</p>
-              <button
-                className="button secondary"
-                disabled={!editable}
-                onClick={() =>
-                  void structure((doc) => appendCallOutcome(doc, b, "decide"), {
-                    blockId: position
-                      ? `${position.section.id}/${position.index + 1}`
-                      : b.id,
-                  })
-                }
-              >
-                Decide from this result
-              </button>
-              <small>
-                Adds a yes branch and a no branch, each with an open question.
-              </small>
-            </>
-          )}
-          {!!b.callResult.outcomeCount && (
-            <p>
-              Declared outcomes:{" "}
-              {b.callResult.outcomes
-                .slice(0, 8)
-                .map((outcome) => outcome.tag)
-                .join(", ")}
-              {b.callResult.outcomeCount > 8
-                ? ` · ${b.callResult.outcomeCount - 8} more`
-                : ""}
-              .
-            </p>
-          )}
-          {b.callResult.outcomeCount > 0 && (
-            <button
-              className="button secondary"
-              disabled={
-                !editable ||
-                b.callResult.outcomeCount !== b.callResult.outcomes.length
-              }
-              onClick={() =>
-                void structure((doc) => appendCallOutcome(doc, b, "handle"), {
-                  blockId: position
-                    ? `${position.section.id}/${position.index + 1}`
-                    : b.id,
-                })
-              }
-            >
-              Handle each outcome
-            </button>
-          )}
-          {b.callResult.canReturn && (
-            <button
-              className="button secondary"
-              disabled={!editable}
-              onClick={() =>
-                void structure((doc) => appendCallOutcome(doc, b, "return"), {
-                  blockId: position
-                    ? `${position.section.id}/${position.index + 1}`
-                    : b.id,
-                })
-              }
-            >
-              Return this result
-            </button>
-          )}
-          {!!b.callResult.outcomeCount && (
-            <small>
-              Handling adds an open question for every declared outcome.
-              Returning ends this path.
-            </small>
-          )}
-          {b.callResult.outcomeCount !== b.callResult.outcomes.length && (
-            <p>
-              This outcome set is too large for the block builder. Use Text to
-              handle all {b.callResult.outcomeCount} cases.
-            </p>
-          )}
-        </div>
-      )}
-      {depth < 12
-        ? b.sections.map((s) => (
-            <BlockEditorSection
-              key={s.id}
-              cards={cards}
-              document={document}
-              section={s}
-              depth={depth + 1}
-            />
-          ))
-        : b.sections.length > 0 && (
-            <p>Nested steps continue in the text editor.</p>
-          )}
       <details className="visual-source" {...disclosure(`source/${b.id}`)}>
         <summary>
-          {b.fields.length || b.sections.length
-            ? "Source and contracts"
-            : "View definition"}
+          {b.fields.length ? "Source and contracts" : "View definition"}
         </summary>
         <pre>{document.text.slice(b.span.start, b.span.end)}</pre>
       </details>
-      {position && (
-        <div className="visual-step-actions">
-          <button
-            className="text-link"
-            disabled={!editable || position.index === 0}
-            onClick={() =>
-              void structure(
-                (doc) =>
-                  moveBlock(doc.text, position.section, position.index, -1),
-                {
-                  blockId: `${position.section.id}/${position.index - 1}`,
-                  action: "up",
-                },
-              )
-            }
-            aria-label={`Move ${b.title} up`}
-            data-block-action="up"
-          >
-            Move up
-          </button>
-          <button
-            className="text-link"
-            disabled={
-              !editable || position.index === position.section.blocks.length - 1
-            }
-            onClick={() =>
-              void structure(
-                (doc) =>
-                  moveBlock(doc.text, position.section, position.index, 1),
-                {
-                  blockId: `${position.section.id}/${position.index + 1}`,
-                  action: "down",
-                },
-              )
-            }
-            aria-label={`Move ${b.title} down`}
-            data-block-action="down"
-          >
-            Move down
-          </button>
-          <button
-            className="text-link"
-            disabled={!editable}
-            onClick={() =>
-              void structure(
-                (doc) =>
-                  applyBlockEdit(doc.text, {
-                    span: b.span,
-                    expected: doc.text.slice(b.span.start, b.span.end),
-                    insert: "",
-                  }),
-                position.section.blocks.length > 1
-                  ? {
-                      blockId: `${position.section.id}/${Math.min(position.index, position.section.blocks.length - 2)}`,
-                    }
-                  : { sectionId: position.section.id },
-              )
-            }
-            aria-label={`Remove ${b.title}`}
-          >
-            Remove
-          </button>
-        </div>
-      )}
     </article>
   );
 }

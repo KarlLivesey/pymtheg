@@ -195,7 +195,7 @@ export function OperationContractEditor(props: {
             ? "Change caller rules, checked return obligations, additional work and total budgets."
             : "Change caller rules, assumed return guarantees and work counts."}
           Inputs, effects, provider rules and other clauses stay in the source.
-          Apply creates one unsaved edit; you can undo it in Blocks or Text.
+          Apply creates one unsaved edit; you can undo it in Steps or Text.
         </p>
         {resumed && (
           <p className="message">

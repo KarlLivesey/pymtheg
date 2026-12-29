@@ -50,6 +50,14 @@ export interface DesignPlace {
   form: Form;
 }
 
+/** What is seen of a design. Where there is room for both, the results stand
+ * beside the text; the steps have all of it until one asks for the results. */
+export const sideSeen = (
+  { side, form }: DesignPlace,
+  { sides }: DesignsLayout,
+): Side | "both" =>
+  sides === "one" || (form === "blocks" && side === "text") ? side : "both";
+
 /** What lies over a design, one at a time: on a phone its actions or the list
  * of all, anywhere the blocks one can add to the text or what goes in and comes
  * back. */
@@ -106,7 +114,8 @@ export function placeAfter(
     case "line":
       return {
         ...now,
-        side: "text",
+        // Who has the results open beside the steps goes on with them.
+        side: sides === "both" && now.form === "blocks" ? now.side : "text",
         form: sides === "one" ? "text" : now.form,
       };
     case "text":
@@ -116,8 +125,18 @@ export function placeAfter(
       return { ...now, side: "text", view: "findings" };
   }
   if ("view" in asked) return { ...now, side: "results", view: asked.view };
-  if ("behind" in asked) return { ...now, ...asked.behind };
-  if ("was" in asked) return { ...now, ...asked.was };
+  if ("behind" in asked || "was" in asked) {
+    const next = { ...now, ...("was" in asked ? asked.was : asked.behind) };
+    // The steps begin alone, however one comes to them; where the two take
+    // turns, the one that is seen stays.
+    const isNew = next.form === "blocks" && now.form !== "blocks";
+    const isSaid = "was" in asked && asked.was.side !== undefined;
+    return isNew && !isSaid && sides === "both"
+      ? { ...next, side: "text" }
+      : next;
+  }
+  // Who was at the steps alone stays there: no results were to be seen.
+  if (now.form === "blocks" && now.side === "text") return now;
   const { isFindingOpen, hadFocus } = asked.narrowed;
   // Who reads a finding goes on with it, wherever the focus was.
   return { ...now, side: isFindingOpen ? "results" : (hadFocus ?? "results") };

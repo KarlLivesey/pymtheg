@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
+import type { Sentence } from "../reporting/step-sentence.js";
 import { numericRangeSchema } from "./range-data.js";
 
 const range = z.object({
@@ -27,6 +28,8 @@ const lifecycleSchema = z.object({
 });
 const resourceChoiceSchema = z.object({
   name: z.string(),
+  /** The first of the steps that can use it. */
+  from: z.number().int().nonnegative(),
   resource: z.string(),
   states: z.array(z.string()),
   stateCount: z.number().int().nonnegative(),
@@ -43,9 +46,18 @@ export interface BlockField {
   suggestions?: string[] | undefined;
   suggestionsComplete?: boolean | undefined;
 }
+/** A sentence in parts (reporting/step-sentence.ts). */
+const sentenceSchema = z.array(
+  z.object({
+    kind: z.enum(["word", "name", "code", "open"]),
+    text: z.string(),
+  }),
+);
 export interface BlockSection {
   id: string;
   label: string;
+  /** When its steps are taken, where that has to be said. */
+  says?: Sentence | undefined;
   span: BlockRange;
   blocks: DesignBlock[];
   resources: z.infer<typeof resourceChoiceSchema>[];
@@ -59,6 +71,9 @@ export interface DesignBlock {
   fields: BlockField[];
   sections: BlockSection[];
   summary: string;
+  /** The step in words, or what a flow, rule or operation is given and gives.
+   * None while an edit in it is not checked. */
+  says?: Sentence | undefined;
   symbolId?: string | undefined;
   callResult?: z.infer<typeof callResultSchema> | undefined;
   lifecycle?: z.infer<typeof lifecycleSchema> | undefined;
@@ -87,6 +102,7 @@ const block: z.ZodType<DesignBlock> = z.lazy(() =>
     fields: z.array(field),
     sections: z.array(section),
     summary: z.string(),
+    says: sentenceSchema.optional(),
     symbolId: z.string().optional(),
     callResult: callResultSchema.optional(),
     lifecycle: lifecycleSchema.optional(),
@@ -99,6 +115,7 @@ const section: z.ZodType<BlockSection> = z.lazy(() =>
   z.object({
     id: z.string(),
     label: z.string(),
+    says: sentenceSchema.optional(),
     span: range,
     blocks: z.array(block),
     resources: z.array(resourceChoiceSchema),
@@ -201,6 +218,7 @@ export function replaceBlockField(
   const visit = (b: DesignBlock): DesignBlock => ({
     ...b,
     span: map(b.span),
+    says: b.span.start <= start && b.span.end >= end ? undefined : b.says,
     // A field inside this state invalidates its captured hash until rechecked.
     numericRange:
       b.numericRange && !(start < b.span.end && end > b.span.start)
@@ -220,6 +238,20 @@ export function replaceBlockField(
   });
   return { ...document, text, blocks: document.blocks.map(visit) };
 }
+/** A step where a question stood, or else at the end. */
+export const putStep = (
+  text: string,
+  section: BlockSection,
+  source: string,
+  over: DesignBlock | undefined,
+) =>
+  over
+    ? applyBlockEdit(text, {
+        span: over.span,
+        expected: text.slice(over.span.start, over.span.end),
+        insert: source,
+      })
+    : insertBlock(text, section, source);
 export function insertBlock(
   text: string,
   section: BlockSection,
@@ -349,16 +381,18 @@ export function addResourceStep(
   section: BlockSection,
   resource: string,
   state: string,
+  over?: DesignBlock,
 ): string {
   const choice = section.resources.find((item) => item.name === resource);
   if (!choice || !choice.states.includes(state))
     throw Error(
       "Choose a resource and declared state from this block's current scope.",
     );
-  return insertBlock(
+  return putStep(
     document.text,
     section,
     `transition ${resource} -> ${state};`,
+    over,
   );
 }
 
@@ -366,6 +400,7 @@ export function createResourceStep(
   document: BlockDocument,
   section: BlockSection,
   type: string,
+  over?: DesignBlock,
 ): string {
   if (!document.resourceTypes.some((resource) => resource.name === type))
     throw Error("Choose a declared resource type.");
@@ -373,7 +408,7 @@ export function createResourceStep(
   let name = base,
     suffix = 1;
   while (document.text.includes(name)) name = `${base}${suffix++}`;
-  return insertBlock(document.text, section, `own ${name}: ${type};`);
+  return putStep(document.text, section, `own ${name}: ${type};`, over);
 }
 
 export function addCancellation(

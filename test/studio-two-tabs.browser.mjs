@@ -6,7 +6,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
-import { editAs } from "./studio-places.ts";
+import { changeOf, editAs, stepsAreRead, stepsOf } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 let browser;
 try {
@@ -77,15 +77,10 @@ try {
         return response;
       }
       async function operation(page) {
-        await editAs(page, "Blocks");
-        const blocks = page.getByLabel("Visual block editor", { exact: true });
-        await expect(blocks.getByRole("status")).toContainText("Blocks match");
-        await blocks
-          .locator(".visual-definition")
-          .filter({ hasText: "reserve" })
-          .locator("summary")
-          .first()
-          .click();
+        await editAs(page, "Steps");
+        const blocks = stepsOf(page);
+        await stepsAreRead(blocks);
+        await changeOf(blocks, "reserve");
         await blocks
           .getByRole("button", {
             name: "Edit operation rules and work",

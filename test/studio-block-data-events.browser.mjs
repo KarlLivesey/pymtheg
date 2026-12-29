@@ -8,7 +8,14 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding, askBehaviour, editAs } from "./studio-places.ts";
+import {
+  askBehaviour,
+  editAs,
+  finding,
+  showResults,
+  stepsAreRead,
+  stepsOf,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-data-events-ui-"));
 const source = `// Preserve this design note.
@@ -35,8 +42,8 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("machine Counter");
   await page.getByLabel("Check as I edit").uncheck();
-  await editAs(page, "Blocks");
-  const blocks = page.getByLabel("Visual block editor", { exact: true });
+  await editAs(page, "Steps");
+  const blocks = stepsOf(page);
   await blocks
     .locator(".visual-definition")
     .filter({ hasText: "Request" })
@@ -87,6 +94,7 @@ try {
     note();
   });
   await askBehaviour(page, "Simulate");
+  await showResults(blocks);
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
     page.getByText("Counterexample found", { exact: true }),
@@ -96,9 +104,7 @@ try {
   const guard = blocks.getByLabel("When this can happen", { exact: true });
   await guard.fill("count < 1");
   await guard.press("Enter");
-  await expect(blocks.getByRole("status")).toContainText(
-    "Blocks match the current source",
-  );
+  await stepsAreRead(blocks);
   await askBehaviour(page, "Simulate");
   await expect(
     page
