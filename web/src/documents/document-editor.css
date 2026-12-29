@@ -1,0 +1,51 @@
+/* SPDX-License-Identifier: MIT */
+.document-editor {
+  /* The page less the bars above it, its path and the line below. */
+  --room: calc(100dvh - 210px - var(--bar-below, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+/* Where there is no list yet it stands on the page itself. */
+.architecture-workspace > .document-editor {
+  margin-bottom: var(--space-6);
+}
+.document-editor-path {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-caption);
+}
+.document-editor-path ~ textarea {
+  --room: calc(100dvh - 232px - var(--bar-below, 0px));
+}
+.document-editor > textarea {
+  height: var(--room);
+  min-height: 240px;
+  padding: var(--space-3);
+  font: var(--text-body) / 1.6 var(--mono);
+  resize: vertical;
+}
+.document-editor-end {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.document-editor-end > span {
+  margin-left: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+/* Two versions are compared below the text: there is room for both. */
+.document-editor[data-conflict] > textarea {
+  height: 30vh;
+}
+@media (max-width: 700px) {
+  .document-editor:not([data-conflict]) > .document-editor-end {
+    position: sticky;
+    bottom: var(--bar-below);
+    margin-inline: calc(-1 * var(--space-4));
+    padding: var(--space-2) var(--space-4);
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+  }
+}
