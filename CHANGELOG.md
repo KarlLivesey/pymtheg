@@ -1,5 +1,31 @@
 # Changes
 
+## 0.9.32
+
+On a phone, Plan, Designs and Code begin with what you came for. If you leave a document without saving, or somebody else changes it while you write, Studio says so in one place.
+
+Upgrading from 0.9.31 does not change your planning database, and your code is not indexed again.
+
+### What's new
+
+- On a phone, the first record in Plan begins after two lines, also when a filter is on. The filter is one sign that shows how many you have chosen (#2934).
+- On a phone, "More" replaces "Actions" in Designs, and "All results" (or "All", where there is little room) lists every view of a check. If you leave Designs while a check runs, a sign on Designs shows how it is going and how it ended (#2934).
+- In Code, one line gives the plan's version and how much of it is built. Where the code and the plan differ, a line says how, such as "1 link in the code is not in the plan", and opens the details (#2935).
+- In Code, in a window up to 1100 px wide, one click opens a folder or a file. What it uses and what uses it are folded below (#2935).
+- If you leave a document without saving, one line at that document says "What you wrote is kept", with "Go on with it" and "Discard". You can undo "Discard" for a short time (#2939).
+- If somebody else changes the document you are writing, a line above your text says so. When you save, you see the lines they changed and choose "Go on with mine" or "Take theirs". You can undo "Take theirs" for a short time, until you type again (#2940).
+- Many buttons that you cannot use yet now say why when you press them. For example, "Decide" says "Write first" while your answer is empty. Before, a phone did not show the reason (#2937).
+- When a question needs your answer, the records it holds up say "waits for you", as they do in the list (#2937).
+
+### Fixes
+
+- Code counts all the links that differ from the plan. Before, it counted at most 100 of each kind (#2935).
+- After "Read it again", Code is compared with the plan again (#2935).
+- If saving a document is refused for another reason, such as an ID that is used twice, you see that reason, and you can correct it and save (#2940).
+- In a window up to 1100 px wide, an open document has one way back, and the filter of the list goes away with the list (#2936).
+- On a phone, an open record fills the page in the dark too. A long name under "Needs" keeps its mark and its × on the first line (#2936).
+- The tick beside what you have chosen is drawn. Before, some fonts showed an empty box (#2937).
+
 ## 0.9.31
 
 You write a document in the place where you read it. Records that come from a design speak in plain words, and "Built" lists only what your plan has done.
