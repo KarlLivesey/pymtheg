@@ -51,6 +51,7 @@ export function ArchitectureViewDetail({
   onOpenCode,
   planningChanges,
   planBlocked,
+  isSaving,
   offers,
   revisions,
   past,
@@ -92,6 +93,8 @@ export function ArchitectureViewDetail({
   planningChanges: number;
   /** Whether another edit or draft recovery prevents planning. */
   planBlocked: boolean;
+  /** No form is opened until that is answered. */
+  isSaving: boolean;
   /** Owners and groups there are. */
   offers: { owners: string[]; groups: string[] };
   revisions: ComponentProps<typeof Inspector>["revisions"];
@@ -179,7 +182,7 @@ export function ArchitectureViewDetail({
           onOpenDesign={onOpenSource}
           onOpenCopy={openCopy}
           changes={planningChanges}
-          blocked={planBlocked || stale}
+          blocked={planBlocked || isSaving || stale}
           // What is written in its place is checked against what stood there,
           // so it need not wait while the record is read again.
           fieldsBlocked={planBlocked || (stale && !reading)}
@@ -233,7 +236,7 @@ export function ArchitectureViewDetail({
           />
           <button
             className="button primary"
-            disabled={planBlocked || stale}
+            disabled={planBlocked || isSaving || stale}
             onClick={() => onPropose(detail.entity)}
           >
             Propose a change

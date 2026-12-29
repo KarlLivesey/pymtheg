@@ -147,6 +147,8 @@ export function DocumentEditor({
               }}
               className="text-input"
               value={path}
+              // What was sent stays the same document.
+              readOnly={busy}
               onChange={(event) => {
                 setError("");
                 onChange({ path: event.target.value });

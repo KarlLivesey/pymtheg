@@ -242,7 +242,8 @@ export function ArchitectureView({
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>(),
     [planRecovered, setPlanRecovered] = useState(false),
     [planPlace, setPlanPlace] = useState<NewPlace>();
-  /** What is written by now, for an answer that comes after more words. */
+  /** What is written by now, for an answer that comes after more words. It is
+   * always what was sent: nothing else is begun until that is answered. */
   const newest = useRef<WrittenDocument>(undefined);
   useEffect(() => {
     if (written) newest.current = written;
@@ -1113,6 +1114,7 @@ export function ArchitectureView({
       )}
       {!planning && !editing && (
         <ArchitectureViewRecovery
+          isSaving={busy}
           draft={draft}
           revisions={revisions}
           activeRevision={activeRevision}
@@ -1455,12 +1457,15 @@ export function ArchitectureView({
                     onOpenCode={onOpenCode}
                     planningChanges={planningChange.count}
                     planBlocked={planBlocked}
+                    isSaving={busy}
                     editWaits={
-                      draft.restored
-                        ? "Restore or discard the recovered draft first."
-                        : planBlocked || naming
-                          ? "Finish or close what is open first."
-                          : undefined
+                      busy
+                        ? "Saving…"
+                        : draft.restored
+                          ? "Restore or discard the recovered draft first."
+                          : planBlocked || naming
+                            ? "Finish or close what is open first."
+                            : undefined
                     }
                     startPlanning={startPlanning}
                     onPropose={({ id, key, owner }) => {

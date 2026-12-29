@@ -155,9 +155,15 @@ try {
   const second = await holdSave();
   await written.press("Control+s");
   await second.isSent;
+  await expect(where).toHaveAttribute("readonly");
   const rows = page.locator(".document-row");
   await rows.filter({ hasText: "design/storage.md" }).click();
   await expect(reader).toContainText("first second");
+  // Nothing else is begun or thrown away before it is known.
+  await expect(edit).toHaveAttribute("title", "Saving…");
+  await expect(
+    page.getByRole("button", { name: "Discard recovered draft" }),
+  ).toBeDisabled();
   second.letGo();
   await expect(rows.filter({ hasText: "design/limits.md" })).toBeVisible();
   await expect(recovered).toHaveCount(0);

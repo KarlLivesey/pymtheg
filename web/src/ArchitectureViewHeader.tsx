@@ -80,7 +80,7 @@ export function ArchitectureViewHeader({
     },
     {
       label: "Add document",
-      disabled: locked || !draft.ready,
+      disabled: locked || busy || !draft.ready,
       onSelect: () => {
         let number = 1,
           candidate = "notes/decision.md";

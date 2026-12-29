@@ -24,6 +24,7 @@ const draftSummary = (d: ArchitectureDraft) =>
  */
 export function ArchitectureViewRecovery({
   draft,
+  isSaving,
   revisions,
   activeRevision,
   load,
@@ -33,6 +34,8 @@ export function ArchitectureViewRecovery({
   openPlanEditor,
 }: {
   draft: ReturnType<typeof useArchitectureDraft>;
+  /** It may be this very draft: what becomes of it is known by the answer. */
+  isSaving: boolean;
   revisions: import("zod").infer<typeof revisionSchema>[];
   activeRevision: string;
   load: ReturnType<typeof useArchitectureOverview>["load"];
@@ -48,6 +51,7 @@ export function ArchitectureViewRecovery({
     place: NewPlace | undefined,
   ) => void;
 }) {
+  const waits = isSaving && { disabled: true, title: "Saving…" };
   if (!draft.restored) {
     if (!draft.elsewhere) return null;
     return (
@@ -61,6 +65,7 @@ export function ArchitectureViewRecovery({
         </p>
         <button
           className="button secondary"
+          {...waits}
           onClick={() => {
             // What this tab kept was chosen for another record.
             keepDraftPlace();
@@ -108,6 +113,7 @@ export function ArchitectureViewRecovery({
       {draft.restored.kind === "document" && (
         <button
           className="button secondary"
+          {...waits}
           onClick={() => {
             const saved = draft.restored;
             if (!saved || saved.kind !== "document" || !activeRevision) return;
@@ -149,6 +155,7 @@ export function ArchitectureViewRecovery({
       )}
       <button
         className="button primary"
+        {...waits}
         onClick={() => {
           const saved = draft.restored!;
           if (saved.kind === "plan")
@@ -172,6 +179,7 @@ export function ArchitectureViewRecovery({
       </button>
       <button
         className="button secondary"
+        {...waits}
         onClick={() => {
           keepDraftPlace();
           void draft.clear().catch((e) => setError(String(e)));
