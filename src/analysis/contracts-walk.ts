@@ -433,7 +433,6 @@ export function walk(
       // Any iteration sees unknown values for what the body assigns; the
       // loop continues only where its test is false.
       env.set(conditionalPath, unknown);
-      const entered = truth(ir, s.test, env) !== false;
       forget(ir, env, s);
       const valid = truth(ir, s.test, env),
         body = new Map(env);
@@ -445,7 +444,7 @@ export function walk(
       const inside = results.length;
       // The guard is asked again after each pass, with what the body leaves:
       // it began with no more than holds in every pass.
-      if (after && entered) {
+      if (after) {
         after.set(conditionalPath, unknown);
         checkExpression(scope, s.test, after);
       }

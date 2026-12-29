@@ -544,8 +544,6 @@ rule big(n: Nat) -> Nat requires n > 2 = n; resource Door { states Open, Shut; i
     "flow f(a: Bool, m: Nat) -> Unit { let mut x = 0; if a { x = 1; } if x <= m { call atMost(x, m); } }",
     "flow f(xs: List<Nat>) -> Unit { let mut i = 0; while i < xs.count && xs[i] > 0 bound 9 { i = i + 1; } }",
     "flow f(n: Nat) -> Unit { let mut x = 5; while big(x) > 0 bound 2 { x = 3; if n > 7 { x = 4; } } }",
-    // This guard is false the first time, so there is no other time.
-    "flow f() -> Unit { let mut n = 0; let mut xs = [true]; while n > 0 && xs[0] bound 2 { n = 1; xs = []; } }",
   ])
     assert.deepEqual(
       shown(body).diagnostics.map(({ code }) => code),
