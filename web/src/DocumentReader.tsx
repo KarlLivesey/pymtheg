@@ -11,7 +11,7 @@ import {
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DocumentLineJump, type SourceLine } from "./DocumentLineJump";
-import { DocumentTable, markdownDocument } from "./TextGist";
+import { DocumentTable } from "./TextGist";
 import { documentLink } from "../../src/studio/document-links";
 import { documentMatch } from "../../src/shared/document-search";
 import { isComposing } from "./search-keys";
@@ -27,6 +27,8 @@ export function DocumentReader({
   query: search = "",
   paths,
   fragment,
+  isSource: source,
+  onSource,
   onOpen,
 }: {
   path: string;
@@ -34,10 +36,12 @@ export function DocumentReader({
   query?: string;
   paths: ReadonlySet<string>;
   fragment?: string;
+  /** Its text as it is written, not as it reads. */
+  isSource: boolean;
+  /** A place in the text is to be shown, which only the source has. */
+  onSource: () => void;
   onOpen: (path: string, fragment?: string) => void;
 }) {
-  const markdown = markdownDocument(path);
-  const [source, setSource] = useState(!markdown);
   const [offsets, setOffsets] = useState([0]);
   const [notice, setNotice] = useState("");
   const [jump, setJump] = useState<Target>();
@@ -59,7 +63,7 @@ export function DocumentReader({
     setMiss("");
     setJump(found);
     setOffsets(offsetsToMatch(text, found));
-    setSource(true);
+    onSource();
     setNotice("");
   }
   function showMatch(term: string, at?: number) {
@@ -95,26 +99,6 @@ export function DocumentReader({
   return (
     <section className="document-reader" aria-label="Retained document">
       <div className="document-reader-toolbar">
-        {markdown && (
-          <div role="group" aria-label="Document view">
-            <button
-              type="button"
-              className="button secondary"
-              aria-pressed={!source}
-              onClick={() => setSource(false)}
-            >
-              Read document
-            </button>
-            <button
-              type="button"
-              className="button secondary"
-              aria-pressed={source}
-              onClick={() => setSource(true)}
-            >
-              Exact source
-            </button>
-          </div>
-        )}
         {projectQuery.trim() && (
           <button
             type="button"
@@ -147,22 +131,6 @@ export function DocumentReader({
             </button>
           </>
         )}
-        <button
-          type="button"
-          className="text-link"
-          onClick={() => {
-            const url = URL.createObjectURL(
-              new Blob([text], { type: "text/plain;charset=utf-8" }),
-            );
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = path.split("/").at(-1)!;
-            link.click();
-            URL.revokeObjectURL(url);
-          }}
-        >
-          Download original
-        </button>
       </div>
       {notice && <p role="status">{notice}</p>}
       {miss && miss === query && (source || localQuery === undefined) && (
@@ -272,8 +240,8 @@ export function DocumentReader({
           {preview.length < text.length && (
             <p className="notice">
               Reading preview shows the first {preview.length.toLocaleString()}{" "}
-              of {text.length.toLocaleString()} characters. Exact source pages
-              and the download contain the complete document.
+              of {text.length.toLocaleString()} characters. Its source and the
+              download contain the complete document.
             </p>
           )}
           <article ref={reader} className="document-prose">
@@ -393,7 +361,7 @@ interface Children {
 const prose: Components = {
   img: ({ alt }) => (
     <span className="document-image-note">
-      [Image: {alt || "no description"}; remote content is not loaded]
+      Picture {alt ? `“${alt}”` : "without a description"} is not kept here.
     </span>
   ),
   a: ({ href, children }) => <ProseLink href={href}>{children}</ProseLink>,
@@ -434,5 +402,5 @@ function showFragment(reader: HTMLElement | null, fragment: string): string {
       return "";
     }
   }
-  return `Section “${fragment}” is not in the reading preview. Use Exact source to find it.`;
+  return `Section “${fragment}” is not in the reading preview. Look for it in its source, under More.`;
 }

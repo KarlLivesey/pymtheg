@@ -37,6 +37,12 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 960 },
   });
+  // Someone else has the document open.
+  const reading = await browser.newPage();
+  reading.setDefaultTimeout(0);
+  await reading.goto(app.url + "&view=documents&doc=docs/design.md");
+  const text = reading.getByRole("region", { name: "Retained document" });
+  await expect(text).toContainText("Original retained text.");
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await openSetup(page);
@@ -89,6 +95,16 @@ try {
     ).text,
     "# Design\nOriginal retained text.",
   );
+  await expect(
+    reading.getByRole("heading", { name: "“Design” is gone" }),
+  ).toBeVisible();
+  await reading.getByRole("button", { name: "Show it as it was" }).click();
+  await expect(text).toContainText("Original retained text.");
+  // Nothing is planned from what an earlier version says.
+  await reading.getByRole("button", { name: "More for this document" }).click();
+  await expect(
+    reading.getByRole("menuitem", { name: /^Plan records from it/ }),
+  ).toContainText("Go back to the current version first");
   console.log(
     "Studio previews the last document removal explicitly, applies it on request and preserves its prior revision.",
   );

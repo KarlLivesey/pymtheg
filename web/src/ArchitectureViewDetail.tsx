@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 import type { OpenCode } from "./CodeLinkActions";
-import { useEffect, type ComponentProps } from "react";
+import { useEffect, type ComponentProps, type ReactNode } from "react";
 import { proposeContractChange } from "../../src/architecture/planning";
 import {
   type ArchitectureEntity,
   type ArchitectureIndex,
   type PlanItem,
 } from "../../src/architecture/schema";
-import { CatalogueCompare } from "./CatalogueCompare";
-import { DocumentReader } from "./DocumentReader";
-import { PlanFromDocument } from "./PlanFromDocument";
+import { OpenDocument } from "./documents/OpenDocument";
 import { Inspector } from "./plan/Inspector";
 import { RecordIssues, useRecordIssues } from "./plan/RecordIssues";
 import { lookupEntity } from "./useEntityLookup";
@@ -39,6 +37,7 @@ export function ArchitectureViewDetail({
   view,
   detail,
   openedDocument,
+  gone,
   reading,
   documentQuery,
   byId,
@@ -53,7 +52,7 @@ export function ArchitectureViewDetail({
   planBlocked,
   offers,
   past,
-  editBlocked,
+  editWaits,
   startPlanning,
   editDocument,
   onRecordRemoved,
@@ -69,6 +68,8 @@ export function ArchitectureViewDetail({
   view: string;
   detail: Detail | null;
   openedDocument: OpenedDocument | null;
+  /** Said in the place of a document that is no longer there. */
+  gone: ReactNode;
   /** It is being read again, or another in its place. */
   reading: boolean;
   documentQuery: string;
@@ -90,7 +91,8 @@ export function ArchitectureViewDetail({
   /** An earlier version of the plan is open. */
   past: boolean;
   /** Whether another edit or draft recovery prevents document editing. */
-  editBlocked: boolean;
+  /** Why no document can be edited now. */
+  editWaits: string | undefined;
   /** A planning record was deleted (in a new revision). */
   onRecordRemoved: (id: string) => void;
   isYours: ComponentProps<typeof Inspector>["isYours"];
@@ -420,53 +422,28 @@ export function ArchitectureViewDetail({
           </button>
         </>
       ) : openedDocument ? (
-        <>
-          <h2>{openedDocument.path}</h2>
-          {openedDocument.path.startsWith(".pymtheg") ? (
-            <p>
-              Managed by Pymtheg. Inspect or download this metadata; use
-              planning and import controls to change the workspace.
-            </p>
-          ) : (
-            <>
-              <button
-                className="button secondary"
-                disabled={editBlocked || stale}
-                onClick={() =>
-                  editDocument(
-                    openedDocument.path,
-                    openedDocument.text,
-                    "Update " + openedDocument.path,
-                    false,
-                  )
-                }
-              >
-                Edit stored copy
-              </button>
-              <PlanFromDocument
-                key={"plan" + openedDocument.path}
-                path={openedDocument.path}
-                revision={openedDocument.revision}
-              />
-            </>
-          )}
-          <CatalogueCompare
-            key={"compare" + openedDocument.since + openedDocument.path}
-            revision={index.id}
-            path={openedDocument.path}
-          />
-          <DocumentReader
-            key={openedDocument.since + openedDocument.path}
-            path={openedDocument.path}
-            text={openedDocument.text}
-            query={documentQuery}
-            fragment={openedDocument.fragment ?? ""}
-            paths={new Set(index.documents.map((d) => d.path))}
-            onOpen={(path, fragment) => void openDocument(path, fragment)}
-          />
-        </>
+        <OpenDocument
+          key={openedDocument.path}
+          document={openedDocument}
+          query={documentQuery}
+          paths={new Set(index.documents.map((d) => d.path))}
+          newest={index.id}
+          editWaits={
+            editWaits ?? (stale ? "Wait until it is read again." : undefined)
+          }
+          past={past}
+          onEdit={() =>
+            editDocument(
+              openedDocument.path,
+              openedDocument.text,
+              "Update " + openedDocument.path,
+              false,
+            )
+          }
+          onOpen={(path, fragment) => void openDocument(path, fragment)}
+        />
       ) : (
-        <p className="empty-state">Select a document to see it here.</p>
+        gone
       )}
     </div>
   );

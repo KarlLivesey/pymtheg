@@ -64,6 +64,8 @@ import type { QuestionsWaiting } from "./questions/useQuestionsWaiting";
 import { QuestionsView } from "./questions/QuestionsView";
 import { Slot } from "./Slots";
 import { StudioAway } from "./StudioAway";
+import { GoneDocument, type Gone } from "./documents/GoneDocument";
+import { titleOf } from "./documents/documents-of";
 
 /**
  * The architecture workspace. This component owns the edit, filter and view
@@ -192,6 +194,7 @@ export function ArchitectureView({
     setImpactCount,
     load,
     loadAndInspect,
+    loadDocument,
     refreshLatest,
     inspect,
     openDocument,
@@ -256,7 +259,19 @@ export function ArchitectureView({
     setError,
   );
   const designDocumentCount = summary?.designDocumentCount ?? 0;
+  /** The document that was open and is no longer there. */
+  const [gone, setGone] = useState<Gone>();
+  if (
+    gone &&
+    (openedDocument ||
+      detail ||
+      // It is there again.
+      (index?.id === activeRevision &&
+        index.documents.some(({ path }) => path === gone.path)))
+  )
+    setGone(undefined);
   function closeSelection() {
+    setGone(undefined);
     cancelSelection();
     // A refresh may still be checking whether to reopen this record.
     reloads.current++;
@@ -457,6 +472,17 @@ export function ArchitectureView({
           if (kept) return inspect(again.id, at, again.label, again !== target);
         }
         if (target) cancelSelection();
+        // Whoever has closed it meanwhile is not told that it is gone.
+        else if (again?.kind === "document")
+          setGone({
+            path: again.path,
+            title: titleOf(
+              openedDocument?.path === again.path
+                ? openedDocument
+                : { path: again.path, text: "" },
+            ),
+            revision: again.revision,
+          });
         closeOpened();
       })
       .catch(failed)
@@ -638,7 +664,7 @@ export function ArchitectureView({
         at !== index
       )
         await openDocument(to.doc, to.at, at);
-    } else if (detail || openedDocument || opening) {
+    } else if (detail || openedDocument || opening || gone) {
       returning.current = true;
       closeSelection();
     }
@@ -1223,7 +1249,10 @@ export function ArchitectureView({
           ) : (
             <Browser
               shared={{
-                selected: detail?.entity.id ?? openedDocument?.path,
+                selected:
+                  detail?.entity.id ??
+                  openedDocument?.path ??
+                  (view === "documents" ? gone?.path : undefined),
                 wentBack: () => {
                   const back = returning.current;
                   returning.current = false;
@@ -1302,6 +1331,19 @@ export function ArchitectureView({
                   view={view}
                   detail={detail}
                   openedDocument={openedDocument}
+                  gone={
+                    gone && (
+                      <GoneDocument
+                        gone={gone}
+                        onShow={() =>
+                          void loadDocument(gone.path, gone.revision).catch(
+                            failed,
+                          )
+                        }
+                        onList={closeSelection}
+                      />
+                    )
+                  }
                   reading={!!renewing || (!!opening && !opening.error)}
                   documentQuery={view === "documents" ? query : ""}
                   byId={byId}
@@ -1314,7 +1356,13 @@ export function ArchitectureView({
                   onOpenCode={onOpenCode}
                   planningChanges={planningChange.count}
                   planBlocked={planBlocked}
-                  editBlocked={planBlocked || naming}
+                  editWaits={
+                    draft.restored
+                      ? "Restore or discard the recovered draft first."
+                      : planBlocked || naming
+                        ? "Finish or close what is open first."
+                        : undefined
+                  }
                   startPlanning={startPlanning}
                   editDocument={editDocument}
                   isYours={isYours}

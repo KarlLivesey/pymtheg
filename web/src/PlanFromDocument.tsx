@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import type { DocumentRecords } from "../../src/architecture/plan-from-document";
 import { api, readUntilAnswered } from "./api";
-import { SaveButton } from "./SaveButton";
 
 type Outcome =
   | { phase: "idle" }
@@ -30,13 +29,7 @@ function keepOutcome(path: string, outcome: Outcome) {
  * a newer overview's): a document changed since is refused, as an edit
  * begun from it would be.
  */
-export function PlanFromDocument({
-  path,
-  revision,
-}: {
-  path: string;
-  revision: string;
-}) {
+export function usePlanFromDocument(path: string, revision: string) {
   const [state, setLocal] = useState<Outcome>(
     () => outcomes.get(path) ?? { phase: "idle" },
   );
@@ -92,34 +85,31 @@ export function PlanFromDocument({
         });
     }
   };
-  return (
-    <div className="plan-from-document">
-      <SaveButton
-        type="button"
-        disabled={state.phase === "busy" || !open}
-        onClick={() => void plan()}
-      >
-        Plan records from this document
-      </SaveButton>
-      {open === false && (
-        <p className="hint">Start a plan version to plan records into it.</p>
-      )}
-      {state.phase === "done" && (
-        <div role="status" className="plan-from-document-report">
-          <p>{reportLine(state.report)}</p>
-          {state.report?.privateText && (
-            <p className="warning">Warning: {state.report.privateText}</p>
-          )}
-        </div>
-      )}
-      {state.phase === "failed" && (
-        <p role="alert" className="error">
-          {state.message}
-        </p>
+  return {
+    state,
+    /** Whether a version is open to plan into; null until that is read. */
+    isOpen: open,
+    plan: () => void plan(),
+  };
+}
+
+/** What becomes of it, below the document's name. */
+export const PlannedFrom = ({ state }: { state: Outcome }) => (
+  <>
+    <div role="status" className="plan-from-document-report">
+      {state.phase === "busy" && <p>Planning records from it…</p>}
+      {state.phase === "done" && <p>{reportLine(state.report)}</p>}
+      {state.phase === "done" && state.report?.privateText && (
+        <p className="warning">Warning: {state.report.privateText}</p>
       )}
     </div>
-  );
-}
+    {state.phase === "failed" && (
+      <p role="alert" className="error">
+        {state.message}
+      </p>
+    )}
+  </>
+);
 
 /** What planning the document did, in one line. */
 function reportLine(report: DocumentRecords | undefined): string {

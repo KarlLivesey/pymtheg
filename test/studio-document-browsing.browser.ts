@@ -199,7 +199,7 @@ try {
     page.getByRole("region", { name: "Retained document", exact: true }),
   ).toContainText("pymtheg.sources/v1");
   await expect(
-    page.getByRole("button", { name: "Edit stored copy", exact: true }),
+    page.getByRole("button", { name: "Edit", exact: true }),
   ).toHaveCount(0);
   await expect(
     page.getByText("Managed by Pymtheg", { exact: false }),

@@ -61,3 +61,7 @@ export function documentsNamed(
     ),
   ];
 }
+
+/** The title of one that is open: its first heading, or its file name. */
+export const titleOf = ({ path, text }: { path: string; text: string }) =>
+  /^#{1,6}\s+(.+?)\s*#*$/m.exec(text)?.[1] ?? path.split("/").at(-1)!;

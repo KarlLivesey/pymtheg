@@ -296,17 +296,24 @@ export function useArchitectureOverview({
     clearOverviewView();
     return readOverview(request, revision, loadFolder);
   }
-  /** Opens a record of a plan of which nothing was read yet. A newer reading can
+  /** Opens something of a plan that was not read yet. A newer reading can
    * take the place of this one at any time: it finds what is to be opened, and
    * opens it (`refreshLatest`), or lets go of it where it fails. */
-  async function loadAndInspect(id: string) {
-    const reading = load();
-    const target = { kind: "record", id, label: id, revision: "" } as const;
+  function loadAndInspect(id: string) {
+    return loadAndOpen({ kind: "record", id, label: id, revision: "" });
+  }
+  /** Shows an earlier version of the plan with this document of it open. */
+  function loadDocument(path: string, revision: string) {
+    return loadAndOpen({ kind: "document", path, fragment: "", revision });
+  }
+  async function loadAndOpen(target: SelectionTarget) {
+    const reading = load(target.revision || undefined);
     underWay.current = target;
     try {
       const { index } = await reading;
       // Someone has gone on, or another reading has opened it.
-      if (underWay.current === target) await inspect(id, index);
+      if (underWay.current === target && index)
+        await openSelection({ ...target, revision: index.id });
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
       if (underWay.current === target) underWay.current = null;
@@ -549,6 +556,7 @@ export function useArchitectureOverview({
     setImpactCount,
     load,
     loadAndInspect,
+    loadDocument,
     refreshLatest,
     inspect,
     openDocument,
