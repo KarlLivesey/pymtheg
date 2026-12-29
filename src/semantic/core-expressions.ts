@@ -98,7 +98,8 @@ export function invocation(
   ctx.ir.info.set(nodeKey(span), {
     type: resolve(ctx, d.result, d),
     target: d.id,
-    local: null,
+    // What it is made on, where that is no type.
+    local: method ? name.slice(0, name.indexOf(".")) : null,
   });
   if (args.length !== d.params.length)
     add(

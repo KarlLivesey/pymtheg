@@ -5,7 +5,6 @@ import {
   blocks,
   nodeKey,
   type Arg,
-  type Decl,
   type Expr,
 } from "../language/ast.js";
 import { safeToSuggestHoist } from "../shared/judgements.js";
@@ -21,15 +20,14 @@ const inWords = (args: readonly Arg[]) =>
         ? { integer: String(value) }
         : value,
   );
-/** What a call is given: first, what it is made on (`a` of `a.read()`), where
- * that is not the type that has the operation. */
-function given(stmt: Extract<Stmt, { kind: "invoke" }>, target?: Decl): Arg[] {
-  const { name, span, args } = stmt,
-    on = name.slice(0, Math.max(0, name.lastIndexOf(".")));
-  return on && name !== target?.name
-    ? [{ mode: "value", expr: { kind: "name", name: on, span } }, ...args]
-    : args;
-}
+/** What a call is given: first, what it is made on (`a` of `a.read()`). */
+const given = (
+  { span, args }: Extract<Stmt, { kind: "invoke" }>,
+  on: string | null,
+): Arg[] =>
+  on === null
+    ? args
+    : [{ mode: "value", expr: { kind: "name", name: on, span } }, ...args];
 export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
   const results: AnalysisResult[] = [];
   let effectVisits = 0;
@@ -45,11 +43,11 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
     function walk(body: Stmt[], loopVars: Set<string>, loop = false): void {
       for (const s of body) {
         if (s.kind === "invoke") {
-          const target = ir.info.get(nodeKey(s.span))?.target;
+          const { target, local } = ir.info.get(nodeKey(s.span)) ?? {};
           if (target)
             entries.push({
               stmt: s,
-              args: given(s, ir.symbols.get(target)),
+              args: given(s, local ?? null),
               target,
               loopVars: new Set(loopVars),
               loop,

@@ -198,8 +198,7 @@ function notRead(
   return {
     title: capital(stoppedBy(missing, message)),
     why: `${linesFrom(from, to)} cannot be read, and ${wasNot} checked. Nothing else in this file counts as proven until this is put right.`,
-    nextStep:
-      "Put this right first. “Add a block” gives a shape to begin with.",
+    nextStep: "Put this right first.",
   };
 }
 

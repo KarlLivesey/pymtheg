@@ -268,7 +268,10 @@ export function AnalysisPane({
     const all = shown?.diagnostics.filter(
         ({ severity }) => (severity === "error") === (what === "error"),
       ),
-      path = absolutePath(project?.root, file);
+      // The head tells of one file that cannot be read: to that it leads.
+      path =
+        (what === "error" && stands?.unread?.file) ||
+        absolutePath(project?.root, file);
     const isUnread = (one: Finding) => one.about?.kind === "not-read";
     return all?.toSorted(
       (a, b) =>

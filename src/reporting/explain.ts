@@ -159,7 +159,7 @@ export function findingPresenter(
     if (finding.code === "P002")
       help = {
         ...help,
-        nextStep: `${finding.message.replace(/\.$/, "")}. Correct this location first; use “Add a block” for a valid starting shape.`,
+        nextStep: `${finding.message.replace(/\.$/, "")}. Correct this location first.`,
       };
     if (
       finding.code === "R002" &&

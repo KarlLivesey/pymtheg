@@ -177,6 +177,13 @@ const saidOf = [
     "Source.read is asked for in a loop",
     "The check does not know whether its answers can differ.",
   ],
+  // A variable that is called as its type is.
+  [
+    "W001",
+    "interface reader { op read() -> Nat stable; } flow main(readers: List<reader>) -> Unit { for reader in readers { call reader.read() as x; } }",
+    "reader.read is asked for in a loop",
+    "The check does not know whether its answers can differ.",
+  ],
   [
     "W001",
     `${source} flow main(a: Source, b: Source) -> Nat { let mut s = a; call s.read() as x; s = b; call s.read() as y; return x + y; }`,
@@ -368,6 +375,19 @@ test("a text that cannot be read costs the part the mistake is in, and nothing e
     assert.ok(report.results.length);
     assert.ok(report.results.every((r) => r.outcome !== "established"));
   }
+  // Two parts with a sound one between: neither is said to be checked.
+  const { report } = analyseFile("first.pym", () => {}, {
+    buffers: {
+      [resolve("first.pym")]:
+        before + open + loop + "}\n" + last + open + loop + "}\n",
+    },
+  });
+  assert.equal(
+    standingWords(standing(report))
+      .found.map((one) => one.map((p) => p.text).join(""))
+      .join(". "),
+    "Two parts of the file cannot be read, and were not checked. The first is lines 6 to 8: a { is missing before for, in line 7. The rest was checked, but nothing in it counts as proven until this is put right",
+  );
 });
 test("budget guidance does not present a conservative work bound as measured runtime", () =>
   fixture(

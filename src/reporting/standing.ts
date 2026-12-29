@@ -10,6 +10,8 @@ import { uncheckedMachines } from "./status.js";
 export interface Unread {
   /** Whole, as the run read it. */
   file: string;
+  /** How many parts of it, of which this is the first. */
+  parts: number;
   from: number;
   to: number;
   at: number;
@@ -69,22 +71,21 @@ export const isUnproven = (result: AnalysisResult) =>
   !isBroken(result) &&
   !isSettled(result);
 
-/** Parts that follow each other are one, told by what is first. */
+/** Of the first file that has any: how many parts there are, those that follow
+ * each other being one, and the first of them. */
 function unreadOf(diagnostics: Report["diagnostics"]): Unread | undefined {
-  let first: Unread | undefined;
+  let first: Unread | undefined,
+    end = 0;
   for (const { about, span, message } of diagnostics) {
     if (about?.kind !== "not-read") continue;
     const { from, to, at, missing } = about;
-    if (!first)
-      first = {
-        file: span.file,
-        from,
-        to,
-        at,
-        why: stoppedBy(missing, message),
-      };
-    else if (first.file === span.file && from <= first.to + 1)
-      first.to = Math.max(first.to, to);
+    if (!first) {
+      const why = stoppedBy(missing, message);
+      first = { file: span.file, parts: 1, from, to, at, why };
+    } else if (first.file !== span.file) continue;
+    else if (from > end + 1) first.parts++;
+    else if (first.parts === 1) first.to = Math.max(end, to);
+    end = Math.max(end, to);
   }
   return first;
 }
@@ -174,35 +175,41 @@ export type When = "now" | "before-edit" | "in-short";
 
 /** What the reader could not read, instead of all that follows from it. */
 function unreadWords(
-  { from, to, at, why }: Unread,
+  { parts, from, to, at, why }: Unread,
   when: When,
   elsewhere: string | undefined,
 ): Sentence[] {
-  const lines = `${linesFrom(from, to)}${elsewhere ? ` of ${elsewhere}` : ""}`,
+  const lines = linesFrom(from, to),
     lower = lines.charAt(0).toLowerCase() + lines.slice(1);
+  const several = parts > 1 && few(parts, "part", "parts");
+  const what = several
+    ? `${several} of ${elsewhere ?? "the file"}`
+    : `${lower}${elsewhere ? ` of ${elsewhere}` : ""}`;
   if (when === "in-short")
-    return [[{ text: `${lower} cannot be read`, to: "fault", look: "fault" }]];
+    return [[{ text: `${what} cannot be read`, to: "fault", look: "fault" }]];
   const isBefore = when === "before-edit";
+  const lost: Sentence = [
+    {
+      text: isBefore
+        ? `Before your last edit ${what} could not be read`
+        : `${capital(what)} cannot be read`,
+      look: "fault",
+    },
+    {
+      text: `, and ${!several && from === to ? "was" : "were"} not checked${several ? "" : ": "}`,
+    },
+  ];
+  const reason: Piece = { text: `${why}, in line ${at}`, to: "fault" };
+  const rest: Sentence = [
+    {
+      text: `The rest${several ? "" : " of the file"} was checked, but nothing in it counts as proven until this is put right`,
+    },
+  ];
   return [
-    [
-      {
-        text: isBefore
-          ? `Before your last edit ${lower} could not be read`
-          : `${lines} cannot be read`,
-        look: "fault",
-      },
-      { text: `, and ${from === to ? "was" : "were"} not checked: ` },
-      { text: `${why}, in line ${at}`, to: "fault" },
-    ],
-    ...(isBefore
-      ? []
-      : [
-          [
-            {
-              text: "The rest of the file was checked, but nothing in it counts as proven until this is put right",
-            },
-          ],
-        ]),
+    ...(several
+      ? [lost, [{ text: `The first is ${lower}: ` }, reason]]
+      : [[...lost, reason]]),
+    ...(isBefore ? [] : [rest]),
   ];
 }
 
