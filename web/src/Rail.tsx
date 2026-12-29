@@ -9,6 +9,7 @@ import { places, writeAddress, type Place } from "./address";
 import { keepPreference, savedPreference } from "./preferences";
 import { IconButton } from "./ui/IconButton";
 import { Menu } from "./ui/Menu";
+import { RunSign, type RunSaid } from "./RunMark";
 import { WaitsCount } from "./ui/WaitsCount";
 import { placeKeys } from "./useStudioKeys";
 import "./rail.css";
@@ -59,6 +60,7 @@ export function Rail({
   title,
   current,
   waits,
+  run,
   inert,
   onGo,
   foot,
@@ -69,6 +71,8 @@ export function Rail({
   current: Place;
   /** How many questions wait for whoever is here. */
   waits: number;
+  /** A check whose words have no place in the header of a phone. */
+  run: RunSaid | undefined;
   inert: boolean;
   onGo: (place: Place) => void;
   foot: readonly {
@@ -112,13 +116,20 @@ export function Rail({
                 ? waits === 1
                   ? "1 waits for you"
                   : `${waits} wait for you`
-                : undefined
+                : place === "designs"
+                  ? run?.whole
+                  : undefined
             }
             onClick={(event) => follow(event, () => onGo(place))}
           >
             {signs[place]}
             <span className="rail-name">{placeNames[place]}</span>
             {place === "home" && <WaitsCount waits={waits} />}
+            {place === "designs" && run && (
+              <span className="rail-run">
+                <RunSign tone={run.mark.tone} />
+              </span>
+            )}
           </a>
         ))}
       </div>

@@ -11,6 +11,7 @@ import {
   draftBlocked,
   draftPending,
   finishCommittedDraft,
+  flushDraft,
   persistDraft,
   type DraftWriter,
 } from "../../src/architecture/draft-writer";
@@ -110,20 +111,34 @@ export function useArchitectureDraft() {
     if (writer.current && (value || writer.current.value))
       persistDraft(writer.current, value);
   }
+  /** Keeps again what was thrown away, as it was. */
+  async function bringBack(value: ArchitectureDraft) {
+    if (!writer.current || writer.current.value)
+      throw Error("Something else is being written now.");
+    persistDraft(writer.current, value);
+    setRestored(value);
+    await flushDraft(writer.current);
+    if (writer.current.failure) throw writer.current.failure;
+  }
+  /** Offers it no more: it, and nothing that was kept since. */
+  const letGo = (cleared: ArchitectureDraft | null) =>
+    setRestored((now) => (now === cleared ? null : now));
   async function clear() {
     if (!writer.current) throw Error("Draft recovery is not ready");
+    const cleared = writer.current.value;
     await clearDraft(writer.current);
-    setRestored(null);
+    letGo(cleared);
   }
   async function afterCommit() {
     if (!writer.current)
       return "The design was saved. Recovery is not ready; reload to review saved drafts.";
+    const cleared = writer.current.value;
     const warning = await finishCommittedDraft(writer.current, () => {
       setReady(false);
       setRestored(null);
       setRefreshVersion((n) => n + 1);
     });
-    if (!warning) setRestored(null);
+    if (!warning) letGo(cleared);
     return warning;
   }
   /** Moves the draft another tab left into this tab, offered as this tab's
@@ -176,11 +191,11 @@ export function useArchitectureDraft() {
     restored,
     elsewhere: tab ? elsewhere : null,
     takeOver,
-    leaveElsewhere: () => setElsewhere(null),
     status,
     error,
     persist,
     clear,
+    bringBack,
     afterCommit,
     download,
     dismiss: () => setRestored(null),

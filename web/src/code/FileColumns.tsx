@@ -79,6 +79,7 @@ export function FileColumns({
       title={file.path.slice(file.path.lastIndexOf("/") + 1)}
       said={inIt(file) + (ties && !ties.early ? `, ${usedFrom(ties)}` : "")}
       label="In this file"
+      alone="No other file is known to use it, or to be used by it."
       elsewhere={elsewhere}
       read={read}
       isEarly={!!ties?.early}

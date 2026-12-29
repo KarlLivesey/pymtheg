@@ -16,7 +16,9 @@ import { QuestionDetail } from "./QuestionDetail";
 import { QuestionList } from "./QuestionList";
 import { asYou, useYourName } from "./your-name";
 import "./questions.css";
+import { Slot } from "../Slots";
 import { StudioAway, WhileUnread } from "../StudioAway";
+import { usePhone } from "../useCompactArchitecture";
 
 const pageSize = 20;
 
@@ -54,6 +56,7 @@ export function QuestionsView({
     selected,
   );
   const isAway = !!useContext(StudioAway);
+  const phone = usePhone();
   const isEmpty = list.value?.items.length === 0;
   if (isEmpty && !selected)
     return (
@@ -63,13 +66,26 @@ export function QuestionsView({
       </Empty>
     );
   if (isAway && !list.value && !one.value) return <WhileUnread />;
+  const waits = list.value?.waitsForYou;
   return (
     <div className="questions" data-open={selected ? "" : undefined}>
+      {phone && !selected && (
+        <Slot name="views">
+          <p className="tools-said">
+            {waits === undefined
+              ? ""
+              : waits
+                ? `${waits} ${waits === 1 ? "waits" : "wait"} for you`
+                : "Nothing waits for you"}
+          </p>
+        </Slot>
+      )}
       <div className="questions-list">
         {list.value ? (
           <QuestionList
             list={list.value}
             selected={selected}
+            isSaidAbove={phone}
             onSelect={onSelect}
             onMore={() => setLimit((n) => n + pageSize)}
           />

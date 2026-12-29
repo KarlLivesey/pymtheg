@@ -86,7 +86,7 @@ try {
     edit = detail.getByRole("button", { name: "Edit planning record" }),
     save = form.getByRole("button", { name: "Save planning record" }),
     title = form.getByLabel("Short title"),
-    restore = page.getByRole("button", { name: "Restore architecture draft" });
+    restore = page.getByRole("button", { name: "Go on with it" });
   await page.locator(".plan-row").filter({ hasText: "Another title" }).click();
   await expect(detail).toContainText("is there more than once");
   await expect(edit).toBeVisible();

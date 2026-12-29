@@ -235,6 +235,7 @@
 }
 /* The four views of a run, and the others in a menu that no row clips. */
 .analysis-views {
+  container: views / inline-size;
   display: flex;
   flex-shrink: 0;
   border-bottom: 1px solid var(--line);
@@ -253,6 +254,11 @@
     inset-inline: var(--space-1);
   }
   .analysis-views .tab-count:not(.danger, .look) {
+    display: none;
+  }
+}
+@container views (max-width: 360px) {
+  .views-word {
     display: none;
   }
 }
@@ -881,7 +887,10 @@
     min-height: 40px;
   }
 }
-/* A phone has room for the faults; the rest is in Actions. */
+/* A phone has room for the faults; the rest is in More. */
+.tools[data-short] .check-design kbd {
+  display: none;
+}
 @media (max-width: 700px) {
   .check-design kbd,
   .line-wide {

@@ -13,6 +13,7 @@ import { architectureHead } from "../dist/architecture/access.js";
 import * as edits from "../dist/architecture/edits.js";
 import { architectureDocument } from "../dist/architecture/store-document.js";
 import * as imports from "../dist/architecture/imports.js";
+import { openMap } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-document-browsing-"));
 let app, browser;
@@ -91,7 +92,7 @@ try {
   await page.getByLabel("Search architecture").fill("notes");
   await expect(rows.locator("strong").first()).toHaveText("Notes");
   await page.getByRole("button", { name: "Clear filters" }).click();
-  const counts = page.getByText("Design counts and imported sections");
+  const counts = page.getByText("Counts and imported sections");
   await counts.click();
   // Imported sections are links; "Add planning record" is in the plan: here no
   // action stands out.
@@ -299,6 +300,18 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText(
     "at some length",
   );
+  // Where the list has gone, its filter has too, and one way leads back: to
+  // the list, also when one has been on the map before.
+  await openMap(page);
+  await expect(page.locator(".map-view")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox", { name: "Search everything" }).fill("long");
+  await page.getByRole("option").filter({ hasText: "long.md" }).first().click();
+  await expect(page.locator(".document-reader")).toBeVisible();
+  await expect(page.locator(".tools")).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Back to/ })).toHaveText([
+    "← Documents",
+  ]);
   // And to the record, which does not lie over the way there.
   await page.evaluate(
     ([rev, id]) => {

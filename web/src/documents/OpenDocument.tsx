@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // One document, open: where it lies, what can be done with it, and its text.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { CatalogueCompare } from "../CatalogueCompare";
 import { DocumentReader } from "../DocumentReader";
 import { markdownDocument } from "../TextGist";
@@ -18,6 +18,7 @@ export function OpenDocument({
   paths,
   titles,
   newest,
+  kept,
   editWaits,
   past,
   changes,
@@ -30,6 +31,8 @@ export function OpenDocument({
   titles: Titles | null;
   /** The revision that is shown. */
   newest: string;
+  /** What was written on it and is not saved. */
+  kept: ReactNode;
   /** Why it cannot be edited now. */
   editWaits: string | undefined;
   /** An earlier version of the plan is shown: nothing is planned from it. */
@@ -101,6 +104,7 @@ export function OpenDocument({
           ]}
         />
       </div>
+      {kept}
       <PlannedFrom state={planning.state} />
       {(isSource || isNameless) && (
         <h2 className="document-name">{path.split("/").at(-1)}</h2>

@@ -1,55 +1,25 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable, browserType, resize } from "./browser-launch.ts";
-import {
-  chromium,
-  firefox,
-  webkit,
-  expect as baseExpect,
-} from "@playwright/test";
-import type { ProjectView } from "../dist/studio/protocol.js";
-import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { interceptFirst } from "./browser-intercept.ts";
-import { addAndGoOn, connectWith } from "./browser-new-record.ts";
+// The two head rows of Designs, and the room they leave for the text, from
+// 320 to 1440 px. Those of Plan: studio-header-plan.
+import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
-import { startStudio } from "../dist/studio/server.js";
-import { browserEvidence } from "./browser-evidence.ts";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { ProjectView } from "../dist/studio/protocol.js";
+import {
+  engine,
+  linesOf,
+  longFile,
+  openHeader,
+  widths,
+} from "./browser-header.ts";
+import { interceptFirst } from "./browser-intercept.ts";
+import { resize } from "./browser-launch.ts";
 import { openView, showSide } from "./studio-places.ts";
-const engine = process.env.PYM_BROWSER_ENGINE ?? "chromium",
-  engines = { chromium, firefox, webkit },
-  expect = baseExpect.configure({ timeout: 0 });
-assert.ok(Object.hasOwn(engines, engine));
-const root = await mkdtemp(join(tmpdir(), "pym-header-"));
-let app, browser;
+const expect = baseExpect.configure({ timeout: 0 }),
+  { root, app, browser, page, close } = await openHeader(),
+  lines = linesOf(page);
 try {
-  await writeFile(
-    join(root, "design.pym"),
-    "flow main() -> Bool { return true; }",
-  );
-  // A long file and flow name, for the toolbar's narrow-width check below.
-  const longFile =
-    "ReconcileUnknownPaymentsBeforeAnotherCaptureAttemptAndRefund.pym";
-  await writeFile(
-    join(root, longFile),
-    "flow reconcileUnknownPaymentsBeforeAnotherCaptureAttempt() -> Bool { return true; }",
-  );
-  app = await startStudio({
-    path: join(root, "design.pym"),
-    ...(process.env.PYM_LAYOUT_BASELINE
-      ? { assets: process.env.PYM_LAYOUT_BASELINE }
-      : {}),
-  });
-  browser = await browserType(engine).launch({
-    headless: true,
-    executablePath:
-      process.env.PYM_BROWSER_EXECUTABLE ?? browserExecutable(engine),
-  });
-  const context = await browser.newContext({
-      viewport: { width: 1440, height: 1000 },
-    }),
-    page = await context.newPage();
-  page.setDefaultTimeout(0);
   /** Between the caret's row and what stands lowest over or under it. */
   const roomBelowCaret = () => {
     const top = (what: string) =>
@@ -277,125 +247,8 @@ try {
       assert.ok(hit, `Analysis occluded at ${width}x${height}`);
     }
   }
+  // Gone away and come back to.
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page
-    .getByRole("button", { name: /^(New record|Write the first record)$/ })
-    .click();
-  // No control of the two rows lies under another: a press on its middle or
-  // either quarter reaches it.
-  const covered = () =>
-    page
-      .locator(".where button, .tools :is(button, select, input)")
-      .evaluateAll((controls) =>
-        controls.flatMap((control) => {
-          const r = control.getBoundingClientRect();
-          return [0.25, 0.5, 0.75].flatMap((part) => {
-            const hit = document.elementFromPoint(
-              r.left + r.width * part,
-              r.top + r.height / 2,
-            );
-            const own =
-              r.width < 2 ||
-              control.contains(hit) ||
-              hit?.closest("label")?.contains(control);
-            return own
-              ? []
-              : [`${control.textContent || control.ariaLabel} at ${part}`];
-          });
-        }),
-      );
-  const widths = Array.from({ length: 57 }, (_, i) => 320 + i * 20);
-  /** With records in the plan the tools may take a second line. */
-  const holds = async (width: number, hasRecords = false) => {
-    await resize(page, { width, height: 844 });
-    const layout = await page.evaluate(() => {
-      const box = (name: string) =>
-        document.querySelector(name)!.getBoundingClientRect();
-      const where = box(".where"),
-        tools = box(".tools"),
-        within = (row: DOMRect, name: string) =>
-          [
-            ...document.querySelectorAll(
-              `${name} :is(button, select, input, h1)`,
-            ),
-          ]
-            .map((el) => el.getBoundingClientRect())
-            .filter((r) => r.width > 1)
-            .every(
-              (r) =>
-                r.bottom <= row.bottom + 1 &&
-                r.top >= row.top - 1 &&
-                r.right <= innerWidth + 1,
-            );
-      return {
-        whereHolds: within(where, ".where"),
-        toolsHold: within(tools, ".tools"),
-        inOrder: tools.top >= where.bottom - 1,
-        rows: where.height + tools.height,
-        railBottom: box(".rail").bottom,
-        places: [...document.querySelectorAll(".rail-places a")].every((el) => {
-          const r = el.getBoundingClientRect();
-          return r.width >= 24 && r.height >= 24 && r.right <= innerWidth;
-        }),
-        overflow: document.documentElement.scrollWidth > innerWidth,
-      };
-    });
-    const said = JSON.stringify({ width, ...layout });
-    assert.equal(layout.overflow, false, said);
-    assert.ok(layout.whereHolds && layout.toolsHold && layout.inOrder, said);
-    // All five places can be pressed at every width.
-    assert.ok(layout.places, said);
-    if (width > 900 && !hasRecords) assert.ok(layout.rows <= 96, said);
-    if (width <= 700) assert.ok(layout.railBottom <= 844 + 1, said);
-    assert.deepEqual(await covered(), [], said);
-  };
-  for (const width of widths) await holds(width);
-  // The page of a record has room at every width too.
-  await resize(page, { width: 1440, height: 844 });
-  await page.getByRole("button", { name: "Close", exact: true }).click();
-  await (await addAndGoOn(page, "Keep one customer record")).press("Escape");
-  for (const width of widths) await holds(width, true);
-  // It finds parts of designs, long names of files and flows included.
-  const adding = await connectWith(page, "reconcile");
-  await expect(
-    adding.getByRole("group", { name: "Parts of designs" }),
-  ).toContainText(longFile);
-  for (const width of widths) {
-    await resize(page, { width, height: 844 });
-    assert.deepEqual(
-      await adding.evaluate((el) => {
-        const right = el
-          .closest(".architecture-detail")!
-          .getBoundingClientRect().right;
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        return {
-          overflow: document.documentElement.scrollWidth > innerWidth,
-          fits: [...range.getClientRects()].every((r) => r.right <= right + 1),
-        };
-      }),
-      { overflow: false, fits: true },
-      `Parts of designs at ${width}px`,
-    );
-  }
-  await adding.getByRole("button", { name: "Add nothing" }).click();
-  // The list with nothing open: an open record lies over it on a narrow page.
-  await page.evaluate(() => {
-    location.hash = "#view=plan";
-  });
-  await expect(page.locator(".architecture-detail")).toHaveCount(0);
-  for (const view of ["Map", "List"]) {
-    await page.getByRole("button", { name: view, exact: true }).click();
-    for (const width of widths) {
-      await resize(page, { width, height: 844 });
-      assert.deepEqual(await covered(), [], `${view} at ${width}`);
-    }
-  }
-  await resize(page, { width: 390, height: 844 });
-  await page.screenshot({
-    path: browserEvidence("product-audit/header-" + engine + ".png"),
-    fullPage: true,
-  });
   // With a long file name, a long flow entry and a run in progress, the
   // toolbar wraps: every control stays inside the viewport and the source
   // pane keeps room to edit. The run is held: the next run request is
@@ -409,6 +262,33 @@ try {
   await expect(page.locator(".where")).toContainText(longFile);
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(page.locator(".statusbar")).toContainText("completed");
+  // Its head has one menu too, and no line for one button.
+  for (const width of widths) {
+    await resize(page, { width, height: 844 });
+    const tools = await lines(".tools"),
+      all = [...(await lines(".where")), ...tools],
+      said = `A checked design at ${width}: ${JSON.stringify(all)}`;
+    assert.ok(tools.length <= (width > 700 ? 2 : 1), said);
+    assert.ok(
+      tools.every((row) => row.length > 1),
+      said,
+    );
+    assert.equal(
+      all.flat().filter((name) => /^More( ▾)?$/.test(name)).length,
+      1,
+      said,
+    );
+  }
+  // On a phone the results are shorter than their menu: all of it is there.
+  await resize(page, { width: 320, height: 844 });
+  await showSide(page, "Results");
+  await page.getByRole("button", { name: /^All results/ }).click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Compare" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await showSide(page, "Text");
+  await resize(page, { width: 1440, height: 900 });
   // The long file's finished check, as the workspace lists it (with the
   // symbols the entry list is made from).
   const real = await page.evaluate(async (file) => {
@@ -498,7 +378,5 @@ try {
     }),
   );
 } finally {
-  await browser?.close();
-  await app?.close();
-  await rm(root, { recursive: true, force: true });
+  await close();
 }

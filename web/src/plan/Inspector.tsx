@@ -577,7 +577,8 @@ export function Inspector({
                     )
                     .map((word) => ({
                       id: word,
-                      label: `${word === ownStatus ? "✓ " : ""}${shownState(word).word}`,
+                      label: shownState(word).word,
+                      isChosen: word === ownStatus,
                       onSelect: () => {
                         if (word !== ownStatus) keep("status", word, ownStatus);
                       },

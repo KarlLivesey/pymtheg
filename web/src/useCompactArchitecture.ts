@@ -15,5 +15,11 @@ function widthBelow(most: number) {
 export const useCompactArchitecture = widthBelow(1380);
 /** Nothing stands beside a list any more. */
 export const useNarrow = widthBelow(900);
+/** The code's three columns do not fit beside what is chosen. */
+export const useFoldedCode = widthBelow(1100);
 /** One column, the places at the bottom. */
-export const usePhone = widthBelow(700);
+const phoneWidth = 700;
+export const usePhone = widthBelow(phoneWidth);
+/** The same, asked once: for what is done and not drawn. */
+export const isPhone = () =>
+  window.matchMedia(`(max-width: ${phoneWidth}px)`).matches;

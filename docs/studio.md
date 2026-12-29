@@ -92,8 +92,8 @@ shows the others.
    In a narrow window the two take turns: choose **Results**, **Text** or
    **Blocks**. **Go to line** in an open row leads to the text, and the browser's
    Back to where you were. On a phone, press the name of the design for the list
-   of files; those with something to look at are first. **Actions** holds the
-   rest there: the flow or machine and what you can ask of it, what one does with
+   of files; those with something to look at are first. **More**, the last sign
+   of the first line, holds the rest there: the flow or machine and what you can ask of it, what one does with
    the text, and the file. While you type with the keyboard on the screen,
    **Undo**, the next finding, **Check** and **Done** are in the last line, and
    the tools come back with **Done**.
@@ -125,7 +125,7 @@ shows the others.
    through the list.
    Completion is Ctrl/⌘ Space; Format normalises indentation and excess blank
    lines while retaining tokens and comments. Save is Ctrl/⌘ S in either editor.
-4. Structure, Start the code, History and Compare are under **More** at the end
+4. Structure, Start the code, History and Compare are under **All results** at the end
    of the views.
    Look at Work for multiplied calls and assumptions; Structure for declarations,
    lifecycle transitions and reverse dependencies; Evidence for each property's
@@ -374,7 +374,12 @@ each declaration says the records it was built for. Tests and links into
 libraries are one line each, and in a file a link that is not known says on
 which line and why. Choose something in the middle, or go there with ↑ and ↓:
 what goes with it stands out on both sides, and what is known of it is beside
-it. Enter or a double click goes into a folder or file; on a phone a tap does.
+it. Enter or a double click goes into a folder or file.
+In a window up to 1100 px wide the middle stands alone with the two sides
+folded below it, and one click or tap goes into a folder or file.
+The version and how much of it is built are one line, which leads to
+**Versions**. Where code and plan differ, a line above it says so and opens the
+lists.
 **Draw it** shows the same as a graph; with much in it, what you chose with up
 to 24 others, on a phone up to 7. **As a list** goes back.
 When auto-sync is off or unavailable, a line below the graph says that the code

@@ -49,6 +49,7 @@ export function CodeGraphView({
   planningChanges = 0,
   saidRound,
   onOpenRecord,
+  onVersions,
 }: {
   start: GraphStart;
   /** The address the browser asked for last, of any place. */
@@ -62,6 +63,8 @@ export function CodeGraphView({
   saidRound: string;
   /** Opens a planning record (`R1`) in the architecture view. */
   onOpenRecord?: ((item: string) => void) | undefined;
+  /** Goes to the versions of the plan. */
+  onVersions: () => void;
 }) {
   const {
     level,
@@ -387,6 +390,7 @@ export function CodeGraphView({
             : null
         }
         plan={overlay ? plan : null}
+        onVersions={onVersions}
         planItems={(selected && overlay?.byNode.get(selected)?.list) || []}
         planning={{
           isFile: level.type === "file",
@@ -482,6 +486,7 @@ export function CodeGraphView({
           graph={graph}
           ready={!!drawn}
           setLevel={setLevel}
+          isTitled={isList}
         />
       </Slot>
       {statusFailure}

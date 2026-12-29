@@ -3,10 +3,13 @@
 // new revision; one that somebody else changed meanwhile is reviewed first.
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
-import { ArchitectureConflictReview } from "../ArchitectureConflictReview";
 import { HistorySpaceDialog } from "../HistorySpaceDialog";
 import { useSavingWaits } from "../SaveButton";
 import { Button } from "../ui/Button";
+import { focusDocuments } from "./focus-documents";
+import { ChangedByAnother } from "./ChangedByAnother";
+import { useTheirs, type Theirs } from "./useTheirs";
+import { forgetDone, tellDone } from "../ui/undo";
 import "./document-editor.css";
 
 export interface WrittenDocument {
@@ -14,6 +17,11 @@ export interface WrittenDocument {
   text: string;
   /** It is not saved yet, and never goes over one that is. */
   isNew: boolean;
+  /** Which edit this is: each that is begun has its own, and what comes back
+   * for one touches no other. */
+  edit: number;
+  /** Somebody else changed it: both are compared before it can be saved. */
+  isConflict?: boolean;
   /** What it is a change of: a revision, and what stood there. Only the
    * revision is known of a draft that came back. */
   from: { revision: string; path?: string; text?: string };
@@ -28,24 +36,23 @@ export const revisionName = ({ isNew }: WrittenDocument, title: string) =>
 export function DocumentEditor({
   written,
   title,
+  changes,
   onChange,
-  isConflict,
-  onConflict,
   draftStatus,
   busy,
   setBusy,
   setError,
   activeRevision,
   onSaved,
+  onRefused,
   onCancel,
 }: {
   written: WrittenDocument;
   /** What it is called in the list; its revision is named by it. */
   title: string;
+  /** Counts the changes of the plan that are not shown yet; 0 is none. */
+  changes: number;
   onChange: (change: Partial<WrittenDocument>) => void;
-  /** Somebody else changed it: both are reviewed before it can be saved. */
-  isConflict: boolean;
-  onConflict: (isConflict: boolean) => void;
   draftStatus: string;
   busy: boolean;
   setBusy: (busy: boolean) => void;
@@ -53,10 +60,13 @@ export function DocumentEditor({
   activeRevision: string;
   /** It is saved as `revision`. More can have been written since. */
   onSaved: (written: WrittenDocument, revision: string) => Promise<void>;
+  /** It is not saved, for whatever reason. `isSaidHere`: the editor says it
+   * to whoever is still at it. */
+  onRefused: (reason: string, isSaidHere: boolean) => void;
   /** Closes it. What was changed is kept as a draft. */
   onCancel: () => void;
 }) {
-  const { path, text, from, isNew } = written;
+  const { path, text, from, isNew, isConflict } = written;
   const [limitError, setLimitError] = useState("");
   const [isReviewing, setReviewing] = useState(false);
   const review = useRef<HTMLButtonElement>(null);
@@ -68,8 +78,7 @@ export function DocumentEditor({
       // Back to what it was opened from, unless someone has gone on.
       if (!isCancelled.current || document.activeElement !== document.body)
         return;
-      const at = (part: string) => document.querySelector<HTMLElement>(part);
-      (at(".document-top button") ?? at("[data-filter]"))?.focus();
+      focusDocuments();
     };
   }, []);
   useEffect(() => {
@@ -77,6 +86,37 @@ export function DocumentEditor({
     if (limitError && document.activeElement === document.body)
       review.current?.focus();
   }, [limitError]);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [tries, setTries] = useState(0);
+  const { theirs, error } = useTheirs(
+    written,
+    changes + tries + (isConflict ? 1 : 0),
+    // What they changed was put back: there is nothing to choose.
+    () => {
+      if (!isConflict) return;
+      if (document.activeElement?.closest(".changed-by-another"))
+        area.current?.focus();
+      onChange({ isConflict: false });
+    },
+  );
+  /** The way back from what was taken goes with the first key: it would take
+   * that along. */
+  const taken = useRef<number>(undefined);
+  const forgetTaken = () => {
+    if (taken.current !== undefined) forgetDone(taken.current);
+    taken.current = undefined;
+  };
+  useEffect(() => forgetTaken, []);
+  /** From here on it is a change of what they made of it. Where they removed
+   * it, it is new again. */
+  const goOnFrom = ({ revision, text }: Theirs) => {
+    onChange({
+      from: { revision, ...(text !== undefined && { path, text }) },
+      isNew: text === undefined,
+      isConflict: false,
+    });
+    area.current?.focus();
+  };
   const waits = useSavingWaits();
   const reason =
     waits ??
@@ -103,13 +143,17 @@ export function DocumentEditor({
       await onSaved(written, (saved as { id: string }).id);
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;
-      if (e instanceof ApiError && e.status === 507) {
-        setLimitError(e.message);
-        return;
+      const isFull = e instanceof ApiError && e.status === 507;
+      // Said at the text, with what was changed. A new one only needs another
+      // path: there is nothing to compare.
+      const isTheirs =
+        !isNew && e instanceof ApiError && e.conflictKind === "document";
+      if (isFull) setLimitError(e.message);
+      if (isTheirs) {
+        setTries(tries + 1);
+        onChange({ isConflict: true });
       }
-      setError(String(e));
-      // A new one only needs another path: there is nothing to compare.
-      if (e instanceof ApiError && e.status === 409 && !isNew) onConflict(true);
+      onRefused(e instanceof Error ? e.message : String(e), isFull || isTheirs);
     } finally {
       setBusy(false);
     }
@@ -160,34 +204,41 @@ export function DocumentEditor({
             <code title={path}>{path}</code>
           </div>
         )}
+        <ChangedByAnother
+          theirs={theirs}
+          error={error}
+          isAsked={!!isConflict}
+          onAgain={() => setTries(tries + 1)}
+          onMine={goOnFrom}
+          onTheirs={(theirText, theirs) => {
+            goOnFrom(theirs);
+            onChange({ text: theirText });
+            taken.current = tellDone({
+              text: "Took what somebody else wrote",
+              here: () => !!area.current?.isConnected,
+              undo: () => {
+                onChange({ text });
+                // Also where something done before it stands there next.
+                area.current?.focus();
+                return Promise.resolve();
+              },
+              focus: () => area.current?.focus(),
+            });
+          }}
+        />
         <textarea
-          ref={(area) => {
-            first.current ??= area;
+          ref={(element) => {
+            area.current = element;
+            first.current ??= element;
           }}
           aria-label="Document text"
           spellCheck
           value={text}
-          onChange={(event) => onChange({ text: event.target.value })}
+          onChange={(event) => {
+            forgetTaken();
+            onChange({ text: event.target.value });
+          }}
         />
-        {isConflict && (
-          <ArchitectureConflictReview
-            path={path}
-            baseRevision={from.revision}
-            local={text}
-            onChoose={(revision, current, useCurrent) => {
-              // From here on it is a change of what it was compared with. Where
-              // that is gone it is new again.
-              const isThere = typeof current === "string";
-              onChange({
-                from: { revision, ...(isThere && { path, text: current }) },
-                isNew: !isThere,
-                ...(isThere && useCurrent && { text: current }),
-              });
-              onConflict(false);
-              setError("");
-            }}
-          />
-        )}
         {limitError && (
           <p className="message error-message" role="alert">
             {limitError}

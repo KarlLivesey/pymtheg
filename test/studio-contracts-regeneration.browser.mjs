@@ -102,7 +102,7 @@ for (const width of [1440, 768, 390]) {
     if (width !== 1440) {
       await openView(page, "History");
       await expect(
-        page.getByRole("button", { name: "More views, now History" }),
+        page.getByRole("button", { name: "All results, now History" }),
       ).toBeVisible();
       await openView(page, "Start the code");
       await expect(page.locator(".scaffold-export")).toBeVisible();

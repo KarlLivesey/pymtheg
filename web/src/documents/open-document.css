@@ -39,6 +39,20 @@
   ) {
     background: var(--surface);
   }
+  /* What finds one in the list, and adds one to it, goes with the list. */
+  .stage:has(
+      .main-workspace
+        > div:not([hidden])
+        > *
+        > .documents-mode:not([data-alone])
+    )
+    > .tools {
+    display: none;
+  }
+  /* There is one way back, above. */
+  .documents-mode .return-to-map {
+    display: none;
+  }
 }
 @media (max-width: 700px) {
   .documents-mode > .architecture-detail {

@@ -10,6 +10,7 @@ import { readUntilAnswered } from "./api";
 import type { ShownState } from "../../src/architecture/plan-shown-state";
 import type { ArchitectureIndex } from "../../src/architecture/schema";
 import { useDocumentSearch } from "./useDocumentSearch";
+import { usePhone } from "./useCompactArchitecture";
 import { useRecordNavigation } from "./useRecordNavigation";
 import { Slot } from "./Slots";
 import { documentsNamed, documentsOf, listed } from "./documents/documents-of";
@@ -103,6 +104,8 @@ export function ArchitectureViewBrowser({
   /** The open document. */
   children: React.ReactNode;
 }) {
+  // Which has no "/" to press.
+  const onPhone = usePhone();
   const documentResults = useDocumentSearch(index.id, of, query, visibleCount);
   const { page: documentPage } = documentResults;
   const { error, pending, retry, setSubmittedKey } = documentResults;
@@ -182,7 +185,7 @@ export function ArchitectureViewBrowser({
               onKeyDown={navigate}
               onBlur={() => setSubmittedKey(null)}
               aria-label="Search architecture"
-              placeholder="Filter  /"
+              placeholder={onPhone ? "Filter" : "Filter  /"}
               value={query}
               onChange={(e) => {
                 documentResults.delaySearch();

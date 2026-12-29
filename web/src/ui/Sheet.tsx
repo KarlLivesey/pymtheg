@@ -4,6 +4,8 @@
 import { useContext, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { SlotsContext } from "../Slots";
+import { Dots } from "./Dots";
+import { Tick } from "./Tick";
 import type { MenuAction } from "./Menu";
 import { useModal } from "./useModal";
 import "./sheet.css";
@@ -36,12 +38,14 @@ export function Sheet({
       <button
         ref={buttonRef}
         type="button"
-        className="button secondary in-bar"
+        className="icon-button"
+        aria-label={label}
+        title={label}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         onClick={onOpen}
       >
-        {label} <span aria-hidden="true">▾</span>
+        <Dots />
       </button>
       <dialog {...modal} className="sheet" aria-label={label}>
         <div ref={onElement}>
@@ -101,6 +105,7 @@ export function ActionGroup({
           }}
         >
           {item.label}
+          {item.isChosen && <Tick />}
           {item.reason && (
             <small className={item.isReasonSaid ? "sr-only" : ""}>
               {item.reason}

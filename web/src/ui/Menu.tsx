@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Tick } from "./Tick";
 import "./menu.css";
 
 export interface MenuAction {
@@ -53,6 +54,7 @@ export function Menu({
   intro,
   buttonRef,
   isLeft = false,
+  hasArrow = true,
 }: {
   label: ReactNode;
   ariaLabel?: string | undefined;
@@ -67,6 +69,8 @@ export function Menu({
   items: readonly MenuAction[];
   /** It begins where its button does, and not where that ends. */
   isLeft?: boolean;
+  /** None beside a sign that says "menu" itself. */
+  hasArrow?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const introId = useId();
@@ -145,7 +149,7 @@ export function Menu({
           if (open || !disabled) setOpen(!open);
         }}
       >
-        {label} <span aria-hidden="true">▾</span>
+        {label} {hasArrow && <span aria-hidden="true">▾</span>}
       </button>
       {open && (
         <div
@@ -191,6 +195,7 @@ export function Menu({
                 ) : (
                   item.label
                 )}
+                {item.isChosen && <Tick />}
                 {item.reason && <small>{item.reason}</small>}
               </button>
             );

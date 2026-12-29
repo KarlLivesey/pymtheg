@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: MIT */
+.kept-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  margin: var(--space-2) 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--line);
+  color: var(--ink-2);
+}
+.kept-words > p {
+  margin: 0 var(--space-2) 0 0;
+  overflow-wrap: anywhere;
+}
+/* It cannot be put away, so it asks for nothing. */
+.kept-words.elsewhere {
+  margin-block: var(--space-1);
+  border-color: transparent;
+  font-size: var(--text-caption);
+}
+/* Above the list the page has no room of its own at its sides. */
+.architecture-workspace:has(> .documents-mode) > .kept-words {
+  margin-inline: var(--space-4);
+}
+@media (max-width: 700px) {
+  /* What is said, then what can be done, in one row. */
+  .kept-words > p {
+    flex: 1 0 100%;
+  }
+  /* Its words begin where the sentence does, not its room at the side. */
+  .kept-words.elsewhere > .button {
+    margin-left: calc(-1px - var(--space-3));
+  }
+}
