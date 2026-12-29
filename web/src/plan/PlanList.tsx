@@ -443,7 +443,7 @@ function Line({
   const called = id.startsWith("plan:") ? short : key;
   // What is asked about it holds it up: that is its state already.
   const isSaidToYou = state !== waitsForYou && saidWaits(recordId(id));
-  const wrong = conflictOf ? "this ID is there twice" : trouble?.brief;
+  const wrong = conflictOf ? "this ID is there more than once" : trouble?.brief;
   return (
     <>
       <StateMark state={state}>{""}</StateMark>
