@@ -3,13 +3,28 @@
 // a look, what is not proven, and how far the rest was tried. No word here is
 // stronger than what the run did.
 import type { AnalysisResult, Report } from "./report.js";
+import { linesFrom, listed, stoppedBy } from "./explain-about.js";
+import { capital, few } from "../shared/project-sentence.js";
 import { uncheckedMachines } from "./status.js";
 
+export interface Unread {
+  /** Whole, as the run read it. */
+  file: string;
+  /** How many parts of it, of which this is the first. */
+  parts: number;
+  from: number;
+  to: number;
+  at: number;
+  why: string;
+}
 export interface Standing {
   /** Errors, and properties a run showed to be broken. */
   faults: number;
-  /** What else it found. */
+  /** What else it found, and what among that cannot be tried out yet. */
   looks: number;
+  notTried: readonly string[];
+  /** The first part of a text that cannot be read, and why. */
+  unread?: Unread;
   /** Properties it was asked for and could not settle. */
   unproven: number;
   /** Machines it read without trying their events or invariants. */
@@ -56,6 +71,25 @@ export const isUnproven = (result: AnalysisResult) =>
   !isBroken(result) &&
   !isSettled(result);
 
+/** Of the first file that has any: how many parts there are, those that follow
+ * each other being one, and the first of them. */
+function unreadOf(diagnostics: Report["diagnostics"]): Unread | undefined {
+  let first: Unread | undefined,
+    end = 0;
+  for (const { about, span, message } of diagnostics) {
+    if (about?.kind !== "not-read") continue;
+    const { from, to, at, missing } = about;
+    if (!first) {
+      const why = stoppedBy(missing, message);
+      first = { file: span.file, parts: 1, from, to, at, why };
+    } else if (first.file !== span.file) continue;
+    else if (from > end + 1) first.parts++;
+    else if (first.parts === 1) first.to = Math.max(end, to);
+    end = Math.max(end, to);
+  }
+  return first;
+}
+
 export function standing(
   report: Report,
   machines: readonly { id: string; name: string }[] = [],
@@ -85,9 +119,18 @@ export function standing(
     properties.some(({ completion }) =>
       ["cancelled", "failed"].includes(completion),
     );
+  const unread = unreadOf(diagnostics);
   return {
+    ...(unread && { unread }),
     faults: errors.length + untold.length,
     looks: diagnostics.length - errors.length,
+    notTried: [
+      ...new Set(
+        diagnostics.flatMap(({ about }) =>
+          about?.kind === "not-tried" ? [about.name] : [],
+        ),
+      ),
+    ],
     unproven: properties.filter(isUnproven).length,
     untried: machines.filter(({ id }) => untried.has(id)).map((m) => m.name),
     by: isStopped
@@ -109,33 +152,197 @@ export function standing(
   };
 }
 
-const counted = (n: number, one: string, more: string) =>
-  `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
+/** Some words of a sentence, and what they lead to. */
+export interface Piece {
+  text: string;
+  to?: "fault" | "look" | "unproven" | "proven";
+  look?: "fault" | "stopped" | "strong";
+}
+export type Sentence = Piece[];
+/** What ends it: a question that is told has its own sign. */
+export const endOf = (sentence: Sentence) =>
+  /[.?!]$/.test(sentence.at(-1)!.text) ? "" : ".";
+/** What is known beside the numbers: what the first fault says, and the only
+ * thing worth a look; the file that cannot be read, where another is open. */
+interface Told {
+  fault?: string | undefined;
+  look?: { title: string; what?: string } | undefined;
+  elsewhere?: string | undefined;
+}
+/** How it stands now, or stood in the text before one's last edit; or, while
+ * another run goes on, in short, how it was before. */
+export type When = "now" | "before-edit" | "in-short";
 
-/** The same in words. Where a fault was found, `rest` says only that the run
- * did not come to its end. */
-export function standingWords(stands: Standing) {
-  const { faults, looks, unproven, untried, by, samples, proven } = stands;
-  const isOpen = unproven > 0 || untried.length > 0;
-  const rest =
-    by === "stopped"
-      ? "It stopped before its end"
-      : by === "samples"
-        ? samples
-          ? `No fault in ${counted(samples, "sample", "samples")}`
-          : "No fault in the samples tried"
-        : by === "every-state" && !isOpen && !looks
-          ? "No faults found · every state tried"
-          : "No faults found";
-  const isProven = by === "derivation" && proven > 0 && !isOpen && !looks;
-  return {
-    faults: faults ? counted(faults, "fault", "faults") : "",
-    looks: looks ? `${looks.toLocaleString("en")} worth a look` : "",
-    rest: faults && by !== "stopped" ? "" : rest,
-    proven: isProven && !faults ? `${proven.toLocaleString("en")} proven` : "",
-    unproven: unproven ? `${unproven.toLocaleString("en")} not proven` : "",
-    untried: untried.length
-      ? `${unproven ? "b" : "B"}ehaviour of ${untried.join(", ")} not checked`
-      : "",
+/** What the reader could not read, instead of all that follows from it. */
+function unreadWords(
+  { parts, from, to, at, why }: Unread,
+  when: When,
+  elsewhere: string | undefined,
+): Sentence[] {
+  const lines = linesFrom(from, to),
+    lower = lines.charAt(0).toLowerCase() + lines.slice(1);
+  const several = parts > 1 && few(parts, "part", "parts");
+  const what = several
+    ? `${several} of ${elsewhere ?? "the file"}`
+    : `${lower}${elsewhere ? ` of ${elsewhere}` : ""}`;
+  if (when === "in-short")
+    return [[{ text: `${what} cannot be read`, to: "fault", look: "fault" }]];
+  const isBefore = when === "before-edit";
+  const lost: Sentence = [
+    {
+      text: isBefore
+        ? `Before your last edit ${what} could not be read`
+        : `${capital(what)} cannot be read`,
+      look: "fault",
+    },
+    {
+      text: `, and ${!several && from === to ? "was" : "were"} not checked${several ? "" : ": "}`,
+    },
+  ];
+  const reason: Piece = { text: `${why}, in line ${at}`, to: "fault" };
+  const rest: Sentence = [
+    {
+      text: `The rest${several ? "" : " of the file"} was checked, but nothing in it counts as proven until this is put right`,
+    },
+  ];
+  return [
+    ...(several
+      ? [lost, [{ text: `The first is ${lower}: ` }, reason]]
+      : [[...lost, reason]]),
+    ...(isBefore ? [] : [rest]),
+  ];
+}
+
+/** What there is to put right, by its number and the first of it. */
+function faultWords(
+  { faults, by }: Standing,
+  when: When,
+  title: string | undefined,
+): Sentence[] {
+  const right = few(faults, "thing", "things") + " to put right",
+    isStopped = by === "stopped";
+  const text = isStopped
+    ? `Until then it found ${right}`
+    : when === "before-edit"
+      ? `Before your last edit there ${faults === 1 ? "was" : "were"} ${right}`
+      : when === "now"
+        ? capital(right)
+        : right;
+  const number: Piece = { text, look: "fault" };
+  if (!title || when === "in-short") return [[{ ...number, to: "fault" }]];
+  const first: Piece = { text: title, to: "fault" };
+  return faults === 1
+    ? [[number, { text: ": " }, first]]
+    : [[number], [{ text: "The first: " }, first]];
+}
+
+/** Never that there is nothing: only that nothing was found, and how far that
+ * goes. */
+function cleanWords(stands: Standing, when: When): Sentence {
+  const { by, samples, looks, unproven, untried } = stands;
+  if (by === "stopped") return [{ text: "Until then it found nothing wrong" }];
+  const found: Piece = {
+    text:
+      when === "before-edit"
+        ? "Before your last edit nothing wrong was found"
+        : when === "now"
+          ? "Nothing wrong found"
+          : "nothing wrong found",
+    look: "strong",
   };
+  const how =
+    by === "samples"
+      ? samples
+        ? ` in ${samples.toLocaleString("en")} ${samples === 1 ? "sample" : "samples"}`
+        : " in the samples tried"
+      : by === "every-state" && !unproven && !untried.length && !looks
+        ? ", and every state was tried"
+        : "";
+  return how ? [found, { text: how }] : [found];
+}
+
+/** How a design stands, sentence by sentence, each without its end (`endOf`): what
+ * is wrong, what is worth a look, and `open`, what was not looked at. */
+export function standingWords(
+  stands: Standing,
+  when: When = "now",
+  { fault, look, elsewhere }: Told = {},
+): { found: Sentence[]; open: Sentence[] } {
+  const { faults, looks, notTried, unproven, untried, by, proven, unread } =
+    stands;
+  // What else is said of such a text follows from it, for the most part.
+  if (unread) return { found: unreadWords(unread, when, elsewhere), open: [] };
+  const found: Sentence[] = [];
+  if (by === "stopped")
+    found.push([
+      {
+        text: `${when === "in-short" ? "the" : "The"} check stopped before its end`,
+        look: "stopped",
+      },
+    ]);
+  if (faults) found.push(...faultWords(stands, when, fault));
+  else found.push(cleanWords(stands, when));
+  const isTold = looks === 1 && !!look && when !== "in-short";
+  if (isTold && look.what !== undefined)
+    found.push(
+      look.what
+        ? [
+            { text: `One ${faults ? "more" : "thing"} is still to decide: ` },
+            { text: look.what, to: "look" },
+          ]
+        : [
+            {
+              text: `One ${faults ? "more" : "thing"} is still to decide`,
+              to: "look",
+            },
+          ],
+    );
+  else if (isTold)
+    found.push([
+      { text: `One ${faults ? "more" : "thing"} is worth a look: ` },
+      { text: look.title, to: "look" },
+    ]);
+  else if (looks) {
+    const is = when === "before-edit" ? ["was", "were"] : ["is", "are"];
+    const text = faults
+      ? few(looks, `more ${is[0]}`, `more ${is[1]}`)
+      : few(looks, `thing ${is[0]}`, `things ${is[1]}`);
+    found.push([{ text: `${capital(text)} worth a look`, to: "look" }]);
+  }
+  if (notTried.length && !isTold)
+    found.push([
+      {
+        text: `${notTried.length === 1 ? notTried[0]! : capital(few(notTried.length, "part", "parts"))} cannot be tried out yet`,
+      },
+    ]);
+  if (
+    by === "derivation" &&
+    proven &&
+    !(faults || looks || unproven) &&
+    !untried.length
+  )
+    found.push([
+      {
+        text:
+          proven === 1
+            ? "One thing that it states is proven"
+            : `${capital(few(proven, "thing", "things"))} that it states are proven`,
+        to: "proven",
+      },
+    ]);
+  const open: Sentence[] = [];
+  if (unproven)
+    open.push([
+      {
+        text: `${capital(few(unproven, "thing is", "things are"))} not proven`,
+        to: "unproven",
+      },
+    ]);
+  if (untried.length && when === "now")
+    open.push([
+      {
+        text: `How ${listed(untried)} ${untried.length === 1 ? "behaves" : "behave"} has not been tried`,
+      },
+    ]);
+  return { found, open };
 }

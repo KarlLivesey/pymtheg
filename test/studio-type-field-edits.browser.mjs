@@ -191,9 +191,7 @@ try {
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();
-  await expect(page.locator(".finding-row")).toContainText(
-    "A design decision is still missing",
-  );
+  await expect(page.locator(".finding-row")).toContainText("Still to decide");
   const text = await readFile(join(root, "component.pym"), "utf8");
   assert.match(text, /customer: String, quantity: Nat/);
   assert.ok(!text.includes("field2"));

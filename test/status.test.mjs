@@ -4,10 +4,16 @@ import assert from "node:assert/strict";
 import { reportStatus, uncheckedMachines } from "../dist/reporting/status.js";
 import { emptyReport } from "../dist/reporting/report.js";
 import {
+  endOf,
   isUnproven,
   standing,
   standingWords,
 } from "../dist/reporting/standing.js";
+/** As it is read, with its full stops. */
+const spoken = (sentences) =>
+  sentences
+    .map((one) => one.map((p) => p.text).join("") + endOf(one))
+    .join(" ");
 test("a completed session with unresolved evidence is visibly not fully checked", () => {
   const report = emptyReport("check");
   report.session.state = "Completed";
@@ -67,17 +73,25 @@ test("what is said of a run is never stronger than what it did", () => {
   });
   const advice = property("heuristic", "complete", "inconclusive");
   const machine = [{ id: "m.pym#M", name: "M" }];
-  const tried = "No faults found · every state tried",
-    plain = "No faults found",
-    samples = "No fault in 1,000 samples";
+  const tried = "Nothing wrong found, and every state was tried.",
+    plain = "Nothing wrong found.",
+    samples = "Nothing wrong found in 1,000 samples.",
+    fault = "One thing to put right.",
+    stoppedAt = "The check stopped before its end. ";
   // What was run, its results, and what may be said: of all, and of what is
   // open.
   for (const [asked, results, rest, unproven = "", proven = ""] of [
     // What every check derives by itself is nothing the design stated.
     ["check", [derived], plain],
     ["check", [derived, advice], plain],
-    ["check", [derived, count, budget, condition, call], plain, "", "2 proven"],
-    ["check", [condition, open], plain, "1 not proven"],
+    [
+      "check",
+      [derived, count, budget, condition, call],
+      plain,
+      "",
+      "Two things that it states are proven.",
+    ],
+    ["check", [condition, open], plain, "One thing is not proven."],
     ["check", [], plain],
     ["check", [advice], plain],
     ["verify", [derived, every], tried],
@@ -87,21 +101,21 @@ test("what is said of a run is never stronger than what it did", () => {
       "verify",
       [derived, every, property("structural", "incomplete", "inconclusive")],
       plain,
-      "1 not proven",
+      "One thing is not proven.",
     ],
     ["verify", [every, sampled], samples],
     ...["incomplete", "unsupported", "timed_out"].map((completion) => [
       "verify",
       [derived, property("finite_model_check", completion, "inconclusive")],
       plain,
-      "1 not proven",
+      "One thing is not proven.",
     ]),
     [
       "verify",
       // A search that came to a bound tried only a part.
       [property("finite_model_check", "incomplete", "no_counterexample")],
       plain,
-      "1 not proven",
+      "One thing is not proven.",
     ],
     [
       "verify",
@@ -111,13 +125,13 @@ test("what is said of a run is never stronger than what it did", () => {
         }),
       ],
       plain,
-      "1 not proven",
+      "One thing is not proven.",
     ],
     [
       "check",
       [property("structural", "complete", "not_run")],
       plain,
-      "1 not proven",
+      "One thing is not proven.",
     ],
     // What an operation outside promises is trusted.
     [
@@ -130,35 +144,33 @@ test("what is said of a run is never stronger than what it did", () => {
       ],
       plain,
       "",
-      "1 proven",
+      "One thing that it states is proven.",
     ],
     ...["cancelled", "failed"].map((completion) => [
       "verify",
       [property("finite_model_check", completion, "inconclusive")],
-      "It stopped before its end",
-      "1 not proven",
+      stoppedAt + "Until then it found nothing wrong.",
+      "One thing is not proven.",
     ]),
     [
       "verify",
       [property("finite_model_check", "complete", "counterexample")],
-      "",
+      fault,
     ],
   ]) {
     const report = emptyReport(asked);
     report.session.state = "Completed";
     report.results = results;
-    const words = standingWords(standing(report, machine));
+    const { found, open } = standingWords(standing(report, machine));
     const label = `${asked}: ${results.map((r) => `${r.method} ${r.completion} ${r.outcome}`).join(", ")}`;
-    assert.equal(words.rest, rest, label);
-    assert.equal(words.unproven, unproven, label);
-    assert.equal(words.proven, proven, label);
-    // The number, and the list it leads to.
     assert.equal(
-      results.filter(isUnproven).length,
-      Number.parseInt(unproven || "0"),
+      spoken(found),
+      [rest, proven].filter(Boolean).join(" "),
       label,
     );
-    assert.equal(words.faults, rest ? "" : "1 fault", label);
+    assert.equal(spoken(open), unproven, label);
+    // The number, and the list it leads to.
+    assert.equal(results.filter(isUnproven).length, unproven ? 1 : 0, label);
   }
   // A plain check of a machine has tried none of its states.
   const report = emptyReport("check");
@@ -168,17 +180,50 @@ test("what is said of a run is never stronger than what it did", () => {
   ];
   const words = standingWords(standing(report, machine));
   assert.deepEqual(
-    [words.rest, words.untried],
-    [plain, "Behaviour of M not checked"],
+    [spoken(words.found), spoken(words.open)],
+    [plain, "How M behaves has not been tried."],
   );
   // A run that was stopped says so beside what it had found.
   const stopped = emptyReport("verify");
   stopped.session.state = "Cancelled";
   stopped.diagnostics = [{ severity: "error" }];
-  const both = standingWords(standing(stopped));
-  assert.deepEqual(
-    [both.faults, both.rest],
-    ["1 fault", "It stopped before its end"],
+  assert.equal(
+    spoken(standingWords(standing(stopped)).found),
+    stoppedAt + "Until then it found one thing to put right.",
+  );
+  // The first is said, and so is the only thing worth a look; of several there
+  // is the number. What cannot be tried out is a sentence of its own.
+  const of = (faults, looks, by = "derivation") => ({
+    ...standing(emptyReport("check")),
+    faults,
+    looks,
+    by,
+  });
+  const told = { fault: "f may still be Open", look: { title: "a is b" } };
+  const cannot = { notTried: ["quote"] };
+  for (const [stands, when, said] of [
+    [of(1, 0), "now", "One thing to put right: f may still be Open."],
+    [
+      { ...of(3, 4), ...cannot },
+      "now",
+      "Three things to put right. The first: f may still be Open. Four more are worth a look. quote cannot be tried out yet.",
+    ],
+    [of(0, 1), "now", plain + " One thing is worth a look: a is b."],
+    [
+      of(3, 0),
+      "before-edit",
+      "Before your last edit there were three things to put right. The first: f may still be Open.",
+    ],
+    [of(1, 1), "in-short", "one thing to put right. One more is worth a look."],
+  ])
+    assert.equal(spoken(standingWords(stands, when, told).found), said);
+  assert.equal(
+    spoken(
+      standingWords(of(0, 1), "now", {
+        look: { title: "Still to decide: what then?", what: "what then?" },
+      }).found,
+    ),
+    plain + " One thing is still to decide: what then?",
   );
   // An error that tells of a broken property is one fault, not two.
   const error = { severity: "error" };
@@ -198,6 +243,7 @@ test("what is said of a run is never stronger than what it did", () => {
     {
       faults: 1,
       looks: 1,
+      notTried: [],
       unproven: 0,
       untried: [],
       by: undefined,

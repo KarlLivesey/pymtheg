@@ -50,7 +50,7 @@ for (const width of [1440, 768, 390]) {
     await initialRequested;
     const beforeInitial = await tabs.boundingBox();
     releaseInitial();
-    await expect(page.locator(".results-head .run-scope")).toBeVisible();
+    await expect(page.locator(".results-head .found")).toBeVisible();
     const afterInitial = await tabs.boundingBox();
     assert.equal(
       afterInitial.y,
@@ -143,7 +143,7 @@ for (const width of [1440, 768, 390]) {
     ).toContainText("Declared contracts match");
     await page.locator(".cm-content").press("ControlOrMeta+a");
     await page.keyboard.insertText("op decide(value: String) -> String;");
-    const stale = page.getByText("Before your last edit.", {
+    const stale = page.getByText("Before your last edit", {
       exact: false,
     });
     await expect(stale).toBeVisible();

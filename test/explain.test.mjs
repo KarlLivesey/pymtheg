@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import Ajv from "ajv";
 import { analyseFile } from "../dist/analysis/index.js";
@@ -14,6 +14,7 @@ import {
   groupFindings,
   sameFinding,
 } from "../dist/reporting/finding-list.js";
+import { standing, standingWords } from "../dist/reporting/standing.js";
 import { linesAround } from "../dist/shared/lines.js";
 import { renderText } from "../dist/reporting/report.js";
 import { parse } from "../dist/language/parser.js";
@@ -40,11 +41,10 @@ test("a wrong argument is explained with the call, expected interface and a deci
       const explanation = findingPresenter(report)(diagnostic);
       assert.equal(
         explanation.title,
-        "This value does not match the required type",
+        "Here a Nat is needed, and this is a Bool",
       );
       assert.match(explanation.message, /Expected Nat, got Bool/);
-      assert.match(explanation.why, /caller/);
-      assert.match(explanation.nextStep, /argument/);
+      assert.match(explanation.nextStep, /Give it a Nat/);
       assert.equal(explanation.location.line, 2);
       assert.ok(
         explanation.relatedLocations.some((s) => s.excerpt.includes("op save")),
@@ -100,6 +100,8 @@ test("empty loaded source has a real first location while absent source stays un
 // that says more than the check knows would not be true.
 const price = "op price() -> Unit stable;",
   priceOf = "op price(n: Nat) -> Unit stable;",
+  wait = "op wait(d: Duration) -> Unit cost time upper d;",
+  source = "interface Source { op read() -> Nat stable; }",
   file =
     "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; }";
 const written = "price is asked for in two places in the same words";
@@ -107,7 +109,7 @@ const saidOf = [
   [
     "W001",
     "op price() -> Unit effects(remote.Prices) cost calls exact 1; flow quote(N: Nat) -> Unit bound N <= 200 effects(remote.Prices) { for i in N { for j in 3 { call price(); } } }",
-    "price is asked for again each time round, up to 600 times",
+    "price is asked for in a loop",
     "The check does not know whether its answers can differ.",
   ],
   // The same words, and not the same input.
@@ -123,35 +125,71 @@ const saidOf = [
     `${price} flow quote(ok: Bool) -> Unit { if ok { call price(); } else { call price(); } }`,
     written,
   ],
-  // The most is of all its loops, and nothing is said where one is not known.
+  // How often is not said: a round can end early, and a cancel can add some.
   [
     "W001",
     `${price} flow quote() -> Unit { for i in 2 { call price(); } for j in 5 { call price(); } }`,
-    `${written}, up to 7 times in all`,
+    written,
+  ],
+  // What only looks alike to the check is not written the same.
+  [
+    "W001",
+    'op show<T>(value: T) -> Unit stable; flow main() -> Unit { call show(1); call show("1"); call show("1"); }',
+    "show is asked for in two places in the same words",
   ],
   [
     "W001",
-    `${price} flow quote(n: Nat) -> Unit { for i in 2 { call price(); } for j in n { call price(); } }`,
-    written,
+    "op show(xs: List<Nat>) -> Unit stable; flow main(xs: List<Nat>) -> Unit requires xs.count > 1 { call show(xs[..1]); call show(xs[1..]); call show(xs[1..]); }",
+    "show is asked for in two places in the same words",
   ],
-  // Not in every round.
   [
     "W001",
     `${price} flow quote(ok: Bool) -> Unit { for i in 3 { if ok { call price(); } } }`,
-    "price is asked for in a loop, up to 3 times",
+    "price is asked for in a loop",
   ],
   // It is given the same each time, which the check does not see.
   [
     "W001",
     `${priceOf} flow main() -> Unit { let key = 1; for i in 3 { call price(key); } }`,
-    "price is asked for again each time round, up to 3 times",
+    "price is asked for in a loop",
     "The check does not know whether its answers can differ.",
   ],
   [
     "W001",
     `${priceOf} flow main(key: Nat) -> Unit { for i in 3 { call price(key); } }`,
-    "price is asked for again each time round, up to 3 times",
-    "It is given the same each time, and the design says that the answer to the same stays the same.",
+    "price is asked for in a loop",
+    "It is given the same each time, and the design says that the same input always gets the same answer.",
+  ],
+  // What it is asked of counts as what it is given.
+  [
+    "W001",
+    `${source} flow main(a: Source, b: Source) -> Nat { call a.read() as x; call b.read() as y; return x + y; }`,
+    "",
+  ],
+  [
+    "W001",
+    `${source} flow main(a: Source) -> Nat { call a.read() as x; call a.read() as y; return x + y; }`,
+    "Source.read is asked for in two places in the same words",
+    "It is given the same each time, and the design says that the same input always gets the same answer.",
+  ],
+  [
+    "W001",
+    `${source} flow main(sources: List<Source>) -> Unit { for s in sources { call s.read() as x; } }`,
+    "Source.read is asked for in a loop",
+    "The check does not know whether its answers can differ.",
+  ],
+  // A variable that is called as its type is.
+  [
+    "W001",
+    "interface reader { op read() -> Nat stable; } flow main(readers: List<reader>) -> Unit { for reader in readers { call reader.read() as x; } }",
+    "reader.read is asked for in a loop",
+    "The check does not know whether its answers can differ.",
+  ],
+  [
+    "W001",
+    `${source} flow main(a: Source, b: Source) -> Nat { let mut s = a; call s.read() as x; s = b; call s.read() as y; return x + y; }`,
+    "Source.read is asked for in two places in the same words",
+    "The check does not know whether its answers can differ.",
   ],
   [
     "B018",
@@ -180,6 +218,96 @@ const saidOf = [
     "machine Wait { clock 5min; timer since upto 10min; state on: Bool = true; event stop when on { on = false; } invariant soon = since <= 10min || !on; }",
     "soon can be broken: after clock tick, since is more than 10min and on is yes",
   ],
+  // It is closed on one way, which the check joins with the other.
+  [
+    "O004",
+    `${file} flow keep(ok: Bool) -> Unit effects(state.File) { own f: File; if ok { transition f -> Closed; } return unit; }`,
+    "f may still be Open",
+    "f is a File: when keep gives back its result, it should be Closed or handed on. The check cannot be sure of that.",
+  ],
+  // What is left ends with the steps that have it, and not with the flow.
+  [
+    "O004",
+    `${file} flow keep(ok: Bool) -> Unit effects(state.File) { if ok { own f: File; } }`,
+    "f may still be Open",
+    "f is a File: at the end of the steps in keep that have it, it should be Closed or handed on. The check cannot be sure of that.",
+  ],
+  [
+    "O004",
+    "resource Order { states Open, Sent; initial Open; terminal Sent; Open -> Sent; } flow keep() -> Unit effects(state.Order) { own o: Order; return unit; }",
+    "o may still be Open",
+    "o is an Order: when keep gives back its result, it should be Sent or handed on. The check cannot be sure of that.",
+  ],
+  [
+    "K002",
+    "op read() -> Unit cost calls exact 1; flow main() -> Unit budget calls <= 2 { for i in 3 { call read(); } }",
+    "main may need more than the 2 calls it is allowed",
+    "The check counts up to 3, which is more than 2.",
+  ],
+  // What is handed on in the arm for Ok is no error.
+  [
+    "O004",
+    `${file} type E = Failed; op look() -> Result<Unit, E>; flow main() -> Result<Unit, E> effects(state.File) { own f: File; call look() as r; match r { Ok(v) => { propagate r; } Failed => { transition f -> Closed; propagate r; } } }`,
+    "f may still be Open",
+    "f is a File: when main gives back r, it should be Closed or handed on. The check cannot be sure of that.",
+  ],
+  [
+    "O004",
+    `${file} type E = Failed; op open() -> Result<File, E> creates result; flow main() -> Result<File, E> effects(state.File) { call open() as r; return r; }`,
+    "The File in r may still be Open",
+    "r can hold a File: when main gives back r, it should be Closed or handed on. The check cannot be sure of that.",
+  ],
+  // There is one at most.
+  [
+    "O004",
+    `${file} flow main(take files: List<File>) -> Unit bound files <= 1 effects(state.File) { return unit; }`,
+    "A File in files may still be Open",
+    "Each File in files should be Closed or handed on when main gives back its result. The check cannot be sure of that.",
+  ],
+  // How often is a number, and only what is waited is a time.
+  [
+    "K002",
+    `${wait} flow main(d: Duration) -> Unit requires d <= 10ms budget time <= 3ms { call wait(d); call wait(d); }`,
+    "main may take longer than the 3ms it is allowed",
+    "The check counts 2 * d, and cannot be sure that this stays within 3ms.",
+  ],
+  [
+    "K002",
+    `${wait} flow main(d: Duration) -> Unit requires d <= 10ms budget time <= d + d { call wait(d); call wait(d); call wait(d); }`,
+    "main may take longer than the 2 * d it is allowed",
+    "The check counts 3 * d, and cannot be sure that this stays within 2 * d.",
+  ],
+  [
+    "K002",
+    "op rest() -> Unit cost time exact 2ms; flow main(n: Nat) -> Unit bound n <= 5 budget time <= 4ms { for i in n { call rest(); } }",
+    "main may take longer than the 4ms it is allowed",
+    "The check counts 2ms * n, and cannot be sure that this stays within 4ms.",
+  ],
+  ["U001", 'flow main() -> Unit { unknown ""; }', "Still to decide"],
+  // Both never come to their most in one run.
+  [
+    "K002",
+    "op read() -> Unit cost calls exact 1; flow main(n: Nat, m: Nat) -> Unit bound n <= 5 bound m <= 9 requires n + m <= 9 budget calls <= 10 { for i in n { call read(); } for j in m { call read(); } }",
+    "main may need more than the 10 calls it is allowed",
+    "The check counts n + m, and cannot be sure that this stays within 10.",
+  ],
+  // One is taken off where there is one, which the check sees, and then two.
+  [
+    "T002",
+    "op save(n: Nat) -> Unit; flow main(n: Nat) -> Unit { if n > 0 { call save(n - 1); call save(n - 2); } }",
+    "Here a Nat is needed, and a subtraction gives an Int",
+    "A Nat is a whole number that is never below zero. A subtraction can go below zero, and the check cannot be sure that this one never does.",
+  ],
+  [
+    "T002",
+    "type Small = Nat in 0..7; op save(n: Small) -> Unit; flow main() -> Unit { call save(9); }",
+    "9 is no Small: that goes from 0 to 7",
+  ],
+  [
+    "U001",
+    'flow main(ok: Bool) -> Unit { if ok { unknown "what then?"; } }',
+    "Still to decide: what then?",
+  ],
 ];
 test("what a finding is about is said as far as the check knows it", async () => {
   const valid = new Ajv().compile(
@@ -187,8 +315,9 @@ test("what a finding is about is said as far as the check knows it", async () =>
   );
   const root = await mkdtemp(join(tmpdir(), "pym-said-"));
   try {
-    const path = join(root, "main.pym");
-    for (const [code, source, title, why] of saidOf) {
+    const path = join(root, "main.pym"),
+      told = [];
+    for (const [code, source, , why] of saidOf) {
       await writeFile(path, source);
       const { report, ir } = analyseFile(path);
       const [entry] = ir.declarations.filter((d) => d.kind === "machine");
@@ -211,20 +340,95 @@ test("what a finding is about is said as far as the check knows it", async () =>
         said = report.diagnostics
           .filter((one) => one.code === code)
           .map((one) => present(one));
-      assert.deepEqual(
-        said.map((one) => one.title),
-        [title],
+      told.push([
+        code,
         source,
-      );
-      if (why) assert.equal(said[0].why, why);
+        said.map((one) => one.title).join(),
+        ...(why ? [said[0]?.why] : []),
+      ]);
       const sent = JSON.parse(json(report));
       assert.equal(valid(sent), true, JSON.stringify(valid.errors));
-      sent.diagnostics.find((one) => one.about).about = { kind: "broken-rule" };
-      assert.equal(valid(sent), false);
+      const some = sent.diagnostics.find((one) => one.about);
+      if (some) some.about = { kind: "broken-rule" };
+      assert.equal(valid(sent), !some);
+      // The report keeps the states as they were tried: two steps of 5min.
+      const [state] =
+        report.results.find((r) => r.outcome === "counterexample")
+          ?.witnessOrDerivation?.states ?? [];
+      if (state?.values.delay) assert.equal(state.values.delay, 2n);
     }
+    assert.deepEqual(told, saidOf);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+test("a text that cannot be read costs the part the mistake is in, and nothing else in the file is proven", () => {
+  const before =
+      "op price() -> Unit cost calls exact 1;\n\nflow first() -> Unit budget calls <= 2 {\n  call price();\n}\n",
+    last = "flow last() -> Unit budget calls <= 2 {\n  call price();\n}\n",
+    open = "flow quote(N: Nat) -> Unit bound N <= 200\n",
+    loop = "  for i in N { call price(); }\n";
+  for (const [source, lines, why, read] of [
+    [
+      before + open + loop + "}\n" + last,
+      "6 to 8",
+      "a { is missing before for, in line 7",
+      "price,first,last",
+    ],
+    [
+      before + last + open + loop + "}\n",
+      "9 to 11",
+      "a { is missing before for, in line 10",
+      "price,first,last",
+    ],
+    [
+      before + last + open + "{\n" + loop,
+      "9 to 11",
+      "a } is missing at the end, in line 11",
+      "price,first,last",
+    ],
+    // It costs the part the end is missing in, and not the next one as well.
+    [
+      before + open + "{\n" + loop + last,
+      "6 to 8",
+      "Expected statement, found 'flow', in line 9",
+      "price,first,last",
+    ],
+    // A word that begins a part stands in it: two parts that are one.
+    [
+      before + open + loop.replace("i in", "type in") + "}\n" + last,
+      "6 to 8",
+      "a { is missing before for, in line 7",
+      "price,first,last",
+    ],
+  ]) {
+    const parsed = parse("first.pym", source);
+    assert.equal(parsed.declarations.map((d) => d.name).join(), read);
+    const { report } = analyseFile("first.pym", () => {}, {
+      buffers: { [resolve("first.pym")]: source },
+    });
+    const [[lost, , reason]] = standingWords(standing(report)).found;
+    assert.deepEqual(
+      [lost.text, reason.text],
+      [`Lines ${lines} cannot be read`, why],
+      source,
+    );
+    assert.ok(report.results.length);
+    assert.ok(report.results.every((r) => r.outcome !== "established"));
+  }
+  // Two parts with a sound one between: neither is said to be checked.
+  const { report } = analyseFile("first.pym", () => {}, {
+    buffers: {
+      [resolve("first.pym")]:
+        before + open + loop + "}\n" + last + open + loop + "}\n",
+    },
+  });
+  assert.equal(
+    standingWords(standing(report))
+      .found.map((one) => one.map((p) => p.text).join(""))
+      .join(". "),
+    "Two parts of the file cannot be read, and were not checked. The first is lines 6 to 8: a { is missing before for, in line 7. The rest was checked, but nothing in it counts as proven until this is put right",
+  );
 });
 test("budget guidance does not present a conservative work bound as measured runtime", () =>
   fixture(
@@ -233,8 +437,11 @@ test("budget guidance does not present a conservative work bound as measured run
       const diagnostic = report.diagnostics.find((d) => d.code === "K002");
       assert.ok(diagnostic);
       const explanation = findingPresenter(report)(diagnostic);
-      assert.match(explanation.why, /calculated work bound/);
-      assert.match(explanation.nextStep, /contributing calls/);
+      assert.equal(
+        explanation.title,
+        "main may need more than the 2 calls it is allowed",
+      );
+      assert.match(explanation.why, /cannot be sure/);
       assert.doesNotMatch(explanation.why, /measured|milliseconds/);
     },
   ));
@@ -244,8 +451,11 @@ test("missing decisions remain unresolved in the explanation", () =>
     (report) => {
       const diagnostic = report.diagnostics.find((d) => d.code === "U001");
       const explanation = findingPresenter(report)(diagnostic);
-      assert.match(explanation.why, /cannot establish/);
-      assert.match(explanation.nextStep, /decision/);
+      assert.equal(
+        explanation.title,
+        "Still to decide: what happens on failure?",
+      );
+      assert.match(explanation.why, /cannot prove what rests on it/);
       assert.match(explanation.evidenceNote, /incomplete/);
     },
   ));

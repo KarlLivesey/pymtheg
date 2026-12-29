@@ -35,30 +35,35 @@ export function inIntegerRange(
 export const primitive = (
   name: Extract<Type, { kind: "primitive" }>["name"],
 ): Type => ({ kind: "primitive", name });
-export const typeKey = (t: Type): string => {
+function typeText(t: Type, called: (id: string) => string): string {
+  const text = (one: Type) => typeText(one, called);
   switch (t.kind) {
     case "primitive":
       return t.name;
     case "nominal":
       return t.args?.length
-        ? `${t.id}<${t.args.map(typeKey).join(",")}>`
-        : t.id;
+        ? `${called(t.id)}<${t.args.map(text).join(",")}>`
+        : called(t.id);
     case "param":
-      return `${t.owner}::${t.name}`;
+      return called(`${t.owner}::${t.name}`);
     case "list":
-      return `List<${typeKey(t.element)}>`;
+      return `List<${text(t.element)}>`;
     case "map":
-      return `Map<${typeKey(t.key)},${typeKey(t.value)}>`;
+      return `Map<${text(t.key)},${text(t.value)}>`;
     case "set":
-      return `Set<${typeKey(t.element)}>`;
+      return `Set<${text(t.element)}>`;
     case "channel":
-      return `Channel<${typeKey(t.element)}>`;
+      return `Channel<${text(t.element)}>`;
     case "result":
-      return `Result<${typeKey(t.ok)},${typeKey(t.error)}>`;
+      return `Result<${text(t.ok)},${text(t.error)}>`;
     case "error":
       return "?";
   }
-};
+}
+export const typeKey = (t: Type): string => typeText(t, (id) => id);
+/** As its text calls it: without the file it is declared in. */
+export const typeName = (t: Type): string =>
+  typeText(t, (id) => id.slice(id.search(/[^#:]*$/)));
 export const compatible = (actual: Type, expected: Type): boolean =>
   actual.kind === "error" ||
   expected.kind === "error" ||

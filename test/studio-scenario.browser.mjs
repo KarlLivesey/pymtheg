@@ -196,7 +196,7 @@ try {
     /1 feasible input combination · [0-9]+ distinct states/,
   );
   await expect(page.locator(".results-head")).toContainText(
-    /No fault in [0-9,]+ samples?/,
+    /Nothing wrong found in [0-9,]+ samples?/,
   );
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(

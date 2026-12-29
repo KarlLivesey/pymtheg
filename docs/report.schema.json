@@ -180,20 +180,6 @@
             },
             "isSame": {
               "type": "boolean"
-            },
-            "loop": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["eachRound"],
-              "properties": {
-                "eachRound": {
-                  "type": "boolean"
-                }
-              }
-            },
-            "atMost": {
-              "type": "integer",
-              "minimum": 1
             }
           }
         },
@@ -222,7 +208,14 @@
                     "type": "string"
                   },
                   "value": {
-                    "anyOf": [{ "type": "string" }, { "type": "boolean" }]
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
                   }
                 }
               }
@@ -278,6 +271,176 @@
               "type": "string"
             },
             "statement": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "within",
+            "isSome",
+            "states",
+            "settled",
+            "at",
+            "resource"
+          ],
+          "properties": {
+            "kind": {
+              "const": "left-open"
+            },
+            "name": {
+              "type": "string"
+            },
+            "within": {
+              "type": "string"
+            },
+            "isSome": {
+              "type": "boolean"
+            },
+            "states": {
+              "$ref": "#/definitions/strings"
+            },
+            "settled": {
+              "$ref": "#/definitions/strings"
+            },
+            "at": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["exit"],
+              "properties": {
+                "exit": {
+                  "enum": ["return", "error", "cancel", "end", "block", "round"]
+                },
+                "gives": {
+                  "type": "string"
+                }
+              }
+            },
+            "resource": {
+              "type": "string"
+            },
+            "inResult": {
+              "const": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "calls", "settled"],
+          "properties": {
+            "kind": {
+              "const": "thrown-away"
+            },
+            "calls": {
+              "type": "string"
+            },
+            "settled": {
+              "$ref": "#/definitions/strings"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "metric", "allowed", "work"],
+          "properties": {
+            "kind": {
+              "const": "over-budget"
+            },
+            "name": {
+              "type": "string"
+            },
+            "metric": {
+              "type": "string"
+            },
+            "allowed": {
+              "type": "string"
+            },
+            "work": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "what"],
+          "properties": {
+            "kind": {
+              "const": "undecided"
+            },
+            "what": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "wanted", "got"],
+          "properties": {
+            "kind": {
+              "const": "wrong-type"
+            },
+            "wanted": {
+              "type": "string"
+            },
+            "got": {
+              "type": "string"
+            },
+            "isSubtraction": {
+              "const": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value", "range", "from", "to"],
+          "properties": {
+            "kind": {
+              "const": "out-of-range"
+            },
+            "value": {
+              "type": "string"
+            },
+            "range": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "from", "to", "at"],
+          "properties": {
+            "kind": {
+              "const": "not-read"
+            },
+            "from": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "to": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "at": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "missing": {
               "type": "string"
             }
           }

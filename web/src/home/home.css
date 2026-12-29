@@ -221,6 +221,9 @@
   display: block;
   padding: var(--space-1) 0;
 }
+.home-attention > .home-quiet {
+  margin-bottom: var(--space-2);
+}
 .home-attention > .home-look {
   padding: var(--space-2) 0;
 }

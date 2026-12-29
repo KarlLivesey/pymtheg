@@ -93,9 +93,7 @@ try {
   );
   await expect(page.locator(".interface-hint")).toContainText("true or false");
   await page.keyboard.press("Escape");
-  await expect(page.locator(".finding-row")).toContainText(
-    "A design decision is still missing",
-  );
+  await expect(page.locator(".finding-row")).toContainText("Still to decide");
   const component = await readFile(
     join(root, "design/core/component.pym"),
     "utf8",

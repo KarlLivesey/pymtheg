@@ -159,7 +159,7 @@ export function findingPresenter(
     if (finding.code === "P002")
       help = {
         ...help,
-        nextStep: `${finding.message.replace(/\.$/, "")}. Correct this location first; use “Add a block” for a valid starting shape.`,
+        nextStep: `${finding.message.replace(/\.$/, "")}. Correct this location first.`,
       };
     if (
       finding.code === "R002" &&
@@ -190,22 +190,6 @@ export function findingPresenter(
           nextStep: `For ${operation}, model request/effect/response with a protocol if they can interleave. Only if treating the call as one indivisible step is intended, add atomic before its semicolon; this is an environment assumption.`,
         };
     }
-    if (finding.code === "T002") {
-      const subtraction =
-        /^Expected Nat, got Int\. (Subtracting from a Nat|The result of this subtraction)/.exec(
-          finding.message,
-        )?.[1];
-      if (subtraction)
-        help = {
-          title:
-            subtraction === "Subtracting from a Nat"
-              ? "Subtracting from a Nat can go below zero"
-              : "This subtraction gives an Int where a Nat is needed",
-          why: "Nat has no negative values, so a subtraction result is typed Int. The checker cannot assume a guard keeps it at zero or above.",
-          nextStep:
-            "If the value can go below zero, change Nat to Int in its declaration; for machine state keep the same finite range. Keep Nat only where the value can never decrease.",
-        };
-    }
     if (finding.code === "B010" && finding.message.startsWith("Invariant "))
       help = {
         title: "A modelled safety rule can fail",
@@ -213,7 +197,7 @@ export function findingPresenter(
         nextStep:
           "Follow the trace to the final event and inspect the related rule. Correct the behaviour, or revise the rule only if it does not describe the intended design.",
       };
-    if (finding.about) help = saidOfAbout(finding.about, finding.path);
+    if (finding.about) help = saidOfAbout(finding.about, finding);
     return {
       ...finding,
       ...help,

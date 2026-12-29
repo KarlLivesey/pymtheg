@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-/** The values of a machine's states as its design writes them, for a trace and
- * for what is said of a broken rule. The engines check scalars: a list is its
+/** The values of a machine's states as its design writes them, for what is said
+ * of a broken rule; a report keeps those of the engines, to be replayed. The engines check scalars: a list is its
  * places and their count (machine-lists.ts), a duration the number of clock
  * steps (machine-time.ts). */
 import type { Machine } from "../language/ast.js";
@@ -18,7 +18,7 @@ export function valuesAsWritten(declared: Machine, values: Values): Values {
     const state = states.get(name) ?? states.get(whole);
     if (state?.length) {
       const count = Number(values[`${whole}.count`]);
-      written[whole] =
+      written[whole] ??=
         `[${Array.from({ length: count }, (_, i) => String(values[`${whole}[${i}]`])).join(", ")}]`;
     } else if (
       state?.type.name === "Duration" &&
