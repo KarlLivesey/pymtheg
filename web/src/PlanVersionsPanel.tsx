@@ -504,26 +504,31 @@ export function PlanVersionsPanel({
               onChange={(e) => setNextTitle(e.target.value)}
             />
           </label>{" "}
-          {(open || isNone) && (
-            <Button
-              onClick={() => {
-                setIsFinishing(false);
-                setLeftForm(goTo?.count ?? 0);
-                setNextId("");
-                setNextTitle("");
-                focusOn(() => formButton.current);
-              }}
+          <div className="version-form-end">
+            {(open || isNone) && (
+              <Button
+                onClick={() => {
+                  setIsFinishing(false);
+                  setLeftForm(goTo?.count ?? 0);
+                  setNextId("");
+                  setNextTitle("");
+                  focusOn(() => formButton.current);
+                }}
+              >
+                Cancel
+              </Button>
+            )}
+            <SaveButton
+              look="primary"
+              type="submit"
+              disabled={busy}
+              reason={
+                nextId.trim() ? undefined : "Give the version a name first"
+              }
             >
-              Cancel
-            </Button>
-          )}
-          <SaveButton
-            look="primary"
-            type="submit"
-            disabled={busy || !nextId.trim()}
-          >
-            {open ? "Finish and start next" : "Start version"}
-          </SaveButton>
+              {open ? "Finish and start next" : "Start version"}
+            </SaveButton>
+          </div>
         </form>
       ) : null}
       {v && !switching ? (

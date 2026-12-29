@@ -4,7 +4,7 @@
 import type { Resting } from "../../../src/architecture/questions-read";
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
-import { shownState } from "../ui/state";
+import { shownState, waitsForYou } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { Choices } from "./Choices";
 import { QuestionTurns } from "./QuestionTurns";
@@ -92,12 +92,13 @@ function Records({
     <section>
       <h3>{title}</h3>
       <ul className="question-records">
-        {records.map(({ record, title: name, state }) => (
+        {records.map(({ record, title: name, state, waitsForYou: waits }) => (
           <li key={record}>
             <button type="button" onClick={() => onOpen(record)}>
               <code>{record}</code>
               <span>{name}</span>
-              <StateMark state={shownState(state)} />
+              {/* As the list calls it. */}
+              <StateMark state={waits ? waitsForYou : shownState(state)} />
             </button>
           </li>
         ))}

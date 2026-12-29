@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Tick } from "./Tick";
 import "./menu.css";
 
 export interface MenuAction {
@@ -194,6 +195,7 @@ export function Menu({
                 ) : (
                   item.label
                 )}
+                {item.isChosen && <Tick />}
                 {item.reason && <small>{item.reason}</small>}
               </button>
             );

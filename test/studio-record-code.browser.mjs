@@ -307,7 +307,7 @@ try {
   // again.
   const status = detail.getByRole("button", { name: "Change status" });
   await status.press("Enter");
-  const second = detail.getByRole("menuitem").nth(1);
+  const second = detail.getByRole("menuitemradio").nth(1);
   await page.keyboard.press("ArrowDown");
   await expect(second).toBeFocused();
   await changePlanVersion({
@@ -325,7 +325,8 @@ try {
   await page.keyboard.press("ArrowDown");
   await expect(second).toBeFocused();
   await setStatus("R7", "accepted");
-  await expect(second).toHaveText("✓ accepted");
+  await expect(second).toHaveText("accepted");
+  await expect(second).toHaveAttribute("aria-checked", "true");
   await expect(second).toBeFocused();
   await page.keyboard.press("Escape");
   // Nor is another kind that came while the choices were open; opened again,

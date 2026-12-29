@@ -330,9 +330,7 @@ try {
   );
   await expect(documents.first()).toBeFocused();
   await search.fill("doc124");
-  await page
-    .getByText("Design counts and imported sections", { exact: true })
-    .click();
+  await page.getByText("Counts and imported sections", { exact: true }).click();
   await page
     .getByRole("button", { name: "Browse all imported sections" })
     .click();
