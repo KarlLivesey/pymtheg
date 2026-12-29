@@ -20,6 +20,16 @@ const wrong: ReadonlySet<RecordNext["do"]> = new Set([
   "look-at-connections",
 ]);
 
+/** Whether it tells of its connection with this one. */
+export const isAbout = (
+  target: string,
+  next: RecordNext,
+  { waitsFor }: RecordInVersion,
+) =>
+  next.do === "wait"
+    ? waitsFor.some(({ id }) => id === target)
+    : next.do === "look-at-connections" && next.first.id === target;
+
 export function NextStep({
   next,
   stands: { waitsFor, waits },
@@ -29,6 +39,7 @@ export function NextStep({
   goTo,
   pressAt,
   faults,
+  isPast,
 }: {
   next: RecordNext;
   stands: RecordInVersion;
@@ -43,6 +54,9 @@ export function NextStep({
   pressAt: (button: string, or: string) => void;
   /** What stands under "What needs attention". */
   faults: number;
+  /** It tells of a connection that was just taken off here: what comes in its
+   * place is on its way, and its line is kept for that. */
+  isPast: boolean;
 }) {
   const savingWaits = useSavingWaits();
   const press = (words: string, onPress: () => void, off = false) => (
@@ -278,6 +292,12 @@ export function NextStep({
         return "No version is open: start one to work on it.";
     }
   }
+  if (isPast)
+    return (
+      <p className="next-step awaited" aria-hidden="true">
+        {"\u00a0"}
+      </p>
+    );
   return (
     <p
       className={`next-step ${wrong.has(next.do) ? "wrong" : next.do === "nothing" ? "quiet" : ""}`.trim()}
