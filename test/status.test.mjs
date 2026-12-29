@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import test from "node:test";
 import assert from "node:assert/strict";
+import { foundIn } from "../dist/reporting/finding-list.js";
 import { reportStatus, uncheckedMachines } from "../dist/reporting/status.js";
 import { emptyReport } from "../dist/reporting/report.js";
 import {
@@ -238,6 +239,29 @@ test("what is said of a run is never stronger than what it did", () => {
     code === "K002" ? "T002" : code,
   );
   assert.deepEqual([faults, looks], [1, 2]);
+  // What is found in a file that uses the one that was checked counts there.
+  // Of one that was only met on the way nothing is said, also not that
+  // nothing is wrong.
+  const span = (file) => ({ file, start: 0, end: 1 });
+  const wide = emptyReport("check");
+  wide.snapshot.files = ["m.pym", "caller.pym", "met.pym"].map((file) => ({
+    file,
+    hash: "",
+    text: "",
+  }));
+  wide.diagnostics = [{ ...found("W001"), span: span("m.pym") }];
+  const codesIn = (file) => foundIn(wide, file)?.map(({ code }) => code);
+  assert.deepEqual([codesIn("m.pym"), codesIn("met.pym")], [["W001"], []]);
+  wide.consumers = {
+    selectedFiles: ["m.pym"],
+    symbolIds: [],
+    diagnostics: [{ ...found("N002", "error"), span: span("caller.pym") }],
+    results: [],
+  };
+  assert.deepEqual(
+    [codesIn("m.pym"), codesIn("caller.pym"), codesIn("met.pym")],
+    [["W001"], ["N002"], undefined],
+  );
   // What is worth a look does not take back that every state was tried.
   const all = emptyReport("verify");
   all.session.state = "Completed";

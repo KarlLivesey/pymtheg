@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useMemo } from "react";
+import { foundIn } from "../../src/reporting/finding-list";
 import type { Report } from "../../src/reporting/report";
 import { snapshotSources } from "../../src/reporting/snapshot-source";
 import type { Finding } from "../../src/shared/identity";
@@ -34,8 +35,8 @@ export function useFindingNavigation(
     const source = snapshotSources(report.snapshot.files);
     // A missing or duplicated path has no reliable source locations.
     if (source({ file: path, start: 0, end: 0 })?.text !== value) return;
-    return report.diagnostics
-      .filter(({ span }) => span.file === path && source(span))
+    return (foundIn(report, path) ?? [])
+      .filter(({ span }) => source(span))
       .sort((a, b) => a.span.start - b.span.start);
   }, [report, path, value]);
 

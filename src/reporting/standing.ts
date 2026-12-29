@@ -97,7 +97,8 @@ function unreadOf(diagnostics: Report["diagnostics"]): Unread | undefined {
 export function standing(
   report: Report,
   machines: readonly { id: string; name: string }[] = [],
-  /** What the list says of a finding: several of one title are one thing. */
+  /** What the list says of a finding: several of one title are one thing.
+   * Without it each counts by itself. */
   titleOf: (finding: Finding) => string = (one) => JSON.stringify(one),
 ): Standing {
   const { diagnostics, session } = report;

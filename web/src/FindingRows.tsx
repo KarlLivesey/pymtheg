@@ -14,8 +14,6 @@ const firstGroups = 5,
   furtherOnes = 50;
 
 const said = (isFault: boolean) => (isFault ? "Fault" : "Worth a look");
-const count = (groups: readonly FindingGroup[]) =>
-  groups.reduce((sum, { places }) => sum + places.length, 0);
 
 export function FindingRows({
   label,
@@ -159,7 +157,7 @@ export function FindingRows({
     const key = String(isFault),
       most = shown[key] ?? firstGroups;
     const first = firstOf(own, most, ({ places }) => places.some(isOpen));
-    const left = count(own) - count(first);
+    const left = own.length - first.length;
     return (
       <>
         {first.map(group)}
