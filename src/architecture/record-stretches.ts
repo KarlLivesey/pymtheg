@@ -3,6 +3,7 @@
  * that had another one, and the one it gave up to a new record. */
 import type { DatabaseSync as Database } from "node:sqlite";
 import { object } from "../shared/guards.js";
+import { saveRuns } from "./save-runs.js";
 
 /** The changes kept under one ID that are of one record, by their numbers. */
 export interface Stretch {
@@ -30,50 +31,86 @@ export function recordStretches(db: Database, stateAt: StateAt) {
     ),
     runIn = db.prepare(`SELECT ${runs} ${kept} id = ? AND checkpoint = ?`),
     lastBefore = db.prepare(
-      `SELECT checkpoint ${kept} id = ? AND seq < ? ORDER BY seq DESC LIMIT 1`,
+      `SELECT ${runs} ${kept} id = ?1 AND checkpoint = (SELECT checkpoint ${kept} id = ?1 AND seq < ?2 ORDER BY seq DESC LIMIT 1)`,
     ),
     goneAfter = db.prepare(
       `SELECT ${runs} ${kept} id = ? AND change = 'removed' AND seq > ? GROUP BY checkpoint ORDER BY last LIMIT 1`,
     ),
-    addedWith = db.prepare(
-      `SELECT DISTINCT id ${kept} checkpoint = ? AND change = 'added'`,
-    );
+    broughtIn = db.prepare(
+      `SELECT DISTINCT id ${kept} seq BETWEEN ? AND ? AND change = 'added'`,
+    ),
+    nextSave = db.prepare(
+      `SELECT seq ${kept} seq > ? AND checkpoint <> ? ORDER BY seq LIMIT 1`,
+    ),
+    { runAt } = saveRuns(db);
   /** The record that got another ID in a save, and gave up this one. */
-  const takenOnBy = (id: string, checkpoint: string) =>
-    addedWith
-      .all(checkpoint)
+  const takenOnBy = (id: string, { checkpoint, last }: Run) =>
+    broughtIn
+      .all(
+        runAt(last)!.begin,
+        Number(nextSave.get(last, checkpoint)?.seq ?? Number.MAX_SAFE_INTEGER) -
+          1,
+      )
       .map((row) => String(row.id))
       .find((other) => {
-        const { last } = runIn.get(other, checkpoint) as unknown as Run;
-        return hadBefore(stateAt(other, last)) === id;
+        const run = runIn.get(other, checkpoint) as unknown as Run;
+        return hadBefore(stateAt(other, run.last)) === id;
       });
+  /** Where an ID was given up in a save: the last number before that. */
+  const givenUpIn = (id: string, checkpoint: string): number | undefined => {
+    const { first, last } = runIn.get(id, checkpoint) as unknown as Run;
+    return first !== null &&
+      typeof stateAt(id, first - 1) === "string" &&
+      stateAt(id, last) === null
+      ? first - 1
+      : undefined;
+  };
+  /** Which ID the record that had this one at a number has at another one. */
+  const idAfter = (id: string, from: number, to: number): string => {
+    let at = id,
+      end = from;
+    for (;;) {
+      const run = goneAfter.get(at, end) as unknown as Run | undefined;
+      if (!run || run.last > to) return at;
+      // Where the plan was taken back it has one again that it had before.
+      const again = idsBefore(stateAt(at, run.first - 1)).findLast((one) => {
+        const own = runIn.get(one, run.checkpoint) as unknown as Run;
+        return own.first !== null && typeof stateAt(one, own.last) === "string";
+      });
+      at = takenOnBy(at, run) ?? again ?? at;
+      end = run.last;
+    }
+  };
   /** The stretch that ends at a number, and where the one before it does. */
   const endingAt = (
     id: string,
     upTo: number,
   ): { stretch: Stretch; older?: number } => {
-    for (const run of addedIn.all(id, upTo) as unknown as Run[]) {
-      const before = stateAt(id, run.first - 1),
-        stretch = { id, after: run.first - 1, upTo };
+    for (const { checkpoint, first, last } of addedIn.all(
+      id,
+      upTo,
+    ) as unknown as Run[]) {
+      const before = stateAt(id, first - 1),
+        stretch = { id, after: first - 1, upTo };
       // Only written into another document.
       if (typeof before === "string") continue;
-      const hadId = hadBefore(stateAt(id, run.last));
-      if (hadId !== undefined) {
-        const own = runIn.get(hadId, run.checkpoint) as unknown as Run,
-          isGivenUp =
-            typeof stateAt(hadId, own.first - 1) === "string" &&
-            stateAt(hadId, own.last) === null;
-        return {
-          stretch: { ...stretch, hadId },
-          ...(isGivenUp ? { older: own.first - 1 } : {}),
-        };
+      const said = hadBefore(stateAt(id, last)),
+        gone =
+          before === null
+            ? (lastBefore.get(id, first) as unknown as Run)
+            : undefined,
+        // Who took it on since, up to this save.
+        begins = runAt(first)!.begin,
+        other = gone && idAfter(id, gone.first - 1, begins - 1);
+      for (const hadId of [said, other === id ? undefined : other]) {
+        const older =
+          hadId === undefined ? undefined : givenUpIn(hadId, checkpoint);
+        if (older !== undefined)
+          return { stretch: { ...stretch, hadId: hadId! }, older };
       }
       // One that was taken out and came back is the same one.
-      if (
-        before === null &&
-        takenOnBy(id, String(lastBefore.get(id, run.first)!.checkpoint))
-      )
-        return { stretch };
+      if (other === id) continue;
+      return { stretch: { ...stretch, ...(said ? { hadId: said } : {}) } };
     }
     return { stretch: { id, after: 0, upTo } };
   };
@@ -92,20 +129,15 @@ export function recordStretches(db: Database, stateAt: StateAt) {
       return found;
     },
     /** The ID that a record has by now, which had this one at a number. */
-    idNow(id: string, end: number): string {
-      let at = { id, end };
-      for (;;) {
-        const run = goneAfter.get(at.id, at.end) as unknown as Run | undefined,
-          next = run && takenOnBy(at.id, run.checkpoint);
-        if (!next) return at.id;
-        at = { id: next, end: run.last };
-      }
-    },
+    idNow: (id: string, end: number) =>
+      idAfter(id, end, Number.MAX_SAFE_INTEGER),
   };
 }
-function hadBefore(body: string | null | undefined): string | undefined {
-  if (!body?.includes('"previousIds"')) return undefined;
+/** The IDs it had, the last one last, where it says so. */
+function idsBefore(body: string | null | undefined): string[] {
+  if (!body?.includes('"previousIds"')) return [];
   const item: unknown = JSON.parse(body),
     had = object(item) ? item.previousIds : undefined;
-  return Array.isArray(had) && had.length ? String(had.at(-1)) : undefined;
+  return Array.isArray(had) ? had.map(String) : [];
 }
+const hadBefore = (body: string | null | undefined) => idsBefore(body).at(-1);

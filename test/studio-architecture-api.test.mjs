@@ -4578,6 +4578,25 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
     ],
     ["R3", "R4", undefined],
   );
+  // It is the same one also where it says still which ID it had, and where the
+  // plan was taken back to before it got another one.
+  numbered.save([["R4", "removed"]]);
+  numbered.save([["R4", "added", now("Another now", "R1")]]);
+  const cameBackAs = [
+    "save13 R4 new",
+    "save12 R4 gone",
+    "save9 R4 changed was R1",
+    "save8 R1 changed",
+    "save4 R1 new",
+  ];
+  assert.deepEqual(stepsOf("R4"), cameBackAs);
+  numbered.save([
+    ["R4", "removed"],
+    ["R1", "added", now("Another")],
+  ]);
+  assert.deepEqual(stepsOf("R1"), ["save14 R1 changed was R4", ...cameBackAs]);
+  assert.equal(inNumbered("R1", { upToVersion: "save4" }).idNow, undefined);
+  assert.equal(inNumbered("R4", { upToVersion: "save9" }).idNow, "R1");
   // The first are records, whatever else was saved in between.
   const mixed = plan();
   mixed.save([
