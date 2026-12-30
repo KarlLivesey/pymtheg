@@ -92,6 +92,7 @@ export {
 } from "./plan-version-status.js";
 
 export {
+  CodeBehind,
   PlanVersionError,
   planVersionsSchema,
   type EntryProgressState,

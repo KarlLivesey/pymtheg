@@ -180,6 +180,16 @@ export function readBlobRow(db: Database, row: Record<string, SQLOutputValue>) {
     ? decoded(row.text)
     : joinParts(db, String(row.parts));
 }
+/** The beginning of a text: all of one stored whole, or its first chunk. Its
+ * hash is that of the whole and says nothing of this. */
+export function readBlobBeginning(
+  db: Database,
+  row: Record<string, SQLOutputValue>,
+) {
+  if (row.parts == null) return decoded(row.text);
+  const [first] = JSON.parse(String(row.parts)) as string[];
+  return first === undefined ? "" : joinParts(db, JSON.stringify([first]));
+}
 function joinParts(db: Database, parts: string) {
   const chunk = db.prepare("SELECT text FROM blob_chunks WHERE hash=?");
   return (JSON.parse(parts) as string[])

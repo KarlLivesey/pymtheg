@@ -116,6 +116,19 @@ function nameThem(
     });
 }
 
+/** The records of `these` by their `child`, each named where none has too many
+ * to be told apart. */
+export function recordsOf(
+  db: Database,
+  these: string,
+  values: Values = {},
+): ReadonlyMap<string, FolderRecords> {
+  const found = counted(db, these, values);
+  if ([...found.values()].every(({ total }) => total <= namedAtMost))
+    nameThem(db, these, values, found);
+  return found;
+}
+
 export async function planOfFolder(
   standing: PlanStanding,
   { dir, entries, topmost }: FolderAsk,

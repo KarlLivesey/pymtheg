@@ -87,6 +87,7 @@ import {
   snapshotIdentityWarning,
   saveCheckpoint,
   savePreparedCheckpoint,
+  documentBeginnings,
   searchPage,
   type CheckpointOptions,
 } from "./store-content.js";
@@ -1203,6 +1204,15 @@ export function findStoreDocument(
   path: string,
 ): ArchitectureDocument | undefined {
   return findDocument(store.db, version(store), revision, path);
+}
+/** How some Markdown documents of a revision begin (store-content.ts). */
+export function storeDocumentBeginnings(
+  store: ArchitectureStore,
+  revision: string,
+  after: string,
+  length: number,
+) {
+  return documentBeginnings(store.db, version(store), revision, after, length);
 }
 /** A document text the store retains, by its hash; null when it holds no
  * such text (or keeps texts in its documents only, version 1). */

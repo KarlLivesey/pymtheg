@@ -308,7 +308,7 @@ try {
   await expect(old).toContainText("You see the plan as it was last read.");
   await expect(nextName).toHaveValue("v2");
   const finishing = panel.getByRole("button", {
-    name: "Finish and start next",
+    name: "Finish v1, start v2",
   });
   await expect(finishing).toHaveAttribute(
     "title",
@@ -758,6 +758,60 @@ try {
   await expect(page).toHaveURL(/show=history&time=week&changed=/);
   await expect(page.getByRole("complementary", { name: said })).toBeVisible();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
+  // Who finishes a version says what becomes of what is left. The next name
+  // is there where the names count on, and then the question comes first.
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
+  await finishIt.press("Enter");
+  await expect(finish).toBeFocused();
+  await expect(nextName).toHaveValue("v3");
+  await expect(
+    finish.getByRole("radio", { name: /go on|goes on/ }),
+  ).toBeChecked();
+  // It is refused at its button, with the way on.
+  const saving = "**/api/plan-versions";
+  await page.route(saving, (route) =>
+    route.fulfill({
+      status: 409,
+      json: { error: "Files changed.", conflictKind: "code-behind" },
+    }),
+  );
+  const finishV2 = finish.getByRole("button", { name: "Finish v2, start v3" });
+  await finishV2.click();
+  await expect(finish.getByRole("alert")).toHaveText("Files changed.");
+  await expect(finish.locator(".reindex-code")).toBeVisible();
+  await page.unroute(saving);
+  await finishV2.click();
+  const told = page.locator(".undo-line");
+  await expect(told).toContainText(/v2 is finished\. \d+ records? went on\./);
+  await expect(
+    panel.getByRole("heading", { name: "Version 3", exact: true }),
+  ).toBeFocused();
+  // Somebody else finishes it first: what was said of it is not said of the
+  // next, and one is told.
+  await finishIt.click();
+  const drops = finish.getByRole("radio", { name: /dropped/ });
+  await drops.check();
+  await finish.getByLabel("Why").fill("Only of v3");
+  await changePlanVersion({
+    ...options,
+    action: "finish",
+    next: { id: "v4" },
+    rest: "carry",
+  });
+  await expect(panel.locator(".version-overtaken")).toContainText(
+    "v3 was finished meanwhile, so what you chose for it was not used. You had written “Only of v3”.",
+  );
+  await expect(finish).toHaveCount(0);
+  await finishIt.click();
+  await expect(drops).not.toBeChecked();
+  await drops.check();
+  await finish.getByLabel("Why").fill("Not wanted");
+  await finish.getByRole("button", { name: "Finish v4, start v5" }).click();
+  await expect(told).toContainText(
+    /v4 is finished\. \d+ records? w\w+ dropped\./,
+  );
+  await picker.selectOption("v4");
+  await expect(items.locator("tbody tr").first()).toContainText("Not wanted");
   console.log("plan versions panel: ok");
 } finally {
   await context?.close();

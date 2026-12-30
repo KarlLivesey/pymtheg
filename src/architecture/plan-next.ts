@@ -380,9 +380,13 @@ export function* openWork(
   for (const on of waits.values())
     for (const item of on.keys())
       awaited.set(item, (awaited.get(item) ?? 0) + 1);
-  const kinds = new Map(
-    sequence.map((item) => [item, plan.records.progressFacts(item)?.kind]),
-  );
+  // Read together, as one by one they cost a fifth of a first reading.
+  const kinds = new Map<string, string | undefined>();
+  for (const chunk of chunks(sequence)) {
+    reading.pause();
+    const near = plan.records.near(chunk, []);
+    for (const item of chunk) kinds.set(item, near.progressFacts(item)?.kind);
+  }
   // Who a question holds up, as the question itself counts them.
   const heldUp = waitingFor(waits),
     asked = new Map<string, string[]>();

@@ -55,7 +55,12 @@ import {
   type FolderAsk,
 } from "./plan-folder.js";
 import type { PlanOfFile } from "../shared/code-file.js";
-import type { PlanOfFolder, RecordsAt } from "../shared/code-folder.js";
+import type {
+  FolderRecords,
+  PlanOfFolder,
+  RecordsAt,
+} from "../shared/code-folder.js";
+import { changedUnderRecords, recordsOfDocuments } from "./plan-documents.js";
 import { emptyMap, mapTies, planMap } from "./plan-map.js";
 import { storagePath } from "../storage/local.js";
 import type { Remarks } from "../shared/elsewhere.js";
@@ -106,6 +111,8 @@ export interface PlanAnswers {
   takenBack: TakenBack | undefined;
   /** None where one of the two is no version of the plan. */
   compared: PlanCompared | undefined;
+  documents: [path: string, records: FolderRecords][];
+  changedUnder: [path: string, changed: number][];
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
@@ -137,7 +144,12 @@ export type PlanAsk =
     }
   | { what: "takenBack"; save: string }
   /** Two versions beside each other. */
-  | { what: "compared"; ask: PlanComparedAsk };
+  | { what: "compared"; ask: PlanComparedAsk }
+  /** The records of the plan as it is that rest on each document, and for how
+   * many of them it changed since. `designs` as in the list of what needs
+   * attention. */
+  | { what: "documents" }
+  | { what: "changedUnder"; designs: PlanListAsk["designs"] };
 
 /** A plan opened to be read. */
 export interface OpenPlan {
@@ -221,6 +233,15 @@ export function answerPlan(
       if (asked.what === "list") return planList(source, asked.ask, signal);
       if (asked.what === "outside")
         return recordsOutside(architecture, standing, asked.version);
+      if (asked.what === "documents") {
+        const revision = storeActiveRevisionId(standing.store);
+        if (!revision) return [];
+        await checkStanding(standing, true);
+        await orderStanding(standing, signal);
+        return recordsOfDocuments(architecture, standing, revision);
+      }
+      if (asked.what === "changedUnder")
+        return changedUnderRecords(source, asked.designs, signal);
       if (asked.what === "recordsAt") {
         if (!storeActiveRevisionId(standing.store))
           return { total: 0, offset: 0, items: [] };

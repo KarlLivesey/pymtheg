@@ -536,7 +536,7 @@ try {
   await page.screenshot({ path: shot, fullPage: true });
   // An earlier version is listed by its own titles, once they are read.
   await document(
-    "# Told anew\n\nStart counting.\n\n## R20 Export totals\n\nText.\n\n## R21 Import totals\n\nText.\n\n## R22 Check totals\n\nText.\n\n## R23 Sum totals\n\nText.\n\n## R24 Round totals\n\nText.\n\n",
+    "# Told anew\n\nStart counting anew.\n\n## R20 Export totals\n\nText.\n\n## R21 Import totals\n\nText.\n\n## R22 Check totals\n\nText.\n\n## R23 Sum totals\n\nText.\n\n## R24 Round totals\n\nText.\n\n",
   );
   const listed = page
     .locator(".architecture-rows .architecture-row")
@@ -568,16 +568,16 @@ try {
   await expect(listed).toContainText("Design");
   // So it is with what the texts say, on the way back.
   await page.getByLabel("Search architecture").fill("counting");
-  await expect(listed).toContainText("# Design");
+  await expect(listed).toContainText("Start counting.");
   const texts = await hold(
     `**/api/architecture/search-page?revision=${await headNow()}&*`,
   );
   await goTo(now + "&q=counting");
   await texts.isSent;
   await expect(page.getByText("Searching the texts…")).toBeVisible();
-  await expect(page.getByText("# Design")).toHaveCount(0);
+  await expect(page.getByText("Start counting.")).toHaveCount(0);
   texts.release();
-  await expect(listed).toContainText("# Told anew");
+  await expect(listed).toContainText("Start counting anew.");
   console.log("Architecture import, document planning and review gates: ok");
 } finally {
   await context?.close();

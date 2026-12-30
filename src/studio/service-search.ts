@@ -5,6 +5,10 @@
  * in the revision's own index. Both go in short pieces and stop between them
  * once the caller has gone, so a search given up for the next letter costs
  * the next one nothing. */
+import {
+  beginningLength,
+  type DocumentTitles,
+} from "../shared/document-titles.js";
 import { setImmediate as breathe } from "node:timers/promises";
 import type {
   Found,
@@ -25,10 +29,14 @@ import { planListing } from "../architecture/plan-entity.js";
 import type { PlanItem } from "../architecture/schema.js";
 import {
   storeActiveRevisionId,
+  storeDocumentBeginnings,
   type ArchitectureStore,
 } from "../architecture/store.js";
 import type { ArchitectureView } from "../architecture/view.js";
-import type { ArchitectureAccess } from "../architecture/access.js";
+import {
+  open as openArchitecture,
+  type ArchitectureAccess,
+} from "../architecture/access.js";
 import { outsideOf, type Outside } from "./outside-version.js";
 import { recordPickerPage, repeatsRecordIds } from "./service-record-picker.js";
 import { revisionView } from "./service-revision-index.js";
@@ -435,16 +443,18 @@ export async function namedRecords(
   return { items, more: false };
 }
 
-/** The title of each document that has one, by its path: its first heading.
- * Nothing but the headings that are kept already is read. */
+/** The title of each document that has one, by its path: its first heading; and
+ * how each Markdown document begins. */
 export async function documentTitles(
   access: ArchitectureAccess,
   revision: string,
   signal: AbortSignal,
-): Promise<{ titles: Record<string, string> }> {
-  const titles: Record<string, string> = {};
-  const read = await revisionView(access, revision);
-  if (!read) return { titles };
+): Promise<DocumentTitles> {
+  const titles: Record<string, string> = {},
+    beginnings: Record<string, string> = {};
+  const read = await revisionView(access, revision),
+    store = read && (await openArchitecture(access));
+  if (!store) return { titles, beginnings };
   const { view } = read;
   const rest = pauses(signal);
   for (const { kind, document, name } of view.residentEntities?.() ??
@@ -454,7 +464,19 @@ export async function documentTitles(
     if (kind === "heading" && !Object.hasOwn(titles, document))
       titles[document] = name.slice(0, longestTitle);
   }
-  return { titles };
+  for (let after: string | null = ""; after !== null; ) {
+    const some = storeDocumentBeginnings(
+      store,
+      view.id,
+      after,
+      beginningLength,
+    );
+    for (const [path, text] of some.beginnings) beginnings[path] = text;
+    after = some.next;
+    const pause = rest();
+    if (pause) await pause;
+  }
+  return { titles, beginnings };
 }
 const longestTitle = 300;
 

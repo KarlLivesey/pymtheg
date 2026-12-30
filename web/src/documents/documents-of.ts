@@ -23,6 +23,13 @@ export const listed = (
   };
 };
 
+const plain = (text: string) =>
+  text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+/** Whether the name of its file says more than its title does. */
+export const saysMore = (file: string, title: string) =>
+  plain(file.replace(/\.[^.]+$/, "")) !== plain(title) &&
+  plain(file) !== plain(title);
+
 const { compare } = new Intl.Collator("en", { numeric: true });
 /** Folder by folder, each before those inside it, by the names of the files:
  * `part-5` before `part-25`. */

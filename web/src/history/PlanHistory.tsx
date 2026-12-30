@@ -93,6 +93,16 @@ export function PlanHistory({
     // It can be drawn only once nothing lies over it.
     requestAnimationFrame(() => line?.focus());
   };
+  const inLastDays =
+    isWeekToo &&
+    lastDays.first &&
+    (lastDays.first.notKept ? (
+      <NotKept read={lastDays.first} said={week.said} />
+    ) : (
+      lastDays.first.counts && (
+        <Sentence parts={changesSentence(lastDays.first.counts, week.said)} />
+      )
+    ));
   return (
     <div ref={page} className={`history-page ${chosen ? "has-side" : ""}`}>
       <section className="plan-history" aria-labelledby="plan-history-title">
@@ -101,7 +111,8 @@ export function PlanHistory({
             {first?.notKept && !isFirstVisit ? (
               <NotKept read={first} said={period?.said} />
             ) : !first || isFirstVisit ? (
-              "What changed in the plan"
+              // On a first visit the last days are all there is to say.
+              inLastDays || "What changed in the plan"
             ) : first.counts && period ? (
               <Sentence parts={changesSentence(first.counts, period.said)} />
             ) : (
@@ -136,18 +147,8 @@ export function PlanHistory({
             </p>
           )}
         </header>
-        {isWeekToo && lastDays.first && (
-          <h3 className="history-before">
-            {lastDays.first.notKept ? (
-              <NotKept read={lastDays.first} said={week.said} />
-            ) : (
-              lastDays.first.counts && (
-                <Sentence
-                  parts={changesSentence(lastDays.first.counts, week.said)}
-                />
-              )
-            )}
-          </h3>
+        {inLastDays && !isFirstVisit && (
+          <h3 className="history-before">{inLastDays}</h3>
         )}
         {!listed.first ? (
           <NotRead error={listed.error} rows={8} onRetry={retry} />

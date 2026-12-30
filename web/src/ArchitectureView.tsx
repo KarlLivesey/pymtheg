@@ -492,12 +492,13 @@ export function ArchitectureView({
   // What the documents read stays while the plan moves on, and is never that
   // of another version that was chosen.
   const versionOf = atHead ? "current" : index.id;
-  const titles = useDocumentTitles(
+  const names = useDocumentTitles(
     view === "documents" || draft.restored?.kind === "document"
       ? index?.id
       : undefined,
     versionOf,
   );
+  const titles = names?.titles ?? null;
   const words = useKept({
     draft,
     titles,
@@ -1590,6 +1591,11 @@ export function ArchitectureView({
               documents={{
                 of: versionOf,
                 titles,
+                beginnings: names?.beginnings ?? noTitles,
+                past: !atHead,
+                changes: planningChange.count,
+                isYours,
+                onOpenRecord: onOpenPlanRecord,
                 onBack: () => {
                   leaveEditors();
                   closeSelection();

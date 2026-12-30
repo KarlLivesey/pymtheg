@@ -83,6 +83,18 @@ export class PlanVersionError extends Error {
   }
 }
 
+/** Finishing needs the code as it is now, and these files changed since it was
+ * read. */
+export class CodeBehind extends PlanVersionError {
+  constructor(files: string[]) {
+    super(
+      "graph-not-current",
+      "Files changed since the code was last indexed, so finish cannot tell what is built; nothing was changed. Index the code, then finish again.",
+      files,
+    );
+  }
+}
+
 /** A page from another list can silently skip work, even with the same
  * revision and total. Never append it to the pages already read. */
 export function checkPlanPage(

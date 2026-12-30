@@ -8,24 +8,10 @@
 import { memo, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-
-interface Node {
-  type: string;
-  children?: Node[];
-}
-
-/** The first paragraph, looking inside lists and quotes. */
-function firstParagraph(node: Node): Node | undefined {
-  for (const child of node.children ?? []) {
-    if (child.type === "paragraph") return child;
-    const inner = firstParagraph(child);
-    if (inner) return inner;
-  }
-  return undefined;
-}
+import { firstParagraph, type MarkdownNode } from "./markdown-words";
 
 /** A remark step: the tree becomes its first paragraph alone. */
-const onlyFirstParagraph = () => (tree: Node) => {
+const onlyFirstParagraph = () => (tree: MarkdownNode) => {
   const found = firstParagraph(tree);
   tree.children = found ? [found] : [];
 };
