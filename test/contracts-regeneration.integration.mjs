@@ -261,6 +261,17 @@ for (const target of ["typescript", "rust", "go"])
             resolve("test/fixtures/rust-rich", name),
             join(root, name),
           );
+        // Bodies too: a number is of the type its place asks for, also where
+        // that is a type parameter.
+        await writeFile(
+          spec,
+          "type Box<T> = { v: T }; flow append<T>(xs: List<T>, v: T) -> List<T> { return xs + [v]; } flow wrap<T>(v: T) -> List<T> { return [v]; } flow numbers(n: Nat, i: Int) -> List<Bool> { let e = []; call append(e, 3) as a; call append([i], 3) as b; call wrap([]) as none; let y = [Box { v: 0 }]; let o: Option<Nat> = Some(3); return [a == [3], a == [n], b == [i], 3 in a, none == [[]], y == [Box { v: 7 }], o == Some(n)]; }",
+        );
+        const { ir, report } = analyseFile(spec);
+        assert.deepEqual(report.diagnostics, []);
+        const bodies = scaffold(ir, target).source;
+        assert.doesNotMatch(bodies, /not emitted/);
+        await writeFile(join(root, "src/bodies.rs"), bodies);
       }
       const generated = join(
         root,
@@ -272,7 +283,7 @@ for (const target of ["typescript", "rust", "go"])
         target === "typescript"
           ? 'import type * as c from "./contracts"; export class Implementation implements c.PymthegContracts { decide(value:c.Input): c.Result<c.Input,c.Failure> {throw new Error("Not implemented");} }'
           : target === "rust"
-            ? "mod contracts; struct Implementation; impl contracts::PymthegContracts for Implementation { fn decide(&self, value: contracts::Input) -> Result<contracts::Input, contracts::Failure> {unimplemented!()} }"
+            ? "mod contracts; mod bodies; struct Implementation; impl contracts::PymthegContracts for Implementation { fn decide(&self, value: contracts::Input) -> Result<contracts::Input, contracts::Failure> {unimplemented!()} }"
             : 'package contracts\ntype Implementation struct {}\nfunc (Implementation) Decide(value Input) (Input, error) {panic("Not implemented")}\nvar _ PymthegContracts = Implementation{}\n';
       const userFile = join(
         root,

@@ -230,6 +230,9 @@ export interface ProjectIR {
   info: Map<string, ExprInfo>;
   /** The places of what is passed on that is known to be an error there. */
   onlyErrors: Set<string>;
+  /** What each type parameter stands for in a call of a generic one, by the
+   * place of the call. */
+  typeArguments: Map<string, Type[]>;
   /** By the place of the word, for one may be read twice. */
   localWords: Map<string, LocalWord>;
   blockResources: Map<string, { bindings: ResourceInScope[]; total: number }>;

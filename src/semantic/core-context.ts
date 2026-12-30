@@ -63,6 +63,9 @@ export interface CheckContext {
   /** By the place of a `let` without a type, what its value was seen to be
    * where that ended with the name (`widened`), to say how to keep it. */
   seenBefore: Map<string, Type>;
+  /** Locals that began as a list of nothing and were given something, by the
+   * place of their `let` (`sayUnsaid`). */
+  unsaid: Set<string>;
   /** How many `branch` blocks enclose the statement being checked: channel
    * statements belong inside one. */
   branchDepth: number;

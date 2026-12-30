@@ -6,7 +6,7 @@ import { useEffect, useInsertionEffect, useRef, useState } from "react";
 import { isStep, readAddress, writeAddress, type Address } from "./address";
 import { openingHash } from "./session";
 import { keepInTab, project, readFromTab } from "./tab-store";
-import { leaveEmptySteps, overMark } from "./ui/useBackCloses";
+import { hearStepsFirst, overMark, showsPlace } from "./ui/useBackCloses";
 
 function keepLast(hash: string) {
   keepInTab("view", hash);
@@ -47,7 +47,7 @@ function openingAddress(): Address {
 }
 const opened = openingAddress();
 if (isForeign()) putInPlace(opened);
-leaveEmptySteps();
+hearStepsFirst();
 // At once: a reload before anything is shown comes back to the same place.
 keepLast(writeAddress(opened));
 
@@ -106,6 +106,7 @@ export function useAddress() {
   useEffect(() => {
     const asked = () => {
       if (isForeign()) putInPlace({ view: "home" });
+      showsPlace();
       const address = readAddress(location.hash) ?? { view: "home" as const },
         { more } = entry();
       setHere(address);
@@ -121,6 +122,7 @@ export function useAddress() {
             "",
             location.pathname + location.search + hash,
           );
+        showsPlace();
         say?.();
         return;
       }
@@ -197,6 +199,7 @@ export function useAddress() {
         } catch {
           // A browser can refuse history writes that follow each other too fast.
         }
+        showsPlace();
       },
   );
   /** What a view says it shows, in the commit that shows it: what scrolls
@@ -224,6 +227,7 @@ export function useAddress() {
     } catch {
       // Refused as too fast: it is opened, without a step of its own.
     }
+    showsPlace();
     settling.current = true;
     setAsk((old) => ({
       address,

@@ -32,7 +32,9 @@ import {
 } from "./core-expressions.js";
 import {
   callable,
+  compatible,
   errorType,
+  hasUnknown,
   primitive,
   variants,
   widened,
@@ -66,6 +68,21 @@ function forgetMatched(e: Expr, pending: Map<string, unknown>): void {
 function mayBeOk(env: Env, name: string): void {
   const local = env.get(name);
   if (local?.errorsOnly) env.set(name, { ...local, errorsOnly: false });
+}
+/** One word for each local that begins as a list of nothing and is given
+ * something later: of what it is belongs where it begins. Of what is not
+ * proposed: what it is given and what it is used as can ask for two types. */
+function sayUnsaid(ctx: CheckContext, body: readonly Stmt[]): void {
+  for (const s of body) {
+    if (s.kind !== "let" || !ctx.unsaid.delete(nodeKey(s.span))) continue;
+    const isEmpty = s.expr.kind === "list" && !s.expr.items.length;
+    add(
+      ctx,
+      "T001",
+      `${s.name} begins as a list of nothing. Write there what it is a list of${isEmpty ? `: let mut ${s.name}: List<…> = [];` : "."}`,
+      s.nameSpan ?? s.span,
+    );
+  }
 }
 export function statements(
   ctx: CheckContext,
@@ -145,7 +162,14 @@ export function statements(
             [local.span],
           );
         else if (local) {
-          expect(ctx, t, local.type, s.expr.span, [local.span]);
+          // Begun as a list of nothing, it was not said there of what.
+          if (
+            hasUnknown(local.type) &&
+            !hasUnknown(t) &&
+            compatible(local.type, t)
+          )
+            ctx.unsaid.add(nodeKey(local.span));
+          else expect(ctx, t, local.type, s.expr.span, [local.span]);
           env.set(s.name, {
             type: local.type,
             span: local.span,
@@ -574,6 +598,7 @@ export function statements(
     }
     ctx.ir.blockResources.set(nodeKey(bodySpan), { bindings, total });
   }
+  sayUnsaid(ctx, body);
   return terminated;
 }
 
