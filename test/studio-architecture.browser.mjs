@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { openHistory } from "./studio-places.ts";
+import { openChanges } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-architecture-ui-"));
 let app, browser;
@@ -304,24 +304,17 @@ try {
   await form.getByLabel("Status", { exact: true }).selectOption("accepted");
   await save.click();
   await expect(form).toHaveCount(0);
-  await openHistory(page);
-  await page.getByLabel("Compare with").selectOption({ index: 1 });
-  await expect(page.locator(".architecture-changes")).toContainText(
-    "1 record changed",
-  );
-  // The comparison says what it cannot show; the revision's ID stays
-  // reachable from the keyboard, named in full on its copy button.
+  await openChanges(page);
+  await page.getByRole("link", { name: /Keep accepted writes/ }).click();
   await expect(
-    page.getByText(
-      "Shows stored contracts; it cannot show that the implementation changed.",
-      { exact: true },
-    ),
-  ).toBeVisible();
-  const copyId = page.getByRole("button", {
-    name: /^Copy revision ID [0-9a-f]{12,}$/,
-  });
-  await copyId.focus();
-  await expect(copyId).toBeFocused();
+    page.getByRole("complementary", { name: "Keep accepted writes" }),
+  ).toContainText("Changed");
+  // The ID of a version stays reachable from the keyboard.
+  await page.getByRole("button", { name: "More", exact: true }).press("Enter");
+  await page
+    .getByRole("menuitem", { name: "Copy the ID of this version" })
+    .press("Enter");
+  await expect(page.getByText(/The ID of this version is/)).toBeVisible();
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page.getByLabel("Search architecture").fill("power failure");
   await expect(page.locator(".architecture-row")).toContainText(

@@ -23,14 +23,13 @@ export async function openChanges(page: Page) {
   await press(page, "button", "More");
   await press(page, "menuitem", "History");
 }
-/** The stored revisions, behind what changed unless one of them is shown. */
-export async function openHistory(page: Page) {
-  await openChanges(page);
-  const compare = page.getByRole("button", {
-    name: "Compare two saved versions of the plan",
-  });
-  await expect(compare.or(page.getByLabel("Stored revision"))).toBeVisible();
-  if (await compare.isVisible()) await compare.click();
+/** The plan as a save left it, by the address that the links to it have. */
+export async function openVersion(page: Page, revision: string) {
+  await openList(page);
+  await page.evaluate((rev) => {
+    location.hash = `#view=plan&show=list&rev=${rev}`;
+  }, revision);
+  await expect(page.locator(".past-band")).toBeVisible();
 }
 export async function openImport(page: Page) {
   await press(page, "link", "Documents");

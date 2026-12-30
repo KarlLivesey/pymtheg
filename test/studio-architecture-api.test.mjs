@@ -4352,7 +4352,12 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   const dayOf = (n) => `2026-01-0${n}T00:00:00.000Z`;
   const ids = (n) => Array.from({ length: n }, (_, i) => `R${i}`),
     told = ({ items }) =>
-      items.map(({ id, change, times }) => [id, change, times]);
+      items
+        .filter((one) => one.is === "record")
+        .map(({ id, change, times }) => [id, change, times]),
+    // Every save can be opened from its line, whatever is known of it.
+    savesIn = ({ items }) =>
+      items.flatMap(({ saves }) => saves?.map(({ label }) => label) ?? []);
   // A record that a save only writes into another document did not change: not
   // in a line, nor among many, nor in the counts.
   const moved = plan();
@@ -4372,6 +4377,9 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
     ]),
   );
   assert.deepEqual(told(planChanges(moved.db, { since: dayOf(3) })), []);
+  assert.deepEqual(savesIn(planChanges(moved.db, { since: dayOf(3) })), [
+    "save3",
+  ]);
   // Taken out and put back the same: that happened, in two saves.
   moved.save([["New", "removed"]]);
   moved.save([["New", "added"]]);
@@ -4431,6 +4439,14 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   );
   const ofR = (ask = {}) => recordHistoryOf(branched.db, "R", ask);
   assert.equal(ofR().steps[0].was.title, "Local");
+  // What the import and the saves before it changed is not known: they are
+  // listed all the same.
+  assert.deepEqual(told(planChanges(branched.db, {})), [["R", "changed", 1]]);
+  assert.deepEqual(savesIn(planChanges(branched.db, {})), [
+    "save3",
+    "save2",
+    "save1",
+  ]);
   assert.deepEqual(
     [ofR().steps[0].before, ofR({ since: dayOf(4) }).before],
     ["save2", "save2"],
@@ -4442,6 +4458,25 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   assert.equal(ofR().change.change, "new");
   assert.deepEqual(ofR().made, { at: dayOf(1), by: "agent" });
   assert.notEqual(ofR().change.by, "agent");
+  // A plan from before the changes of records were kept, which has none: its
+  // saves are told all the same, each with the version it was made on.
+  const none = plan();
+  none.save([]);
+  none.save([]);
+  none.db.exec(
+    "DROP TABLE plan_record_history; INSERT INTO checkpoint_parents VALUES ('save2', 'save1')",
+  );
+  const [line, ...others] = planChanges(none.db, {}).items;
+  assert.deepEqual(
+    [others.length, line.saves.map((one) => [one.label, one.before])],
+    [
+      0,
+      [
+        ["save2", "save1"],
+        ["save1", undefined],
+      ],
+    ],
+  );
   // Every page ends where the first one did, whatever is saved meanwhile.
   const pages = plan();
   for (let i = 0; i < 6; i++)
@@ -4531,4 +4566,39 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
     ["D", "new", 1],
     ["Q", "new", 1],
   ]);
+  // Two versions beside each other: what Pymtheg keeps for itself is no document
+  // that somebody wrote, wherever it lies; what somebody wrote is one, wherever
+  // it lies.
+  const { planCompared } = await import(
+    "../dist/architecture/plan-compared.js"
+  );
+  const root = await mkdtemp(join(tmpdir(), "pym-arch-compared-")),
+    store = await openArchitectureStore(root);
+  try {
+    const page = { path: "a.md", text: "One" },
+      kept = (name, version) => ({
+        path: `brought/${name}.json`,
+        text: JSON.stringify({ schema: `pymtheg.${name}/v1`, version }),
+      });
+    const was = await saveStoreCheckpoint(store, "Was", "test", [
+      ...[page, kept("import", 1)],
+    ]);
+    const now = await saveStoreCheckpoint(store, "Now", "test", [
+      { ...page, text: "Two" },
+      ...["import", "heading-identities"].map((name) => kept(name, 2)),
+      { path: ".pymtheg-imports/mine.json", text: '{"mine": true}' },
+      { path: "data-1.json", text: "[1]" },
+    ]);
+    const { documents, records, previous } = await planCompared(store, {
+      ...{ current: now.id, previous: was.id, withRecords: false },
+    });
+    assert.deepEqual(
+      [documents.count, documents.first.map(({ path }) => path)],
+      [3, [".pymtheg-imports/mine.json", "a.md", "data-1.json"]],
+    );
+    assert.deepEqual([records, previous], [undefined, was.id]);
+  } finally {
+    closeArchitectureStore(store);
+    await rm(root, { recursive: true, force: true });
+  }
 });

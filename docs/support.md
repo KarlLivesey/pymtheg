@@ -963,7 +963,7 @@ renames the record of a heading whose ID changed under a kept anchor, and lists
 records whose heading is gone or has lost its ID, keeping them.
 
 Restore (CLI `plan checkpoints` and `plan restore CHECKPOINT`, MCP
-`plan_versions` `checkpoints`/`restore`, Studio's "Take the plan back")
+`plan_versions` `checkpoints`/`restore`, Studio's "Take the plan back…")
 makes an earlier checkpoint's records and documents current again as a new
 checkpoint, so history is kept and a restore can be restored away. It is
 refused while a record it would delete has a code link or is planned in the

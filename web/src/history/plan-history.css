@@ -248,3 +248,42 @@
 .take-back details {
   margin-top: var(--space-2);
 }
+.history-day .history-saves {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-2) 0 var(--space-4) 28px;
+}
+.document-changes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.document-path {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.document-changes .changed-lines {
+  max-height: 24rem;
+  overflow: auto;
+}
+.branch-difference {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.branch-difference :is(p, h3, ul) {
+  margin: 0;
+}
+.branch-difference h3 {
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.branch-difference ul {
+  padding-left: var(--space-6);
+}
+.branch-difference details {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

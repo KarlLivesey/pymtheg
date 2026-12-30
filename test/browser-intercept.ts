@@ -18,3 +18,28 @@ export async function interceptFirst(
     await handle(route);
   });
 }
+
+/**
+ * A route for one step of a journey: it stands before the page loads, and a
+ * switch turns it on. Set up right before the press that it is meant for, a
+ * slow page can still send its request past it, and nothing tells of that.
+ */
+export async function switchedRoute(
+  page: Page,
+  url: string | RegExp,
+  handle: (route: Route) => unknown,
+) {
+  let isOn = false;
+  await page.route(url, async (route) => {
+    if (!isOn) return route.fallback();
+    await handle(route);
+  });
+  return {
+    on: () => {
+      isOn = true;
+    },
+    off: () => {
+      isOn = false;
+    },
+  };
+}

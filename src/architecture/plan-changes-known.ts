@@ -10,6 +10,8 @@ export const savesFrom =
 
 /** The saves that are told of; none where `begins` is after `upTo`. */
 export interface ToldTime {
+  /** The first of the time, and the first of which it is known what it did. */
+  first: number;
   begins: number;
   upTo: number;
   /** The last save of the time of which it is not known what it changed. */
@@ -22,8 +24,9 @@ export function toldTime(
 ): ToldTime {
   const upTo = Math.min(newest, lastSave(db)),
     first = firstSaveOf(db, since, upTo),
-    lost = lastUnknown(db, first, upTo);
-  return { begins: Math.max(first ?? upTo + 1, lost + 1), upTo, lost };
+    lost = lastUnknown(db, first, upTo),
+    from = first ?? upTo + 1;
+  return { first: from, begins: Math.max(from, lost + 1), upTo, lost };
 }
 
 /** The first save since a time; none where nothing was saved since. */
