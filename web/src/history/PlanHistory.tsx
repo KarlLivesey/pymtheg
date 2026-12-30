@@ -8,7 +8,7 @@ import type { PlanChangesRead } from "../../../src/studio/server-plan-changes";
 import { moment } from "../home/moment";
 import { Button } from "../ui/Button";
 import { Segmented } from "../ui/Segmented";
-import { changesSentence } from "./change-words";
+import { changesSentence, whyNotKnown } from "./change-words";
 import { ChangeLines } from "./ChangeLines";
 import { ChangeSide } from "./ChangeSide";
 import { usePlanChanges } from "./usePlanChanges";
@@ -47,7 +47,9 @@ export function PlanHistory({
       : time === "all"
         ? undefined
         : from(periodsOf(today, null).find(({ id }) => id === time)!);
-  const changes = usePlanChanges(since, round + again),
+  const newest = round + again,
+    [shown, setShown] = useState(newest);
+  const changes = usePlanChanges(since, shown),
     { first } = changes;
   const periods = periodsOf(today, first?.visit ?? null),
     period = periods.find(({ id }) => id === time);
@@ -57,7 +59,14 @@ export function PlanHistory({
   const isWeekToo = time === "visit" && isEmpty,
     isFirstVisit = time === "visit" && first?.visit === null;
   const retry = () => setAgain((n) => n + 1);
-  const week = periodsOf(today, null).find(({ id }) => id === "week")!;
+  const week = periodsOf(today, null).find(({ id }) => id === "week")!,
+    lastDays = usePlanChanges(isWeekToo ? from(week) : null, shown),
+    listed = isWeekToo ? lastDays : changes;
+  // Something newer is read at once, whichever of the two is listed. Who has
+  // read on is told of it, and nothing moves.
+  const hasReadOn = changes.hasReadOn || lastDays.hasReadOn,
+    hasNewer = shown !== newest && hasReadOn;
+  if (shown !== newest && !hasReadOn) setShown(newest);
   // Back from the plan as it was: at the line one went from.
   const isRead = !!first;
   useEffect(() => {
@@ -96,49 +105,52 @@ export function PlanHistory({
           />
           {first?.notKept && (
             <p className="history-quiet">
-              What changed {first.notKept.keptFrom ? "before that" : "in it"} is
-              not known: it came from another checkout, was taken out of the
-              history, or is from before changes were kept.
+              What changed {first.notKept.keptFrom ? "before that" : "in it"}{" "}
+              {whyNotKnown}
             </p>
           )}
-          {changes.hasNewer && (
+          {hasNewer && (
             <p role="status">
               The plan was changed since.{" "}
               <button
                 type="button"
                 className="text-link"
-                onClick={changes.showNewer}
+                onClick={() => setShown(newest)}
               >
                 Show it
               </button>
             </p>
           )}
         </header>
-        {!first ? (
-          <NotRead error={changes.error} rows={8} onRetry={retry} />
-        ) : isWeekToo ? (
-          <LastDays
-            week={week}
-            round={round + again}
-            you={you}
-            chosen={chosen}
-            onChoose={onChoose}
-            onRetry={retry}
-          />
+        {isWeekToo && lastDays.first && (
+          <h3 className="history-before">
+            {lastDays.first.notKept ? (
+              <NotKept read={lastDays.first} said={week.said} />
+            ) : (
+              lastDays.first.counts && (
+                <Sentence
+                  parts={changesSentence(lastDays.first.counts, week.said)}
+                />
+              )
+            )}
+          </h3>
+        )}
+        {!listed.first ? (
+          <NotRead error={listed.error} rows={8} onRetry={retry} />
         ) : (
           <>
             <ChangeLines
-              items={changes.items}
-              names={changes.names}
-              since={changes.from}
-              upTo={first.upTo}
+              items={listed.items}
+              names={listed.names}
+              since={listed.from}
+              upTo={listed.first.upTo}
               you={you}
-              round={round + again}
+              round={newest}
               time={time}
               chosen={chosen}
               onChoose={onChoose}
             />
-            <Older changes={changes} />
+            <Older changes={listed} />
           </>
         )}
         <p>
@@ -151,8 +163,8 @@ export function PlanHistory({
         <ChangeSide
           id={chosen}
           time={asked}
-          since={isWeekToo ? from(week) : changes.from}
-          round={round + again}
+          since={listed.from}
+          round={newest}
           you={you}
           onClose={close}
         />
@@ -162,52 +174,6 @@ export function PlanHistory({
 }
 /** The time before a period is none of it. */
 const from = ({ before, bounds }: Period) => bounds[before ? 1 : 0]!;
-
-function LastDays({
-  week,
-  round,
-  you,
-  chosen,
-  onChoose,
-  onRetry,
-}: {
-  week: Period;
-  round: number;
-  you: string | null;
-  chosen: string;
-  onChoose: (id: string) => void;
-  onRetry: () => void;
-}) {
-  const changes = usePlanChanges(from(week), round),
-    { first } = changes;
-  if (!first)
-    return <NotRead error={changes.error} rows={8} onRetry={onRetry} />;
-  return (
-    <>
-      <h3 className="history-before">
-        {first.notKept ? (
-          <NotKept read={first} said={week.said} />
-        ) : (
-          first.counts && (
-            <Sentence parts={changesSentence(first.counts, week.said)} />
-          )
-        )}
-      </h3>
-      <ChangeLines
-        items={changes.items}
-        names={changes.names}
-        since={changes.from}
-        upTo={first.upTo}
-        you={you}
-        round={round}
-        time=""
-        chosen={chosen}
-        onChoose={onChoose}
-      />
-      <Older changes={changes} />
-    </>
-  );
-}
 
 /** Known to be nothing and not known are two things: it speaks of the time from
  * which it is known, or says that nothing is. */
@@ -239,7 +205,15 @@ const Sentence = ({ parts }: { parts: string[] }) =>
   ));
 
 function Older({ changes }: { changes: ReturnType<typeof usePlanChanges> }) {
-  const { hasOlder, more, readOlder } = changes;
+  const { hasOlder, more, readOlder, lostSince } = changes;
+  // Taken out while one read on: what comes after this is not known any more.
+  if (lostSince)
+    return (
+      <p className="history-quiet" role="status">
+        What changed before{" "}
+        {lostSince.keptFrom ? moment(lostSince.keptFrom) : "this"} {whyNotKnown}
+      </p>
+    );
   if (!hasOlder) return null;
   return (
     <p>

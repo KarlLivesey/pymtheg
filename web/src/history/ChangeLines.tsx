@@ -19,7 +19,13 @@ import { Button } from "../ui/Button";
 import { StateMark } from "../ui/StateMark";
 import { shownItemState, shownState } from "../ui/state";
 import { object } from "../../../src/shared/guards";
-import { changeSaid, savedByWords, tags, type Said } from "./change-words";
+import {
+  changeSaid,
+  savedByWords,
+  tags,
+  whyNotKnown,
+  type Said,
+} from "./change-words";
 import { changesPath } from "./usePlanChanges";
 
 interface Shared {
@@ -219,7 +225,8 @@ function SaveLines({ save, ...shared }: Shared & { save: number }) {
   const [older, setOlder] = useState<PlanChangesRead[]>([]),
     [error, setError] = useState("");
   const pages = first.value ? [first.value, ...older] : [];
-  const next = pages.at(-1)?.next;
+  const last = pages.at(-1),
+    next = last?.next;
   if (!first.value)
     return (
       <p className="history-inside" role={first.error ? "alert" : "status"}>
@@ -238,6 +245,9 @@ function SaveLines({ save, ...shared }: Shared & { save: number }) {
         }
         items={pages.flatMap(({ items }) => items)}
       />
+      {last?.notKept && !last.items.length && (
+        <p className="history-quiet">What changed in it {whyNotKnown}</p>
+      )}
       {next !== undefined && (
         <Button
           onClick={() => {

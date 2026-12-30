@@ -4389,6 +4389,21 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   });
   assert.deepEqual([first.items.length, second.items.length], [40, 8]);
   assert.equal(second.items.at(-1).now.title, "R0 of 0");
+  // It has the name of then, though the plan has another one by now.
+  pages.db.exec(
+    "INSERT INTO plan_records VALUES ('R0 of 0', 'requirement', 'Another')",
+  );
+  const goOn = { before: first.next, upTo: first.upTo };
+  assert.equal(planChanges(pages.db, goOn).items.at(-1).title, "R0 of 0");
+  // What an import brings meanwhile takes nothing from the pages before it.
+  pages.save([]);
+  pages.db.exec("INSERT INTO meta VALUES ('imported-saves', '[[8,8]]')");
+  assert.equal(planChanges(pages.db, goOn).items.length, 8);
+  // What is taken out meanwhile is said to be not known on a further page too.
+  for (const table of ["checkpoint_log", "plan_record_history"])
+    pages.db.exec(`DELETE FROM ${table} WHERE checkpoint = 'save1'`);
+  const gone = planChanges(pages.db, goOn);
+  assert.deepEqual([gone.items, gone.notKept.lost], [[], 1]);
   // What was settled before the time is no decision of it.
   const by = { name: "Sam", is: "person" },
     question = (...answers) => ({ kind: "question", asked: { by }, answers }),
@@ -4424,17 +4439,19 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   const left = planChanges(pruned.db, { since: dayOf(1) });
   assert.deepEqual(
     [left.counts.new, left.notKept],
-    [1, { keptFrom: dayOf(5) }],
+    [1, { lost: 4, keptFrom: dayOf(5) }],
   );
   assert.equal(planChanges(pruned.db, { since: dayOf(6) }).notKept, undefined);
   const brought = plan();
   brought.save([]);
   brought.save([]);
   brought.db.exec("INSERT INTO meta VALUES ('imported-saves', '[[1,2]]')");
-  assert.deepEqual(planChanges(brought.db, { since: dayOf(1) }).notKept, {});
+  assert.deepEqual(planChanges(brought.db, { since: dayOf(1) }).notKept, {
+    lost: 2,
+  });
   brought.save([["R1", "added"]]);
   assert.deepEqual(planChanges(brought.db, { since: dayOf(1) }).notKept, {
-    keptFrom: dayOf(3),
+    ...{ lost: 2, keptFrom: dayOf(3) },
   });
   // One's own decision on a question that has no answer yet is one of its own.
   const own = plan();

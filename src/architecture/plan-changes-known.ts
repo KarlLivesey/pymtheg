@@ -61,7 +61,7 @@ export function lastUnknown(
     )
     .get(before, upTo)!.n;
   const came = importedRanges(db).findLast(
-    ([, to]) => to >= Math.max(1, before),
+    ([from, to]) => from <= upTo && to >= Math.max(1, before),
   );
   return Math.max(
     Number(gap ?? 0),

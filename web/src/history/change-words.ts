@@ -44,6 +44,10 @@ export function changesSentence(counts: ChangeCounts, said: string): string[] {
   ];
 }
 
+/** After "What changed …". */
+export const whyNotKnown =
+  "is not known: it came from another checkout, was taken out of the history, or is from before changes were kept.";
+
 export const tags: Partial<Record<RecordChange["change"], string>> = {
   new: "new",
   gone: "taken out",

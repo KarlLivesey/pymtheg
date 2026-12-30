@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 // What changed in a time, page by page. All pages end at the save that was the
-// newest for the first one. Something newer is read at once while there is but
-// that one; who has read on is told of it, and keeps the pages.
+// newest for the first one; another `round` begins them anew.
 import { useEffect, useRef, useState } from "react";
-import type { PlanChange } from "../../../src/shared/plan-changes";
+import type { NotKept, PlanChange } from "../../../src/shared/plan-changes";
 import type { PlanChangesRead } from "../../../src/studio/server-plan-changes";
 import { readUntilAnswered } from "../api";
 import { useRead } from "../home/useRead";
@@ -21,10 +20,17 @@ interface Older {
   items: PlanChange[];
   names: Record<string, string>;
   next: number | undefined;
+  notKept: NotKept | undefined;
 }
-export function usePlanChanges(since: string | undefined, round: number) {
-  const [shown, setShown] = useState(round);
-  const read = useRead<PlanChangesRead>(changesPath({ since }), shown),
+/** `since`: undefined for all time, null for none to be read. */
+export function usePlanChanges(
+  since: string | undefined | null,
+  round: number,
+) {
+  const read = useRead<PlanChangesRead>(
+      since === null ? null : changesPath({ since }),
+      round,
+    ),
     first = read.value;
   const [older, setOlder] = useState<Older | null>(null),
     [more, setMore] = useState({ isAwaited: false, error: "" });
@@ -35,8 +41,8 @@ export function usePlanChanges(since: string | undefined, round: number) {
     next = here ? here.next : first?.next;
   /** From when the pages that are there are, though the visit may be another
    * by now. */
-  const from = since === "visit" ? (first?.visit ?? undefined) : since;
-  if (shown !== round && !here) setShown(round);
+  const from =
+    since === "visit" ? (first?.visit ?? undefined) : (since ?? undefined);
   const readOlder = async () => {
     if (!first || next === undefined || isUnderWay.current) return;
     isUnderWay.current = true;
@@ -53,6 +59,7 @@ export function usePlanChanges(since: string | undefined, round: number) {
           items: [...(here?.items ?? []), ...page.items],
           names: { ...here?.names, ...page.names },
           next: page.next,
+          notKept: page.notKept,
         });
       setMore({ isAwaited: false, error: "" });
     } catch (reason) {
@@ -77,8 +84,11 @@ export function usePlanChanges(since: string | undefined, round: number) {
     hasOlder: next !== undefined,
     more,
     readOlder: () => void readOlder(),
-    /** Something was saved since, and who has read on is not disturbed. */
-    hasNewer: shown !== round,
-    showNewer: () => setShown(round),
+    hasReadOn: !!here,
+    /** What a later page did not know any more, that the first one knew. */
+    lostSince:
+      here?.notKept && here.notKept.lost > (first?.notKept?.lost ?? 0)
+        ? here.notKept
+        : undefined,
   };
 }

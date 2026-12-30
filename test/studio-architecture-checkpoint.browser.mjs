@@ -262,6 +262,21 @@ try {
   await expect(
     page.getByRole("link", { name: /Start.*in Studio/ }),
   ).toContainText("Changed three times since");
+  // Nobody was here before, so these are the last days. Who has read on in them
+  // is told that something is newer, and it comes when asked for.
+  for (let i = 0; i < 6; i++)
+    await changePlanVersion({
+      ...{ root, action: "plan" },
+      items: Array.from({ length: 8 }, (_, j) => ({
+        ...{ item: `L${i}${j}`, title: `Late ${i}${j}`, kind: "requirement" },
+      })),
+    });
+  await expect(history.getByRole("link", { name: /Late 57/ })).toBeVisible();
+  await history.getByRole("button", { name: "Show older" }).click();
+  await expect(history.getByRole("link", { name: /Late 00/ })).toBeVisible();
+  await createRequirement({ root, id: "R3", title: "Newest" });
+  await history.getByRole("button", { name: "Show it" }).click();
+  await expect(history.getByRole("link", { name: /Newest/ })).toBeVisible();
   // Nothing since one was here: that is said, and the last days are below it.
   const at = new Date().toISOString();
   await page.route("**/api/plan-changes?since=visit", (route) =>
@@ -279,7 +294,7 @@ try {
   const nothing = page.getByRole("region", {
     name: /^No record of the plan changed since today, /,
   });
-  await expect(nothing.getByRole("link", { name: /Total/ })).toBeVisible();
+  await expect(nothing.getByRole("link", { name: /Newest/ })).toBeVisible();
   await expect(
     nothing.getByRole("button", { name: "Since you were here" }),
   ).toHaveAttribute("aria-pressed", "true");

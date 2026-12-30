@@ -93,6 +93,12 @@ export type ChangeCounts = Record<ChangeKind, number> & {
   /** Only so many were looked at. */
   isMore: boolean;
 };
+export interface NotKept {
+  keptFrom?: string;
+  /** The last save of which it is not known: a later page can know less than the
+   * first one did, where saves were taken out meanwhile. */
+  lost: number;
+}
 export interface PlanChanges {
   counts?: ChangeCounts;
   items: PlanChange[];
@@ -105,5 +111,5 @@ export interface PlanChanges {
   upTo: number;
   /** Not all of the time is known: what a save changed was not kept, came from
    * another checkout or was taken out. From when it is, if from any. */
-  notKept?: { keptFrom?: string };
+  notKept?: NotKept;
 }

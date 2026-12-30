@@ -65,7 +65,7 @@ export function planChanges(db: Database, ask: PlanChangesAsk): PlanChanges {
     ...(isFirstPage && ask.since !== undefined
       ? { counts: reader?.counts() ?? noCounts() }
       : {}),
-    ...(isFirstPage && lost ? { notKept: keptFrom(db, lost, upTo) } : {}),
+    ...(lost ? { notKept: { lost, ...keptFrom(db, lost, upTo) } } : {}),
     upTo,
   };
 }
@@ -258,7 +258,7 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
       save: save.ordinal,
       count: Math.min(count, mostCounted),
       isMore: count > mostCounted,
-      titles: last.slice(0, 3).map(({ id }) => records.title(id) ?? id),
+      titles: last.slice(0, 3).map(({ id }) => records.titleLast(id)),
       ...saved(save),
     };
   }

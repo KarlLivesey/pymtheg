@@ -120,9 +120,9 @@ export function recordsReader(db: Database, start: number, end: number) {
     const now = record.get(id)?.title;
     return typeof now === "string" ? now : undefined;
   };
-  /** What it is called, or was where it is gone. */
+  /** What it was called at the end of the time, however it is called since. */
   const titleLast = (id: string) => {
-    const said = titleOf(id) ?? parsed(lastKept(id))?.title;
+    const said = parsed(lastKept(id))?.title ?? titleOf(id);
     return typeof said === "string" ? said : id;
   };
   return {
