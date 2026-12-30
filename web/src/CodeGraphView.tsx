@@ -419,8 +419,9 @@ export function CodeGraphView({
     </OneAction>
   );
   // One line below what it is about; above it where the index fails.
-  const index = !initialStatusPending && (
+  const indexLine = (saysAge: boolean) => (
     <ReindexCode
+      saysAge={saysAge}
       statusError={statusError}
       graphSync={status?.autoSync}
       hideIdle
@@ -429,6 +430,7 @@ export function CodeGraphView({
       onIndexed={onIndexed}
     />
   );
+  const index = !initialStatusPending && indexLine(true);
   return (
     <section
       ref={graph}
@@ -686,6 +688,7 @@ export function CodeGraphView({
               />
             )}
             foot={index}
+            readAgain={indexLine(false)}
             onSelect={setSelected}
             onGo={setLevel}
             onList={(name, direction) => {

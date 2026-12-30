@@ -46,6 +46,7 @@ export function FilePage({
   planHere,
   about,
   foot,
+  readAgain,
   onSelect,
   onGo,
   onList,
@@ -68,7 +69,10 @@ export function FilePage({
   planHere: ReactNode;
   /** What there is to say of a record planned here. */
   about: (item: string) => ReactNode;
+  /** How the index is, and to read the code again. */
   foot: ReactNode;
+  /** That alone, for where it stands behind what it is about. */
+  readAgain: ReactNode;
   onSelect: (id: string | null) => void;
   onGo: (level: Level, selected: string | null) => void;
   /** To the list of all who use a declaration, or of all it uses. */
@@ -260,6 +264,7 @@ export function FilePage({
           names={names}
           overlay={overlay}
           planHere={planHere}
+          readAgain={readAgain}
           onItself={() => choose(FILE_ITSELF)}
           onPlanned={choose}
           onDraw={onDraw}
@@ -336,7 +341,7 @@ export function FilePage({
         <p className="sr-only" role="status">
           {!chosen && at !== null ? (nameAt(all, at)?.name ?? "") : ""}
         </p>
-        <div className="folder-foot">{foot}</div>
+        {file.now === "same" && <div className="folder-foot">{foot}</div>}
       </div>
       {inSide && (
         <FolderSide

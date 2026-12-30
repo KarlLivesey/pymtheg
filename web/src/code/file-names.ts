@@ -89,9 +89,10 @@ export function marksOf(names: readonly NameInFile[]): {
       line,
       used,
       slate,
-      title:
-        first.title +
-        (total > 1 ? ` and ${(total - 1).toLocaleString("en")} more` : ""),
+      title: first.title,
+      ...(total > 1
+        ? { more: `and ${(total - 1).toLocaleString("en")} more` }
+        : {}),
     };
   });
   return { marks, states };

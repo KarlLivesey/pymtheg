@@ -2,7 +2,6 @@
 // What is told beside the text of a file: of a declaration what it was built
 // for, who uses it and what it uses; of the file the same, and why it could not
 // be read.
-import { useRef } from "react";
 import type { NameInFile } from "../../../src/shared/code-file";
 import type { NodeDetail } from "../../../src/studio/code-graph-detail";
 import { basename } from "../app-helpers";
@@ -158,7 +157,6 @@ export function AboutFile({
   /** Goes to a line of the text. */
   onLine: (line: number) => void;
 }) {
-  const section = useRef<HTMLElement>(null);
   const { last, error, retry } = usePanelRead<NodeDetail>(
     `code-graph/detail?path=${encodeURIComponent(path)}&source=1`,
     codeChanges,
@@ -175,7 +173,6 @@ export function AboutFile({
       {(last?.status === "failed" || last?.status === "partial") && (
         <IndexProblem
           detail={last}
-          section={section}
           onOpenProblem={onProblem}
         />
       )}

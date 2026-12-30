@@ -26,6 +26,8 @@ export interface LineMark {
   /** The mark of its record, by the name `slate` knows it by. */
   slate?: string;
   title?: string;
+  /** How many other records there are. */
+  more?: string;
   /** Who uses it. */
   used: string;
 }
@@ -61,6 +63,7 @@ class Beside extends WidgetType {
       other.isAbove === isAbove &&
       other.mark.slate === mark.slate &&
       other.mark.title === mark.title &&
+      other.mark.more === mark.more &&
       other.mark.used === mark.used
     );
   }
@@ -71,13 +74,14 @@ class Beside extends WidgetType {
     return false;
   }
   override toDOM() {
-    const { slate, title, used } = this.mark;
+    const { slate, title, more, used } = this.mark;
     const all = document.createElement(this.isAbove ? "div" : "span");
     all.className = "text-mark";
     const sign = slate && this.slate(slate);
     if (sign) all.append(sign);
     for (const [name, words] of [
       ["title", title],
+      ["more", more],
       ["used", used],
     ] as const) {
       if (!words) continue;
@@ -85,7 +89,9 @@ class Beside extends WidgetType {
       one.className = `text-mark-${name}`;
       one.textContent = words;
     }
-    all.title = [title, used].filter(Boolean).join(", ");
+    all.title = [[title, more].filter(Boolean).join(" "), used]
+      .filter(Boolean)
+      .join(", ");
     return all;
   }
 }

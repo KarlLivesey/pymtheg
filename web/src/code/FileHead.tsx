@@ -20,6 +20,7 @@ export function FileHead({
   names,
   overlay,
   planHere,
+  readAgain,
   onItself,
   onPlanned,
   onDraw,
@@ -29,6 +30,8 @@ export function FileHead({
   names: NamesOfFile | undefined;
   overlay: PlanOverlay | null;
   planHere: ReactNode;
+  /** To read the code again, where the file is another by now. */
+  readAgain: ReactNode;
   /** To who uses the file and what it uses, or to why it was not read. */
   onItself: () => void;
   onPlanned: (id: string) => void;
@@ -49,11 +52,14 @@ export function FileHead({
           <span className="file-title-rest">{rest}</span>
         </h2>
         {now !== "same" && (
-          <p className="folder-look">
-            {now === "gone"
-              ? "The file is not there any more: this is how it was when it was last read."
-              : "The file has changed: this is how it was when it was last read."}
-          </p>
+          <div className="folder-look file-changed">
+            <span>
+              {now === "gone"
+                ? "The file is not there any more: this is how it was when it was last read."
+                : "The file has changed: this is how it was when it was last read."}
+            </span>
+            {readAgain}
+          </div>
         )}
         {fault && (
           <p className="folder-look">

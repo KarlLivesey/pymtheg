@@ -45,7 +45,9 @@ export function UsesShort({
     );
   if (!last?.uses.length) return null;
   const { uses, users, tests } = last,
-    isWhole = users + (isIn ? tests : 0) <= uses.length;
+    isWhole = users + (isIn ? tests : 0) <= uses.length,
+    // Each with its line of code already.
+    isAll = isIn && isWhole && uses.every(({ count }) => count === 1);
   const row = (use: Use) => {
     // Who uses it is seen at the line where; what it uses, where that is.
     const [site] = use.sites,
@@ -86,12 +88,16 @@ export function UsesShort({
       {isIn && tests > 0 && users > 0 && (
         <p className="muted">and {counted(tests, "use")} in tests</p>
       )}
-      <button type="button" className="text-link" onClick={onAll}>
-        {isWhole ? "With every line" : `Show all ${users.toLocaleString("en")}`}
-        <span className="sr-only">
-          {isIn ? ", who uses it" : ", what it uses"}
-        </span>
-      </button>
+      {!isAll && (
+        <button type="button" className="text-link" onClick={onAll}>
+          {isWhole
+            ? "Show the lines of code"
+            : `Show all ${users.toLocaleString("en")}`}
+          <span className="sr-only">
+            {isIn ? " that use it" : " of what it uses"}
+          </span>
+        </button>
+      )}
     </section>
   );
 }

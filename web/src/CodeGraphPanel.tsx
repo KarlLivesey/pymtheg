@@ -100,7 +100,6 @@ export function CodeGraphPanel({
     onOpenRecord?: ((item: string) => void) | undefined;
   };
 }) {
-  const problemSection = useRef<HTMLElement>(null);
   // Who planned something goes on at its record, which takes the line's place.
   const plannedName = useRef<HTMLHeadingElement>(null),
     hasPlanned = useRef(false);
@@ -338,7 +337,6 @@ export function CodeGraphPanel({
         (detail.status === "failed" || detail.status === "partial") && (
           <IndexProblem
             detail={detail}
-            section={problemSection}
             onOpenProblem={onOpenProblem}
           />
         )}

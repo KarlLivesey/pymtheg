@@ -83,7 +83,11 @@ span.text-mark {
 .text-mark-used {
   flex: 0 4 auto;
 }
-.text-mark-title + .text-mark-used {
+.text-mark-more {
+  flex: none;
+  margin-left: calc(-1 * var(--space-1));
+}
+.text-mark > span + .text-mark-used {
   margin-left: var(--space-2);
 }
 :is(.text-mark.alone, .folder-page[data-beside] .text-mark) > span {
