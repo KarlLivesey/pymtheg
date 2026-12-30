@@ -231,12 +231,18 @@ export function invocation(
   // A T that is not known was reported above.
   const given = resolve(ctx, d.result, d),
     result = isOpen(given, d.id, isKnown) ? errorType : instance(given);
-  if (typeParams.length)
+  if (typeParams.length) {
     ctx.ir.info.set(nodeKey(span), {
       type: result,
       target: d.id,
       local: null,
     });
+    if (!open.length)
+      ctx.ir.typeArguments.set(
+        nodeKey(span),
+        typeParams.map((p) => inferred.get(p)!),
+      );
+  }
   if (pure && d.kind !== "rule") {
     const written = ctx.sourcesByFile
       .get(span.file)
@@ -1007,7 +1013,9 @@ export function expression(
       }
       if (e.op === "in") {
         if (b.kind === "list") {
-          expect(ctx, a, widened(b.element), e.left.span);
+          // Of what the lists in it are, the item can say as well.
+          if (!hasUnknown(b.element) || !compatible(b.element, a))
+            expect(ctx, a, widened(b.element), e.left.span);
           settle(ctx, e.left, b.element);
           settle(ctx, e.right, { kind: "list", element: a });
         } else if (b.kind !== "error")

@@ -21,6 +21,7 @@ import {
   hasUnknown,
   implementsInterface,
   mapParts,
+  substitute,
 } from "../semantic/core-types.js";
 import { holdsInterface } from "../semantic/core-interfaces.js";
 import { mapBuiltin } from "../semantic/core-maps.js";
@@ -82,7 +83,15 @@ export type ContractExpr =
       from: ContractExpr | null;
       to: ContractExpr | null;
     }
-  | { kind: "call"; symbolId: string; args: ContractExpr[] }
+  | {
+      kind: "call";
+      symbolId: string;
+      args: ContractExpr[];
+      /** Of a generic one: what its type parameters stand for in this call,
+       * and so what each argument is asked to be. */
+      typeArgs?: ContractType[];
+      argTypes?: ContractType[];
+    }
   /** A value of implementing type `type` used as interface `interface`. */
   | {
       kind: "implementation";
@@ -99,6 +108,8 @@ export type ContractExpr =
       name: string;
       payload: ContractExpr | null;
       unionId?: string;
+      /** What the payload is asked to be, of a generic union. */
+      payloadType?: ContractType;
       /** Type arguments of a generic union. */
       unionArgs?: ContractType[];
       result?: true;
@@ -108,7 +119,8 @@ export type ContractExpr =
       symbolId: string;
       /** Type arguments of a generic record. */
       args?: ContractType[];
-      fields: { name: string; value: ContractExpr }[];
+      /** `type`: what the field is asked to be, of a generic record. */
+      fields: { name: string; value: ContractExpr; type?: ContractType }[];
       /** `..base`: the record the unset fields are copied from. */
       base?: ContractExpr;
     }
@@ -175,7 +187,8 @@ export type ContractExpr =
       /** The list's element type (`over: "list"`). */
       element?: ContractType;
     }
-  /** `item in list`; `structural` when elements compare as values. */
+  /** `item in list`; `structural` when elements compare as values. `element`:
+   * what the list is of, and so what the item is written as. */
   | {
       kind: "member";
       item: ContractExpr;
@@ -213,6 +226,8 @@ export type ContractStatement =
       /** A method call: the interface or implementing value it is made on. */
       receiver?: ContractExpr;
       args: ContractExpr[];
+      typeArgs?: ContractType[];
+      argTypes?: ContractType[];
       binding: string | null;
       /** The result carries an outcome tag (a union or Result). */
       tagged: boolean;
@@ -555,6 +570,26 @@ export function lowerBody(
   };
   const callArgs = (args: { expr: Expr }[], callee: Callable) =>
     args.map((a, i) => adapted(a.expr, declared(callee.params[i]?.type)));
+  const typeArguments = (at: { span: Expr["span"] }, callee: Callable) => {
+    const found = ir.typeArguments.get(nodeKey(at.span)),
+      args = found?.map(ofAnything);
+    return args && callee.typeParams
+      ? {
+          // With only lists of nothing to go by, nobody knows what a T is.
+          ...(found!.some(hasUnknown) ? {} : { typeArgs: args.map(type) }),
+          argTypes: callee.params.map((p) =>
+            type(
+              substitute(
+                ir.types.get(nodeKey(p.type.span))!,
+                callee.id,
+                callee.typeParams!,
+                args,
+              ),
+            ),
+          ),
+        }
+      : {};
+  };
   const payloadType = (t: Type | undefined, name: string) => {
     if (t?.kind === "result" && name === "Ok") return t.ok;
     const union = t?.kind === "result" ? t.error : t;
@@ -623,6 +658,14 @@ export function lowerBody(
         : {}),
       ...(t?.kind === "result" ? { result: true as const } : {}),
     };
+  };
+  const isGeneric = (t: Type | undefined): boolean =>
+    t?.kind === "result"
+      ? isGeneric(t.error)
+      : t?.kind === "nominal" && !!t.args?.length;
+  const payloadAsked = (t: Type | undefined, name: string) => {
+    const payload = t && isGeneric(t) && variants(ir, t).get(name);
+    return payload ? { payloadType: type(payload) } : {};
   };
   /** Match arms with a wildcard expanded into one arm per outcome it
    * covers, so emitters only ever see named outcomes. */
@@ -792,6 +835,7 @@ export function lowerBody(
             kind: "call",
             symbolId: callee.id,
             args: callArgs(e.args, callee),
+            ...typeArguments(e, callee),
           };
         if (e.args.length > 1)
           throw new BodyUnsupported(`Unresolved call ${e.name}`);
@@ -802,6 +846,7 @@ export function lowerBody(
             ? adapted(e.args[0].expr, payloadType(info(e)?.type, e.name))
             : null,
           ...owner(info(e)?.type, e.name),
+          ...payloadAsked(info(e)?.type, e.name),
         };
       }
       case "record": {
@@ -813,15 +858,19 @@ export function lowerBody(
           kind: "record",
           symbolId: t.id,
           ...(t.args?.length ? { args: t.args.map(type) } : {}),
-          fields: e.fields.map((f) => ({
-            name: f.name,
-            value: adapted(
-              f.value,
+          fields: e.fields.map((f) => {
+            const at =
               decl?.kind === "type"
-                ? declared(decl.fields?.find((x) => x.name === f.name)?.type)
-                : undefined,
-            ),
-          })),
+                ? decl.fields?.find((x) => x.name === f.name)?.type
+                : undefined;
+            return {
+              name: f.name,
+              value: adapted(f.value, declared(at)),
+              ...(at && t.args?.length
+                ? { type: type(memberType(ir, t, at)) }
+                : {}),
+            };
+          }),
           ...(e.base ? { base: expr(e.base) } : {}),
         };
       }
@@ -1240,6 +1289,7 @@ export function lowerBody(
           symbolId: callee.id,
           ...(on ? { receiver: on } : {}),
           args,
+          ...typeArguments(s, callee),
           binding: s.binding,
           tagged: !!t && variants(ir, t).size > 0,
         };

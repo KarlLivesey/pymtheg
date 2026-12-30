@@ -364,13 +364,27 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     }
     return UNKNOWN;
   }
+  /** Where something is written to a name. Many declarations can have the same
+   * one (`a` in a minified file): they are looked for once. */
+  const writes = new Map<string, ts.Identifier[]>();
+  function writesTo(name: string): ts.Identifier[] {
+    let found = writes.get(name);
+    if (!found)
+      writes.set(
+        name,
+        (found = identifiersNamed(file, [name]).filter((use) =>
+          syntax.getAssignmentTargetKind(use),
+        )),
+      );
+    return found;
+  }
   /** `first`, with what else is written to the name. */
   function assigned(declaration: ts.NamedDeclaration, first: Value): Value {
     const { name } = declaration;
     if (!name || !ts.isIdentifier(name)) return first;
     const values: number[] = [];
-    for (const use of identifiersNamed(file, [name.text])) {
-      if (use === name || !syntax.getAssignmentTargetKind(use)) continue;
+    for (const use of writesTo(name.text)) {
+      if (use === name) continue;
       if (declarationOf(use) !== declaration) continue;
       let target: ts.Node = use;
       while (ts.isParenthesizedExpression(target.parent))

@@ -248,6 +248,8 @@ try {
   await expect(small).toHaveCount(1);
   // Escape leaves what was asked, however often: the photo stays large. In a
   // page where one has done little yet, the browser closes it by itself.
+  // Nobody chose this one: it is shown as the first that waits.
+  await page.goto(app.url + "&view=plan&show=questions");
   await page.reload();
   await small.first().click();
   for (const press of [takes, removes, takes]) {
@@ -257,6 +259,19 @@ try {
     await expect(large.locator(".photo-asks")).toHaveCount(0);
   }
   await expect(large).toBeVisible();
+  // Another address leads there, whatever is open; Back is the page again.
+  await page.evaluate(() => {
+    location.hash = "#view=home";
+  });
+  await expect(large).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Next to build" }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(thread).toBeVisible();
+  await expect(page).toHaveURL(/show=questions/);
+  await expect(large).toHaveCount(0);
+  await small.first().click();
   // A double click asks, and does nothing.
   await takes.dblclick();
   await expect(large).toContainText("the design has 1 photo with it");
@@ -278,6 +293,9 @@ try {
   await expect(large).toHaveCount(0);
   await expect(thread).toContainText("The photo is removed.");
   await expect(small).toHaveCount(0);
+  // What was done to its photo has chosen it, for the page below as well.
+  await expect(page).toHaveURL(new RegExp(`question=${jumping}$`));
+  await expect(page.locator(".questions")).toHaveAttribute("data-open", "");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   // Said about a record, it is seen there, and in the list where it waits for
   // whoever looks; the thread is one press away, and Back is the record.
