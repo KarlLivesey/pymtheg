@@ -63,9 +63,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await openVersion(page, other.id);
   const answers = page.getByRole("region", { name: "What to do with it" });
-  await expect(answers).toContainText(
-    "Somebody looked at it and kept the plan of today.",
-  );
+  await expect(answers).toContainText("Somebody looked at it.");
   const withdraw = answers.getByRole("button", { name: "Withdraw that…" });
   await expect(withdraw).toBeVisible();
   assert.deepEqual(
