@@ -53,6 +53,7 @@ import {
   readStoreDocument,
   saveStoreCheckpoint,
   storeActiveRevisionId,
+  storeBranchCounts,
   storeHasDocument,
   storeCodeLinkRows,
   writeStoreCodeLink,
@@ -4878,6 +4879,25 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
       was: { "plan:A": "Alpha" },
       now: { "plan:A": "Beta" },
     });
+    // Two arrive at the same plan: there is nothing to take from the other's
+    // line, so nothing is written, nor that somebody looked at it.
+    const own = await openArchitectureStore(await mkdtemp(join(root, "own-"))),
+      { restoreCheckpoint } = await import(
+        "../dist/architecture/plan-restore.js"
+      );
+    await importStoreHistory(own, exportStoreHistory(store));
+    const same = planOf(one("Same")),
+      theirs = await saveStoreCheckpoint(own, "Theirs", "test", same);
+    await saveStoreCheckpoint(store, "Ours", "test", same);
+    await importStoreHistory(store, exportStoreHistory(own));
+    closeArchitectureStore(own);
+    const before = [storeBranchCounts(store), storeActiveRevisionId(store)];
+    assert.equal(before[0].unreviewed, 1);
+    await restoreCheckpoint({ root, checkpoint: theirs.id, source: "test" });
+    assert.deepEqual(
+      [storeBranchCounts(store), storeActiveRevisionId(store)],
+      before,
+    );
   } finally {
     closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });

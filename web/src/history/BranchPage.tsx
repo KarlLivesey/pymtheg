@@ -38,7 +38,8 @@ export function BranchPage({
   onTaken: () => void;
 }) {
   const { last, error, retry } = useDifference(branch.id, { round }),
-    answers = useRef<HTMLElement>(null);
+    answers = useRef<HTMLElement>(null),
+    differs = last && besideSentence(last);
   return (
     <section className="branch-page" aria-label="Another line of this plan">
       {!last ? (
@@ -54,25 +55,26 @@ export function BranchPage({
               </button>
             </p>
           )}
-          <h2>
-            {besideSentence(last) ?? "It says the same as the plan of today."}
-          </h2>
-          <p>
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => {
-                answers.current?.scrollIntoView({ block: "nearest" });
-                answers.current?.focus({ preventScroll: true });
-              }}
-            >
-              Decide what to do with it
-            </button>
-          </p>
+          <h2>{differs ?? "It says the same as the plan of today."}</h2>
+          {differs && (
+            <p>
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => {
+                  answers.current?.scrollIntoView({ block: "nearest" });
+                  answers.current?.focus({ preventScroll: true });
+                }}
+              >
+                Decide what to do with it
+              </button>
+            </p>
+          )}
           <Different of={last} branch={branch.id} round={round} />
           <BranchAnswers
             ref={answers}
             branch={branch}
+            isSame={!differs}
             comparedWith={last.previous}
             waits={
               error

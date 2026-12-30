@@ -29,6 +29,7 @@ type Look = Page["items"][number];
 export function BranchAnswers({
   ref,
   branch,
+  isSame,
   comparedWith,
   waits,
   onChanged,
@@ -36,6 +37,8 @@ export function BranchAnswers({
 }: {
   ref: RefObject<HTMLElement | null>;
   branch: Branch;
+  /** It says what the plan of today says: there is nothing to take. */
+  isSame: boolean;
   /** The version of the plan of today that what is different was read of: what
    * one has read is what one confirms. */
   comparedWith: string;
@@ -84,7 +87,7 @@ export function BranchAnswers({
     if (document.activeElement === document.body)
       (stands.current ?? ref.current)?.focus({ preventScroll: true });
   }, [isKnown, branch.reviewed, ref]);
-  const take = (
+  const take = !isSame && (
     <TakeBack
       revision={branch.id}
       saved={undefined}
@@ -104,6 +107,7 @@ export function BranchAnswers({
         <Kept
           key={standing?.id}
           ref={stands}
+          isSame={isSame}
           look={standing}
           waits={waits}
           take={take}
@@ -113,6 +117,7 @@ export function BranchAnswers({
         />
       ) : (
         <Choice
+          isSame={isSame}
           would={would.value}
           waits={waits}
           take={take}
@@ -155,11 +160,14 @@ interface Words {
 }
 /** One is chosen before anything is done, and then says what it takes. */
 function Choice({
+  isSame,
   would,
   waits,
   take,
   onKeep,
 }: {
+  /** Then all that is left is that somebody looked at it. */
+  isSame: boolean;
   /** What taking that plan does; none while it is read. */
   would: TakenBack | null;
   waits: string | undefined;
@@ -184,24 +192,26 @@ function Choice({
   );
   return (
     <>
-      <fieldset>
-        <legend>What to do with it</legend>
-        {answer(
-          "keep",
-          "Keep the plan of today",
-          "It stays as it is. This line stays to be opened, marked as looked at.",
-        )}
-        {answer(
-          "take",
-          "Take that plan",
-          `${would ? `${takenSentence(would)} ` : ""}You can take it back.`,
-        )}
-      </fieldset>
-      {chosen === "keep" && (
+      {!isSame && (
+        <fieldset>
+          <legend>What to do with it</legend>
+          {answer(
+            "keep",
+            "Keep the plan of today",
+            "It stays as it is. This line stays to be opened, marked as looked at.",
+          )}
+          {answer(
+            "take",
+            "Take that plan",
+            `${would ? `${takenSentence(would)} ` : ""}You can take it back.`,
+          )}
+        </fieldset>
+      )}
+      {(isSame || chosen === "keep") && (
         <Said
           who="Who looked at it (optional)"
           why="Why, for those who come later (optional)"
-          does="Keep the plan of today"
+          does={isSame ? "Mark as looked at" : "Keep the plan of today"}
           waits={waits}
           onSend={onKeep}
         />
@@ -263,12 +273,14 @@ function Said({
 /** Somebody looked at it and kept the plan of today. */
 function Kept({
   ref,
+  isSame,
   look,
   waits,
   take,
   onWithdraw,
 }: {
   ref: RefObject<HTMLParagraphElement | null>;
+  isSame: boolean;
   look: Look | undefined;
   waits: string | undefined;
   take: React.ReactNode;
@@ -279,8 +291,8 @@ function Kept({
     <>
       <p ref={ref} tabIndex={-1}>
         {look
-          ? lookedAt(look)
-          : "Somebody looked at it and kept the plan of today."}
+          ? lookedAt(look, isSame)
+          : `Somebody looked at it${isSame ? "." : " and kept the plan of today."}`}
       </p>
       {isAsked ? (
         <Said
@@ -303,10 +315,14 @@ function Kept({
 }
 /** "Robin looked at it on 28 December, 16:20 and kept the plan of today: “We
  * stay with one stall.”" */
-const lookedAt = ({ reviewer, created, reason, isTaken }: Look) =>
+const lookedAt = (
+  { reviewer, created, reason, isTaken }: Look,
+  /** There was nothing to keep. */
+  isSame = false,
+) =>
   isTaken
     ? `${reviewer || "Somebody"} took that plan${created ? ` ${moment(created)}` : ""}.`
-    : `${reviewer || "Somebody"} looked at it${created ? ` ${moment(created)}` : ""} and kept the plan of today${reason ? `: “${reason}”` : "."}`;
+    : `${reviewer || "Somebody"} looked at it${created ? ` ${moment(created)}` : ""}${isSame ? "" : " and kept the plan of today"}${reason ? `: “${reason}”` : "."}`;
 const withdrawn = ({
   reviewer,
   reason,

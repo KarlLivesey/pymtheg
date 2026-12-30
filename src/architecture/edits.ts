@@ -303,10 +303,8 @@ export async function restoreArchitectureRevision(
         .sort()
         .join("\n");
     // Unchanged: the head as a copy of its own (the kept one is only lent).
-    if (same(restored) === same(current)) {
-      await noteLook(store, id, head.id);
+    if (same(restored) === same(current))
       return (await readStoreIndexAsync(store, head.id))!;
-    }
     const prepared = await prepareDesign(current, restored, owned);
     const regression = planningIntegrityRegression(head, prepared.index);
     if (regression) throw new ArchitectureConflict(regression);
