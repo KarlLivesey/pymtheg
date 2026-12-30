@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Which address opens a file in one's own editor.
-import { Fragment, useId, useState } from "react";
+import { Fragment, useId, useState, type MouseEvent } from "react";
 import {
   editorTrouble,
   longestEditorAddress,
@@ -18,6 +18,10 @@ const known = [
   ["TextMate", "txmt://open?url=file://{file}&line={line}"],
   ["VS Code", "vscode://file{file}:{line}"],
 ] as const;
+
+/** Leaving the field says how that went, and what one presses would move away
+ * under the pointer. */
+const staysInField = (event: MouseEvent) => event.preventDefault();
 
 export function EditorSetting({
   isWanted,
@@ -85,27 +89,34 @@ export function EditorSetting({
         The address that opens a file there, with <code>{"{file}"}</code> for
         its path and <code>{"{line}"}</code> for the line.
       </small>
-      <small>
+      <small onMouseDown={staysInField}>
         Put in that of{" "}
         {known.map(([name, its]) => (
           <Fragment key={name}>
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => {
-                setText(its);
-                void keep(its);
-              }}
-            >
-              {name}
-            </button>
-            {", "}
+            <span className="settings-known">
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => {
+                  setText(its);
+                  void keep(its);
+                }}
+              >
+                {name}
+              </button>
+              ,
+            </span>{" "}
           </Fragment>
         ))}
         or any other that your editor has.
       </small>
       {root && file && address && !editorTrouble(address) && (
-        <a className="text-link" {...editorLink(address, root, file)}>
+        <a
+          className="text-link"
+          {...editorLink(address, root, file)}
+          onMouseDown={staysInField}
+          onClick={() => void keep(address)}
+        >
           Try it with {basename(file)}
         </a>
       )}

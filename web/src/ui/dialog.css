@@ -131,6 +131,9 @@
 .settings-list small:empty {
   display: none;
 }
+.settings-known {
+  white-space: nowrap;
+}
 .settings-list .settings-trouble {
   color: var(--danger);
 }

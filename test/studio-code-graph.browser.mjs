@@ -71,6 +71,8 @@ try {
     address = settings.getByRole("textbox", { name: "Address of your editor" }),
     tryIt = settings.getByRole("link", { name: "Try it with busy.ts" });
   await expect(address).toBeFocused();
+  // Pressed with a refusal to come: what is under the pointer stays there.
+  await address.fill("nonsense");
   await settings.getByRole("button", { name: "VS Code" }).click();
   await expect(tryIt).toHaveAttribute("href", /^vscode:.*\/busy\.ts:1$/);
   await address.fill("javascript:{file}");
