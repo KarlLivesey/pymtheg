@@ -33,6 +33,7 @@ export function ChangeSide({
   since,
   round,
   you,
+  active,
   onClose,
 }: {
   id: string;
@@ -42,6 +43,8 @@ export function ChangeSide({
   since: string | undefined;
   round: number;
   you: string | null;
+  /** The version that is the plan of today: nothing leads there as "then". */
+  active: string;
   onClose: () => void;
 }) {
   const [again, setAgain] = useState(0);
@@ -120,6 +123,10 @@ export function ChangeSide({
                 See it as it was before
               </a>
             )}
+            {/* Where there are more, each of them has its own below. */}
+            {isAlone(found) && (
+              <PlanThen step={found.steps[0]!} time={time} active={active} />
+            )}
           </p>
           <Steps
             key={`${since} ${round}`}
@@ -127,6 +134,7 @@ export function ChangeSide({
             time={time}
             first={found}
             you={you}
+            active={active}
           />
         </>
       )}
@@ -223,17 +231,52 @@ function Different({
   );
 }
 
+/** One change alone stands on top already. */
+const isAlone = ({ change, steps }: RecordHistory) =>
+  !!change && steps.length === 1;
+
+/** The plan as a change left it, but where that is the plan of today. */
+function PlanThen({
+  step: { id, change, revision },
+  time,
+  active,
+}: {
+  step: RecordStep;
+  time: string;
+  active: string;
+}) {
+  if (revision === active) return null;
+  return (
+    <a
+      className="text-link"
+      href={
+        change === "gone"
+          ? // It is not there any more: the list is.
+            writeAddress({
+              ...{ view: "plan", show: "list", rev: revision },
+              ...{ changed: id, time },
+            })
+          : asItWas(id, revision, time)
+      }
+    >
+      The plan as it was then
+    </a>
+  );
+}
+
 /** Every change of it, also of before the time. */
 function Steps({
   id,
   time,
   first,
   you,
+  active,
 }: {
   id: string;
   time: string;
   first: RecordHistory;
   you: string | null;
+  active: string;
 }) {
   const { pages, hasMore, isAwaited, error, readOn } = usePages(
       first,
@@ -241,8 +284,7 @@ function Steps({
         next === undefined ? undefined : pathOf({ id, before: next }),
     ),
     steps = pages.flatMap((page) => page.steps);
-  // One change alone stands above already.
-  if (steps.length < 2 && first.change) return null;
+  if (isAlone(first)) return null;
   const names = Object.assign({}, ...pages.map((page) => page.names)) as Record<
     string,
     string
@@ -266,6 +308,7 @@ function Steps({
             time={time}
             names={names}
             you={you}
+            active={active}
           />
         ))}
       </ol>
@@ -284,11 +327,13 @@ function Step({
   time,
   names,
   you,
+  active,
 }: {
   step: RecordStep;
   time: string;
   names: Record<string, string>;
   you: string | null;
+  active: string;
 }) {
   const who = savedByWords(step.by),
     isWhole =
@@ -315,11 +360,7 @@ function Step({
           <Says {...changeSaid(step, names, you)} />
         </p>
       )}
-      {step.change !== "gone" && (
-        <a className="text-link" href={asItWas(step.id, step.revision, time)}>
-          The plan as it was then
-        </a>
-      )}
+      <PlanThen step={step} time={time} active={active} />
     </li>
   );
 }

@@ -184,6 +184,7 @@ export function useArchitectureOverview({
         counts: { unreviewed: 0, unknown: 0, reviewed: 0 },
         unreviewed: [],
         unknown: [],
+        reviewed: [],
       },
       displayedBranch: null,
       childCount: 0,

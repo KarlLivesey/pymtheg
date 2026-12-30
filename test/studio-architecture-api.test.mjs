@@ -4352,7 +4352,12 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   const dayOf = (n) => `2026-01-0${n}T00:00:00.000Z`;
   const ids = (n) => Array.from({ length: n }, (_, i) => `R${i}`),
     told = ({ items }) =>
-      items.map(({ id, change, times }) => [id, change, times]);
+      items
+        .filter((one) => one.is === "record")
+        .map(({ id, change, times }) => [id, change, times]),
+    // Every save can be opened from its line, whatever is known of it.
+    savesIn = ({ items }) =>
+      items.flatMap(({ saves }) => saves?.map(({ label }) => label) ?? []);
   // A record that a save only writes into another document did not change: not
   // in a line, nor among many, nor in the counts.
   const moved = plan();
@@ -4372,6 +4377,9 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
     ]),
   );
   assert.deepEqual(told(planChanges(moved.db, { since: dayOf(3) })), []);
+  assert.deepEqual(savesIn(planChanges(moved.db, { since: dayOf(3) })), [
+    "save3",
+  ]);
   // Taken out and put back the same: that happened, in two saves.
   moved.save([["New", "removed"]]);
   moved.save([["New", "added"]]);
@@ -4431,6 +4439,14 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   );
   const ofR = (ask = {}) => recordHistoryOf(branched.db, "R", ask);
   assert.equal(ofR().steps[0].was.title, "Local");
+  // What the import and the saves before it changed is not known: they are
+  // listed all the same.
+  assert.deepEqual(told(planChanges(branched.db, {})), [["R", "changed", 1]]);
+  assert.deepEqual(savesIn(planChanges(branched.db, {})), [
+    "save3",
+    "save2",
+    "save1",
+  ]);
   assert.deepEqual(
     [ofR().steps[0].before, ofR({ since: dayOf(4) }).before],
     ["save2", "save2"],

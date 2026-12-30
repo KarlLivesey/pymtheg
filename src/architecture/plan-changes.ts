@@ -55,24 +55,36 @@ export interface PlanChangesAsk {
   after?: number | undefined;
 }
 export function planChanges(db: Database, ask: PlanChangesAsk): PlanChanges {
-  const { begins, upTo, lost } = toldTime(db, ask.since, ask.upTo),
+  const { first, begins, upTo, lost } = toldTime(db, ask.since, ask.upTo),
     reader = changesReader(db, begins, upTo),
     isFirstPage = ask.before === undefined && ask.save === undefined;
   return {
-    ...(!reader
-      ? // A plan from before changes were kept, without a record: it has saves.
-        ask.save === undefined && !hasRecordHistory(db)
-        ? { ...linesBefore(db, begins, ask.before ?? upTo + 1), names: {} }
-        : { items: [], names: {} }
-      : ask.save !== undefined
-        ? reader.ofSave(ask.save, ask.after)
-        : reader.page(ask.before ?? upTo + 1)),
+    ...(ask.save !== undefined
+      ? (reader?.ofSave(ask.save, ask.after) ?? { items: [], names: {} })
+      : page(ask.before ?? upTo + 1)),
     ...(isFirstPage && ask.since !== undefined
       ? { counts: reader?.counts() ?? noCounts() }
       : {}),
     ...(lost ? { notKept: { lost, ...keptFrom(db, lost, upTo) } } : {}),
     upTo,
   };
+
+  /** After what is known the saves of which it is not known what they changed:
+   * each of them can be seen all the same. */
+  function page(before: number): Told {
+    const known = reader?.page(before) ?? { items: [], names: {} };
+    if (known.next !== undefined || (reader && begins <= first)) return known;
+    const { items, next } = linesBefore(
+      db,
+      first,
+      reader ? Math.min(before, begins) : before,
+    );
+    return {
+      ...known,
+      items: [...known.items, ...items],
+      ...(next === undefined ? {} : { next }),
+    };
+  }
 }
 /** Every change of one record, a page at a time, and what a time did to it. */
 export function recordHistoryOf(
@@ -230,13 +242,15 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
       let run = runAt(numberBefore(before));
       const page = linesBefore(db, firstSave, before, (save) => {
         if (run?.save !== save.id) return undefined;
-        const last = records.lastIn(run, eachNamed + 1),
-          told =
-            last.length > eachNamed
-              ? [many(save, run, last.slice(0, eachNamed))]
-              : lines(save, last);
-        run = runAt(run.begin - 1);
-        return told;
+        const own = run,
+          last = records.lastIn(own, eachNamed + 1);
+        run = runAt(own.begin - 1);
+        // What it changed was changed again later: that is told at its records.
+        // Where nothing of it was a change, it is a save like the others.
+        if (!last.length && !records.isChangedIn(own)) return undefined;
+        return last.length > eachNamed
+          ? [many(save, own, last.slice(0, eachNamed))]
+          : lines(save, last);
       });
       return { ...page, names };
     },

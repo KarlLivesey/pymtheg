@@ -213,19 +213,18 @@ try {
     });
   const start = today.getByRole("link", { name: /Start/ });
   // Where its beginning is not known, nor is how often it changed since then.
-  await page.route(
-    "**/api/plan-changes/record?*",
-    async (route) => {
-      const response = await route.fetch(),
-        kept = await response.json();
-      const steps = kept.steps.slice(0, -1);
-      await route.fulfill({ response, json: { ...kept, steps } });
-    },
-    { times: 1 },
-  );
+  // It is read again with every word of a save, so all answers are that one.
+  const recordAnswers = "**/api/plan-changes/record?*";
+  await page.route(recordAnswers, async (route) => {
+    const response = await route.fetch(),
+      kept = await response.json();
+    const steps = kept.steps.slice(0, -1);
+    await route.fulfill({ response, json: { ...kept, steps } });
+  });
   await start.click();
   const known = page.getByRole("heading", { name: /^The changes of it/ });
   await expect(known).toHaveText("The changes of it that are known");
+  await page.unroute(recordAnswers);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await start.click();
   await expect(page).toHaveURL(/show=history&time=today&changed=R1$/);
@@ -259,7 +258,9 @@ try {
   await expect(start).toBeFocused();
   await expect(side).toBeVisible();
   // Taking the plan back says first what it does, and is a save of its own.
-  await then.nth(1).click();
+  // The newest change has no such link: that is the plan of today.
+  await expect(then).toHaveCount(2);
+  await then.first().click();
   await back.click();
   const question = page.getByRole("dialog", { name: /^Take the plan back to/ });
   await expect(question).toContainText("One record will be as it was");
@@ -307,7 +308,24 @@ try {
   await expect(history.getByRole("link", { name: /Late 00/ })).toBeVisible();
   await createRequirement({ root, id: "R3", title: "Newest" });
   await history.getByRole("button", { name: "Show it" }).click();
-  await expect(history.getByRole("link", { name: /Newest/ })).toBeVisible();
+  // Each change leads to the plan as it was then, also the only one of its
+  // record; the newest is the plan of today.
+  await history.getByRole("link", { name: /Newest/ }).click();
+  const newest = page.getByRole("complementary", { name: "Newest" });
+  await expect(newest).toContainText("It was written down");
+  await expect(newest.getByRole("link", { name: /as it was/ })).toHaveCount(0);
+  await newest.getByRole("button", { name: "Close" }).click();
+  await history.getByRole("link", { name: /Late 57/ }).click();
+  await page
+    .getByRole("complementary", { name: "Late 57" })
+    .getByRole("link", { name: "The plan as it was then" })
+    .click();
+  await expect(band).toContainText("not as it is today");
+  await band.getByRole("button", { name: "Back to what changed" }).click();
+  await page
+    .getByRole("complementary", { name: "Late 57" })
+    .getByRole("button", { name: "Close" })
+    .click();
   // Nothing since one was here: that is said, and the last days are below it.
   const at = new Date().toISOString();
   await page.route("**/api/plan-changes?since=visit", (route) =>

@@ -22,6 +22,7 @@ export function PlanHistory({
   time: asked,
   round,
   you,
+  active,
   onTime,
   chosen,
   onChoose,
@@ -31,6 +32,8 @@ export function PlanHistory({
   round: number;
   /** Whose answers are "you". */
   you: string | null;
+  /** The version that is the plan of today. */
+  active: string;
   onTime: (time: HistoryTime) => void;
   chosen: string;
   onChoose: (id: string) => void;
@@ -146,6 +149,7 @@ export function PlanHistory({
               round={newest}
               time={time}
               chosen={chosen}
+              active={active}
               onChoose={onChoose}
             />
             <Older changes={listed} />
@@ -159,6 +163,7 @@ export function PlanHistory({
           since={listed.from}
           round={newest}
           you={you}
+          active={active}
           onClose={close}
         />
       )}
@@ -199,21 +204,24 @@ const Sentence = ({ parts }: { parts: string[] }) =>
 
 function Older({ changes }: { changes: ReturnType<typeof usePlanChanges> }) {
   const { hasOlder, more, readOlder, lostSince } = changes;
-  // Taken out while one read on: what comes after this is not known any more.
-  if (lostSince)
-    return (
-      <p className="history-quiet" role="status">
-        What changed before{" "}
-        {lostSince.keptFrom ? moment(lostSince.keptFrom) : "this"} {whyNotKnown}
-      </p>
-    );
-  if (!hasOlder) return null;
   return (
-    <p>
-      <Button aria-disabled={more.isAwaited} onClick={readOlder}>
-        {more.isAwaited ? "Reading…" : "Show older"}
-      </Button>
-      {more.error && <span role="alert"> Not read: {more.error}</span>}
-    </p>
+    <>
+      {/* Taken out while one read on. */}
+      {lostSince && (
+        <p className="history-quiet" role="status">
+          What changed before{" "}
+          {lostSince.keptFrom ? moment(lostSince.keptFrom) : "this"}{" "}
+          {whyNotKnown}
+        </p>
+      )}
+      {hasOlder && (
+        <p>
+          <Button aria-disabled={more.isAwaited} onClick={readOlder}>
+            {more.isAwaited ? "Reading…" : "Show older"}
+          </Button>
+          {more.error && <span role="alert"> Not read: {more.error}</span>}
+        </p>
+      )}
+    </>
   );
 }

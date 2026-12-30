@@ -38,7 +38,13 @@ try {
     b,
     "Remote journal decision",
     "test",
-    [{ path: "decision.md", text: "## Storage\nChoose journal." }],
+    [
+      { path: "decision.md", text: "## Storage\nChoose journal." },
+      ...Array.from({ length: 7 }, (_, i) => ({
+        path: `notes/${i}.md`,
+        text: `## Note ${i}\nKept.`,
+      })),
+    ],
   );
   await importStoreHistory(a, exportStoreHistory(b));
   assert.equal(readStoreIndex(a).id, current.id);
@@ -72,11 +78,20 @@ try {
   );
   // What is different in it is said where one reviews it.
   const differs = page.getByRole("region", { name: "Review this branch" });
+  // How much it is first; of many the first few, the others on a press.
+  await expect(differs).toContainText(
+    "Seven records are only in this branch, one record is different in it and eight documents are new or different in it.",
+  );
+  await expect(differs.getByRole("link", { name: /^Note/ })).toHaveCount(5);
+  await differs.getByText("and two more", { exact: true }).click();
+  await expect(differs.getByRole("link", { name: /^Note/ })).toHaveCount(7);
+  await expect(differs).toContainText("and five more documents");
+  await differs.getByText("decision.md").click();
   await expect(differs).toContainText("− Choose WAL.");
   await expect(differs).toContainText("+ Choose journal.");
   // What going there would change is what its review says, once.
-  await page.getByRole("button", { name: /^Take the plan back/ }).click();
-  const question = page.getByRole("dialog", { name: /^Take the plan back to/ });
+  await page.getByRole("button", { name: "Take the plan there…" }).click();
+  const question = page.getByRole("dialog", { name: /^Take the plan/ });
   await expect(question).toContainText("is said in its review");
   await question.getByRole("button", { name: "Leave it as it is" }).click();
   // Of a version that it did come from it is not known, where the import came
@@ -130,7 +145,12 @@ try {
     current.id,
     { reviewer: "Second reviewer", reason: "Independent availability concern" },
   );
-  await openVersion(page, other.id);
+  // One that was looked at is still offered.
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByText("1 separate branch was looked at").click();
+  await page
+    .getByRole("button", { name: "Remote journal decision", exact: true })
+    .click();
   await page
     .locator("summary")
     .filter({ hasText: "Review history for this branch" })
@@ -178,6 +198,26 @@ try {
     path: browserEvidence("product-audit/post-eighth/branch-reviewed.png"),
     fullPage: true,
   });
+  // Something is saved elsewhere while one reads the review: taking the plan to
+  // the branch is refused, as nobody was shown that it would go.
+  await expect(differs).toContainText("Seven records are only in this branch");
+  const goThere = page.getByRole("button", { name: "Take the plan there…" }),
+    take = question.getByRole("button", { name: "Take the plan there" });
+  await goThere.click();
+  await imports.importArchitecture(
+    app.service.architecture,
+    "Saved elsewhere",
+    [{ path: "elsewhere.md", text: "## Elsewhere\nAn hour of work." }],
+    new AbortController().signal,
+  );
+  await take.click();
+  await expect(question.getByRole("alert")).toContainText("changed since");
+  await question.getByRole("button", { name: "Leave it as it is" }).click();
+  // The review says it by now, and what one has read can be confirmed.
+  await expect(differs).toContainText("elsewhere.md");
+  await goThere.click();
+  await take.click();
+  await expect(band).toHaveCount(0);
   console.log(
     "Branch acknowledgement survives restart and export, keeps the local head, and clears only the reviewed tip.",
   );

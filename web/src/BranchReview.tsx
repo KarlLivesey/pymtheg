@@ -57,6 +57,8 @@ export function useBranchAudit(
  */
 export function BranchReview({
   onShow,
+  round,
+  onCompared,
   byId,
   need,
   revisions,
@@ -76,6 +78,10 @@ export function BranchReview({
 }: {
   /** The version that was read is shown. */
   onShow: () => void;
+  /** Changes with the plan: what is different is read again. */
+  round: number;
+  /** Which version what is said here was compared with; none while it is read. */
+  onCompared: (version: string | undefined) => void;
   byId: Map<string, ArchitectureEntity>;
   need: (ids: Iterable<string | undefined>) => void;
   revisions: Revision[];
@@ -96,6 +102,8 @@ export function BranchReview({
   const failed = (e: unknown) => {
     if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
   };
+  const open = (id: string) => void load(id).then(onShow).catch(failed),
+    { counts, reviewed } = revisionSummary.branches;
   return (
     <>
       {!!revisionSummary.branches.counts.unreviewed && (
@@ -115,16 +123,17 @@ export function BranchReview({
             Importing them did not merge their decisions into the current
             design.
           </p>
-          {otherBranches.map((branch) => (
-            <Button
-              bar
-              key={branch.id}
-              onClick={() => void load(branch.id).then(onShow).catch(failed)}
-            >
-              Review {branch.label}
-              {branch.lineage === "unknown" ? " (earlier lineage unknown)" : ""}
-            </Button>
-          ))}
+          {otherBranches
+            // One that is open already is below.
+            .filter(({ id }) => id !== displayedBranch?.id)
+            .map((branch) => (
+              <Button bar key={branch.id} onClick={() => open(branch.id)}>
+                Review {branch.label}
+                {branch.lineage === "unknown"
+                  ? " (earlier lineage unknown)"
+                  : ""}
+              </Button>
+            ))}
         </section>
       )}
       {displayedBranch && activeRevision && (
@@ -138,7 +147,8 @@ export function BranchReview({
           </p>
           <BranchDifference
             branch={displayedBranch.id}
-            active={activeRevision}
+            round={round}
+            onCompared={onCompared}
             byId={byId}
             need={need}
           />
@@ -258,29 +268,60 @@ export function BranchReview({
           </details>
         </section>
       )}
-      {!!revisionSummary.branches.counts.unknown && (
-        <details>
-          <summary>
-            {revisionSummary.branches.counts.unknown} earlier versions have
-            unknown lineage
-            {revisionSummary.branches.counts.unknown > unknownHistory.length
-              ? ` (the newest ${unknownHistory.length} are listed)`
-              : ""}
-          </summary>
-          <p>
-            These legacy versions may belong to the same edit history. They are
-            not classified as separate branches.
-          </p>
-          {unknownHistory.map((version) => (
-            <Button
-              key={version.id}
-              onClick={() => void load(version.id).then(onShow).catch(failed)}
-            >
-              {version.label}
-            </Button>
-          ))}
-        </details>
-      )}
+      <Branches
+        said={(n) =>
+          `${n} separate ${n === 1 ? "branch was" : "branches were"} looked at`
+        }
+        count={counts.reviewed}
+        listed={reviewed}
+        onOpen={open}
+      >
+        The current design was kept. One can look again, and withdraw the
+        review.
+      </Branches>
+      <Branches
+        said={(n) =>
+          `${n} earlier ${n === 1 ? "version has" : "versions have"} unknown lineage`
+        }
+        count={counts.unknown}
+        listed={unknownHistory}
+        onOpen={open}
+      >
+        These legacy versions may belong to the same edit history. They are not
+        classified as separate branches.
+      </Branches>
     </>
+  );
+}
+
+/** Versions beside the current plan's own line that ask for nothing. */
+function Branches({
+  said,
+  count,
+  listed,
+  onOpen,
+  children,
+}: {
+  said: (count: number) => string;
+  count: number;
+  /** The newest of them. */
+  listed: readonly Branch[];
+  onOpen: (id: string) => void;
+  children: React.ReactNode;
+}) {
+  if (!count) return null;
+  return (
+    <details>
+      <summary>
+        {said(count)}
+        {count > listed.length && ` (the newest ${listed.length} are listed)`}
+      </summary>
+      <p>{children}</p>
+      {listed.map(({ id, label }) => (
+        <Button key={id} onClick={() => onOpen(id)}>
+          {label}
+        </Button>
+      ))}
+    </details>
   );
 }

@@ -160,6 +160,10 @@ export function ArchitectureView({
     [versionName, setVersionName] = useState("");
   const [recoveryWarning, setRecoveryWarning] = useState("");
   const [draftBase, setDraftBase] = useState("");
+  /** Which version the review of the branch on display was compared with. */
+  const [comparedWith, setComparedWith] = useState<string>();
+  /** Said of the version that is shown: it goes when one leaves it. */
+  const [ofVersion, setOfVersion] = useState<{ id: string; said: string }>();
   const [reviewer, setReviewer] = useState("");
   const [reviewReason, setReviewReason] = useState("");
   /** The time whose changes are shown, by its address. */
@@ -277,6 +281,7 @@ export function ArchitectureView({
     if (written && draft.ready) keepWritten(written);
   }, [written, draft.ready]);
   const indexId = index?.id;
+  if (ofVersion && ofVersion.id !== indexId) setOfVersion(undefined);
   const conflictCount = summary?.conflictCount ?? 0;
   const selectedRevision = revisions.find((r) => r.id === index?.id);
   const otherBranches = revisionSummary.branches.unreviewed;
@@ -624,9 +629,12 @@ export function ArchitectureView({
   function copyVersionId() {
     const { id } = index!;
     navigator.clipboard.writeText(id).then(
-      () => setNotice("The ID of this version is copied."),
+      () => setOfVersion({ id, said: "The ID of this version is copied." }),
       () =>
-        setNotice(`It could not be copied. The ID of this version is ${id}`),
+        setOfVersion({
+          id,
+          said: `It could not be copied. The ID of this version is ${id}`,
+        }),
     );
   }
   /** Back from an earlier version. The button for it goes with it. */
@@ -670,7 +678,9 @@ export function ArchitectureView({
       ? "The line for it opens once the plan is read again…"
       : isHeld
         ? planningActionHelp
-        : notice;
+        : ofVersion
+          ? ofVersion.said
+          : notice;
   useGraphEditor(
     openRecord,
     atHead &&
@@ -1100,7 +1110,12 @@ export function ArchitectureView({
         <PastBand
           revision={index.id}
           saved={selectedRevision?.created}
-          branch={displayedBranch?.label}
+          branch={
+            displayedBranch && {
+              label: displayedBranch.label,
+              comparedWith,
+            }
+          }
           isFromHistory={isFromHistory}
           onBack={() => {
             if (isFromHistory) backToChanges();
@@ -1489,6 +1504,8 @@ export function ArchitectureView({
               onShow={() => {
                 if (view !== "documents") setView("records");
               }}
+              round={planningChange.count}
+              onCompared={setComparedWith}
               byId={byId}
               need={lookup.need}
               revisions={revisions}
@@ -1513,6 +1530,7 @@ export function ArchitectureView({
               time={historyTime}
               round={planningChange.count}
               you={questions.list.value?.readAs ?? null}
+              active={activeRevision}
               onTime={setHistoryTime}
               chosen={changed}
               onChoose={setChanged}

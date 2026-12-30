@@ -131,6 +131,12 @@ export function recordsReader(db: Database, start: number, end: number) {
     /** The records whose last change is in a save, the last one first. */
     lastIn: (run: SaveRun, limit: number, before = newestSeq) =>
       take(lastOf(run, before), limit),
+    isChangedIn: ({ begin, end }: SaveRun) =>
+      !!db
+        .prepare(
+          `SELECT 1 FROM plan_record_history AS h WHERE h.seq BETWEEN ? AND ? AND ${isChange("h")} LIMIT 1`,
+        )
+        .get(begin, end),
     countIn: (run: SaveRun) =>
       take(lastOf(run, newestSeq), mostCounted + 1).length,
     change(id: string) {

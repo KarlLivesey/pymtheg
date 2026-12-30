@@ -963,10 +963,10 @@ Extra output languages can be registered by the person launching Studio:
 They appear in the scaffold selector and must honour the selected body policy.
 No imported document or browser request can register executable modules.
 
-Revision context shows the parent of a new saved checkpoint. Importing another
-history preserves its separate branches; the list is local save/import order,
-not a claim of globally synchronised timestamps. Old histories with no parent
-metadata are labelled as unknown. Imported document sections are surfaced beside
+The plan's History (in More) lists what changed under its days, and every save:
+each opens the plan as it was then. Importing another history preserves its
+separate branches; their review says what is different in them. Old versions
+whose predecessor was not recorded are listed as of unknown lineage. Imported document sections are surfaced beside
 native planning work and retain their declared, unverified status.
 
 The Documents and decisions list starts with authored/imported design documents.

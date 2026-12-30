@@ -94,6 +94,7 @@ const emptyBranches = {
   counts: { unreviewed: 0, unknown: 0, reviewed: 0 },
   unreviewed: [],
   unknown: [],
+  reviewed: [],
 };
 
 /** Marks each revision that is a separate branch, from one store query. */
@@ -140,6 +141,7 @@ function overviewRevisions(
       unreviewed: storeBranchPage(store, "unreviewed", 0, overviewBranchPage)
         .items,
       unknown: storeBranchPage(store, "unknown", 0, overviewBranchPage).items,
+      reviewed: storeBranchPage(store, "reviewed", 0, overviewBranchPage).items,
     },
     displayedBranch: displayed ? storeBranchOf(store, displayed) : null,
     childCount: displayed ? storeChildCount(store, displayed) : 0,
@@ -854,7 +856,7 @@ export async function compareArchitecture(
       );
     return {
       id,
-      name: after.key,
+      name: after.name,
       fields: diff.changes,
       truncated: diff.truncated,
     };
@@ -871,7 +873,7 @@ export async function compareArchitecture(
     recordChanges,
     documentChanges,
     removedNames: Object.fromEntries(
-      difference.removed.map((id) => [id, old.get(id)!.key]),
+      difference.removed.map((id) => [id, old.get(id)!.name]),
     ),
   };
 }

@@ -19,9 +19,11 @@ const named = 3;
 export function SavesLine({
   change,
   time,
+  active,
 }: {
   change: OtherSaves;
   time: string;
+  active: string;
 }) {
   const [isOpen, setOpen] = useState(false);
   const { saves } = change,
@@ -48,7 +50,7 @@ export function SavesLine({
         <ul className="history-inside history-saves">
           {saves.map((save) => (
             <li key={save.revision}>
-              <Save save={save} time={time} />
+              <Save save={save} time={time} active={active} />
             </li>
           ))}
         </ul>
@@ -57,7 +59,15 @@ export function SavesLine({
   );
 }
 
-function Save({ save, time }: { save: OneSave; time: string }) {
+function Save({
+  save,
+  time,
+  active,
+}: {
+  save: OneSave;
+  time: string;
+  active: string;
+}) {
   const { label, at, revision, before } = save;
   const [isOpen, setOpen] = useState(false);
   return (
@@ -69,15 +79,17 @@ function Save({ save, time }: { save: OneSave; time: string }) {
         </small>
       </p>
       <p className="change-ways">
-        <a
-          className="text-link"
-          href={writeAddress({
-            ...{ view: "plan", show: "list", rev: revision },
-            time: time || "visit",
-          })}
-        >
-          The plan as it was then
-        </a>
+        {revision !== active && (
+          <a
+            className="text-link"
+            href={writeAddress({
+              ...{ view: "plan", show: "list", rev: revision },
+              time: time || "visit",
+            })}
+          >
+            The plan as it was then
+          </a>
+        )}
         {before && (
           <button
             type="button"

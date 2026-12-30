@@ -34,6 +34,8 @@ interface Shared {
   time: string;
   /** The record whose changes stand beside them. */
   chosen: string;
+  /** The version that is the plan of today. */
+  active: string;
   onChoose: (id: string) => void;
 }
 export function ChangeLines({
@@ -78,7 +80,7 @@ function Lines({ items, ...shared }: Shared & { items: PlanChange[] }) {
           ) : one.is === "many" ? (
             <ManyLine {...shared} change={one} />
           ) : (
-            <SavesLine change={one} time={shared.time} />
+            <SavesLine change={one} time={shared.time} active={shared.active} />
           )}
         </li>
       ))}
