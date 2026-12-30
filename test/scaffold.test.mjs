@@ -515,6 +515,25 @@ flow each(a: Result<Bool, Narrow>, bs: List<Result<Nat, Other>>) -> Nat {
   for r in bs { match r { Ok(v) => { return v; } Odd(n) => { return n; } } }
   return 0;
 }
+type Point = { x: String };
+type Shape = Dot(Point) | Row(List<Point>);
+flow item(p: Point, q: Point) -> List<Bool> {
+  if p.x == "a" { let x = "a"; if x != "a" { return []; } }
+  return [p == q, [p] == [q], q in [p], all(x in [p], x == q)];
+}
+flow nothing(xs: List<Point>) -> List<Point> {
+  let e = [];
+  if xs == e { return []; }
+  return e;
+}
+flow rows() -> Bool {
+  let s: Shape = Row([]);
+  return all(x in [s], match x { Dot(p) => false, Row(ps) => true });
+}
+flow again(s: Shape) -> String {
+  match s { Dot(p) => { return p.x; } _ => { } }
+  match s { Row(ps) => { return "row"; } Dot(p) => { return "dot"; } }
+}
 flow append<T>(xs: List<T>, v: T) -> List<T> { return xs + [v]; }
 flow first() -> List<Nat> { call append([], 3) as xs; return xs; }
 type U8 = Nat in 0..255;
@@ -565,6 +584,19 @@ flow cc() -> Unit { call cb(); return unit; }`,
     assert.deepEqual(generated.falls({ tag: "Lost" }, six), six);
     assert.equal(generated.falls({ tag: "Late" }, six).tag, "Late");
     assert.deepEqual(generated.first(), [3n]);
+    // Compared by what they hold, also under the name of something else that
+    // is over; and a list of nothing is one of whatever it is used as.
+    const [a, b] = [{ x: "a" }, { x: "a" }];
+    assert.deepEqual(
+      [
+        generated.item(a, b),
+        generated.item(a, { x: "b" }),
+        generated.nothing([a]),
+        generated.again({ tag: "Row", value: [] }),
+        generated.rows(),
+      ],
+      [[true, true, true, true], [false, false, false, false], [], "row", true],
+    );
     // One name, for two things in two blocks.
     const odd = { tag: "Odd", value: 7n };
     assert.deepEqual(

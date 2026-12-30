@@ -17,7 +17,11 @@ import {
   type ProjectIR,
   type Type,
 } from "../semantic/core.js";
-import { implementsInterface } from "../semantic/core-types.js";
+import {
+  hasUnknown,
+  implementsInterface,
+  mapParts,
+} from "../semantic/core-types.js";
 import { holdsInterface } from "../semantic/core-interfaces.js";
 import { mapBuiltin } from "../semantic/core-maps.js";
 import { setBuiltin } from "../semantic/core-sets.js";
@@ -177,6 +181,7 @@ export type ContractExpr =
       item: ContractExpr;
       list: ContractExpr;
       structural?: true;
+      element?: ContractType;
       /** Integer elements (arbitrary precision outside machines). */
       numeric?: true;
     }
@@ -558,24 +563,56 @@ export function lowerBody(
       ? declared(d.variants.find((v) => v.name === name)?.payload)
       : undefined;
   };
-  /** Those that can be given another value, of the names bound last: another
-   * block can use one again for something else. */
-  const mutable = new Set<string>();
+  /** Names of which TypeScript can hold less possible than their type says,
+   * of those bound last: one that is given another value, that was written out
+   * where it was bound, or that was matched on before. */
+  const narrowed = new Set<string>();
+  /** Names of a list of nothing (`let e = [];`): each use says of what. */
+  const nothings = new Map<string, Expr>();
   const bind = (
     name: string | null,
     t: Type | null | undefined,
-    canChange = false,
+    isNarrowed = false,
   ) => {
     if (!name) return;
+    nothings.delete(name);
     if (t) locals.set(name, t);
-    if (canChange) mutable.add(name);
-    else mutable.delete(name);
+    if (isNarrowed) narrowed.add(name);
+    else narrowed.delete(name);
   };
+  /** Whether TypeScript reads the type of a value off how it is written. */
+  const isWrittenOut = (e: Expr) =>
+    !["name", "call", "field", "index"].includes(e.kind);
   /** Said of what is matched on, where it is such a local. */
   const changing = (e: Expr): { changing?: ContractType } => {
-    const t = e.kind === "name" && mutable.has(e.name) ? typeOf(e) : undefined;
+    const t = e.kind === "name" && narrowed.has(e.name) ? typeOf(e) : undefined;
     return t ? { changing: type(t) } : {};
   };
+  /** The same, of a statement: what comes after it, or is in its arms, finds
+   * the local narrowed. */
+  const matchedOn = (e: Expr) => {
+    const said = changing(e);
+    if (e.kind === "name") narrowed.add(e.name);
+    return said;
+  };
+  /** Whether it is a list of nothing, or of such lists. */
+  const isOfNothing = (e: Expr): boolean =>
+    e.kind === "list" && e.items.every(isOfNothing);
+  /** Of what a list of nothing is where nothing says it makes no difference,
+   * but Go and Rust have to be told something. */
+  const ofAnything = (t: Type): Type =>
+    t.kind === "error"
+      ? { kind: "primitive", name: "Bool" }
+      : mapParts(t, ofAnything);
+  /** `e`, a list of nothing, as a list of the type `t`. */
+  const nothing = (e: Expr, t: Type): ContractExpr => ({
+    kind: "list",
+    items:
+      e.kind === "list" && t.kind === "list"
+        ? e.items.map((item) => nothing(item, t.element))
+        : [],
+    type: type(t),
+  });
   /** The union declaring variant `name` of a value of type `t`. */
   const owner = (t: Type | undefined, name: string) => {
     const union = t?.kind === "result" ? (name === "Ok" ? null : t.error) : t;
@@ -672,6 +709,13 @@ export function lowerBody(
       : out;
   };
   const plain = (e: Expr): ContractExpr => {
+    const empty = isOfNothing(e)
+        ? e
+        : e.kind === "name"
+          ? nothings.get(e.name)
+          : undefined,
+      of = empty && info(e)?.type;
+    if (empty && of?.kind === "list") return nothing(empty, ofAnything(of));
     switch (e.kind) {
       case "literal":
         if (e.duration && typeof e.value === "bigint")
@@ -806,14 +850,19 @@ export function lowerBody(
           throw new BodyUnsupported(
             "Multiplying a duration by a count is not emitted yet",
           );
-        if (e.op === "in")
+        if (e.op === "in") {
+          const over = typeOf(e.right);
           return {
             kind: "member",
             item: expr(e.left),
             list: expr(e.right),
             ...(operand?.kind !== "primitive" ? { structural: true } : {}),
+            ...(over?.kind === "list" && !hasUnknown(over)
+              ? { element: type(over.element) }
+              : {}),
             ...(numeric(operand) ? { numeric: true as const } : {}),
           };
+        }
         return {
           kind: "binary",
           op: e.op,
@@ -836,13 +885,21 @@ export function lowerBody(
         };
       }
       case "quantifier": {
-        const over = typeOf(e.binder.size);
+        const over = typeOf(e.binder.size),
+          size = expr(e.binder.size);
+        bind(
+          e.binder.name,
+          over?.kind === "list"
+            ? over.element
+            : { kind: "primitive", name: "Nat" },
+          isWrittenOut(e.binder.size),
+        );
         return {
           kind: "quantifier",
           op: e.op,
           binder: e.binder.name,
           over: over?.kind === "list" ? "list" : "count",
-          size: expr(e.binder.size),
+          size,
           body: expr(e.body),
           ...(over?.kind === "list" ? { element: type(over.element) } : {}),
         };
@@ -903,6 +960,18 @@ export function lowerBody(
       option: { unionId: option.id, unionArgs: [type(t.element)] },
     };
   };
+  /** `let e = [];` is no statement of the output: of what `e` is can differ
+   * from use to use, so each has the list written out. */
+  const keepsNothing = (s: Stmt): boolean => {
+    if (s.kind !== "let" || s.type || s.mutable || !isOfNothing(s.expr))
+      return false;
+    const t = typeOf(s.expr);
+    if (!t || !hasUnknown(t)) return false;
+    bind(s.name, null);
+    locals.delete(s.name);
+    nothings.set(s.name, s.expr);
+    return true;
+  };
   /**
    * A block's statements. `let x = r?;` becomes a match on the Result `r`
    * whose Ok arm binds `x` and holds the rest of the block, and whose every
@@ -920,10 +989,13 @@ export function lowerBody(
   };
   const lines = (body: Stmt[]): ContractStatement[] => {
     const at = body.findIndex((s) => s.kind === "try");
-    if (at < 0) return body.map(statement);
+    if (at < 0)
+      return body.flatMap((s) => (keepsNothing(s) ? [] : statement(s)));
     const s = body[at] as Extract<Stmt, { kind: "try" }>;
-    const before = body.slice(0, at).map(statement);
-    return [...before, passOn(s.expr, s.name, () => lines(body.slice(at + 1)))];
+    return [
+      ...lines(body.slice(0, at)),
+      passOn(s.expr, s.name, () => lines(body.slice(at + 1))),
+    ];
   };
   /**
    * A match on the Result `e` that passes its error on as the flow's own
@@ -1006,7 +1078,7 @@ export function lowerBody(
     return {
       kind: "match",
       value: expr(e),
-      ...changing(e),
+      ...matchedOn(e),
       result: true,
       arms: [
         { tag: "Ok", binding: okBinding, ...okShape, body: okBody },
@@ -1098,7 +1170,14 @@ export function lowerBody(
             : undefined,
           `The value converted to ${range?.name ?? ""}`,
         );
-        bind(s.name, t, !!s.mutable);
+        bind(
+          s.name,
+          t,
+          s.mutable ||
+            s.expr.kind === "name" ||
+            isWrittenOut(s.expr) ||
+            value.kind === "variant",
+        );
         return {
           kind: "let",
           name: s.name,
@@ -1181,7 +1260,7 @@ export function lowerBody(
         return {
           kind: "match",
           value: expr(s.expr),
-          ...changing(s.expr),
+          ...matchedOn(s.expr),
           ...(t?.kind === "result" ? { result: true as const } : {}),
           arms: outcomeArms(t, s.arms).map((a) => {
             const payload = t ? variants(ir, t).get(a.tag) : undefined;
@@ -1216,7 +1295,7 @@ export function lowerBody(
         // A count's index is a plain Nat, as the checker binds it.
         const element: Type | undefined =
           t?.kind === "list" ? t.element : { kind: "primitive", name: "Nat" };
-        bind(s.name, element);
+        bind(s.name, element, isWrittenOut(s.count));
         return {
           kind: "for",
           name: s.name,
