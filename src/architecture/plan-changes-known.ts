@@ -45,7 +45,7 @@ function firstSaveOf(db: Database, since: string | undefined, upTo: number) {
 /** The last save of the time of which it is not known what it changed; 0 where
  * all is known. Only a save that the plan of today came from can be one: what
  * lies beside its line, as an imported branch, changed nothing in it. */
-export function lastUnknown(
+function lastUnknown(
   db: Database,
   line: PlanLine,
   first: number | undefined,

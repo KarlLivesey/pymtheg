@@ -10,7 +10,6 @@ import type {
 import { object } from "../shared/guards.js";
 import { unpackText } from "../storage/packed-text.js";
 import { architectureLimits } from "./limits.js";
-import { savesFrom } from "./plan-changes-known.js";
 import { conversation, questionFields } from "./question.js";
 import { isIdOfDecision } from "./questions-read.js";
 import type { SaveRun } from "./save-runs.js";
@@ -19,7 +18,6 @@ import type { SaveRun } from "./save-runs.js";
 export const mostCounted = 1000;
 /** A longer record is not sent for its line. */
 const longestSent = 64 * 1024;
-const namedFirst = 200;
 export const newestSeq = Number.MAX_SAFE_INTEGER;
 export const noCounts = (): ChangeCounts => ({
   ...{ new: 0, changed: 0, back: 0, gone: 0, passed: 0 },
@@ -72,9 +70,6 @@ export function recordsReader(db: Database, start: number, end: number) {
     changeAt = db.prepare(
       "SELECT change FROM plan_record_history WHERE seq = ?",
     ),
-    sources = db.prepare(
-      `SELECT c.source, l.ordinal ${savesFrom} WHERE c.id IN (SELECT h.checkpoint ${inTime})`,
-    ),
     changedAfter = db.prepare(
       `SELECT 1 FROM plan_record_history WHERE id = ? AND seq > ${end} LIMIT 1`,
     ),
@@ -121,10 +116,9 @@ export function recordsReader(db: Database, start: number, end: number) {
       .all(id)
       .map((question) => String(question.id))
       .some((one) => isIdOfDecision(id, one) && !alone.get(id, one));
-  /** With `isEach` a decision too that its question tells of. */
-  const read = (id: string, isEach = false) => {
+  const read = (id: string) => {
     const n = Number(times.get(id)!.n);
-    if (!n || (!isEach && isToldByQuestion(id))) return undefined;
+    if (!n || isToldByQuestion(id)) return undefined;
     let was = stateAt(id, start);
     if (was === undefined && first.get(id)!.change === "added") was = null;
     const now = stateAt(id, end) ?? null;
@@ -260,8 +254,7 @@ export function recordsReader(db: Database, start: number, end: number) {
         at = older;
       }
     },
-    counts: () => tally().counts,
-    tally,
+    counts,
   };
 
   /** Those under one ID. */
@@ -304,45 +297,24 @@ export function recordsReader(db: Database, start: number, end: number) {
     };
     return { line, mentions: isLong ? [] : mentions(before, after) };
   }
-  /** Each record of the time once; with `isOther` every single one, and which of
-   * those that are another now were changed by a save that it holds of. */
-  function tally(isOther?: (source: string, ordinal: number) => boolean) {
-    const counts = noCounts(),
-      first: { id: string; title: string }[] = [],
-      added: string[] = [];
-    let n = 0,
-      others = 0;
+  /** Each record of the time once. */
+  function counts() {
+    const counts = noCounts();
+    let n = 0;
     for (const row of db
       .prepare(
         `SELECT DISTINCT h.id FROM plan_record_history AS h WHERE h.seq > ${start} AND h.seq <= ${end} AND ${isChange("h")}`,
       )
       .iterate()) {
-      const id = String(row.id),
-        found = read(id, !!isOther);
+      const found = read(String(row.id));
       if (!found) continue;
-      const { change } = found,
-        isAnother = change !== "back" && change !== "passed";
-      // Going back is asked what would be different, and that alone.
-      if (isOther && !isAnother) continue;
       if (++n > mostCounted) {
         counts.isMore = true;
         break;
       }
-      counts[change]++;
-      if (change === "new") added.push(id);
-      if (
-        isOther &&
-        sources
-          .all(id)
-          .some(({ source, ordinal }) =>
-            isOther(String(source), Number(ordinal)),
-          )
-      ) {
-        others++;
-        if (first.length < namedFirst) first.push({ id, title: titleLast(id) });
-      }
+      counts[found.change]++;
     }
-    return { counts, others, first, added };
+    return counts;
   }
   function* lastOf(run: Pick<SaveRun, "begin" | "end">, before: number) {
     for (const row of db

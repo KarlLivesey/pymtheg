@@ -1655,9 +1655,10 @@ test("a planning record shows its requirement links to code and their state afte
       assert.equal(later.changed, 0);
       // One record: what the time did to it, the plan before that, and each
       // of its changes, also from before.
-      const { recordHistoryOf, takenBack } = await import(
-        "../dist/architecture/plan-changes.js"
-      );
+      const { recordHistoryOf } = await import(
+          "../dist/architecture/plan-changes.js"
+        ),
+        { takenBack } = await import("../dist/architecture/plan-compared.js");
       const old = recordHistoryOf(planning.db, "Old0", { since: from });
       assert.deepEqual(
         [old.change.change, old.steps.map(({ change }) => change)],
@@ -1665,15 +1666,19 @@ test("a planning record shows its requirement links to code and their state afte
       );
       assert.equal(old.before, old.steps[1].before);
       assert.equal(old.steps[0].was.title, "Old0 now");
-      // Going back there undoes what others did since as well: here all of it.
-      // It says before it is refused which the open version still plans.
-      const undone = takenBack(planning.db, old.before);
-      assert.deepEqual(
-        [undone.counts.changed, undone.counts.new, undone.others],
-        [1, 6, 7],
+      // What going back there would do is seen by comparing the two versions,
+      // and before it is refused which the open one still plans.
+      const { gone, inUse, active, ...undone } = await takenBack(
+        planning,
+        old.before,
       );
-      assert.ok(undone.inUse.some(({ id }) => id === "Next0"));
-      assert.equal(takenBack(planning.db, "none"), undefined);
+      assert.deepEqual(undone, { changed: 1, back: 0 });
+      assert.equal(gone.count, 6);
+      assert.ok(gone.first.some(({ id }) => id === "plan:Next0"));
+      assert.ok(inUse.some(({ id }) => id === "Next0"));
+      const same = await takenBack(planning, active);
+      assert.deepEqual([same.changed, same.back, same.gone.count], [0, 0, 0]);
+      assert.equal(await takenBack(planning, "none"), undefined);
       // Many that one save changed are one line, and read when it is opened.
       const whole = planChanges(planning.db, {}),
         many = whole.items.find((one) => one.is === "many");
@@ -4392,53 +4397,9 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   assert.deepEqual(told(planChanges(moved.db, { since: dayOf(4) })), [
     ["New", "back", 2],
   ]);
-  // Going back is told of a version the plan came from; of any other one, as a
-  // branch that was imported last, nothing is known, and that is said.
-  moved.save([]);
-  const saves = moved.db
-    .prepare("SELECT checkpoint AS id FROM checkpoint_log ORDER BY ordinal")
-    .all()
-    .map(({ id }) => id);
-  const { recordHistoryOf, takenBack } = await import(
-      "../dist/architecture/plan-changes.js"
-    ),
-    parent = moved.db.prepare("INSERT INTO checkpoint_parents VALUES (?, ?)");
-  saves
-    .slice(0, -1)
-    .forEach((id, i) => parent.run(id, i ? saves[i - 1] : null));
-  parent.run(saves.at(-1), saves[0]);
-  moved.db.prepare("INSERT INTO meta VALUES ('active', ?)").run(saves.at(-2));
-  const goingBack = (save) => {
-    const { counts, isPartly } = takenBack(moved.db, save);
-    return [counts.new + counts.changed + counts.gone, isPartly];
-  };
-  assert.deepEqual(goingBack(saves[0]), [1, undefined]);
-  assert.deepEqual(goingBack(saves.at(-1)), [0, true]);
-  // Where an import came in between, it lies beside the plan's own line and
-  // takes nothing from it: also what was changed after it is all known.
-  moved.db.exec("INSERT INTO meta VALUES ('imported-saves', '[[6,6]]')");
-  moved.save([["Newest", "added"]]);
-  parent.run("save7", "save5");
-  moved.db.exec("UPDATE meta SET value = 'save7' WHERE key = 'active'");
-  assert.deepEqual(goingBack(saves[0]), [2, undefined]);
-  // Where the plan came from it, what is known is counted, and that this is not
-  // all goes along.
-  moved.db.exec(
-    "UPDATE checkpoint_parents SET parent = 'save6' WHERE checkpoint = 'save7'",
+  const { recordHistoryOf } = await import(
+    "../dist/architecture/plan-changes.js"
   );
-  assert.deepEqual(goingBack(saves[0]), [2, true]);
-  // To go back is asked with the version that this was told of.
-  assert.equal(takenBack(moved.db, saves[0]).active, "save7");
-  // More came and went than are counted: nothing is different all the same.
-  const many = plan();
-  many.save([["Stays", "added"]]);
-  many.save(ids(1001).map((id) => [id, "added"]));
-  many.save(ids(1001).map((id) => [id, "removed"]));
-  many.db.exec(
-    "INSERT INTO checkpoint_parents VALUES ('save2', 'save1'), ('save3', 'save2'); INSERT INTO meta VALUES ('active', 'save3')",
-  );
-  const { counts } = takenBack(many.db, "save1");
-  assert.deepEqual([counts.passed, counts.new, counts.isMore], [0, 0, false]);
   // Before a change is the version it was made on, not the branch that was
   // imported in between; where that was not recorded, none.
   const branched = plan();

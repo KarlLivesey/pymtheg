@@ -11,23 +11,16 @@ import type {
   RecordChange,
   RecordHistory,
   RecordStep,
-  TakenBack,
 } from "../shared/plan-changes.js";
-import { importedSaves, lastSave } from "./imported-saves.js";
-import {
-  keptFrom,
-  lastUnknown,
-  savesFrom,
-  toldTime,
-} from "./plan-changes-known.js";
+import { importedSaves } from "./imported-saves.js";
+import { keptFrom, savesFrom, toldTime } from "./plan-changes-known.js";
 import {
   mostCounted,
   newestSeq,
   noCounts,
   recordsReader,
 } from "./plan-changes-records.js";
-import { usesOf } from "./planning-integrity.js";
-import { personInStudio, savedBy } from "./recent-saves.js";
+import { savedBy } from "./recent-saves.js";
 import { planLine, savedOn } from "./saved-on.js";
 import { hasRecordHistory, saveRuns, type SaveRun } from "./save-runs.js";
 
@@ -128,35 +121,6 @@ const ordinalOf = (db: Database, save: string) => {
     .get(save);
   return found && Number(found.ordinal);
 };
-/** What taking the plan back to a save would do; none where that is not one
- * of its saves. */
-export function takenBack(db: Database, save: string): TakenBack | undefined {
-  // Read first: where another is saved meanwhile, that one is refused.
-  const active = String(
-      db.prepare("SELECT value FROM meta WHERE key = 'active'").get()?.value,
-    ),
-    ordinal = ordinalOf(db, save),
-    line = planLine(db);
-  if (ordinal === undefined) return undefined;
-  // What was saved after a version the plan did not come from is no way back
-  // to it: nothing is known then of what would be different.
-  const upTo = lastSave(db);
-  if (!line.has(save)) return { ...nothingBack(), active, isPartly: true };
-  const begins = ordinal + 1,
-    isPartly = begins <= upTo && lastUnknown(db, line, begins, upTo) >= begins;
-  return {
-    ...(changesReader(db, begins, upTo)?.takenBack() ?? nothingBack()),
-    active,
-    ...(isPartly ? { isPartly } : {}),
-  };
-}
-const nothingBack = () => ({
-  counts: noCounts(),
-  others: 0,
-  first: [],
-  inUse: [],
-});
-
 /** A page, before what is true of all of them. */
 type Told = Pick<PlanChanges, "items" | "names" | "next">;
 
@@ -239,7 +203,6 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
       numberBefore(firstSave),
       numberBefore(upTo + 1),
     ),
-    imported = importedSaves(db),
     saved = savedIn(db),
     names: Record<string, string> = {};
   const lines = (save: Save, ids: { id: string }[], isAlone = false) =>
@@ -329,19 +292,6 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
         names,
         ...(found.length > pageSteps ? { next: shown.at(-1)!.first } : {}),
       };
-    },
-    takenBack(): Omit<TakenBack, "active"> {
-      const { added, ...found } = records.tally(
-        (source, ordinal) => source !== personInStudio || imported(ordinal),
-      );
-      const inUse = usesOf(
-        db,
-        added.map((id) => `plan:${id}`),
-      ).map(({ id }) => ({
-        id: id.slice(5),
-        title: records.titleLast(id.slice(5)),
-      }));
-      return { ...found, inUse };
     },
   };
 

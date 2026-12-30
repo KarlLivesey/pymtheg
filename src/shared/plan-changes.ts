@@ -62,19 +62,16 @@ export interface RecordHistory {
   /** Where the next page of them begins. */
   next?: number;
 }
-/** What going back to an earlier plan would do to its records. */
+/** What taking the plan to another of its versions would do to its records, by
+ * comparing the two. */
 export interface TakenBack {
-  /** The current version that this is told of: to go back is asked with it. */
+  /** The current version that this is told of: to go there is asked with it. */
   active: string;
-  counts: ChangeCounts;
-  /** How many of those that would be different were changed by somebody else
-   * than a person in Studio. */
-  others: number;
-  /** The first of those. */
-  first: { id: string; title: string }[];
-  /** More can be different: not all that changed since is known, or nothing of
-   * it, where the plan did not come from that version. */
-  isPartly?: true;
+  /** How many would be as they are there, and how many come back. */
+  changed: number;
+  back: number;
+  /** Those that would be gone, the first of them by name. */
+  gone: { count: number; first: { id: string; title: string }[] };
   /** Those that would be gone and cannot, as the open version plans them or
    * code is linked to them: while there are any it is refused. */
   inUse: { id: string; title: string }[];

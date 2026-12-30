@@ -267,7 +267,6 @@ try {
   await back.click();
   const question = page.getByRole("dialog", { name: /^Take the plan back to/ });
   await expect(question).toContainText("One record will be as it was");
-  await expect(question).toContainText("been changed by others since");
   const take = question.getByRole("button", { name: "Take the plan back" });
   await expect(take).toBeEnabled();
   // Saved elsewhere meanwhile: it is refused, and told anew of the plan there
@@ -278,6 +277,7 @@ try {
   await question.getByRole("button", { name: "Leave it as it is" }).click();
   await back.click();
   await expect(question).toContainText("one will be gone");
+  await expect(question.getByRole("listitem")).toHaveText(["Elsewhere"]);
   await take.click();
   await expect(band).toHaveCount(0);
   await expect(page).toHaveURL(/show=history$/);
