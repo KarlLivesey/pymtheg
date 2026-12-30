@@ -8,6 +8,7 @@ import { object } from "../shared/guards.js";
 import { changedText } from "./diff.js";
 import { compareArchitecture } from "./model.js";
 import { usesOf } from "./planning-integrity.js";
+import { restoredDesign, type DocumentsOf } from "./restored-design.js";
 import type { ArchitectureDocument } from "./schema.js";
 import {
   findStoreDocument,
@@ -114,11 +115,14 @@ async function recordsBeside(
     named = (view: typeof now) => (id: string) => ({
       id,
       title: view.withId(id).at(-1)?.name ?? id,
-    });
+    }),
+    documentIn = (view: typeof now) => (id: string) =>
+      view.withId(id).at(-1)?.document ?? "";
   return {
     ...{ added: records(added), changed: records(changed) },
     removed: records(removed),
     ...{ nameNow: named(now), nameBefore: named(was) },
+    ...{ documentNow: documentIn(now), documentBefore: documentIn(was) },
   };
 }
 async function recordsCompared(
@@ -147,16 +151,34 @@ export async function takenBack(
   save: string,
 ): Promise<TakenBack | undefined> {
   // Read first: where another is saved meanwhile, that one is refused.
-  const active = storeActiveRevisionId(store),
-    beside =
-      active && hashesOf(store, save).size
-        ? await recordsBeside(store, save, active)
-        : undefined;
-  if (!active || !beside) return undefined;
-  const { added, changed, removed, nameBefore } = beside;
+  const active = storeActiveRevisionId(store) ?? "",
+    versionOf = (id: string): DocumentsOf => ({
+      ...{ id, paths: [...hashesOf(store, id).keys()] },
+    }),
+    [head, target] = [versionOf(active), versionOf(save)],
+    beside = target.paths.length
+      ? await recordsBeside(store, save, active)
+      : undefined;
+  if (!beside) return undefined;
+  // It is not quite that version: some documents stay as they are today.
+  const { current, restored } = restoredDesign(store, head, target),
+    today = new Map(current.map(({ path, text }) => [path, text])),
+    staying = new Set(
+      restored
+        .filter(({ path, text }) => today.get(path) === text)
+        .map(({ path }) => path),
+    ),
+    then = new Set(restored.map(({ path }) => path));
+  const { nameBefore, documentNow, documentBefore } = beside,
+    comes = (id: string) => {
+      const path = documentNow(id);
+      return then.has(path) && !staying.has(path);
+    },
+    removed = beside.removed.filter((id) => !staying.has(documentBefore(id)));
   return {
     active,
-    ...{ changed: changed.length, back: added.length },
+    changed: beside.changed.filter(comes).length,
+    back: beside.added.filter(comes).length,
     gone: firstOf(removed, nameBefore),
     inUse: usesOf(store.db, removed).map(({ id }) => ({
       ...nameBefore(id),

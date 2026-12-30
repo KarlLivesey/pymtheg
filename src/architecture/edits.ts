@@ -27,16 +27,12 @@ import {
   prepareDesignSave,
 } from "./prepare-design.js";
 import {
-  designBoundary,
-  sharedDesign,
-  withLocalDesign,
-} from "./design-local.js";
-import {
   documentPathProblem,
   planSchema,
   type ArchitectureDocument,
 } from "./schema.js";
 import { RequestError } from "../shared/request-error.js";
+import { restoredDesign } from "./restored-design.js";
 import type { ArchitectureAccess } from "./access.js";
 import * as architectureAccess from "./access.js";
 import {
@@ -294,18 +290,10 @@ export async function restoreArchitectureRevision(
         409,
         "The plan was changed since. Look again at what would be different.",
       );
-    const current = head.documents.map((d) =>
-      readStoreDocument(store, head.id, d.path),
-    );
-    // The earlier shared design, without what only a private source holds
-    // now: a source made private since stays private.
-    const texts = new Map(current.map((d) => [d.path, d.text]));
-    const local = designBoundary((p) => texts.get(p), texts.keys()).local;
-    const restored = withLocalDesign(
-      sharedDesign(
-        target.documents.map((d) => readStoreDocument(store, id, d.path)),
-      ).filter((d) => !local.has(d.path)),
-      current,
+    const { current, restored } = restoredDesign(
+      store,
+      { id: head.id, paths: head.documents.map(({ path }) => path) },
+      { id, paths: target.documents.map(({ path }) => path) },
     );
     const same = (documents: { path: string; text: string }[]) =>
       documents

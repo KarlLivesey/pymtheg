@@ -50,6 +50,8 @@ export function usesOf(
   );
   const open = openVersion(db);
   return removed.flatMap((id) => {
+    // Only what is planned: a catalogue can have a type of the same name.
+    if (!id.startsWith("plan:")) return [];
     const entry = open && versionEntry(db, open.id, id.slice(5)),
       isLinked = linked.has(id),
       isPlanned = !!entry && liveEntry.has(entry.state);

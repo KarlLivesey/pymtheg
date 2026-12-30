@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import test from "node:test";
+import { takenBack } from "../dist/architecture/plan-compared.js";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import {
@@ -594,6 +595,18 @@ test("human import preview lists source changes without committing the architect
     );
     into("--private", "--format", "json");
     assert.equal(existsSync(join(laterDocuments, "decisions.md")), false);
+    // What is private stays as it is: going back is told without it.
+    const before = await openArchitectureStore(later, { readOnly: true });
+    try {
+      const { active, ...undone } = await takenBack(before, sharedAt);
+      assert.notEqual(active, sharedAt);
+      assert.deepEqual(undone, {
+        ...{ changed: 0, back: 0, inUse: [] },
+        gone: { count: 0, first: [] },
+      });
+    } finally {
+      closeArchitectureStore(before);
+    }
     cli("plan", "restore", sharedAt, "--root", later, "--json");
     assert.equal(existsSync(join(laterDocuments, "decisions.md")), false);
     const laterStore = await openArchitectureStore(later, { readOnly: true });

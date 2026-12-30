@@ -1676,6 +1676,14 @@ test("a planning record shows its requirement links to code and their state afte
       assert.equal(gone.count, 6);
       assert.ok(gone.first.some(({ id }) => id === "plan:Next0"));
       assert.ok(inUse.some(({ id }) => id === "Next0"));
+      // Of a catalogue's type of the same name nothing is asked.
+      const { usesOf } = await import(
+        "../dist/architecture/planning-integrity.js"
+      );
+      assert.deepEqual(
+        usesOf(planning.db, ["type:Next0", "plan:Next0"]).map(({ id }) => id),
+        ["plan:Next0"],
+      );
       const same = await takenBack(planning, active);
       assert.deepEqual([same.changed, same.back, same.gone.count], [0, 0, 0]);
       assert.equal(await takenBack(planning, "none"), undefined);
