@@ -57,8 +57,10 @@ export function nameAt(
       : (begun.toSorted((a, b) => away(a) - away(b))[0] ?? around))
   );
 }
-/** Where in a text a name stands by itself. */
+/** Where in a text a name stands by itself; an empty one, as of the key `""`,
+ * nowhere. */
 export function placesOf(text: string, name: string): number[] {
+  if (!name) return [];
   const found: number[] = [];
   const isLetter = (one: string | undefined) =>
     !!one && /[\p{L}\p{N}_$]/u.test(one);
