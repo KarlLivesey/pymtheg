@@ -170,7 +170,7 @@ try {
   await page.getByRole("button", { name: "List", exact: true }).click();
   await openChanges(page);
   // Nobody was here before: then the last days, a line for each record.
-  const history = page.getByRole("region", { name: /changed in the plan$/ });
+  const history = page.locator(".plan-history");
   await expect(history).toContainText(/In the last 7 days, \w+ records? /);
   await expect(
     history.getByRole("link", { name: /How often is it read\?/ }),
