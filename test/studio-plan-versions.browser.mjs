@@ -786,14 +786,31 @@ try {
   await expect(
     panel.getByRole("heading", { name: "Version 3", exact: true }),
   ).toBeFocused();
+  // Somebody else finishes it first: what was said of it is not said of the
+  // next, and one is told.
   await finishIt.click();
-  await finish.getByRole("radio", { name: /dropped/ }).check();
-  await finish.getByLabel("Why").fill("Not wanted");
-  await finish.getByRole("button", { name: "Finish v3, start v4" }).click();
-  await expect(told).toContainText(
-    /v3 is finished\. \d+ records? w\w+ dropped\./,
+  const drops = finish.getByRole("radio", { name: /dropped/ });
+  await drops.check();
+  await finish.getByLabel("Why").fill("Only of v3");
+  await changePlanVersion({
+    ...options,
+    action: "finish",
+    next: { id: "v4" },
+    rest: "carry",
+  });
+  await expect(panel.locator(".version-overtaken")).toContainText(
+    "v3 was finished meanwhile, so what you chose for it was not used. You had written “Only of v3”.",
   );
-  await picker.selectOption("v3");
+  await expect(finish).toHaveCount(0);
+  await finishIt.click();
+  await expect(drops).not.toBeChecked();
+  await drops.check();
+  await finish.getByLabel("Why").fill("Not wanted");
+  await finish.getByRole("button", { name: "Finish v4, start v5" }).click();
+  await expect(told).toContainText(
+    /v4 is finished\. \d+ records? w\w+ dropped\./,
+  );
+  await picker.selectOption("v4");
   await expect(items.locator("tbody tr").first()).toContainText("Not wanted");
   console.log("plan versions panel: ok");
 } finally {

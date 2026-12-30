@@ -163,8 +163,9 @@ export function PlanVersionsPanel({
         error instanceof ApiError && error.conflictKind === "code-behind",
     });
   // Both stand once the versions are read.
-  /** Finished, and the next version is not read yet: the form waits. */
-  const [isEnding, setIsEnding] = useState(false);
+  /** The version that was finished here. Until the next one is read the form
+   * waits. */
+  const [ended, setEnded] = useState<string>();
   const nextName = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const reviews = useRef<HTMLHeadingElement>(null);
@@ -187,29 +188,36 @@ export function PlanVersionsPanel({
   const openId = status
     ? (status.versions.find((v) => v.status === "open")?.id ?? null)
     : undefined;
-  /** What was written for the first version when another was begun elsewhere. */
-  const [overtaken, setOvertaken] = useState("");
+  /** Somebody else began a version, or finished this one, while the form was
+   * open here: what was written in it. */
+  const [overtaken, setOvertaken] = useState<{
+    finished: string | null;
+    written: string;
+  } | null>(null);
   if (draftVersion !== openId) {
     setDraftVersion(openId);
-    if (draftVersion === null) {
+    // What was said of one version is not said of the next.
+    if (draftVersion !== undefined) {
+      const written = [
+        writtenId ?? "",
+        nextTitle,
+        becomes.rest === "drop" ? becomes.reason : "",
+      ]
+        .map((one) => one.trim())
+        .filter(Boolean)
+        .join(", ");
+      setOvertaken(
+        isFormOpen && ended !== draftVersion && (draftVersion || written)
+          ? { finished: draftVersion, written }
+          : null,
+      );
       setIsFinishing(false);
       setLeftForm(goTo?.count ?? 0);
-      setOvertaken(
-        [writtenId ?? "", nextTitle]
-          .map((one) => one.trim())
-          .filter(Boolean)
-          .join(", "),
-      );
     }
     setNextId(undefined);
     setNextTitle("");
+    setBecomes(goOn);
     setRefusal(noRefusal);
-    if (isEnding) {
-      setIsEnding(false);
-      setBecomes(goOn);
-      setIsFinishing(false);
-      setLeftForm(goTo?.count ?? 0);
-    }
     setMarking(null);
     setAdding(null);
     setAddGroup("");
@@ -421,7 +429,7 @@ export function PlanVersionsPanel({
     if (!last || openId === last.id) return;
     finished.current = null;
     tellDone({ text: last.text, here: () => false });
-  }, [openId]);
+  }, [openId, ended]);
   useEffect(() => {
     if (finished.current || !goesToTitle.current || busy || !title.current)
       return;
@@ -517,9 +525,11 @@ export function PlanVersionsPanel({
       ) : null}
       {overtaken && (
         <p role="status" className="version-overtaken">
-          This version was started meanwhile, so yours was not. You had written
-          “{overtaken}”.{" "}
-          <Button bar onClick={() => setOvertaken("")}>
+          {overtaken.finished
+            ? `${overtaken.finished} was finished meanwhile, so what you chose for it was not used.`
+            : "This version was started meanwhile, so yours was not."}{" "}
+          {overtaken.written && <>You had written “{overtaken.written}”. </>}
+          <Button bar onClick={() => setOvertaken(null)}>
             Dismiss
           </Button>
         </p>
@@ -576,7 +586,8 @@ export function PlanVersionsPanel({
                       rest === "drop" ? doneAndLeft(v.progress).left : 0,
                     ),
                   };
-                  setIsEnding(true);
+                  setEnded(v.id);
+                  setOvertaken(null);
                   goesToTitle.current = true;
                   return;
                 }
@@ -645,7 +656,7 @@ export function PlanVersionsPanel({
             <SaveButton
               look="primary"
               type="submit"
-              disabled={busy || isEnding}
+              disabled={busy || (!!v && ended === v.id)}
               reason={
                 nextId.trim() ? undefined : "Give the version a name first"
               }
