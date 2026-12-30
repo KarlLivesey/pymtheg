@@ -24,13 +24,14 @@ try {
     page,
     /\/api\/search\?in=records/,
     async (route) => {
-      const { answered } = search;
+      const { answered, isLost } = search;
       search.heard();
       await answered;
-      await route.fallback();
+      await (isLost ? route.abort() : route.fallback());
     },
   );
-  search.hold = () => {
+  search.hold = (isLost = false) => {
+    search.isLost = isLost;
     search.asked = new Promise((heard) => (search.heard = heard));
     search.answered = new Promise((answer) => {
       search.answer = () => {
@@ -173,6 +174,30 @@ try {
   await sought.press("ArrowDown");
   await expect(taken).toHaveText(/Tenth/);
   search.answer();
+  await expect(taken).toHaveText(/Tenth/);
+  // However late it comes, the best of an answer stands first and is chosen.
+  await sought.fill("");
+  await sought.fill("R10");
+  await expect(taken).toHaveText(/Tenth/);
+  search.hold();
+  await sought.fill("R1");
+  await expect(side).toContainText("Still looking…");
+  await expect(taken).toHaveCount(0);
+  search.answer();
+  await expect(taken).toHaveText(/R1.*Start/);
+  await expect(offered.first()).toHaveText(/R1.*Start/);
+  // Of what was there before one that failed none is.
+  search.hold(true);
+  await sought.fill("R10");
+  await search.asked;
+  search.answer();
+  await expect(side).toContainText("The plan did not answer.");
+  await expect(offered).toHaveText([/Tenth/, /Try again/]);
+  await expect(taken).toHaveCount(0);
+  await sought.press("Enter");
+  await expect(sought).toBeFocused();
+  await sought.press("ArrowUp");
+  await sought.press("Enter");
   await expect(taken).toHaveText(/Tenth/);
   await sought.fill("star");
   await expect(offered).toHaveText([/R1.*Start.*requirement/]);

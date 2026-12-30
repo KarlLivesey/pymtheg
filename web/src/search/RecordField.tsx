@@ -8,7 +8,6 @@ import {
   useId,
   useLayoutEffect,
   useRef,
-  useState,
   type KeyboardEvent,
 } from "react";
 import { maxSearchLength } from "../../../src/shared/search-match";
@@ -44,7 +43,7 @@ export function RecordField({
   const id = useId();
   const input = useRef<HTMLInputElement>(null),
     chosenRow = useRef<HTMLDivElement>(null);
-  const { typed, list, failed, slow, type, again } = useFoundList({
+  const { typed, list, failed, slow, type, again, choose } = useFoundList({
     here: "",
     kind: "records",
     own: [],
@@ -65,17 +64,13 @@ export function RecordField({
     ([title, rows]) => [title, rows.filter(canBe)] as const,
   );
   const rows = groups.flatMap(([, some]) => some);
-  /** The line somebody went to since they typed. While there is none the best
-   * one found is chosen, once the answer to what stands in the field is there:
-   * the lines of the one before stay meanwhile, and none of them is meant. Of
-   * those that are only likely none is chosen either. */
-  const [wanted, setWanted] = useState<string>();
-  const isAnswered = words.length > 0 && !waiting.length,
-    best = rows.find(({ key }) => key === list.chosen) ?? rows[0],
-    key = wanted ?? (isAnswered ? best?.key : undefined),
-    at = rows.findIndex((row) => row.key === key),
-    chosen = rows[at];
-  const goTo = (row: FoundRow | undefined) => row && setWanted(row.key);
+  // The best that was found may be none to choose here: then the next is.
+  const isChosen = ({ key }: FoundRow) => key === list.chosen;
+  const chosen =
+      rows.find(isChosen) ??
+      (list.chosen !== null && !list.isOwn ? rows[0] : undefined),
+    at = chosen ? rows.indexOf(chosen) : -1;
+  const goTo = (row: FoundRow | undefined) => row && choose(row.key);
   const goBy = (steps: number, round = false) => {
     const last = rows.length - 1,
       to = at < 0 ? (steps > 0 ? 0 : last) : at + steps;
@@ -167,10 +162,9 @@ export function RecordField({
           maxLength={maxSearchLength}
           placeholder="Name or ID of a record"
           value={typed.query}
-          onChange={(event) => {
-            setWanted(undefined);
-            type({ query: event.target.value, only: "records" });
-          }}
+          onChange={(event) =>
+            type({ query: event.target.value, only: "records" })
+          }
           onKeyDown={press}
         />
         <IconButton label="Leave it as it is" onClick={onLeave}>

@@ -13,8 +13,13 @@ export interface FoundList {
   /** The one kind looked in, if only one. */
   only: RowKind | "";
   rows: readonly FoundRow[];
-  /** The chosen line's key. */
+  /** The chosen line's key; null where none is. */
   chosen: string | null;
+  /** Somebody went to that line. */
+  isOwn: boolean;
+  /** What is chosen here is changed by a key: until all is answered none is
+   * chosen but one's own, and so none has to stay where it is. */
+  isCareful: boolean;
   /** The chosen line stays where it is. */
   still: boolean;
   /** The kinds that have not answered yet. */
@@ -78,6 +83,7 @@ export function asked(
   only: RowKind | "",
   known: Iterable<FoundRow>,
   waiting: readonly SearchedKind[],
+  isCareful = false,
 ): FoundList {
   const rows = words.length
     ? inOrder(known, words, only)
@@ -86,7 +92,9 @@ export function asked(
     words,
     only,
     rows,
-    chosen: rows[0]?.key ?? null,
+    chosen: (!(isCareful && waiting.length) && rows[0]?.key) || null,
+    isOwn: false,
+    isCareful,
     still: !waiting.length,
     waiting,
   };
@@ -122,13 +130,13 @@ export function answered(
     0,
     Math.max(listed, kept.length),
   );
+  const stays = list.still && at >= 0 && !isGone(list.rows[at]!),
+    isUnknown =
+      list.isCareful && (list.isOwn || rows === null || waiting.length > 0);
   return {
     ...list,
     rows: next,
-    chosen:
-      list.still && at >= 0 && !isGone(list.rows[at]!)
-        ? list.chosen
-        : (next[0]?.key ?? null),
+    chosen: stays ? list.chosen : (!isUnknown && next[0]?.key) || null,
     still: list.still || !waiting.length,
     waiting,
   };
@@ -139,11 +147,12 @@ const fromServer = (row: FoundRow, kind: SearchedKind) =>
 
 /** Nothing above or at the chosen line moves from now on. */
 export const settled = (list: FoundList): FoundList =>
-  list.still || !list.rows.length ? list : { ...list, still: true };
+  list.still || list.chosen === null ? list : { ...list, still: true };
 
 export const choose = (list: FoundList, key: string): FoundList => ({
   ...list,
   chosen: key,
+  isOwn: true,
   still: true,
 });
 
@@ -153,7 +162,11 @@ export const finished = (list: FoundList, last: FoundRow[]): FoundList => {
     ...list.rows.filter((row) => !row.leads),
     ...last.map((row) => ({ ...row, leads: true })),
   ];
-  return { ...list, rows, chosen: list.chosen ?? rows[0]?.key ?? null };
+  return {
+    ...list,
+    rows,
+    chosen: list.chosen ?? ((!list.isCareful && rows[0]?.key) || null),
+  };
 };
 
 /** The line `steps` further, round the ends when `round`. */

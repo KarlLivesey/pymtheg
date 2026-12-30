@@ -56,7 +56,8 @@ export function useFoundList({
 }: {
   /** The folder or file of the code one is at, looked in first. */
   here: string;
-  /** The one kind it is a list of, where it is of no other. */
+  /** The one kind it is a list of, where it is of no other: a field to choose
+   * one in, for something that a press changes. */
   kind?: SearchedKind;
   /** What the page can find by itself: its design files and commands. */
   own: readonly FoundRow[];
@@ -113,7 +114,7 @@ export function useFoundList({
     if (row && !row.leads) onOpen(row);
   }
 
-  function type(next: Typed) {
+  function type(next: Typed, stayAt: string | null = null) {
     reads.current?.abort();
     const read = new AbortController();
     reads.current = read;
@@ -168,8 +169,10 @@ export function useFoundList({
             ? own
             : start(),
         waiting,
+        !!alone,
       ),
     );
+    if (stayAt !== null) show(choose(now.current, stayAt));
     if (!waiting.length) return;
     const timer = setTimeout(() => {
       late = true;
@@ -263,7 +266,13 @@ export function useFoundList({
     slow,
     index,
     type,
-    again: () => type(typed),
+    /** Asks once more. In a field one stays at the line one went to, but for
+     * the one that asks this. */
+    again: () => {
+      const { rows, chosen, isOwn } = now.current;
+      const asks = rows.some(({ key, leads }) => leads && key === chosen);
+      type(typed, alone && isOwn && !asks ? chosen : null);
+    },
     move: (steps: number, round?: boolean) =>
       show(moved(now.current, steps, round)),
     choose: (key: string) => show(choose(now.current, key)),
