@@ -24,7 +24,6 @@ export function RecordPicker({
   label,
   scope,
   revision,
-  notInVersion,
   exclude = [],
   value,
   onChange,
@@ -41,7 +40,6 @@ export function RecordPicker({
   label: string;
   scope: PickerScope;
   revision?: string | undefined;
-  notInVersion?: string | undefined;
   exclude?: readonly string[];
   value?: string;
   onChange?: (text: string) => void;
@@ -76,7 +74,6 @@ export function RecordPicker({
   const params = new URLSearchParams({ scope, q: text, limit: "20" });
   if (exactFirst) params.set("exactFirst", "1");
   if (revision) params.set("revision", revision);
-  if (notInVersion) params.set("notInVersion", notInVersion);
   for (const id of exclude) params.append("exclude", id);
   const search = "architecture/records?" + params.toString();
   return (

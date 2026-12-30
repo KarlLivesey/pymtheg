@@ -64,6 +64,13 @@ export interface FoundInCode extends Found<FoundCode> {
   /** Not indexed at all, being brought up to date, or current. */
   index: "none" | "updating" | "current";
 }
+/** What a version of the plan does not have: the first that are still to do. */
+export interface FoundOutside extends Found<FoundRecord> {
+  /** All of those. */
+  total: number;
+  /** Beside them the ones that are done, or were dropped. */
+  settled: number;
+}
 export interface FoundOf {
   records: Found<FoundRecord>;
   documents: Found<FoundDocument>;

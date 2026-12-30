@@ -28,7 +28,9 @@ export type Likely = readonly (readonly [
 export function RecordField({
   label,
   likely,
+  hint = "",
   without,
+  notInVersion,
   round,
   onPick,
   onLeave,
@@ -36,12 +38,16 @@ export function RecordField({
   /** What it is looked for, for who does not see where the field stands. */
   label: string;
   likely: Likely;
+  /** Said below them, before anything is typed. */
+  hint?: string;
   /** The records that are not to be chosen, by their IDs. */
   without: readonly string[];
+  /** Nor are those that this version of the plan has already. */
+  notInVersion?: string;
   /** Another number whenever the plan may be another: what was found is asked
    * for again. */
   round: string;
-  onPick: (id: string) => void;
+  onPick: (id: string, name: string) => void;
   onLeave: () => void;
 }) {
   const id = useId();
@@ -50,6 +56,7 @@ export function RecordField({
   const { typed, list, failed, slow, type, again, choose } = useFoundList({
     here: "",
     kind: "records",
+    notInVersion,
     own: [],
     start: () => [],
     lead: (_, __, ___, silent) =>
@@ -88,7 +95,7 @@ export function RecordField({
   };
   const take = (row: FoundRow | undefined) => {
     if (row?.leads) again();
-    else if (row) onPick(row.key.slice("record ".length));
+    else if (row) onPick(row.key.slice("record ".length), row.name);
   };
   const askAgain = useEffectEvent(() => {
     if (words.length) again();
@@ -135,16 +142,17 @@ export function RecordField({
       onPick={() => take(row)}
     />
   );
-  const said =
-    words.length && !waiting.length
-      ? failed.length
+  const said = !words.length
+    ? hint
+    : waiting.length
+      ? slow
+        ? "Still looking…"
+        : ""
+      : failed.length
         ? "The plan did not answer."
         : rows.length
           ? ""
-          : `No record is called “${typed.query.trim()}”.`
-      : slow && waiting.length
-        ? "Still looking…"
-        : "";
+          : `No record ${notInVersion === undefined ? "" : `outside ${notInVersion} `}is called “${typed.query.trim()}”.`;
   return (
     <div
       className="record-field"
