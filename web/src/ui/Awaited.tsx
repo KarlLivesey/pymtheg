@@ -6,18 +6,19 @@
 import { useEffect, useState } from "react";
 import { capital } from "../../../src/shared/project-sentence";
 import { WhileUnread } from "../StudioAway";
+import { ReadStatus } from "../ReadStatus";
 import { Button } from "./Button";
 import "./awaited.css";
 
 /** Until then nothing is said, and from then on that it takes long. */
 const moment = 300,
   long = 10_000;
-/** The wait that ended last. Another part of the page can take its place at
- * once, and goes on with it: for who waits it is one. */
-let last = { began: 0, ended: -Infinity };
-function beganAt() {
+/** The wait that ended last. Where another part of the page waits for the same
+ * at once, it goes on with it: for who waits it is one. */
+let last = { what: "", began: 0, ended: -Infinity };
+function beganAt(what: string) {
   const now = performance.now();
-  return now - last.ended < 100 ? last.began : now;
+  return last.what === what && now - last.ended < 100 ? last.began : now;
 }
 
 interface What {
@@ -62,12 +63,40 @@ export function Awaited({
   );
 }
 
+/** Above what was read before, where it could not be read again. */
+export const FromBefore = ({
+  what,
+  isOther = false,
+  error,
+  onRetry,
+}: {
+  what: string;
+  /** Another version of it was asked for than the one below. */
+  isOther?: boolean;
+  error: string;
+  onRetry: () => void;
+}) => (
+  <ReadStatus
+    label={
+      isOther
+        ? `That version of ${what} could not be read. This is the one from before.`
+        : `${capital(what)} could not be read again, and this is from before.`
+    }
+    failure={{
+      reason: error,
+      retry: onRetry,
+      retryLabel: `Try again to read ${what}`,
+      retryWord: "Try again",
+    }}
+  />
+);
+
 function Waits({
   what,
   rows = 0,
   isAtOnce = false,
 }: What & { isAtOnce?: boolean }) {
-  const [began] = useState(beganAt),
+  const [began] = useState(() => beganAt(what)),
     [waited, setWaited] = useState(() =>
       Math.max(performance.now() - began, isAtOnce ? moment : 0),
     );
@@ -83,9 +112,9 @@ function Waits({
         );
     return () => {
       timers.forEach(clearTimeout);
-      last = { began, ended: performance.now() };
+      last = { what, began, ended: performance.now() };
     };
-  }, [began]);
+  }, [what, began]);
   const isSaid = waited >= moment,
     isLong = waited >= long;
   return (

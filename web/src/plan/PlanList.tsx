@@ -20,7 +20,9 @@ import { drifted, shownRecordState, waitsForYou } from "../ui/state";
 import { listLines, type NamedGroup } from "./list-lines";
 import type { IsYours, SaidWaits } from "./slates";
 import { StateMark } from "../ui/StateMark";
+import type { Unread } from "../plan-unread";
 import { ReadStatus } from "../ReadStatus";
+import { FromBefore } from "../ui/Awaited";
 import { proseSummary, TextGist } from "../TextGist";
 import { placed } from "../useScrollMemory";
 import { isStateKept } from "./past-state";
@@ -44,7 +46,6 @@ interface Spot {
 export function PlanList({
   listing,
   unread,
-  onReadAgain,
   filters,
   selected,
   search,
@@ -64,9 +65,9 @@ export function PlanList({
   children,
 }: {
   listing: PlanListing;
-  /** Why the plan could not be read again, and how to. */
-  unread: string;
-  onReadAgain: () => void;
+  /** The plan itself could not be read again; none where that is told in
+   * another place. */
+  unread: Unread | null;
   filters: PlanFilters;
   /** The record that is open. */
   selected: string | undefined;
@@ -355,24 +356,30 @@ export function PlanList({
   }
   return (
     <div className="plan-list" aria-busy={!own && !error}>
-      {shown && (error || unread) && (
-        <ReadStatus
-          label={
-            unread || !listing.current
-              ? "The plan could not be read again, and this is from before."
-              : "More of the plan could not be read."
-          }
-          failure={{
-            reason: error || unread,
-            retry: () => {
+      {shown &&
+        (unread || (error && !listing.current) ? (
+          <FromBefore
+            what="the plan"
+            isOther={unread?.isOther ?? false}
+            error={unread?.why ?? error}
+            onRetry={() => {
               if (error) retry();
-              if (unread) onReadAgain();
-            },
-            retryLabel: "Try again to read the plan",
-            retryWord: "Try again",
-          }}
-        />
-      )}
+              unread?.again();
+            }}
+          />
+        ) : (
+          error && (
+            <ReadStatus
+              label="More of the plan could not be read."
+              failure={{
+                reason: error,
+                retry,
+                retryLabel: "Try again to read the plan",
+                retryWord: "Try again",
+              }}
+            />
+          )
+        ))}
       {own && shown?.head.unread && (
         <ReadStatus
           label="What the code says of these records is not known."

@@ -130,6 +130,14 @@ export type SelectionTarget =
 
 type Overview = import("zod").infer<typeof overviewSchema>;
 
+export interface OverviewUnread {
+  why: string;
+  /** A version was asked for by its ID. */
+  isOther: boolean;
+  /** None: the plan of today was asked for. */
+  again: (() => unknown) | null;
+}
+
 /**
  * Loads the stored architecture overview and the record or document shown
  * from it. Loading an overview replaces every
@@ -196,9 +204,10 @@ export function useArchitectureOverview({
   /** The overview being read to take the place of the one shown: what someone
    * chooses in the old one meanwhile is opened in this one. */
   const newer = useRef<Promise<Overview> | null>(null);
-  /** What the last overview that could not be read said. */
-  const unread = useRef("");
-  const [unreadSaid, setUnreadSaid] = useState("");
+  /** The last overview that could not be read: why, and what asks again for
+   * the same. */
+  const unread = useRef<OverviewUnread | null>(null);
+  const [unreadShown, setUnreadShown] = useState<OverviewUnread | null>(null);
   const selection = useRef<AbortController | null>(null);
   /** What is to be opened, and what is open: known at once, not first when it
    * is drawn. A reading that ends in between would close it again. What is to
@@ -261,6 +270,7 @@ export function useArchitectureOverview({
   }
   async function fetchOverview(
     request: AbortController,
+    again: OverviewUnread["again"],
     revision?: string,
     loadFolder = false,
   ) {
@@ -276,8 +286,8 @@ export function useArchitectureOverview({
     } catch (e) {
       // One that a newer read ended says nothing of the design.
       if (!request.signal.aborted) {
-        unread.current = String(e);
-        setUnreadSaid(unread.current);
+        unread.current = { why: String(e), isOther: !!revision, again };
+        setUnreadShown(unread.current);
       }
       throw e;
     }
@@ -289,10 +299,10 @@ export function useArchitectureOverview({
   ) {
     if (request.signal.aborted) return data;
     // An error shown for another reason stays.
-    const before = unread.current;
+    const before = unread.current?.why;
     if (before) setError((shown) => (shown === before ? "" : shown));
-    unread.current = "";
-    setUnreadSaid("");
+    unread.current = null;
+    setUnreadShown(null);
     onRead();
     setIndex(data.index);
     setSummary(data.summary ?? null);
@@ -326,11 +336,17 @@ export function useArchitectureOverview({
     newer.current = reading;
     return reading;
   }
-  function load(revision?: string, loadFolder = false) {
+  /** `again` asks for the same once it could not be read, and has the design
+   * folder checked: a repaired file loads. */
+  function load(
+    revision?: string,
+    loadFolder = false,
+    again: () => unknown = () => load(revision, true),
+  ) {
     const request = startLoad();
     opened.current = null;
     clearOverviewView();
-    return readOverview(request, revision, loadFolder);
+    return readOverview(request, again, revision, loadFolder);
   }
   /** Opens something of a plan that was not read yet. A newer reading can
    * take the place of this one at any time: it finds what is to be opened, and
@@ -342,8 +358,13 @@ export function useArchitectureOverview({
   function loadDocument({ path, fragment, revision }: Gone) {
     return loadAndOpen({ kind: "document", path, fragment, revision });
   }
-  async function loadAndOpen(target: SelectionTarget) {
-    const reading = load(target.revision || undefined);
+  async function loadAndOpen(
+    target: SelectionTarget,
+    loadFolder = false,
+  ): Promise<void> {
+    const reading = load(target.revision || undefined, loadFolder, () =>
+      loadAndOpen(target, true),
+    );
     underWay.current = target;
     if (target.revision) {
       carrying.current = loading.current;
@@ -365,11 +386,11 @@ export function useArchitectureOverview({
    * was being opened until then; null when a later load replaced this one. It
    * replaces any load under way, so it settles that load's pending overview
    * too, as the load would have. */
-  async function refreshLatest() {
+  async function refreshLatest(again: () => unknown, loadFolder = false) {
     const request = startLoad(true);
     try {
       const began = nextMoment(),
-        data = await fetchOverview(request);
+        data = await fetchOverview(request, again, undefined, loadFolder);
       if (request.signal.aborted) return null;
       const target = underWay.current;
       // It is to be opened from here on, by whoever asked for this. That one
@@ -393,7 +414,7 @@ export function useArchitectureOverview({
   }
   if (useChanged([refresh])) clearOverviewView();
   const loadLatest = useEffectEvent(() => {
-    readOverview(startLoad()).catch((e: unknown) => {
+    readOverview(startLoad(), null).catch((e: unknown) => {
       if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
     });
   });
@@ -441,7 +462,7 @@ export function useArchitectureOverview({
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 404)) throw error;
       if (revision !== activeRevision) throw error;
-      const newest = (await fetchOverview(request)).index?.id;
+      const newest = (await fetchOverview(request, null)).index?.id;
       if (!newest || newest === revision) throw error;
       return readRecord(newest, id, signal);
     }
@@ -575,9 +596,8 @@ export function useArchitectureOverview({
     summary,
     overviewPending,
     /** Whether the last overview asked for could not be read. */
-    overviewUnread: () => unread.current !== "",
-    /** Why, for the page. */
-    unreadSaid,
+    overviewUnread: () => unread.current !== null,
+    unread: unreadShown,
     revisions,
     revisionSummary,
     activeRevision,

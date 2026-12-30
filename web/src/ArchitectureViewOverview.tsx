@@ -7,6 +7,7 @@ import type {
   ArchitectureIndex,
   OverviewSummary,
 } from "../../src/architecture/schema";
+import { useUnreadHere } from "./plan-unread";
 import { Awaited } from "./ui/Awaited";
 
 /** The list these lead to is another view: the focus goes on in its filter. */
@@ -150,20 +151,18 @@ export const NoDocuments = ({
 export function ArchitectureViewUnread({
   what,
   overviewPending,
-  error,
-  onRetry,
 }: {
   what: string;
   overviewPending: boolean;
-  error: string;
-  onRetry: () => void;
 }) {
-  if (overviewPending || error)
+  const unread = useUnreadHere(!overviewPending);
+  if (overviewPending || unread)
     return (
       <Awaited
-        {...{ what, onRetry }}
+        what={what}
         rows={8}
-        error={overviewPending ? "" : error}
+        error={unread?.why ?? ""}
+        onRetry={() => unread?.again()}
       />
     );
   return (

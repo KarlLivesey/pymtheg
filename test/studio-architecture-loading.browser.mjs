@@ -16,7 +16,7 @@ const root = await mkdtemp(join(tmpdir(), "pym-architecture-loading-"));
 let app, browser, release;
 try {
   app = await startStudio({ path: root });
-  await studio.savePlanItem(
+  const first = await studio.savePlanItem(
     app.service,
     "",
     { ...newPlanItem("R1"), title: "Visible architecture" },
@@ -211,6 +211,75 @@ try {
   await said.getByRole("button", { name: "Try again" }).click();
   await expect(lines.filter({ hasText: "Planned meanwhile" })).toHaveCount(1);
   await expect(said).toHaveCount(0);
+  // Who asked for an earlier version asks for that one again, and does not get
+  // the plan of today in its place.
+  unread.on();
+  await page.evaluate((rev) => {
+    location.hash = `#view=plan&rev=${rev}`;
+  }, first.id);
+  await expect(said).toContainText(
+    "That version of the plan could not be read",
+  );
+  unread.off();
+  await said.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator(".past-band")).toBeVisible();
+  await expect(said).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Back to the current version" })
+    .click();
+  // A view that fails itself tells it for the plan too.
+  const versions = await switchedRoute(
+    page,
+    /\/api\/plan-(versions|changes)/,
+    (route) => route.fulfill({ status: 500, json: { error: "Not now" } }),
+  );
+  await expect(lines).not.toHaveCount(0);
+  unread.on();
+  versions.on();
+  await view("Versions").click();
+  await expect(said).toHaveCount(1);
+  await changePlanVersion({
+    root,
+    action: "plan",
+    items: [{ item: "R9", title: "Planned again" }],
+  });
+  await expect(said).toHaveCount(1);
+  await expect(said).toContainText("Not now");
+  unread.off();
+  versions.off();
+  await said.getByRole("button").click();
+  await expect(said).toHaveCount(0);
+  // On a phone a record stands over the list: it says that it is from before.
+  await view("List").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await lines.filter({ hasText: "Planned again" }).click();
+  const record = page.locator(".architecture-detail");
+  await expect(record).toContainText("Planned again");
+  const overview = await switchedRoute(page, /\/api\/architecture\?/, (route) =>
+    route.fulfill({ status: 500, json: { error: "Not now" } }),
+  );
+  overview.on();
+  await changePlanVersion({
+    root,
+    action: "plan",
+    items: [{ item: "R9", title: "Planned at last" }],
+  });
+  await expect(said).toContainText("this is from before");
+  await expect(said).toHaveCount(1);
+  overview.off();
+  await said.getByRole("button", { name: "Try again" }).click();
+  await expect(record).toContainText("Planned at last");
+  await expect(said).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // Where a form is open over the place for it, the top of the page tells it.
+  unread.on();
+  await page.goto("about:blank");
+  await page.goto(`${app.url}&view=documents`);
+  await expect(said).toHaveText(/^The documents could not be read: Not now/);
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import documents" }).click();
+  await expect(said).toHaveCount(1);
+  await expect(said).toContainText("Not now");
   console.log(
     "A held architecture response cannot move the primary action or swallow a click started during loading.",
   );

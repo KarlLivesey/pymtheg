@@ -28,6 +28,7 @@ import type { Likely } from "../search/RecordField";
 import { versionName } from "../../../src/shared/project-sentence";
 import type { IsYours, SaidWaits } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
+import { useUnreadHere } from "../plan-unread";
 import { Awaited } from "../ui/Awaited";
 import { alikeStates } from "../ui/state";
 import { isFocusFree } from "../free-focus";
@@ -60,8 +61,6 @@ export function PlanRecords({
   onFilter,
   kindCounts,
   isOther,
-  unread,
-  onReadAgain,
   changes,
   selected,
   wentBack,
@@ -81,9 +80,6 @@ export function PlanRecords({
   /** It is of another line of the plan: what is different in it, and what to do
    * with it, stands above, so the list has a name. */
   isOther: boolean;
-  /** Why the plan could not be read again, where only its list was. */
-  unread: string;
-  onReadAgain: () => void;
   filters: PlanFilters;
   onFilter: (change: Partial<PlanFilters>) => void;
   kindCounts: Record<string, number>;
@@ -167,6 +163,10 @@ export function PlanRecords({
   // On a phone the one way back leads where one came from.
   const phone = usePhone();
   const toMap = phone ? onReturnToMap : undefined;
+  // There the record stands in the place of the list, and says it (Inspector).
+  const unread = useUnreadHere(
+    !(isOpen && phone) && (!!shown || !!listing.error),
+  );
   const leave = toMap ?? onClose;
   useLayoutEffect(() => {
     const list = back.current?.parentElement?.querySelector(".plan-list");
@@ -256,7 +256,6 @@ export function PlanRecords({
         key={JSON.stringify(filters)}
         listing={listing}
         unread={unread}
-        onReadAgain={onReadAgain}
         filters={filters}
         selected={selected}
         search={search}
@@ -283,7 +282,10 @@ export function PlanRecords({
             what="the plan"
             rows={8}
             error={listing.error}
-            onRetry={listing.retry}
+            onRetry={() => {
+              listing.retry();
+              unread?.again();
+            }}
           />
         )}
         {notKept && (
