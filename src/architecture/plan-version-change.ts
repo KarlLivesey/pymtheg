@@ -21,6 +21,7 @@ import {
   type PlanRecordInput,
 } from "./plan-records.js";
 import {
+  CodeBehind,
   PlanVersionError,
   staleConflict,
   type ItemLink,
@@ -620,11 +621,7 @@ export async function applyPlanVersionChange(
         // built may have a link the graph could not verify. Failed files
         // elsewhere in the project do not stop it.
         if (code.summary?.staleFiles.length)
-          throw new PlanVersionError(
-            "graph-not-current",
-            "Files changed since the code was last indexed, so finish cannot tell what is built; nothing was changed. Index the code, then finish again.",
-            code.summary.staleFiles.slice(0, 20),
-          );
+          throw new CodeBehind(code.summary.staleFiles.slice(0, 20));
         const failed = new Set(
           code.summary?.failedFiles.map((file) => file.path) ?? [],
         );

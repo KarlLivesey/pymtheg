@@ -36,19 +36,21 @@ export function rowsOf(boxes: Iterable<Box>): Box[] {
   return rows;
 }
 
+/** Which of the rows a record lies in. */
+export const rowOf = (rows: readonly Box[], box: Box) =>
+  rows.findIndex(({ top, bottom }) => {
+    const at = middle(box);
+    return at >= top && at <= bottom;
+  });
+
 export function lineTo(
   rows: readonly Box[],
   from: Box,
   to: { id: string; box: Box },
   side: Side,
 ): Line {
-  const rowOf = (box: Box) =>
-    rows.findIndex(({ top, bottom }) => {
-      const at = middle(box);
-      return at >= top && at <= bottom;
-    });
-  const start = rowOf(from),
-    end = rowOf(to.box),
+  const start = rowOf(rows, from),
+    end = rowOf(rows, to.box),
     isLeft = side === "left";
   // The gap below a row has its number; the two sides do not run on each
   // other in one.

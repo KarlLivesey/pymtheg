@@ -447,6 +447,156 @@ try {
       }),
     )
     .toBe(40);
+  // A document is listed with what it says first and the records that rest on
+  // it; that its section changed since is said beside them.
+  const { architecture } = app.service,
+    head = async () => (await architectureHead(architecture))!;
+  const design = page
+    .getByRole("listitem")
+    .filter({ has: page.locator('[data-row="design.md"]') });
+  await studio.savePlanItem(
+    app.service,
+    await head(),
+    {
+      ...newPlanItem("keep-history"),
+      title: "Keep history",
+      links: [
+        { kind: "depends-on", target: "heading:design.md#d1-keep-history" },
+      ],
+    },
+    "Rests on D1",
+    signal,
+    undefined,
+    "Test",
+  );
+  // What a document says first is read as its reader reads it, and is none
+  // where that does not tell it.
+  const said = {
+    "indented.md": [
+      "# Tool\n\n    npm install tool\n\nIt cuts wood.",
+      "It cuts wood.",
+    ],
+    "comment.md": [
+      "<!--\nWritten by a\nmachine. Keep.\n-->\n\n# Tool\n\nIt cuts stone.",
+      "It cuts stone.",
+    ],
+    "badge.md": [
+      "# Tool\n\n[![build](a.svg)](b) ![x](c.svg)\n\nIt cuts paper. More.",
+      "It cuts paper.",
+    ],
+    "references.md": [
+      "# Tool\n\n[![build][a]][b]\n\nIt cuts glass.\n\n[a]: a.svg\n[b]: c",
+      "It cuts glass.",
+    ],
+    "far-references.md": [
+      "# Tool\n\n[![build][a]][b]\n\nIt cuts ice.\n\n" +
+        "Text.\n\n".repeat(400) +
+        "[a]: a.svg\n[b]: c",
+      "It cuts ice.",
+    ],
+    "table.md": [
+      "# Tool\n\na | b\n--- | ---\n1 | 2\n\nIt cuts cloth.",
+      "It cuts cloth.",
+    ],
+    "code.md": ["```sh\n# Tool\nrun it\n```\n\nIt cuts wire.", "It cuts wire."],
+    "none.md": ["Only this, e.g. here. And that.", "Only this, e.g. here."],
+    "matter-list.md": [
+      "---\ntitle: Tool\ntags:\n  - wood\n---\n\nIt cuts oak.",
+      "It cuts oak.",
+    ],
+    "matter-much.md": [
+      "---\r\n# For the site\r\n\r\ntitle: Tool\r\nabout: |\r\n  Not this. Nor\r\n  this.\r\nby:\r\n  name: Robin\r\nsizes: [\r\n  1,\r\n]\r\n- one\r\n...\r\n# Saw\r\n\r\nIt cuts elm.",
+      "It cuts elm.",
+    ],
+    "matter-none.md": [
+      "---\n**Important**: keep away.\n\n---\n\nIt cuts yew.",
+      "Important: keep away.",
+    ],
+    "matter-heading.md": [
+      "---\n# Installation\nRun it.\n\n---\n\nIt cuts fir.",
+      "Run it.",
+    ],
+    "matter-note.md": [
+      "---\nNote: read this first.\nIt is sharp.\n\n---\n\nIt cuts box.",
+      "Note: read this first.",
+    ],
+    "rule.md": ["---\n\nIt cuts ash.\n\n---\n", "It cuts ash."],
+    "brackets.md": [
+      "# Tool\n\nUse items[0] or rows[0][1] of [it][far].\n\n" +
+        "Text.\n\n".repeat(400) +
+        "[far]: c",
+      "Use items[0] or rows[0][1] of it.",
+    ],
+    "full-stop.md": ["# 道具\n\n木を切る。石も切る。", "木を切る。"],
+    "other.rst": [
+      "Tool\n****\n\n.. code-block:: sh\n\n   run it\n\nIt cuts.",
+      "",
+    ],
+  };
+  await imports.importArchitecture(
+    architecture,
+    "What an ordinary project has",
+    Object.entries(said).map(([path, [text]]) => ({
+      path: "first/" + path,
+      text: text!,
+    })),
+    signal,
+    { source: { id: "says", label: "Says", kind: "upload" }, mode: "add" },
+  );
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await page.reload();
+  await expect(design).toContainText(
+    "Retain the decision in log.db, e.g. per entry.",
+  );
+  await expect(
+    design.getByRole("group", { name: "1 record in the plan" }),
+  ).toBeVisible();
+  for (const [path, [, first]] of Object.entries(said)) {
+    const row = page.locator(`[data-row="first/${path}"]`);
+    await expect(row).toBeVisible();
+    await expect(row.locator(".document-says")).toHaveText(
+      first ? [first] : [],
+    );
+  }
+  await expect(design).not.toContainText("older text");
+  const written = await architectureDocument(
+    architecture,
+    await head(),
+    "design.md",
+  );
+  await edits.editArchitectureDocument(
+    architecture,
+    await head(),
+    "design.md",
+    written.text.replace("Keep history\n", "Keep history\n\nFor ten years.\n"),
+    "Longer",
+    signal,
+    false,
+    undefined,
+    "Test",
+  );
+  await page.reload();
+  await expect(design).toContainText("older text");
+  await design.locator("[data-row]").press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/record=plan:keep-history/);
+  // Its reader leaves nothing out, whatever stands above the text.
+  const prose = page.locator(".document-prose");
+  const { url } = app,
+    read = (path: string) =>
+      page.goto(`${url}&view=documents&doc=first/${path}`);
+  await read("matter-none.md");
+  await expect(prose).toContainText("keep away.");
+  await expect(prose).toContainText("It cuts yew.");
+  await read("matter-list.md");
+  await expect(prose.locator("pre")).toHaveText("title: Tool\ntags:\n  - wood");
+  await expect(prose.getByRole("heading")).toHaveCount(0);
+  await read("matter-much.md");
+  await prose.getByText("and 11 more lines").click();
+  await expect(prose.locator("pre")).toContainText("name: Robin");
+  await expect(prose).toContainText("It cuts elm.");
+  // Its title is there already: no name of the file in its place.
+  await expect(page.locator(".document-name")).toHaveCount(0);
   await page.screenshot({
     path: browserEvidence("product-audit/document-browsing.png"),
     fullPage: true,

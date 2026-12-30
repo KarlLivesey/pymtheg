@@ -197,6 +197,7 @@ test("imported records, documents, versions, search and plans round-trip through
     );
     assert.equal(search[0].path, "decisions.md");
     assert.match(search[0].snippet, /Still proposed/);
+    assert.equal(search[0].line, "Still proposed.");
 
     const planned = await ok("architecture/plan", {
       revision: next.id,

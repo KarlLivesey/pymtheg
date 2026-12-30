@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // One document, open: where it lies, what can be done with it, and its text.
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { CatalogueCompare } from "../CatalogueCompare";
 import { DocumentReader } from "../DocumentReader";
+import { partsOf } from "../markdown-words";
 import { markdownDocument } from "../TextGist";
 import { PlannedFrom, usePlanFromDocument } from "../PlanFromDocument";
 import { menuReason, useSavingWaits } from "../SaveButton";
@@ -45,8 +46,8 @@ export function OpenDocument({
   const reads = markdownDocument(path);
   const [isSource, setSource] = useState(!reads);
   // Where the text begins with its title, that is the title of the page.
-  const isNameless =
-    !!titles && !(Object.hasOwn(titles, path) && /^\s*#/.test(text));
+  const hasTitle = useMemo(() => /^\s*#/.test(partsOf(text).text), [text]);
+  const isNameless = !!titles && !(Object.hasOwn(titles, path) && hasTitle);
   const isOwn = path.startsWith(".pymtheg");
   const planning = usePlanFromDocument(path, revision, changes);
   const waits = useSavingWaits();

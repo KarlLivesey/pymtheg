@@ -2,7 +2,7 @@
 // What is in a folder of the code, a row for each. The middle of a row says what
 // is in it: the records of the plan as slates, else what its comment says, else
 // the names that others use.
-import { type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import type {
   FolderEntry,
   FolderPage,
@@ -10,12 +10,11 @@ import type {
 } from "../../../src/shared/code-folder";
 import type { PlanSlate } from "../../../src/shared/plan-list";
 import { few } from "../../../src/shared/project-sentence";
-import { LookLine, SlateLine } from "../plan/Roof";
+import { alongSlates, RecordSlates } from "../plan/RecordSlates";
 import {
   countLooks,
   eachInOneLine,
   lookOf,
-  severalOf,
   type IsYours,
 } from "../plan/slates";
 import type { useRowKeys } from "../ui/useRowKeys";
@@ -63,7 +62,7 @@ export function FolderRows({
   const each = eachInOneLine(most, isPhone),
     longest = Math.ceil(most / each);
   const slates = (records: FolderRecords, of: string) => (
-    <Records
+    <RecordSlates
       records={records}
       of={of}
       each={each}
@@ -194,68 +193,6 @@ export function FolderRows({
         </p>
       )}
     </>
-  );
-}
-
-/** Along the slates of a row, and back to its name. */
-function alongSlates(event: KeyboardEvent<HTMLElement>): boolean {
-  if (event.altKey || event.ctrlKey || event.metaKey) return false;
-  const { key } = event,
-    target = event.target as HTMLElement,
-    row = target.closest("li");
-  if (!row) return false;
-  const all = [...row.querySelectorAll<HTMLElement>("a.roof-slate")],
-    name = row.querySelector<HTMLElement>("[data-row]"),
-    at = all.indexOf(target);
-  if (at < 0) {
-    if (key !== "ArrowRight" || target !== name || !all[0]) return false;
-    all[0].focus();
-  } else if (key === "ArrowRight") all[at + 1]?.focus();
-  else if (key === "ArrowLeft") (all[at - 1] ?? name)?.focus();
-  else if (key === "Escape") name?.focus();
-  else if (key === "ArrowUp" || key === "ArrowDown") {
-    const next =
-      key === "ArrowUp" ? row.previousElementSibling : row.nextElementSibling;
-    (next?.querySelector<HTMLElement>("[data-row]") ?? name)?.focus();
-  } else return false;
-  return true;
-}
-
-/** Its records in one line, each a slate, or a slate for several. */
-function Records({
-  records: { total, slates, counts },
-  of,
-  each,
-  longest,
-  isYours,
-  onOpen,
-}: {
-  records: FolderRecords;
-  of: string;
-  each: number;
-  longest: number;
-  isYours: IsYours;
-  onOpen: (record: string) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={`${total.toLocaleString("en")} ${total === 1 ? "record" : "records"}`}
-    >
-      {slates && each === 1 ? (
-        <SlateLine
-          slates={slates}
-          perLine={longest}
-          isYours={isYours}
-          onOpen={onOpen}
-        />
-      ) : (
-        <LookLine
-          looks={severalOf(countLooks(counts, isYours), each)}
-          of={of}
-        />
-      )}
-    </div>
   );
 }
 

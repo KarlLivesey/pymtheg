@@ -232,7 +232,7 @@ try {
   await expect(record).toHaveCount(0);
   await expect(slate("Check the refund")).toBeFocused();
   await expect(
-    map.getByRole("group", { name: /^Pricing, . of 2 done$/ }),
+    map.getByRole("group", { name: /^Pricing, . of 2 done, no group$/ }),
   ).toContainText("Compute the total");
   // What cannot be read is not "nothing goes with it".
   await interceptFirst(page, "**/api/architecture/plan-map?*", (route) =>

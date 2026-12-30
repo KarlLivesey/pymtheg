@@ -504,7 +504,12 @@ export const differenceSchema = z
   })
   .strict();
 export const searchSchema = z.array(
-  z.object({ path: z.string(), snippet: z.string() }),
+  z.object({
+    path: z.string(),
+    snippet: z.string(),
+    /** Of a Markdown document, the line that it is found in, as prose. */
+    line: z.string().optional(),
+  }),
 );
 export const searchPageSchema = z.object({
   total: z.number().int().nonnegative(),

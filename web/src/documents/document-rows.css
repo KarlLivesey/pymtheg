@@ -32,9 +32,71 @@
   color: var(--ink-2);
   font-size: var(--text-caption);
 }
-.architecture-row .document-snippet {
+/* What it says first, or where it has the words that were looked for. */
+.architecture-row .document-says {
   flex: 1 0 100%;
+  max-width: 78ch;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--text-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* What it is, and beside it what of the plan rests on it. */
+.document-line,
+.document-key {
+  display: grid;
+  grid-template-columns: minmax(0, 46rem) minmax(0, 30rem);
+  gap: 0 var(--space-4);
+  align-items: center;
+}
+.document-in-plan {
+  --line-high: 20px;
+  --apart: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+}
+.document-in-plan > .roof-lines {
+  flex: 0 1 calc(min(var(--longest), 12) * 40px + 16px);
+}
+.document-in-plan > small {
+  color: var(--lichen);
   font-size: var(--text-caption);
+}
+/* What the slates are, once: over them, or on a phone, where they stand below
+ * each document, after a slate as its sign. */
+.document-key {
+  padding-top: var(--space-3);
+  /* Into the space above what comes first. */
+  margin: 0 0 calc(-1 * var(--space-4));
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+.document-key[data-empty] {
+  visibility: hidden;
+}
+.document-key > :last-child {
+  grid-column: 2;
+}
+.document-key > .roof-slate {
+  display: none;
+  --line-high: 12px;
+  --wide: 20px;
+  --apart: 0px;
+}
+/* Beside an open document there is room for what it is alone. */
+@media (min-width: 701px) {
+  .documents-mode:not([data-alone]) .document-key {
+    display: none;
+  }
+  .documents-mode:not([data-alone]) .document-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .documents-mode:not([data-alone]) .document-in-plan {
+    display: none;
+  }
 }
 .document-folder {
   margin: 0;
@@ -107,6 +169,27 @@
   }
   .document-row strong {
     flex: 1 0 100%;
+  }
+  .document-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .document-key {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    margin: 0 var(--space-4);
+  }
+  .document-key > .roof-slate {
+    display: block;
+  }
+  .document-in-plan {
+    padding: 0 var(--space-4) var(--space-2);
+  }
+  .architecture-row .document-says {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
   }
   .documents-end,
   .documents-more {

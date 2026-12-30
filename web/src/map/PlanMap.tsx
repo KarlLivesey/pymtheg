@@ -32,6 +32,7 @@ import {
   type ShownState,
 } from "../ui/state";
 import { MapLines } from "./MapLines";
+import { rowOf, rowsOf } from "./map-lines";
 import { namesInLine, namesOn } from "./map-names";
 import "../plan/roof.css";
 
@@ -195,10 +196,12 @@ export function PlanMap({
             course.of === "group" ? { group: name } : {},
           all = course.total.toLocaleString("en"),
           isFiles = course.of === "files",
-          said =
+          count =
             isFiles || plan.builtUnknown
               ? all
-              : `${course.done.toLocaleString("en")} of ${all} done`;
+              : `${course.done.toLocaleString("en")} of ${all} done`,
+          // A group of the version can have the same name.
+          said = course.record && course.isOpen ? `${count}, no group` : count;
         return (
           <Fragment key={course.id}>
             {band && (
@@ -407,18 +410,23 @@ function goBetween(event: KeyboardEvent<HTMLElement>) {
   else if (event.key === "Home") next = all[0];
   else if (event.key === "End") next = all.at(-1);
   else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-    const own = from.getBoundingClientRect(),
-      down = event.key === "ArrowDown";
-    let best = Infinity;
-    for (const other of all) {
-      const box = other.getBoundingClientRect();
-      const away = down ? box.top - own.bottom : own.top - box.bottom;
-      if (away < 0) continue;
-      const aside = Math.abs(
-        (box.left + box.right) / 2 - (own.left + own.right) / 2,
-      );
-      const far = away * 1000 + aside;
-      if (far < best) [best, next] = [far, other];
+    // Of the next row, whatever the height of its slates, the one nearest.
+    const boxes = all.map((one) => one.getBoundingClientRect()),
+      rows = rowsOf(
+        boxes.map(({ left, right, top, bottom }) => ({
+          left,
+          right,
+          top,
+          bottom,
+        })),
+      ),
+      own = boxes[place]!,
+      row = rowOf(rows, own) + (event.key === "ArrowDown" ? 1 : -1);
+    let nearest = Infinity;
+    for (const [i, box] of boxes.entries()) {
+      const aside = Math.abs(box.left + box.right - own.left - own.right);
+      if (aside < nearest && rowOf(rows, box) === row)
+        [nearest, next] = [aside, all[i]];
     }
   } else return;
   event.preventDefault();

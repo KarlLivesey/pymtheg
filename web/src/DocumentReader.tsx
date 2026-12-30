@@ -12,6 +12,7 @@ import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DocumentLineJump, type SourceLine } from "./DocumentLineJump";
 import { DocumentTable } from "./TextGist";
+import { partsOf } from "./markdown-words";
 import { documentLink } from "../../src/studio/document-links";
 import { documentMatch } from "../../src/shared/document-search";
 import { isComposing } from "./search-keys";
@@ -92,6 +93,7 @@ export function DocumentReader({
     if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1]!)) end--;
     return text.slice(0, end);
   }, [text]);
+  const parts = useMemo(() => partsOf(preview), [preview]);
   const reader = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (fragment && !source) setNotice(showFragment(reader.current, fragment));
@@ -249,6 +251,7 @@ export function DocumentReader({
             </p>
           )}
           <article ref={reader} className="document-prose">
+            {parts.matter && <Matter written={parts.matter} />}
             <FollowLink
               value={(href) => {
                 const target = documentLink(path, href, paths);
@@ -270,7 +273,7 @@ export function DocumentReader({
                 urlTransform={(url) => url}
                 components={prose}
               >
-                {preview}
+                {parts.text}
               </Markdown>
             </FollowLink>
           </article>
@@ -407,4 +410,22 @@ function showFragment(reader: HTMLElement | null, fragment: string): string {
     }
   }
   return `Section “${fragment}” is not in the reading preview. Look for it in its source, under More.`;
+}
+
+const shownWhole = 6;
+/** What stands above the text for programs, as it is written; of many lines the
+ * first, and the others for who wants them. */
+function Matter({ written }: { written: string }) {
+  const lines = written.trimEnd().split("\n");
+  return lines.length <= shownWhole ? (
+    <pre className="document-matter">{lines.join("\n")}</pre>
+  ) : (
+    <details className="document-matter">
+      <summary>
+        <code>{lines.find((line) => line.trim())}</code> and {lines.length - 1}{" "}
+        more lines
+      </summary>
+      <pre>{lines.join("\n")}</pre>
+    </details>
+  );
 }
