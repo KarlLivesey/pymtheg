@@ -115,7 +115,9 @@ Use `drop`, `carry` or `replan` with an item ID and optional reason. Use
 Disabled rows remain visible but do not count towards progress or block
 finish. These five actions return saved membership in `receipt.items[0]`.
 Send its `entry` or a status row's `entry` as `expectedEntry` to guard the
-next change. Read status for progress.
+next change. Read status for progress. `stillInVersion` (done of total) is the
+count to tell a person; `progress.total` also counts dropped and carried
+records.
 
 Built work needs evidence from code. A linked symbol must be new or changed
 since planning. A built satisfier or all built parts can also build a record.

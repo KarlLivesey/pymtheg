@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What a drawing of the code shows: which links, what of the plan and of
 // which version, and from what index.
+import { howFar } from "../../../src/shared/version-progress";
 import { useRef } from "react";
 import { KIND_GROUPS, short } from "../CodeGraphCanvas";
 import type { PlanStatus } from "../code-graph-plan";
@@ -99,7 +100,8 @@ export function DrawingMenu({
                 onChange={() => onShow({ showPlan: !showPlan })}
               />{" "}
               Plan {plan.version.title || plan.version.id}:{" "}
-              {plan.version.progress.built}/{plan.version.progress.total} built
+              {plan.version.progress.built}/
+              {howFar(plan.version.progress).total} built
             </label>
             <label>
               <input

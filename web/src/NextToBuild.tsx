@@ -170,54 +170,59 @@ export function NextToBuild({
           />
           {page && !changed && (
             <ol aria-label="Next to build" start={offset + 1}>
-              {page.items.map((n) => (
-                <li key={n.item}>
-                  <Mark
-                    state={
-                      isHeld(n.item) || isYours(n.item)
-                        ? waitsForYou
-                        : shownItemState(n.state, n.kind)
-                    }
-                  />
-                  {recordLink(n.item, n.title)} <code>{n.item}</code>
-                  <span className="next-why">
-                    {isYours(n.item) ? (
-                      "waits for your answer"
-                    ) : n.ready ? (
-                      "can begin"
-                    ) : !n.waitsFor.length ? (
-                      isGone(n.item) ? (
-                        "its code is gone"
-                      ) : (
-                        "its code cannot be checked"
-                      )
-                    ) : (
-                      <>
-                        after{" "}
-                        {n.waitsFor.map((w, index) => (
-                          <span key={w.item} title={w.because}>
-                            {index > 0 && ", "}
-                            {recordLink(w.item, w.title, listed.has(w.item))}
-                            {w.outOfScope &&
-                              `, ${w.outOfScope} in this version`}
-                          </span>
-                        ))}
-                      </>
+              {page.items.map((n) => {
+                const more = [
+                  ...(elsewhere[n.item]?.elsewhere
+                    ? [looksBuiltBriefly(elsewhere[n.item]!.elsewhere!)]
+                    : []),
+                  ...(elsewhere[n.item]?.askedThere ?? []).map(askedThereWords),
+                  ...(n.location?.symbol || n.location?.path
+                    ? [
+                        `planned as ${[n.location.symbol, n.location.path && `in ${n.location.path}`].filter(Boolean).join(" ")}`,
+                      ]
+                    : []),
+                ].join(" · ");
+                // One that can begin needs no word: that is what the order is.
+                const why = isYours(n.item) ? (
+                  "waits for your answer"
+                ) : n.ready ? null : !n.waitsFor.length ? (
+                  isGone(n.item) ? (
+                    "its code is gone"
+                  ) : (
+                    "its code cannot be checked"
+                  )
+                ) : (
+                  <>
+                    after{" "}
+                    {n.waitsFor.map((w, index) => (
+                      <span key={w.item} title={w.because}>
+                        {index > 0 && ", "}
+                        {recordLink(w.item, w.title, listed.has(w.item))}
+                        {w.outOfScope && `, ${w.outOfScope} in this version`}
+                      </span>
+                    ))}
+                  </>
+                );
+                return (
+                  <li key={n.item}>
+                    <Mark
+                      state={
+                        isHeld(n.item) || isYours(n.item)
+                          ? waitsForYou
+                          : shownItemState(n.state, n.kind)
+                      }
+                    />
+                    {recordLink(n.item, n.title)} <code>{n.item}</code>
+                    {(why || more) && (
+                      <span className="next-why">
+                        {why}
+                        {why && more && " · "}
+                        {more}
+                      </span>
                     )}
-                    {[
-                      ...(elsewhere[n.item]?.elsewhere
-                        ? [looksBuiltBriefly(elsewhere[n.item]!.elsewhere!)]
-                        : []),
-                      ...(elsewhere[n.item]?.askedThere ?? []).map(
-                        askedThereWords,
-                      ),
-                    ].map((words) => ` · ${words}`)}
-                    {n.location?.symbol || n.location?.path
-                      ? ` · planned as ${[n.location.symbol, n.location.path && `in ${n.location.path}`].filter(Boolean).join(" ")}`
-                      : ""}
-                  </span>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ol>
           )}
           {total > size && (

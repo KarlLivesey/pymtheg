@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Sends what somebody does to a question. Refused or failed, it says why, and
 // what is built already is changed only when they say so.
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import type {
   Outcome,
   QuestionPage,
@@ -10,6 +10,9 @@ import { api } from "../api";
 import type { Draft } from "./answer-drafts";
 
 type Route = "answer" | "take-back" | "write" | "share" | "draft" | "discard";
+/** Said when something is sent, and not once it is saved: by then somebody can
+ * be at another question. None where nobody asks for it. */
+export const OnSend = createContext<(() => void) | null>(null);
 export interface Trouble {
   message: string;
   route: Route;
@@ -27,6 +30,7 @@ export function useQuestionSave(
   /** Another answer or message was in the way: read again. */
   onStale: () => void,
 ) {
+  const onSend = useContext(OnSend);
   const [isSaving, setSaving] = useState(false);
   const [trouble, setTrouble] = useState<(Trouble & { stood: string }) | null>(
     null,
@@ -45,6 +49,7 @@ export function useQuestionSave(
     onSaved: (saved: T) => void,
   ) {
     if (isSaving) return;
+    onSend?.();
     setSaving(true);
     setTrouble(null);
     try {

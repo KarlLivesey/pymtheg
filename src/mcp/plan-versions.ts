@@ -300,6 +300,7 @@ function statusView(
           note: v.note,
           status: v.status,
           progress: v.progress,
+          stillInVersion: v.stillInVersion,
           groups: v.groups,
           groupsTotal: v.groupsTotal,
           toBuild: v.toBuild,
@@ -363,7 +364,7 @@ Read a record {"action":"item","item":"R1"}
 Open a version {"action":"start","id":"v1"}
 Add a record {"action":"plan","items":[{"item":"R1","title":"Export orders"}]}
 For next, use rows with ready true. Filter by owner or work. Other rows name prerequisites in waitsFor. For status and next, send nextPage unchanged until null. Restart on version-changed.
-For edits pass the record's contentHash as expectedHash. To link code in the same change, include code selectors on each item. Follow receipt.next on this connection. Progress distinguishes built code from accepted decisions. Finish starts another version. Remove deletes a record. Read pymtheg://plan/guide for all actions, review gates, checkpoints and recovery.`,
+For edits pass the record's contentHash as expectedHash. To link code in the same change, include code selectors on each item. Follow receipt.next on this connection. Progress distinguishes built code from accepted decisions. To tell a person how far a version is, take stillInVersion (done of total): progress.total also counts dropped and carried records. Finish starts another version. Remove deletes a record. Read pymtheg://plan/guide for all actions, review gates, checkpoints and recovery.`,
       // remove deletes a planning record, so the one multi-action tool is
       // marked destructive: a client asks before any change, never skips it.
       annotations: {
@@ -925,6 +926,7 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
                     id: view.version.id,
                     status: view.version.status,
                     progress: view.version.progress,
+                    stillInVersion: view.version.stillInVersion,
                     toBuildTotal: view.version.toBuildTotal,
                     missingCodeTotal: view.version.missingCodeTotal,
                     items: view.version.items,
@@ -985,6 +987,7 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
                 version: {
                   id: result.version!.id,
                   progress: result.version!.progress,
+                  stillInVersion: result.version!.stillInVersion,
                 },
                 ...(body.driftAfter ? { driftAfter: body.driftAfter } : {}),
                 ...(result.privateConflicts
