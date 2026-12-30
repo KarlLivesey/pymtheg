@@ -2,9 +2,8 @@
 // From a place in the code to the same place in someone's own editor.
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { editorHref } from "../../src/shared/editor-address";
-import { api } from "./api";
 import { absolutePath } from "./app-helpers";
-import { savedPreference } from "./preferences";
+import { savedPreference, sendPreference } from "./preferences";
 
 /** The project's folder, and the way to where the address is set. */
 export const EditorPlace = createContext<{
@@ -19,11 +18,20 @@ const follow = (reader: () => void) => {
 };
 const saved = () => savedPreference("editor") ?? "";
 export const useEditorAddress = () => useSyncExternalStore(follow, saved);
+/** The one that is on its way to be kept, the last of several. */
+let sent: { address: string } | undefined;
+/** What was asked for last, whether it is kept by now or not yet. */
+export const lastEditorAddress = () => sent?.address ?? saved();
 /** Holds once Studio has kept it. */
 export async function keepEditorAddress(address: string) {
-  await api("preferences", { editor: address });
-  document.documentElement.dataset.editor = address;
-  for (const reader of readers) reader();
+  const mine = (sent = { address });
+  try {
+    await sendPreference("editor", address);
+    document.documentElement.dataset.editor = address;
+    for (const reader of readers) reader();
+  } finally {
+    if (sent === mine) sent = undefined;
+  }
 }
 
 /** The link that opens a line of a file at such an address. */

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Which address opens a file in one's own editor.
-import { Fragment, useId, useState } from "react";
+import { Fragment, useId, useRef, useState, type MouseEvent } from "react";
 import {
   editorTrouble,
   longestEditorAddress,
 } from "../../src/shared/editor-address";
 import { basename } from "./app-helpers";
-import { editorLink, keepEditorAddress, useEditorAddress } from "./own-editor";
+import { editorLink, keepEditorAddress, lastEditorAddress } from "./own-editor";
 import { isComposing } from "./search-keys";
 
 /** Addresses that need not be looked up, each as that editor's own help has
@@ -19,6 +19,10 @@ const known = [
   ["VS Code", "vscode://file{file}:{line}"],
 ] as const;
 
+/** Leaving the field says how that went, and what one presses would move away
+ * under the pointer. */
+const staysInField = (event: MouseEvent) => event.preventDefault();
+
 export function EditorSetting({
   isWanted,
   root,
@@ -30,24 +34,34 @@ export function EditorSetting({
   /** A file of the project, to try the address with. */
   file: string | undefined;
 }) {
-  const kept = useEditorAddress(),
-    id = useId();
-  const [text, setText] = useState(kept),
+  const id = useId();
+  const [text, setText] = useState(lastEditorAddress),
     [said, setSaid] = useState<{ words: string; isTrouble: boolean }>();
   const address = text.trim();
+  /** Only what came of the last thing one did here is said. */
+  const turn = useRef(0);
+  /** Written in since it was opened or kept: only then leaving it keeps it. */
+  const isChanged = useRef(false);
   const keep = async (address: string) => {
-    if (address === kept) return setSaid(undefined);
+    if (address === lastEditorAddress()) return setSaid(undefined);
+    const mine = ++turn.current;
+    const say = (next: typeof said) => {
+      if (turn.current === mine) setSaid(next);
+    };
     const trouble = address && editorTrouble(address);
     if (trouble) return setSaid({ words: trouble, isTrouble: true });
+    setSaid(undefined);
+    isChanged.current = false;
     try {
       await keepEditorAddress(address);
-      setSaid({
+      say({
         words: address ? "Kept, for every project." : "None is set any more.",
         isTrouble: false,
       });
     } catch (error) {
+      isChanged.current = true;
       const why = error instanceof Error ? error.message : String(error);
-      setSaid({ words: `Not kept: ${why}`, isTrouble: true });
+      say({ words: `Not kept: ${why}`, isTrouble: true });
     }
   };
   return (
@@ -66,9 +80,13 @@ export function EditorSetting({
         value={text}
         onChange={(event) => {
           setText(event.target.value);
+          turn.current++;
+          isChanged.current = true;
           setSaid(undefined);
         }}
-        onBlur={() => void keep(address)}
+        onBlur={() => {
+          if (isChanged.current) void keep(address);
+        }}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || isComposing(event)) return;
           event.preventDefault();
@@ -85,27 +103,35 @@ export function EditorSetting({
         The address that opens a file there, with <code>{"{file}"}</code> for
         its path and <code>{"{line}"}</code> for the line.
       </small>
-      <small>
-        Put in that of{" "}
-        {known.map(([name, its]) => (
+      <small onMouseDown={staysInField}>
+        Fill in the address for{" "}
+        {known.map(([name, its], i) => (
           <Fragment key={name}>
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => {
-                setText(its);
-                void keep(its);
-              }}
-            >
-              {name}
-            </button>
-            {", "}
+            {i === known.length - 1 && "or "}
+            <span className="settings-known">
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => {
+                  setText(its);
+                  void keep(its);
+                }}
+              >
+                {name}
+              </button>
+              {i < known.length - 2 ? "," : i === known.length - 1 && "."}
+            </span>{" "}
           </Fragment>
         ))}
-        or any other that your editor has.
+        Any other works too.
       </small>
       {root && file && address && !editorTrouble(address) && (
-        <a className="text-link" {...editorLink(address, root, file)}>
+        <a
+          className="text-link"
+          {...editorLink(address, root, file)}
+          onMouseDown={staysInField}
+          onClick={() => void keep(address)}
+        >
           Try it with {basename(file)}
         </a>
       )}

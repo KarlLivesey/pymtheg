@@ -84,7 +84,10 @@ export function pageFor(project: string, page: string): string {
     .filter(([, value]) => value)
     .map(([name, value]) => ` data-${name}="${inMarkup(value!)}"`)
     .join("");
-  return page.replace(/<html\b/, `<html data-project="${project}"${chosen}`);
+  return page.replace(
+    /<html\b/,
+    () => `<html data-project="${project}"${chosen}`,
+  );
 }
 
 /** Changes are written one after another: each keeps what the others chose. */

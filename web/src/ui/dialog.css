@@ -128,8 +128,12 @@
 .settings-list input.text-input {
   width: 100%;
 }
+/* It stays in the page: what comes into it is read out. */
 .settings-list small:empty {
-  display: none;
+  margin: 0;
+}
+.settings-known {
+  white-space: nowrap;
 }
 .settings-list .settings-trouble {
   color: var(--danger);

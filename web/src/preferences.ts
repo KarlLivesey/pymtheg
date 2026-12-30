@@ -4,13 +4,20 @@
 // project and every start.
 import { api } from "./api";
 
-export function savedPreference(
-  name: "theme" | "rail" | "editor",
-): string | undefined {
+type Preference = "theme" | "rail" | "editor";
+export function savedPreference(name: Preference): string | undefined {
   return document.documentElement.dataset[name];
+}
+
+let sending: Promise<unknown> = Promise.resolve();
+/** One after the other, so that the last choice is the one that stays. */
+export function sendPreference(name: Preference, value: string) {
+  const sent = sending.then(() => api("preferences", { [name]: value }));
+  sending = sent.catch(() => {});
+  return sent;
 }
 export function keepPreference(name: "theme" | "rail", value: string) {
   document.documentElement.dataset[name] = value;
   // Not kept: the choice still holds in this tab.
-  void api("preferences", { [name]: value }).catch(() => {});
+  void sendPreference(name, value).catch(() => {});
 }
