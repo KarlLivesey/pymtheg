@@ -5,7 +5,15 @@
 /** Of many the first, by their titles. */
 export interface FirstOf {
   count: number;
-  first: { id: string; title: string }[];
+  first: ComparedRecord[];
+}
+export interface ComparedRecord {
+  id: string;
+  title: string;
+  /** The record in the one it is compared with and in this one, where it is
+   * there: of the first few alone, and of none that is too long to send. */
+  was?: unknown;
+  now?: unknown;
 }
 export interface DocumentChange {
   path: string;
@@ -19,7 +27,13 @@ export interface PlanCompared {
   /** The version it was compared with. */
   previous: string;
   /** Absent where only the documents were asked for. */
-  records?: { added: FirstOf; changed: FirstOf; removed: FirstOf };
+  records?: {
+    added: FirstOf;
+    changed: FirstOf;
+    removed: FirstOf;
+    /** What records are called that those are part of or connected with. */
+    names: Record<string, string>;
+  };
   /** Those that somebody wrote: what Pymtheg keeps for itself is none. */
   documents: {
     /** New or different. */

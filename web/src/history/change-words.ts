@@ -6,10 +6,12 @@ import type {
   ChangeCounts,
   RecordChange,
   Saved,
+  TakenBack,
 } from "../../../src/shared/plan-changes";
 import { capital, few } from "../../../src/shared/project-sentence";
 import { object } from "../../../src/shared/guards";
-import { whatChanged } from "../plan/what-changed";
+import type { PlanCompared } from "../../../src/shared/plan-compared";
+import { whatChanged, type Difference } from "../plan/what-changed";
 
 /** "Since yesterday, 17:40, four records changed, two are new and one is
  * gone.": in the parts between which a line is best broken. */
@@ -166,3 +168,100 @@ const lastBy = (saved: Pick<Saved, "by" | "agent">) => {
   const words = savedByWords(saved);
   return words && `, last ${words}`;
 };
+
+/** What is different in another line of the plan, there and here, the first of
+ * it in words. Of those after the first few only the name was sent. */
+export function besideSaid(
+  one: Pick<RecordChange, "id" | "title" | "was" | "now">,
+  names: Record<string, string>,
+): Said | undefined {
+  if (one.was === undefined || one.now === undefined) return undefined;
+  const { told, isMore } = differencesOf(
+      { ...one, id: one.id.replace(/^plan:/, "") },
+      names,
+    ),
+    [first] = told,
+    left = told.length + (isMore ? 1 : 0) - 1;
+  return {
+    ...(first ? inBoth(first) : { says: "How it is stored is different." }),
+    ...(first && left
+      ? { more: `And ${few(left, "thing", "things")} more.` }
+      : {}),
+  };
+}
+function inBoth(one: Difference): Said {
+  if (!("says" in one)) return { says: `${one.of} has other words there.` };
+  const { of, was, now, says } = one;
+  if (of !== undefined)
+    return {
+      says: !now
+        ? `${of} is “${was}” here and empty there.`
+        : `${of} is “${now}” there and ${was ? `“${was}”` : "empty"} here.`,
+      ...(now ? { now } : {}),
+    };
+  // What it is connected with is there in one of the two.
+  const [, it, end] = /^(.*) (now|no more)\.$/.exec(says) ?? [];
+  return {
+    says: !it
+      ? "What is known of it is different there."
+      : end === "now"
+        ? `${it} there, and not here.`
+        : `${it} here, and not there.`,
+  };
+}
+
+/** "Nine records are only there, two are different, three are only here, and
+ * five documents differ."; none where the two say the same. */
+export function besideSentence({
+  records,
+  documents,
+}: PlanCompared): string | undefined {
+  const parts = (
+    [
+      [records?.added.count ?? 0, "is only there", "are only there"],
+      [records?.changed.count ?? 0, "is different", "are different"],
+      [records?.removed.count ?? 0, "is only here", "are only here"],
+    ] as const
+  )
+    .filter(([n]) => n > 0)
+    .map(([n, one, more], i) =>
+      i ? few(n, one, more) : few(n, `record ${one}`, `records ${more}`),
+    );
+  const papers = documents.count + documents.removed.count;
+  if (papers) parts.push(few(papers, "document differs", "documents differ"));
+  const last = parts.pop();
+  return (
+    last &&
+    `${capital(parts.length ? `${parts.join(", ")} and ${last}` : last)}.`
+  );
+}
+/** What taking that plan does: "Nine records come, two change and three go,
+ * and five documents become as they are there." */
+export function takenSentence({
+  back,
+  changed,
+  gone,
+  documents,
+}: TakenBack): string {
+  const parts = (
+    [
+      [back, "comes", "come"],
+      [changed, "changes", "change"],
+      [gone.count, "goes", "go"],
+    ] as const
+  )
+    .filter(([n]) => n > 0)
+    .map(([n, one, more], i) =>
+      i ? few(n, one, more) : few(n, `record ${one}`, `records ${more}`),
+    );
+  const last = parts.pop(),
+    first = last && (parts.length ? `${parts.join(", ")} and ${last}` : last),
+    second =
+      documents > 0 &&
+      few(
+        documents,
+        "document becomes as it is there",
+        "documents become as they are there",
+      );
+  return `${capital([first, second].filter(Boolean).join(", and ") || "nothing changes")}.`;
+}

@@ -62,38 +62,35 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await openVersion(page, other.id);
-  await page
-    .locator("summary")
-    .filter({ hasText: "Review history for this branch" })
-    .click();
-  const review = page.getByRole("region", { name: "Review this branch" });
-  await expect(review).toContainText("Reviewer not recorded");
-  await expect(review).toContainText("Compared with Current design");
-  await expect(
-    review.getByRole("button", { name: "Withdraw this review", exact: true }),
-  ).toBeVisible();
+  const answers = page.getByRole("region", { name: "What to do with it" });
+  await expect(answers).toContainText(
+    "Somebody looked at it and kept the plan of today.",
+  );
+  const withdraw = answers.getByRole("button", { name: "Withdraw that…" });
+  await expect(withdraw).toBeVisible();
   assert.deepEqual(
     await readFile(database),
     before,
     "Viewing the legacy review must not migrate its database",
   );
-  await page.getByLabel("Branch reviewer").fill("Karl");
+  await withdraw.click();
+  await page.getByLabel("Who withdraws it (optional)").fill("Sam");
   await page
-    .getByLabel("Branch review notes")
+    .getByLabel("Why, for those who come later (optional)")
     .fill("Reopen after contract change");
-  await review
-    .getByRole("button", { name: "Withdraw this review", exact: true })
-    .click();
-  await expect(review).toContainText("Reopen after contract change");
-  await expect(
-    page.getByRole("region", { name: "Branches needing review" }),
-  ).toBeVisible();
+  await answers.getByRole("button", { name: "Withdraw it" }).click();
+  await answers.getByText("Who looked at it before").click();
+  await expect(answers).toContainText(
+    "Sam withdrew that: “Reopen after contract change”",
+  );
+  // It waits for a look again.
+  await expect(answers.getByRole("radio")).toHaveCount(2);
   const archive = await studio.exportArchitectureHistory(app.service);
   assert.equal(archive.active, current.id);
   assert.ok(
     archive.revisions
       .find((r) => r.id === other.id)
-      .reviewRecords.some((r) => r.withdrawal?.reviewer === "Karl"),
+      .reviewRecords.some((r) => r.withdrawal?.reviewer === "Sam"),
   );
   console.log(
     "Legacy review is visible without writes; explicit withdrawal migrates the audit and preserves the current design.",

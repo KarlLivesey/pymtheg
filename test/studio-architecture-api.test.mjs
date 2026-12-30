@@ -1672,7 +1672,7 @@ test("a planning record shows its requirement links to code and their state afte
         planning,
         old.before,
       );
-      assert.deepEqual(undone, { changed: 1, back: 0 });
+      assert.deepEqual(undone, { changed: 1, back: 0, documents: 0 });
       assert.equal(gone.count, 6);
       assert.ok(gone.first.some(({ id }) => id === "plan:Next0"));
       assert.ok(inUse.some(({ id }) => id === "Next0"));
@@ -4825,6 +4825,42 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
       [3, [".pymtheg-imports/mine.json", "a.md", "data-1.json"]],
     );
     assert.deepEqual([records, previous], [undefined, was.id]);
+    // Records come with what is in them there and here: the first five.
+    const planOf = (...items) => [
+      {
+        path: "architecture/plan.json",
+        text: JSON.stringify({ schema: "pymtheg.plan/v1", items }),
+      },
+    ];
+    const one = (id, more = {}) => ({ ...newPlanItem(id), title: id, ...more });
+    const here = await saveStoreCheckpoint(store, "Here", "test", [
+      ...planOf(one("Part"), one("R", { detail: "Three euros." }), one("Gone")),
+    ]);
+    const there = await saveStoreCheckpoint(store, "There", "test", [
+      ...planOf(
+        one("Part"),
+        one("R", { detail: "Four euros.", parent: "plan:Part" }),
+        ...ids(7).map((id) => one(`New${id}`)),
+      ),
+    ]);
+    const both = await planCompared(store, {
+      ...{ current: there.id, previous: here.id, withRecords: true },
+    });
+    const { added, changed, removed, names } = both.records;
+    assert.deepEqual(
+      changed.first.map(({ id, was, now }) => [id, was.detail, now.detail]),
+      [["plan:R", "Three euros.", "Four euros."]],
+    );
+    assert.deepEqual(names, { "plan:Part": "Part" });
+    assert.deepEqual(
+      [added.count, added.first.filter(({ now }) => now).length],
+      [7, 5],
+    );
+    assert.deepEqual(
+      [removed.first[0].was.id, removed.first[0].now],
+      ["Gone", undefined],
+    );
+    assert.equal(both.documents.count, 0);
   } finally {
     closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });

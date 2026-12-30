@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: MIT
+// Another line of the plan, which came with the history of another checkout:
+// what is different in it, and what is to become of it.
+import { useRef } from "react";
+import type { ShownState } from "../../../src/architecture/plan-shown-state";
+import type {
+  ComparedRecord,
+  FirstOf,
+  PlanCompared,
+} from "../../../src/shared/plan-compared";
+import { few } from "../../../src/shared/project-sentence";
+import { writeAddress } from "../address";
+import { useRead } from "../home/useRead";
+import { StateMark } from "../ui/StateMark";
+import { shownItemState } from "../ui/state";
+import { BranchAnswers, type Branch } from "./BranchAnswers";
+import { Says } from "./ChangeLines";
+import { besideSaid, besideSentence, changeSaid } from "./change-words";
+import {
+  DifferenceWaits,
+  DocumentChanges,
+  useDifference,
+} from "./DocumentChanges";
+import { asItWas } from "./RecordSteps";
+import "./branch-page.css";
+
+export function BranchPage({
+  branch,
+  round,
+  onChanged,
+  onTaken,
+}: {
+  branch: Branch;
+  /** Changes with the plan: what is different is read again. */
+  round: number;
+  /** Somebody looked at it, or took that back. */
+  onChanged: () => Promise<unknown>;
+  /** The plan is as it is there. */
+  onTaken: () => void;
+}) {
+  const { value, error, retry } = useDifference(branch.id, { round }),
+    answers = useRef<HTMLElement>(null);
+  return (
+    <section className="branch-page" aria-label="Another line of this plan">
+      {!value ? (
+        <DifferenceWaits error={error} retry={retry} />
+      ) : (
+        <>
+          <h2>
+            {besideSentence(value) ?? "It says the same as the plan of today."}
+          </h2>
+          <p>
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                answers.current?.scrollIntoView({ block: "nearest" });
+                answers.current?.focus({ preventScroll: true });
+              }}
+            >
+              Decide what to do with it
+            </button>
+          </p>
+          <Different of={value} branch={branch.id} round={round} />
+          <BranchAnswers
+            ref={answers}
+            branch={branch}
+            comparedWith={value.previous}
+            onChanged={onChanged}
+            onTaken={onTaken}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
+function Different({
+  of: { records, documents },
+  branch,
+  round,
+}: {
+  of: PlanCompared;
+  branch: string;
+  round: number;
+}) {
+  const names = records?.names ?? {},
+    { added, changed, removed } = records ?? {};
+  // Those that the plan of today has stand as they do everywhere else.
+  const ids = [changed, removed].flatMap((some) =>
+      (some?.first ?? []).filter(isPlanned).slice(0, atOnce).map(bare),
+    ),
+    states = useRead<Record<string, ShownState>>(
+      ids.length
+        ? `architecture/code-status?${new URLSearchParams(ids.map((id) => ["id", id])).toString()}`
+        : null,
+      round,
+    ).value;
+  const there = (one: ComparedRecord) => asItWas(bare(one), branch),
+    here = (one: ComparedRecord) =>
+      writeAddress({ view: "plan", record: one.id });
+  const onlyIn = (one: ComparedRecord, change: "new" | "gone") =>
+    one.was === undefined && one.now === undefined
+      ? undefined
+      : changeSaid(
+          {
+            ...{ is: "record", at: "", by: null, times: 1, change },
+            ...{ ...one, id: bare(one) },
+          },
+          names,
+          null,
+        );
+  return (
+    <>
+      <Records
+        name="Different there"
+        of={changed}
+        states={states}
+        hrefOf={there}
+        saidOf={(one) => besideSaid(one, names)}
+      />
+      <Records
+        name="Only there"
+        of={added}
+        hrefOf={there}
+        saidOf={(one) => onlyIn(one, "new")}
+      />
+      <Records
+        name="Only in the plan of today"
+        of={removed}
+        states={states}
+        hrefOf={here}
+        saidOf={(one) => onlyIn(one, "gone")}
+      />
+      {documents.count + documents.removed.count > 0 && (
+        <section>
+          <h3>Documents</h3>
+          <DocumentChanges
+            of={documents}
+            gone="is only in the plan of today."
+          />
+        </section>
+      )}
+      {!!(changed?.count || added?.count) && (
+        <p className="history-quiet">
+          To take over one of them, open it there and change it here by hand.
+        </p>
+      )}
+    </>
+  );
+}
+/** So many stand there at once; the others are a press away. */
+const atOnce = 5;
+const isPlanned = ({ id }: ComparedRecord) => id.startsWith("plan:");
+const bare = ({ id }: ComparedRecord) => id.replace(/^plan:/, "");
+
+function Records({
+  name,
+  of,
+  states,
+  hrefOf,
+  saidOf,
+}: {
+  name: string;
+  of: FirstOf | undefined;
+  states?: Record<string, ShownState> | null;
+  hrefOf: (one: ComparedRecord) => string;
+  saidOf: (one: ComparedRecord) => Parameters<typeof Says>[0] | undefined;
+}) {
+  if (!of?.count) return null;
+  const { count, first } = of;
+  const lines = first.map((one) => {
+    const said = saidOf(one),
+      state = states?.[bare(one)]?.state;
+    return (
+      <li key={one.id}>
+        <a className="history-line" href={hrefOf(one)}>
+          <span className="history-mark">
+            {state && (
+              <StateMark state={shownItemState(state)}>
+                <span className="sr-only">{shownItemState(state).word}</span>
+              </StateMark>
+            )}
+          </span>
+          <strong className="history-name">{one.title}</strong>
+          {said && <Says {...said} />}
+        </a>
+      </li>
+    );
+  });
+  return (
+    <section>
+      <h3>{name}</h3>
+      <ul>{lines.slice(0, atOnce)}</ul>
+      {count > atOnce && (
+        <details>
+          <summary>and {few(count - atOnce, "more", "more")}</summary>
+          <ul>
+            {lines.slice(atOnce)}
+            {count > first.length && (
+              <li>and {(count - first.length).toLocaleString("en")} others</li>
+            )}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}

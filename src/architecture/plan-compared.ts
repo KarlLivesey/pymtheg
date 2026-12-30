@@ -6,7 +6,8 @@ import type { TakenBack } from "../shared/plan-changes.js";
 import type { DocumentChange, PlanCompared } from "../shared/plan-compared.js";
 import { object } from "../shared/guards.js";
 import { changedText } from "./diff.js";
-import { compareArchitecture } from "./model.js";
+import { architectureDetail, compareArchitecture } from "./model.js";
+import { longestSent, mentions } from "./plan-changes-records.js";
 import { usesOf } from "./planning-integrity.js";
 import { restoredDesign, type DocumentsOf } from "./restored-design.js";
 import type { ArchitectureDocument } from "./schema.js";
@@ -19,6 +20,8 @@ import {
 
 /** So many of each are sent: of more it is said how many. */
 const most = 200;
+/** And of so many what is in them: those that are shown at once. */
+const mostInWords = 5;
 
 export interface PlanComparedAsk {
   current: string;
@@ -98,7 +101,8 @@ function isOwn({ path, text }: ArchitectureDocument) {
   }
 }
 
-/** The records that are different between two versions, all of them. */
+/** The records that are different between two versions, all of them, and the
+ * two to look them up in. */
 async function recordsBeside(
   store: ArchitectureStore,
   current: string,
@@ -111,20 +115,17 @@ async function recordsBeside(
   // but a name that records have.
   const records = (ids: string[]) =>
     ids.filter((id) => !/^(heading|owner):/.test(id));
-  const { added, changed, removed } = compareArchitecture(now, was),
-    named = (view: typeof now) => (id: string) => ({
-      id,
-      title: view.withId(id).at(-1)?.name ?? id,
-    }),
-    documentIn = (view: typeof now) => (id: string) =>
-      view.withId(id).at(-1)?.document ?? "";
+  const { added, changed, removed } = compareArchitecture(now, was);
   return {
-    ...{ added: records(added), changed: records(changed) },
+    ...{ now, was, added: records(added), changed: records(changed) },
     removed: records(removed),
-    ...{ nameNow: named(now), nameBefore: named(was) },
-    ...{ documentNow: documentIn(now), documentBefore: documentIn(was) },
   };
 }
+type View = NonNullable<Awaited<ReturnType<typeof readStoreRevisionView>>>;
+const titleIn = (view: View, id: string) => view.withId(id).at(-1)?.name;
+const documentIn = (view: View, id: string) =>
+  view.withId(id).at(-1)?.document ?? "";
+
 async function recordsCompared(
   store: ArchitectureStore,
   current: string,
@@ -132,17 +133,54 @@ async function recordsCompared(
 ): Promise<PlanCompared["records"]> {
   const beside = await recordsBeside(store, current, previous);
   if (!beside) return undefined;
-  const { added, changed, removed, nameNow, nameBefore } = beside;
+  const { now, was, added, changed, removed } = beside;
+  /** Each page of the plan is read once, however many of its records are asked
+   * for. */
+  const pages = new Map<string, unknown>();
+  const pageIn = (version: string, path: string) => {
+    const key = `${version} ${path}`;
+    if (!pages.has(key)) {
+      const document = findStoreDocument(store, version, path);
+      pages.set(key, document && architectureDetail(document, []));
+    }
+    return pages.get(key);
+  };
+  /** A planned record as it is stored in a version. */
+  const recordIn = (view: View, id: string) => {
+    const at = id.startsWith("plan:") ? view.withId(id).at(-1) : undefined;
+    const data = at?.pointer.reduce(
+      (value: unknown, key) =>
+        (value as Record<string | number, unknown> | undefined)?.[key],
+      pageIn(view.id, at.document),
+    );
+    return object(data) ? data : undefined;
+  };
+  const names: Record<string, string> = {};
+  const inWords = (id: string) => {
+    const [before, after] = [recordIn(was, id), recordIn(now, id)];
+    if (JSON.stringify([before, after]).length > longestSent) return {};
+    for (const target of mentions(before, after))
+      names[target] ??= titleIn(now, target) ?? titleIn(was, target) ?? "";
+    return {
+      ...(before ? { was: before } : {}),
+      ...(after ? { now: after } : {}),
+    };
+  };
+  const firstOf = (ids: string[], view: View) => ({
+    count: ids.length,
+    first: ids.slice(0, most).map((id, i) => ({
+      id,
+      title: titleIn(view, id) ?? id,
+      ...(i < mostInWords ? inWords(id) : {}),
+    })),
+  });
   return {
-    added: firstOf(added, nameNow),
-    changed: firstOf(changed, nameNow),
-    removed: firstOf(removed, nameBefore),
+    added: firstOf(added, now),
+    changed: firstOf(changed, now),
+    removed: firstOf(removed, was),
+    names,
   };
 }
-const firstOf = <T>(ids: string[], named: (id: string) => T) => ({
-  count: ids.length,
-  first: ids.slice(0, most).map(named),
-});
 
 /** What taking the plan to a version of it would do to its records; none where
  * that is none of its versions. */
@@ -169,19 +207,24 @@ export async function takenBack(
         .map(({ path }) => path),
     ),
     then = new Set(restored.map(({ path }) => path));
-  const { nameBefore, documentNow, documentBefore } = beside,
+  const { now, was } = beside,
     comes = (id: string) => {
-      const path = documentNow(id);
+      const path = documentIn(now, id);
       return then.has(path) && !staying.has(path);
     },
-    removed = beside.removed.filter((id) => !staying.has(documentBefore(id)));
+    named = (id: string) => ({ id, title: titleIn(was, id) ?? id }),
+    removed = beside.removed.filter((id) => !staying.has(documentIn(was, id)));
+  const written = [...current, ...restored].filter(
+    (one) => !staying.has(one.path) && !isOwn(one),
+  );
   return {
     active,
     changed: beside.changed.filter(comes).length,
     back: beside.added.filter(comes).length,
-    gone: firstOf(removed, nameBefore),
+    gone: { count: removed.length, first: removed.slice(0, most).map(named) },
+    documents: new Set(written.map(({ path }) => path)).size,
     inUse: usesOf(store.db, removed).map(({ id }) => ({
-      ...nameBefore(id),
+      ...named(id),
       id: id.slice(5),
     })),
   };
