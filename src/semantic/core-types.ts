@@ -90,6 +90,20 @@ export const typeName = (t: Type): string => typeText(t, withoutFile);
 /** The same, with a ranged alias by its name. */
 export const rangedName = (t: Type): string =>
   typeText(t, withoutFile, (one) => one.range?.name ?? one.name);
+/** Whether something in it is not known, as what is in a list of nothing. */
+export const hasUnknown = (t: Type): boolean =>
+  t.kind === "error" || partsOf(t).some(hasUnknown);
+/** `t` with what is not known in it as `by` has it. */
+export function filled(t: Type, by: Type): Type {
+  if (t.kind === "error") return by;
+  const others = partsOf(by);
+  return t.kind === by.kind && partsOf(t).length === others.length
+    ? mapParts(t, (part) => filled(part, others.shift()!))
+    : t;
+}
+/** What is not known in the actual one is no mismatch: a list of nothing is a
+ * list of anything. In the expected one it is, as nothing says there what may
+ * go in. */
 export const compatible = (actual: Type, expected: Type): boolean =>
   actual.kind === "error" ||
   expected.kind === "error" ||
@@ -97,7 +111,10 @@ export const compatible = (actual: Type, expected: Type): boolean =>
   (actual.kind === "primitive" &&
     actual.name === "Nat" &&
     expected.kind === "primitive" &&
-    expected.name === "Int");
+    expected.name === "Int") ||
+  (hasUnknown(actual) &&
+    !hasUnknown(expected) &&
+    typeKey(filled(actual, expected)) === typeKey(expected));
 /** The type of a value seen to be from `min` to `max`. */
 const seen = (name: "Int" | "Nat", min: bigint, max: bigint): Type => ({
   kind: "primitive",
@@ -109,6 +126,11 @@ export const literalType = (
   value: bigint,
   name: "Int" | "Nat" = value >= 0n ? "Nat" : "Int",
 ): Type => seen(name, value, value);
+const partsOf = (t: Type): Type[] => {
+  const parts: Type[] = [];
+  mapParts(t, (part) => (parts.push(part), part));
+  return parts;
+};
 /** The same type with each part that it holds put through `each`. */
 function mapParts(t: Type, each: (part: Type) => Type): Type {
   switch (t.kind) {
@@ -142,10 +164,11 @@ export function joined(a: Type, b: Type): Type | undefined {
 }
 /** Of two that are one but for their ranges, or an Int and a Nat. */
 function together(a: Type, b: Type): Type {
+  if (a.kind === "error") return b;
+  if (b.kind === "error") return a;
   if (a.kind !== "primitive" || b.kind !== "primitive") {
     // Of one kind, so the parts of the other come in the same order.
-    const others: Type[] = [];
-    mapParts(b, (part) => (others.push(part), part));
+    const others = partsOf(b);
     return mapParts(a, (part) => together(part, others.shift()!));
   }
   const name = a.name === b.name ? a.name : "Int";
@@ -320,8 +343,12 @@ export function bindParams(
   out: Map<string, Type>,
 ): void {
   if (declared.kind === "param" && declared.owner === owner) {
-    if (!out.has(declared.name) && actual.kind !== "error")
-      out.set(declared.name, widened(actual));
+    const known = out.get(declared.name);
+    if (actual.kind !== "error" && (!known || hasUnknown(known)))
+      out.set(
+        declared.name,
+        known ? filled(known, widened(actual)) : widened(actual),
+      );
   } else if (declared.kind === "list" && actual.kind === "list")
     bindParams(declared.element, actual.element, owner, out);
   else if (declared.kind === "map" && actual.kind === "map") {
@@ -343,17 +370,17 @@ export function bindParams(
     });
 }
 /** Whether `declared`, as `owner` writes it, names a type parameter of
- * `owner` that is not in `known`. One of another declaration, or of `owner`
+ * `owner` that is not known. One of another declaration, or of `owner`
  * where it calls itself, is a type like any other: it fits itself only. */
 export function isOpen(
   declared: Type,
   owner: string,
-  known: ReadonlyMap<string, Type>,
+  isKnown: (name: string) => boolean,
 ): boolean {
-  const open = (t: Type) => isOpen(t, owner, known);
+  const open = (t: Type) => isOpen(t, owner, isKnown);
   switch (declared.kind) {
     case "param":
-      return declared.owner === owner && !known.has(declared.name);
+      return declared.owner === owner && !isKnown(declared.name);
     case "nominal":
       return (declared.args ?? []).some(open);
     case "list":

@@ -816,6 +816,22 @@ flow small(n: Small) -> Unit { call atMost(n, 7); } flow box(b: Box<Small>) -> U
       "established",
       "flow read<T>(b: Box<T>, rest: T) -> T { return b.n; } flow main(x: Box<Small>, y: Small) -> Small { call read(x, y) as n; return n; }",
     ],
+    // A list of nothing is one of anything, before and after what says of what.
+    [
+      "a list of nothing before the one that says what T is",
+      "established",
+      "flow append<T>(xs: List<T>, v: T) -> List<T> { return xs + [v]; } type Two<T> = { xs: List<List<T>>, v: T }; flow main(y: Small, c: Bool, ys: List<Small>) -> List<Small> { call append([], y) as xs; call append(if c { [] } else { [] }, y) as zs; call both([], ys) as us; call both(ys, []) as vs; let two = Two { xs: [[]], v: y }; let all = [] + xs + zs + us + vs + two.xs[0]; return all; }",
+    ],
+    [
+      "a list of nothing, then one of anything",
+      "refused",
+      "flow main(ys: List<Nat>) -> List<Small> { call both([], ys) as xs; return xs; }",
+    ],
+    [
+      "a list of nothing given something later",
+      "refused",
+      "flow main() -> List<Small> { let mut xs = []; xs = [9]; return xs; }",
+    ],
     // That only an error is left ends where the name is given another value.
     ...[
       ["in one branch", "if c { r = Ok(9); } propagate r;"],
