@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { Button } from "./ui/Button";
+import { usePages } from "./ui/usePages";
 
 interface Side {
   id: string;
@@ -54,6 +55,12 @@ export function CatalogueCompare({
     comparison: Comparison;
   } | null>(null);
   const [error, setError] = useState("");
+  const pathOf = (to: string, offset: number) =>
+    "architecture/catalogue-compare?" +
+    query({ revision, from: path, to, offset });
+  const more = usePages(shown?.comparison ?? null, ({ nextOffset }) =>
+    nextOffset === null ? undefined : pathOf(shown!.to, nextOffset),
+  );
   useEffect(() => {
     let live = true;
     api("architecture/catalogue-revisions?" + query({ revision, path }))
@@ -69,25 +76,11 @@ export function CatalogueCompare({
     };
   }, [revision, path]);
   if (!others.length) return null;
-  const read = (to: string, offset: number) =>
-    api(
-      "architecture/catalogue-compare?" +
-        query({ revision, from: path, to, offset }),
-    )
+  const read = (to: string) =>
+    api(pathOf(to, 0))
       .then((value) => {
-        const page = value as Comparison;
         setError("");
-        setShown((before) =>
-          offset && before?.to === to
-            ? {
-                to,
-                comparison: {
-                  ...page,
-                  items: [...before.comparison.items, ...page.items],
-                },
-              }
-            : { to, comparison: page },
-        );
+        setShown({ to, comparison: value as Comparison });
       })
       .catch((e: unknown) =>
         setError(e instanceof Error ? e.message : String(e)),
@@ -98,7 +91,7 @@ export function CatalogueCompare({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void read(other, 0);
+          void read(other);
         }}
       >
         <label>
@@ -113,7 +106,7 @@ export function CatalogueCompare({
         </label>{" "}
         <Button type="submit">Compare</Button>
       </form>
-      {error && <p role="alert">{error}</p>}
+      {(error || more.error) && <p role="alert">{error || more.error}</p>}
       {c && shown && (
         <>
           <p aria-label="Comparison totals">
@@ -122,32 +115,35 @@ export function CatalogueCompare({
             {c.totals.unchanged} unchanged.
           </p>
           <ul aria-label="Catalogue changes">
-            {c.items.map((row) => (
-              <li key={row.stableId}>
-                <code>{row.stableId}</code> {row.kind} {row.change}
-                {row.from && row.to && row.renamed
-                  ? `: renamed ${row.from.name} → ${row.to.name}`
-                  : `: ${(row.to ?? row.from)!.name}`}
-                {row.statusChanged &&
-                  ` · status ${row.from!.status} → ${row.to!.status}`}
-                {row.fields?.length
-                  ? ` · fields ${row.fields.map((f) => f.path).join(", ")}`
-                  : ""}
-                {row.edgesAdded?.length
-                  ? ` · added ${row.edgesAdded.join(", ")}`
-                  : ""}
-                {row.edgesRemoved?.length
-                  ? ` · removed ${row.edgesRemoved.join(", ")}`
-                  : ""}
-                {row.changedIn ? ` · changed in: ${row.changedIn}` : ""}
-              </li>
-            ))}
+            {more.pages
+              .flatMap(({ items }) => items)
+              .map((row) => (
+                <li key={row.stableId}>
+                  <code>{row.stableId}</code> {row.kind} {row.change}
+                  {row.from && row.to && row.renamed
+                    ? `: renamed ${row.from.name} → ${row.to.name}`
+                    : `: ${(row.to ?? row.from)!.name}`}
+                  {row.statusChanged &&
+                    ` · status ${row.from!.status} → ${row.to!.status}`}
+                  {row.fields?.length
+                    ? ` · fields ${row.fields.map((f) => f.path).join(", ")}`
+                    : ""}
+                  {row.edgesAdded?.length
+                    ? ` · added ${row.edgesAdded.join(", ")}`
+                    : ""}
+                  {row.edgesRemoved?.length
+                    ? ` · removed ${row.edgesRemoved.join(", ")}`
+                    : ""}
+                  {row.changedIn ? ` · changed in: ${row.changedIn}` : ""}
+                </li>
+              ))}
           </ul>
-          {c.nextOffset !== null && (
+          {more.hasMore && (
             <button
               type="button"
               className="button secondary"
-              onClick={() => void read(shown.to, c.nextOffset!)}
+              aria-disabled={more.isAwaited}
+              onClick={more.readOn}
             >
               Show more changes
             </button>

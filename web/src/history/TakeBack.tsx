@@ -15,8 +15,6 @@ interface Asked {
   /** The version it goes back to, and when that was saved. */
   revision: string;
   saved: string | undefined;
-  /** The current version, as it was shown. */
-  active: string;
   onDone: () => void;
 }
 export function TakeBack(asked: Asked) {
@@ -32,7 +30,6 @@ export function TakeBack(asked: Asked) {
 function Preview({
   revision,
   saved,
-  active,
   onDone,
   onClose,
 }: Asked & { onClose: () => void }) {
@@ -45,11 +42,11 @@ function Preview({
   }, []);
   const read = useRead<TakenBack>(
     `plan-changes/back?${new URLSearchParams({ to: revision }).toString()}`,
-    active,
+    0,
   );
   const found = read.value,
     close = () => dialog.current?.close();
-  const take = () => {
+  const take = ({ active }: TakenBack) => {
     setBusy(true);
     setError("");
     api("architecture/restore", { revision, expected: active })
@@ -124,7 +121,11 @@ function Preview({
             <Button autoFocus onClick={close}>
               Leave it as it is
             </Button>
-            <SaveButton type="button" disabled={busy || !found} onClick={take}>
+            <SaveButton
+              type="button"
+              disabled={busy || !found}
+              onClick={() => found && take(found)}
+            >
               Take the plan back
             </SaveButton>
           </div>

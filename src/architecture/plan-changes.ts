@@ -28,6 +28,7 @@ import {
 } from "./plan-changes-records.js";
 import { usesOf } from "./planning-integrity.js";
 import { personInStudio, savedBy } from "./recent-saves.js";
+import { savedOn } from "./saved-on.js";
 import { hasRecordHistory, saveRuns, type SaveRun } from "./save-runs.js";
 
 /** Changes of one record on a page. */
@@ -90,44 +91,33 @@ export function recordHistoryOf(
 /** What taking the plan back to a save would do; none where that is not one
  * of its saves. */
 export function takenBack(db: Database, save: string): TakenBack | undefined {
-  const kept = db
-    .prepare("SELECT ordinal FROM checkpoint_log WHERE checkpoint = ?")
-    .get(save);
+  // Read first: where another is saved meanwhile, that one is refused.
+  const active = String(
+      db.prepare("SELECT value FROM meta WHERE key = 'active'").get()?.value,
+    ),
+    kept = db
+      .prepare("SELECT ordinal FROM checkpoint_log WHERE checkpoint = ?")
+      .get(save);
   if (!kept) return undefined;
   // What was saved after a version the plan did not come from is no way back
   // to it: nothing is known then of what would be different.
   const upTo = lastSave(db);
-  if (!cameFrom(db, save)) return { ...nothingBack(), isPartly: true };
+  if (!savedOn(db).cameFrom(active, save))
+    return { ...nothingBack(), active, isPartly: true };
   const begins = Number(kept.ordinal) + 1,
     isPartly = begins <= upTo && lastUnknown(db, begins, upTo) >= begins;
   return {
     ...(changesReader(db, begins, upTo)?.takenBack() ?? nothingBack()),
+    active,
     ...(isPartly ? { isPartly } : {}),
   };
 }
-const nothingBack = (): TakenBack => ({
+const nothingBack = () => ({
   counts: noCounts(),
   others: 0,
   first: [],
   inUse: [],
 });
-/** Whether the current plan was saved on this version or on one after it. An
- * imported branch was not, and of old saves it was not recorded. */
-const cameFrom = (db: Database, save: string) =>
-  !!db
-    .prepare(
-      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'checkpoint_parents'",
-    )
-    .get() &&
-  !!db
-    .prepare(
-      `WITH RECURSIVE line(id) AS (
-        SELECT value FROM meta WHERE key = 'active'
-        UNION SELECT p.parent FROM line JOIN checkpoint_parents AS p ON p.checkpoint = line.id
-        WHERE line.id <> ?1 AND p.parent IS NOT NULL
-      ) SELECT 1 FROM line WHERE id = ?1`,
-    )
-    .get(save);
 
 /** A page, before what is true of all of them. */
 type Told = Pick<PlanChanges, "items" | "names" | "next">;
@@ -175,15 +165,12 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
   const saveOf = db.prepare(
       `SELECT ${saveColumns} ${savesFrom} WHERE c.id = ?`,
     ),
-    saveBefore = db.prepare(
-      "SELECT checkpoint FROM checkpoint_log WHERE ordinal < ? ORDER BY ordinal DESC LIMIT 1",
-    );
-  /** A save, and the version of the plan before it. */
-  const savedAs = (checkpoint: string) => {
-    const save = asSave(saveOf.get(checkpoint)!),
-      before = saveBefore.get(save.ordinal)?.checkpoint;
-    return { save, before: before === undefined ? undefined : String(before) };
-  };
+    { before: versionBefore } = savedOn(db);
+  /** A save, and the version of the plan that it changed. */
+  const savedAs = (checkpoint: string) => ({
+    save: asSave(saveOf.get(checkpoint)!),
+    before: versionBefore(checkpoint),
+  });
   return {
     page(before: number): Told {
       const items: PlanChange[] = [];
@@ -230,10 +217,12 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
       const ends = records.ends(id);
       if (!ends) return undefined;
       const [change] = lines(savedAs(ends.last).save, [{ id }]),
-        { before } = savedAs(ends.first);
+        { save: first, before } = savedAs(ends.first);
       return {
         names,
         ...(change ? { change } : {}),
+        // Others can have changed it since.
+        ...(change?.change === "new" ? { made: saved(first) } : {}),
         ...(before !== undefined && change?.change !== "new" ? { before } : {}),
       };
     },
@@ -257,7 +246,7 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
         ...(found.length > pageSteps ? { next: shown.at(-1)!.first } : {}),
       };
     },
-    takenBack(): TakenBack {
+    takenBack(): Omit<TakenBack, "active"> {
       const { added, ...found } = records.tally(
         (source, ordinal) => source !== personInStudio || imported(ordinal),
       );

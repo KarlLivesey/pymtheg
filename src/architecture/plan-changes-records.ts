@@ -209,17 +209,18 @@ export function recordsReader(db: Database, start: number, end: number) {
       const id = String(row.id),
         found = read(id, !!isOther);
       if (!found) continue;
+      const { change } = found,
+        isAnother = change !== "back" && change !== "passed";
+      // Going back is asked what would be different, and that alone.
+      if (isOther && !isAnother) continue;
       if (++n > mostCounted) {
         counts.isMore = true;
         break;
       }
-      const { change } = found;
       counts[change]++;
       if (change === "new") added.push(id);
-      const isAnother = change !== "back" && change !== "passed";
       if (
         isOther &&
-        isAnother &&
         sources
           .all(id)
           .some(({ source, ordinal }) =>

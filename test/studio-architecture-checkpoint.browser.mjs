@@ -271,12 +271,33 @@ try {
   await expect(question).toContainText("been changed by others since");
   const take = question.getByRole("button", { name: "Take the plan back" });
   await expect(take).toBeEnabled();
+  // Saved elsewhere meanwhile: it is refused, and told anew of the plan there
+  // is then, which one can confirm.
+  await createRequirement({ root, id: "R9", title: "Elsewhere" });
+  await take.click();
+  await expect(question.getByRole("alert")).toContainText("changed since");
+  await question.getByRole("button", { name: "Leave it as it is" }).click();
+  await back.click();
+  await expect(question).toContainText("one will be gone");
   await take.click();
   await expect(band).toHaveCount(0);
   await expect(page).toHaveURL(/show=history$/);
   await expect(
     page.getByRole("link", { name: /Start.*in Studio/ }),
   ).toContainText("Changed three times since");
+  // Pressed twice, the older changes of a record come once.
+  for (let i = 0; i < 18; i++)
+    await changePlanVersion({
+      ...{ root, action: "plan" },
+      items: [{ item: "R1", acceptance: `It starts, ${i}.` }],
+    });
+  // No word of these saves is still to come, which would begin the list anew.
+  await page.reload();
+  await page.getByRole("link", { name: /Start/ }).click();
+  await side.getByRole("button", { name: "Show older" }).dblclick();
+  await expect(side).toContainText("since it was written down");
+  await expect(side.locator(".change-steps li")).toHaveCount(22);
+  await side.getByRole("button", { name: "Close" }).click();
   // Nobody was here before, so these are the last days. Who has read on in them
   // is told that something is newer, and it comes when asked for.
   for (let i = 0; i < 6; i++)

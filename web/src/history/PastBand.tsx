@@ -8,15 +8,12 @@ import { TakeBack } from "./TakeBack";
 
 export function PastBand({
   revision,
-  active,
   saved,
   isFromHistory,
   onBack,
   onTakenBack,
 }: {
   revision: string;
-  /** The current version, as it was shown. */
-  active: string;
   /** When this one was saved, where that is known. */
   saved: string | undefined;
   /** One came from a line of what changed: back leads there. */
@@ -54,7 +51,6 @@ export function PastBand({
       <TakeBack
         key={revision}
         revision={revision}
-        active={active}
         saved={saved}
         onDone={onTakenBack}
       />

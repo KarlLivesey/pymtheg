@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The changes of the plan under their days: each record leads to its page, and
 // what one save changed at once opens in its place.
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type {
   ManyChanges,
   OtherSaves,
@@ -11,11 +11,11 @@ import type {
 import type { PlanChangesRead } from "../../../src/studio/server-plan-changes";
 import type { ShownState } from "../../../src/architecture/plan-shown-state";
 import { writeAddress } from "../address";
-import { readUntilAnswered } from "../api";
 import { follow } from "../Rail";
 import { clock, dayName } from "../home/moment";
 import { useRead } from "../home/useRead";
 import { Button } from "../ui/Button";
+import { usePages } from "../ui/usePages";
 import { StateMark } from "../ui/StateMark";
 import { shownItemState, shownState } from "../ui/state";
 import { object } from "../../../src/shared/guards";
@@ -91,10 +91,14 @@ function Lines({ items, ...shared }: Shared & { items: PlanChange[] }) {
   );
 }
 
-const When = ({ change: { at, by } }: { change: PlanChange }) => (
+/** One that is new was made by who made it: who changed it last, its words
+ * say. */
+const isChangedSince = (change: PlanChange) =>
+  change.is === "record" && change.change === "new" && change.times > 1;
+const When = ({ change }: { change: PlanChange }) => (
   <small className="history-when">
-    {by && `${savedByWords(by)}, `}
-    <time dateTime={at}>{clock(new Date(at))}</time>
+    {change.by && !isChangedSince(change) && `${savedByWords(change.by)}, `}
+    <time dateTime={change.at}>{clock(new Date(change.at))}</time>
   </small>
 );
 
@@ -221,12 +225,14 @@ function ManyLine({ change, ...shared }: Shared & { change: ManyChanges }) {
 function SaveLines({ save, ...shared }: Shared & { save: number }) {
   const { since, upTo } = shared;
   const first = useRead<PlanChangesRead>(changesPath({ since, upTo, save }), 0);
-  const isUnderWay = useRef(false);
-  const [older, setOlder] = useState<PlanChangesRead[]>([]),
-    [error, setError] = useState("");
-  const pages = first.value ? [first.value, ...older] : [];
-  const last = pages.at(-1),
-    next = last?.next;
+  const { pages, hasMore, isAwaited, error, readOn } = usePages(
+      first.value,
+      ({ next }) =>
+        next === undefined
+          ? undefined
+          : changesPath({ since, upTo, save, after: next }),
+    ),
+    last = pages.at(-1);
   if (!first.value)
     return (
       <p className="history-inside" role={first.error ? "alert" : "status"}>
@@ -248,25 +254,9 @@ function SaveLines({ save, ...shared }: Shared & { save: number }) {
       {last?.notKept && !last.items.length && (
         <p className="history-quiet">What changed in it {whyNotKnown}</p>
       )}
-      {next !== undefined && (
-        <Button
-          onClick={() => {
-            // Pressed twice, it comes once.
-            if (isUnderWay.current) return;
-            isUnderWay.current = true;
-            setError("");
-            readUntilAnswered(
-              changesPath({ since, upTo, save, after: next }),
-              new AbortController().signal,
-            )
-              .then((page) =>
-                setOlder((old) => [...old, page as PlanChangesRead]),
-              )
-              .catch((reason: unknown) => setError(String(reason)))
-              .finally(() => (isUnderWay.current = false));
-          }}
-        >
-          Show more
+      {hasMore && (
+        <Button aria-disabled={isAwaited} onClick={readOn}>
+          {isAwaited ? "Reading…" : "Show more"}
         </Button>
       )}
       {error && <p role="alert">Not read: {error}</p>}

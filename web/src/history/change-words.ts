@@ -95,7 +95,7 @@ export interface Said {
 }
 /** What is different, the first of it in words, and how much more there is. */
 export function changeSaid(
-  { id, title, change, times, was, now, answer, said }: RecordChange,
+  { id, title, change, times, was, now, answer, said, by }: RecordChange,
   names: Record<string, string>,
   you: string | null,
 ): Said {
@@ -123,7 +123,7 @@ export function changeSaid(
           ? `${capital(withArticle(kind.replaceAll("-", " ")))}.`
           : "",
       ...(change === "new" && times > 1
-        ? { more: `Changed ${often(times - 1)} since.` }
+        ? { more: `Changed ${often(times - 1)} since${lastBy(by)}.` }
         : {}),
     };
   }
@@ -152,5 +152,11 @@ export function changeSaid(
     ...(more.length ? { more: more.join(" ") } : {}),
   };
 }
+/** Its line has the time of the last change, which somebody else can have made:
+ * who that was is said with it, and not beside "new". */
+const lastBy = (by: SavedBy) => {
+  const words = savedByWords(by);
+  return words && `, last ${by === "agent" ? "by " : ""}${words}`;
+};
 const withArticle = (word: string) =>
   `${/^[aeiou]/.test(word) ? "an" : "a"} ${word}`;

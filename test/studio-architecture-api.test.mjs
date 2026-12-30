@@ -4326,6 +4326,7 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
     db.exec(`CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
       CREATE TABLE checkpoints(id TEXT, label TEXT, source TEXT, created TEXT);
       CREATE TABLE checkpoint_log(ordinal INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT);
+      CREATE TABLE checkpoint_parents(checkpoint TEXT PRIMARY KEY, parent TEXT);
       CREATE TABLE plan_records(id TEXT, kind TEXT, title TEXT);
       CREATE TABLE plan_record_links(source TEXT, kind TEXT, target TEXT);
       CREATE TABLE plan_record_history(seq INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT, id TEXT, change TEXT, body TEXT)`);
@@ -4384,10 +4385,9 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
     .prepare("SELECT checkpoint AS id FROM checkpoint_log ORDER BY ordinal")
     .all()
     .map(({ id }) => id);
-  moved.db.exec(
-    "CREATE TABLE checkpoint_parents(checkpoint TEXT PRIMARY KEY, parent TEXT)",
-  );
-  const { takenBack } = await import("../dist/architecture/plan-changes.js"),
+  const { recordHistoryOf, takenBack } = await import(
+      "../dist/architecture/plan-changes.js"
+    ),
     parent = moved.db.prepare("INSERT INTO checkpoint_parents VALUES (?, ?)");
   saves
     .slice(0, -1)
@@ -4405,6 +4405,43 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   moved.db.exec("INSERT INTO meta VALUES ('imported-saves', '[[6,6]]')");
   moved.save([["Newest", "added"]]);
   assert.deepEqual(goingBack(saves[0]), [2, true]);
+  // To go back is asked with the version that this was told of.
+  assert.equal(takenBack(moved.db, saves[0]).active, saves.at(-2));
+  // More came and went than are counted: nothing is different all the same.
+  const many = plan();
+  many.save([["Stays", "added"]]);
+  many.save(ids(1001).map((id) => [id, "added"]));
+  many.save(ids(1001).map((id) => [id, "removed"]));
+  many.db.exec(
+    "INSERT INTO checkpoint_parents VALUES ('save2', 'save1'), ('save3', 'save2'); INSERT INTO meta VALUES ('active', 'save3')",
+  );
+  const { counts } = takenBack(many.db, "save1");
+  assert.deepEqual([counts.passed, counts.new, counts.isMore], [0, 0, false]);
+  // Before a change is the version it was made on, not the branch that was
+  // imported in between; where that was not recorded, none.
+  const branched = plan();
+  branched.save([["R", "added", { title: "Base" }]]);
+  branched.save([["R", "changed", { title: "Local" }]]);
+  branched.save([]);
+  branched.save([["R", "changed", { title: "Local again" }]]);
+  branched.db.exec(
+    `INSERT INTO checkpoint_parents VALUES ('save2', 'save1'), ('save3', 'save1'), ('save4', 'save2');
+    INSERT INTO meta VALUES ('imported-saves', '[[3,3]]');
+    UPDATE checkpoints SET source = 'Saved over MCP (design_documents)' WHERE id = 'save1'`,
+  );
+  const ofR = (ask = {}) => recordHistoryOf(branched.db, "R", ask);
+  assert.equal(ofR().steps[0].was.title, "Local");
+  assert.deepEqual(
+    [ofR().steps[0].before, ofR({ since: dayOf(4) }).before],
+    ["save2", "save2"],
+  );
+  branched.db.exec("DELETE FROM checkpoint_parents");
+  assert.equal(ofR().steps[0].before, undefined);
+  // One that is new was written down by who did that, whoever changed it since.
+  branched.db.exec("UPDATE meta SET value = '[]' WHERE key = 'imported-saves'");
+  assert.equal(ofR().change.change, "new");
+  assert.deepEqual(ofR().made, { at: dayOf(1), by: "agent" });
+  assert.notEqual(ofR().change.by, "agent");
   // Every page ends where the first one did, whatever is saved meanwhile.
   const pages = plan();
   for (let i = 0; i < 6; i++)

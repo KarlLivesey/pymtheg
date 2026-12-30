@@ -1111,7 +1111,6 @@ export function ArchitectureView({
       {index && index.id !== activeRevision && visible && (
         <PastBand
           revision={index.id}
-          active={activeRevision}
           saved={selectedRevision?.created}
           isFromHistory={isFromHistory}
           onBack={() => {

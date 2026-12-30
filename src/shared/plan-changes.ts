@@ -14,7 +14,7 @@ export type ChangeKind =
   /** Written down and taken out again. */
   | "passed";
 
-interface Saved {
+export interface Saved {
   at: string;
   /** Who made the last of them. */
   by: SavedBy;
@@ -46,7 +46,10 @@ export interface RecordStep extends RecordChange {
 export interface RecordHistory {
   /** What the time did to it; none where it did nothing. */
   change?: RecordChange;
-  /** The plan as it was before the first change of that time. */
+  /** Who wrote it down and when, where it is new in that time. */
+  made?: Saved;
+  /** The plan as it was before the first change of that time, where it is known
+   * which one that was. */
   before?: string;
   /** Every change of it, the newest first. */
   steps: RecordStep[];
@@ -56,6 +59,8 @@ export interface RecordHistory {
 }
 /** What going back to an earlier plan would do to its records. */
 export interface TakenBack {
+  /** The current version that this is told of: to go back is asked with it. */
+  active: string;
   counts: ChangeCounts;
   /** How many of those that would be different were changed by somebody else
    * than a person in Studio. */

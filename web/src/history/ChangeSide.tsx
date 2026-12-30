@@ -9,7 +9,6 @@ import type {
 } from "../../../src/shared/plan-changes";
 import { capital } from "../../../src/shared/project-sentence";
 import { writeAddress } from "../address";
-import { readUntilAnswered } from "../api";
 import { moment } from "../home/moment";
 import { NotRead } from "../home/NotRead";
 import { useRead } from "../home/useRead";
@@ -17,6 +16,7 @@ import { ChangedLines } from "../plan/ChangedLines";
 import { useWhy, WhyPart } from "../questions/WhyPart";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
+import { usePages } from "../ui/usePages";
 import { Says } from "./ChangeLines";
 import { changeSaid, differencesOf, often, savedByWords } from "./change-words";
 
@@ -95,7 +95,7 @@ export function ChangeSide({
               <span aria-hidden="true">×</span>
             </IconButton>
           </header>
-          <p className="history-quiet">{doneWords(latest)}</p>
+          <p className="history-quiet">{doneWords(found, latest)}</p>
           {found.change ? (
             <Different change={found.change} names={found.names} you={you} />
           ) : (
@@ -147,15 +147,16 @@ const asItWas = (id: string, revision: string, time: string) =>
     ...{ changed: id, time },
   });
 
-/** "An agent changed it today, 08:18." */
-function doneWords({ change, by, at }: RecordChange): string {
+/** "An agent changed it today, 08:18."; of one that is new, who made it. */
+function doneWords({ change, made }: RecordHistory, latest: RecordChange) {
+  const { by, at } = change?.change === "new" && made ? made : latest;
   const [did, was] = {
     new: ["wrote it down", "written down"],
     gone: ["took it out", "taken out"],
     passed: ["took it out", "taken out"],
     changed: ["changed it", "changed"],
     back: ["changed it", "changed"],
-  }[change] as [string, string];
+  }[latest.change] as [string, string];
   const where = savedByWords(by);
   return by === "agent"
     ? `An agent ${did} ${moment(at)}.`
@@ -234,11 +235,12 @@ function Steps({
   first: RecordHistory;
   you: string | null;
 }) {
-  const [older, setOlder] = useState<RecordHistory[]>([]),
-    [error, setError] = useState("");
-  const pages = [first, ...older],
-    steps = pages.flatMap((page) => page.steps),
-    next = pages.at(-1)!.next;
+  const { pages, hasMore, isAwaited, error, readOn } = usePages(
+      first,
+      ({ next }) =>
+        next === undefined ? undefined : pathOf({ id, before: next }),
+    ),
+    steps = pages.flatMap((page) => page.steps);
   // One change alone stands above already.
   if (steps.length < 2 && first.change) return null;
   const names = Object.assign({}, ...pages.map((page) => page.names)) as Record<
@@ -248,7 +250,7 @@ function Steps({
   return (
     <section className="change-steps">
       <h3>
-        {next !== undefined
+        {hasMore
           ? "Every change of it"
           : steps.at(-1)?.change === "new"
             ? `Changed ${often(steps.length - 1)} since it was written down`
@@ -267,21 +269,9 @@ function Steps({
           />
         ))}
       </ol>
-      {next !== undefined && (
-        <Button
-          onClick={() => {
-            setError("");
-            readUntilAnswered(
-              pathOf({ id, before: next }),
-              new AbortController().signal,
-            )
-              .then((page) =>
-                setOlder((old) => [...old, page as RecordHistory]),
-              )
-              .catch((reason: unknown) => setError(String(reason)));
-          }}
-        >
-          Show older
+      {hasMore && (
+        <Button aria-disabled={isAwaited} onClick={readOn}>
+          {isAwaited ? "Reading…" : "Show older"}
         </Button>
       )}
       {error && <p role="alert">Not read: {error}</p>}
