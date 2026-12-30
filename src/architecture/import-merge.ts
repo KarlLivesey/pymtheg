@@ -71,6 +71,9 @@ export class ArchitectureConflict extends Error {
    * changed what the request is about. */
   ofDesignFiles = false;
 }
+/** The plan that was asked for cannot be, whoever else saved: nobody changed
+ * what the request is about. */
+export class PlanRefused extends ArchitectureConflict {}
 /** Another writer saved first: nothing of this request was saved, and
  * repeating it against the new revision is safe. Other conflicts need a
  * different request. */

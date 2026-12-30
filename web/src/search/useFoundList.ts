@@ -114,7 +114,7 @@ export function useFoundList({
     if (row && !row.leads) onOpen(row);
   }
 
-  function type(next: Typed, stayAt: string | null = null) {
+  function type(next: Typed, stayAt?: string | null) {
     reads.current?.abort();
     const read = new AbortController();
     reads.current = read;
@@ -172,7 +172,7 @@ export function useFoundList({
         !!alone,
       ),
     );
-    if (stayAt !== null) show(choose(now.current, stayAt));
+    if (stayAt !== undefined) show(choose(now.current, stayAt));
     if (!waiting.length) return;
     const timer = setTimeout(() => {
       late = true;
@@ -266,12 +266,12 @@ export function useFoundList({
     slow,
     index,
     type,
-    /** Asks once more. In a field one stays at the line one went to, but for
-     * the one that asks this. */
+    /** Asks once more. In a field one stays at the line one went to, at
+     * none once that is gone, but not at the one that asks this. */
     again: () => {
       const { rows, chosen, isOwn } = now.current;
       const asks = rows.some(({ key, leads }) => leads && key === chosen);
-      type(typed, alone && isOwn && !asks ? chosen : null);
+      type(typed, alone && isOwn && !asks ? chosen : undefined);
     },
     move: (steps: number, round?: boolean) =>
       show(moved(now.current, steps, round)),

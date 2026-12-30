@@ -27,9 +27,11 @@ export function likelyParents(
       line,
       away: Math.abs(i - Math.min(at, near)),
     }))
-    .filter(({ line }) => line !== own)
+    // In a group it is among those of the group.
+    .filter(({ line }) => line !== own && line.group === own.group)
     .toSorted((a, b) => a.away - b.away)
     .map(({ line }) => line);
+  const statusOf = new Map(lines.map(({ id, status }) => [id, status]));
   const rowsOf = (records: readonly Named[]) =>
     [
       ...new Map(
@@ -37,7 +39,13 @@ export function likelyParents(
       ).values(),
     ]
       .slice(0, most)
-      .map((record) => recordRow({ ...record, status: "", text: "" }));
+      .map((record) =>
+        recordRow({
+          ...record,
+          status: statusOf.get(record.id) ?? "",
+          text: "",
+        }),
+      );
   const wholes = rowsOf(
     round.flatMap(({ parent }) =>
       parent && parent.id !== own.id ? [parent] : [],
@@ -51,9 +59,8 @@ export function likelyParents(
       own.group
         ? rowsOf(
             round.filter(
-              ({ group, parent }) =>
-                // What is part of it is none it can be part of.
-                group === own.group && parent?.id !== own.id,
+              // What is part of it is none it can be part of.
+              ({ parent }) => parent?.id !== own.id,
             ),
           ).filter(({ key }) => !known.has(key))
         : [],

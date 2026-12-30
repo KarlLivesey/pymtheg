@@ -175,6 +175,15 @@ try {
   await expect(taken).toHaveText(/Tenth/);
   search.answer();
   await expect(taken).toHaveText(/Tenth/);
+  // Where that is found no more, no other is chosen for it, whatever is saved.
+  await sought.fill("tenth");
+  await expect(taken).toHaveText(/Tenth/);
+  await sought.press("ArrowDown");
+  await inApp("R10", "function", "Other");
+  await expect(offered).toHaveCount(0);
+  await inApp("R10", "function", "Tenth");
+  await expect(offered).toHaveText([/Tenth/]);
+  await expect(taken).toHaveCount(0);
   // However late it comes, the best of an answer stands first and is chosen.
   await sought.fill("");
   await sought.fill("R10");
@@ -482,7 +491,9 @@ try {
   ).toBeVisible();
   await add("What it is part of");
   await whole.fill("R7");
-  await expect(detail.getByRole("option")).toHaveText([/In between/]);
+  await expect(
+    detail.getByRole("listbox", { name: "Found" }).getByRole("option"),
+  ).toHaveText([/In between/]);
   await whole.press("Enter");
   await expect(
     detail.locator("[data-field=parent]").getByRole("alert"),

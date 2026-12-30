@@ -130,8 +130,7 @@ export function planningIntegrityRegression(
   const looped = partOfLoops(after, all.after).filter(
     (id) => !loopedBefore.includes(id),
   );
-  if (looped.length)
-    return `${partOfItself(all.before, all.after, looped)} The saved plan was preserved.`;
+  if (looped.length) return partOfItself(all.before, all.after, looped);
   const key = (edge: FrozenEdge) =>
     JSON.stringify([edge.from, edge.kind, edge.to]);
   // A record connected to itself (its parent is checked above): a new one

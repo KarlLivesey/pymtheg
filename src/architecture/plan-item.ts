@@ -24,6 +24,7 @@ import {
 } from "./source-contracts.js";
 import {
   ArchitectureConflict,
+  PlanRefused,
   rebaseWhenStale,
   withNativeDocuments,
   sourceRegistry,
@@ -696,7 +697,7 @@ export async function savePlanItem(
     const regression =
       prepared.save.regression ??
       (head ? recordsInUse(store, prepared.save.removed) : null);
-    if (regression) throw new ArchitectureConflict(regression);
+    if (regression) throw new PlanRefused(regression);
     if (owned.aborted)
       throw new RequestError(409, "Architecture save cancelled");
     if (captured) {
