@@ -101,15 +101,11 @@ export function notKnownInWords({ links, calls }: Open): string {
 export const intoLibraries = ({ links, calls }: Open) =>
   `${calls ? counted(calls, "call") : counted(links, "link")} into libraries`;
 
-/** What the server has in the place of all that is on other pages. */
-const OTHER_PAGES = "@more";
-
-/** How the others in the same list go with the chosen one, by their IDs; and
- * what is to be said of those on other pages. */
+/** How the others in the same list go with the chosen one, by their IDs. */
 export function goingWith(
   edges: readonly { from: string; to: string }[],
   chosen: string | null,
-): { how: (id: string) => string | undefined; elsewhere: string | undefined } {
+): (id: string) => string | undefined {
   const uses = new Set<string>(),
     used = new Set<string>();
   for (const { from, to } of edges) {
@@ -117,21 +113,12 @@ export function goingWith(
     if (to === chosen) uses.add(from);
     if (from === chosen) used.add(to);
   }
-  const said = (id: string, both: string, one: string, other: string) =>
+  return (id) =>
     uses.has(id)
       ? used.has(id)
-        ? both
-        : one
+        ? "both ways"
+        : "uses it"
       : used.has(id)
-        ? other
+        ? "it uses this"
         : undefined;
-  return {
-    how: (id) => said(id, "both ways", "uses it", "it uses this"),
-    elsewhere: said(
-      OTHER_PAGES,
-      "Goes with other pages, too",
-      "Other pages use it, too",
-      "It uses other pages, too",
-    ),
-  };
 }

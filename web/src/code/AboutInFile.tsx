@@ -92,6 +92,7 @@ export function AboutName({
           line={name.line}
           start={pathStart}
           onStart={onPathStart}
+          onUsers={() => onList(target, "in")}
           onDraw={onDraw}
         />
       </div>

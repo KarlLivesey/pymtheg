@@ -14,7 +14,7 @@ import {
 import { useGraphPlace, type GraphStart } from "./code-graph-history";
 import { GraphBreadcrumbs } from "./GraphBreadcrumbs";
 import { GraphLevelLoading, GraphPages } from "./GraphPages";
-import { draw, panelFor } from "./code-graph-draw";
+import { draw, panelFor, type Level } from "./code-graph-draw";
 import { apiJson } from "./api";
 import { useGraphLevel } from "./useGraphLevel";
 import { CodeGraphCanvas, short } from "./CodeGraphCanvas";
@@ -94,7 +94,12 @@ export function CodeGraphView({
     searchCancelled,
     cancelSearch,
     refreshingLinks,
-  } = useGraphLevel(level, codeChanges);
+  } = useGraphLevel(
+    level,
+    codeChanges,
+    // A file that is read as its text is no level that is drawn.
+    level.type !== "file" || isDrawingAsked,
+  );
   const [shown, setShown] = useState(allShown);
   const { kinds, showOpen, showPlan, planOnly } = shown;
   // The plan as the server works it out for this level's nodes; the last
@@ -181,10 +186,13 @@ export function CodeGraphView({
   const isPlanShown = showPlan || isList;
   const overlay = useMemo(
     () =>
-      data && isPlanShown && planRead?.shape === planShape && plan?.version
+      (data || isFile) &&
+      isPlanShown &&
+      planRead?.shape === planShape &&
+      plan?.version
         ? planOverlay(plan, data)
         : null,
-    [data, isPlanShown, planRead, planShape, plan],
+    [data, isFile, isPlanShown, planRead, planShape, plan],
   );
   const drawn = useMemo(
     () => (data ? draw(data, kinds, overlay) : null),
@@ -195,6 +203,15 @@ export function CodeGraphView({
   const drawIt = (isDrawn: boolean) => {
     setDrawn(isDrawn);
     graph.current?.focus({ preventScroll: true });
+  };
+  /** A drawing has a part of a large folder or file: the one that has `chosen`,
+   * where that may be another than is there. */
+  const drawWith = (
+    level: Extract<Level, { type: "folder" | "file" }>,
+    chosen: string | undefined,
+  ) => {
+    if (chosen !== undefined) setLevel({ ...level, anchor: chosen }, chosen);
+    drawIt(true);
   };
   const onPhone = usePhone();
   // A field has no box of its own: the declaration that holds it has.
@@ -647,15 +664,9 @@ export function CodeGraphView({
             }}
             onParts={open}
             onProblem={openProblem}
-            onDraw={(beyond) => {
-              // The drawing has a part of a large folder: the one it is in.
-              if (beyond !== undefined)
-                setLevel(
-                  { type: "folder", dir: level.dir, anchor: beyond },
-                  beyond,
-                );
-              drawIt(true);
-            }}
+            onDraw={(beyond) =>
+              drawWith({ type: "folder", dir: level.dir }, beyond)
+            }
             onOpenRecord={(item) => onOpenRecord?.(item)}
           />
         </OneAction>
@@ -689,7 +700,12 @@ export function CodeGraphView({
             )}
             foot={index}
             readAgain={indexLine(false)}
-            onSelect={setSelected}
+            onSelect={(id) => {
+              // The line one came for is not that of something else.
+              if (level.line && id && id !== selected)
+                setLevel({ type: "file", path: level.path }, id);
+              else setSelected(id);
+            }}
             onGo={setLevel}
             onList={(name, direction) => {
               goingInto(name.id);
@@ -700,7 +716,12 @@ export function CodeGraphView({
             onProblem={openProblem}
             onFolder={(dir) => setLevel({ type: "folder", dir })}
             onParts={open}
-            onDraw={() => drawIt(true)}
+            onDraw={() =>
+              drawWith(
+                { type: "file", path: level.path },
+                selected?.startsWith("symbol:") ? selected : undefined,
+              )
+            }
             onOpenRecord={(item) => onOpenRecord?.(item)}
           />
         </OneAction>

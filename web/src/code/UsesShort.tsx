@@ -9,6 +9,7 @@ import type { Level } from "../code-graph-draw";
 import { GraphReadError } from "../GraphReadError";
 import { follow } from "../Rail";
 import { usePanelRead } from "../usePanelRead";
+import { moreUses } from "./file-words";
 import { counted } from "./tie-words";
 
 const LISTED = 5;
@@ -51,9 +52,7 @@ export function UsesShort({
       </section>
     ) : null;
   const { uses, users, tests } = last,
-    isWhole = users + (isIn ? tests : 0) <= uses.length,
-    // Each with its line of code already.
-    isAll = isIn && isWhole && uses.every(({ count }) => count === 1);
+    more = moreUses(last, isIn);
   const row = (use: Use) => {
     // Who uses it is seen at the line where; what it uses, where that is.
     const [site] = use.sites,
@@ -94,11 +93,9 @@ export function UsesShort({
       {isIn && tests > 0 && users > 0 && (
         <p className="muted">and {counted(tests, "use")} in tests</p>
       )}
-      {!isAll && (
+      {more && (
         <button type="button" className="text-link" onClick={onAll}>
-          {isWhole
-            ? "Show the lines of code"
-            : `Show all ${users.toLocaleString("en")}`}
+          {more}
           <span className="sr-only">
             {isIn ? " that use it" : " of what it uses"}
           </span>

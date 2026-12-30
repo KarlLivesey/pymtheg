@@ -15,11 +15,13 @@ import {
   type Ref,
 } from "react";
 import { saidMarks, showSaid, type SaidLine } from "../said-marks";
+import type { Spot } from "./file-names";
 import {
   showChosen,
   showFault,
   showMarks,
   textMarks,
+  type Here,
   type Lines,
   type Shown,
 } from "./text-marks";
@@ -41,7 +43,7 @@ export default function CodeText({
   said,
   start,
   actions,
-  onLine,
+  onPress,
   onTwice,
   onStep,
   onEnter,
@@ -54,14 +56,15 @@ export default function CodeText({
   shown: Shown | null;
   chosen: Lines | null;
   /** The line one has come to: where something is used, or by the keys. */
-  at: number | null;
+  at: Here | null;
   fault: number | null;
   /** What was said of its lines. */
   said: readonly SaidLine[];
   /** The line that is in sight at first. */
   start: number | null;
   actions: Ref<CodeTextActions>;
-  onLine: (line: number) => void;
+  /** A plain press; `of` is the declaration whose words beside a line had it. */
+  onPress: (spot: Spot, of: string | undefined) => void;
   /** The press was the first of two, which mark a word. */
   onTwice: () => void;
   /** To the next declaration, or the one before. */
@@ -87,8 +90,21 @@ export default function CodeText({
     // Marked, by the mouse or a finger that was held.
     if (!(getSelection()?.isCollapsed ?? true)) return;
     if (!target.closest(".cm-line, .text-mark, .cm-lineNumbers")) return;
-    const { from } = view.lineBlockAtHeight(event.clientY - view.documentTop);
-    onLine(view.state.doc.lineAt(from).number);
+    const { from } = view.lineBlockAtHeight(event.clientY - view.documentTop),
+      line = view.state.doc.lineAt(from),
+      at = target.closest(".cm-lineNumbers")
+        ? null
+        : view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
+    onPress(
+      {
+        line: line.number,
+        text: line.text,
+        ...(at === null
+          ? {}
+          : { column: Math.min(Math.max(at - line.from, 0), line.length) }),
+      },
+      target.closest<HTMLElement>(".text-mark")?.dataset.of,
+    );
   });
   const step = useEffectEvent(onStep),
     enter = useEffectEvent(onEnter),
@@ -172,15 +188,17 @@ export default function CodeText({
     if (shown && view.current) showMarks(view.current, shown);
   }, [shown, text]);
   const from = chosen?.from,
-    to = chosen?.to;
+    to = chosen?.to,
+    line = at?.line,
+    named = at?.name;
   useEffect(() => {
     if (view.current)
       showChosen(
         view.current,
         from === undefined || to === undefined ? null : { from, to },
-        at,
+        line === undefined ? null : { line, ...(named ? { name: named } : {}) },
       );
-  }, [from, to, at, text]);
+  }, [from, to, line, named, text]);
   useEffect(() => {
     if (view.current) showFault(view.current, fault);
   }, [fault, text]);

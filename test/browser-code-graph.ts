@@ -77,6 +77,16 @@ export async function openCodeGraph() {
       'import { readValue as get } from "./sample";\n' +
         "export function renamed(readValues: number) { return get() + readValues; }\n",
     );
+    // Two in one line, of which one is used.
+    await writeFile(
+      join(root, "pair.ts"),
+      "export const first = 1, second = 2;\n",
+    );
+    await writeFile(
+      join(root, "takes.ts"),
+      'import { first } from "./pair";\n' +
+        "export function takes() { return first; }\n",
+    );
     // The first calls the third past the second.
     await writeFile(
       join(root, "rules.ts"),

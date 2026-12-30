@@ -183,10 +183,69 @@ try {
   await page.goBack();
   await expect(side.getByRole("heading", { level: 2 })).toHaveText("step0");
   await expect(line("function step0()")).toBeInViewport();
+  // One beyond the first part of a drawing is drawn as well.
+  await page.getByRole("textbox").press("End");
+  await page.keyboard.press("Control+End");
+  await line("function step120()").click({ position: { x: 40, y: 8 } });
+  await more("Draw it");
+  await expect(
+    graph.locator(".code-graph-node").filter({ hasText: "step120" }),
+  ).toBeVisible();
+  await page.goBack();
+  // A press before it is known what is declared there holds until it is, and
+  // the last one counts. Of two in a line it is the one that was pressed.
+  let letNames;
+  const namesHeld = new Promise((resolve) => (letNames = resolve));
+  await page.route(
+    "**/api/code-graph/file-names?path=pair.ts",
+    async (route) => {
+      await namesHeld;
+      await route.continue();
+    },
+  );
+  await page.evaluate(() => {
+    location.hash = "#view=code&graph=file&file=pair.ts";
+  });
+  const both = line("export const first");
+  await expect(both).toBeVisible();
+  const pressOn = async (word) => {
+    const { x, y } = await both.evaluate((line, word) => {
+      const letters = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      for (let at = letters.nextNode(); at; at = letters.nextNode()) {
+        const from = at.data.indexOf(word);
+        if (from < 0) continue;
+        const range = document.createRange();
+        range.setStart(at, from);
+        range.setEnd(at, from + word.length);
+        const box = range.getBoundingClientRect();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      }
+    }, word);
+    await page.mouse.click(x, y);
+  };
+  await pressOn("second");
+  await expect(graph.locator(".text-at")).toContainText("second");
+  await expect(side).toHaveCount(0);
+  await pressOn("first");
+  letNames();
+  const called = side.getByRole("heading", { level: 2 });
+  await expect(called).toHaveText("first");
+  await expect(both).toContainText("first: used in takes.ts");
+  await page.unroute("**/api/code-graph/file-names?path=pair.ts");
+  await page.keyboard.press("ArrowDown");
+  await expect(called).toHaveText("second");
+  await pressOn("first");
+  await expect(called).toHaveText("first");
+  await page.goBack();
+  await expect(called).toHaveText("step120");
   await page.goBack();
   await expect(page).toHaveURL(here);
   await expect(chosen).toContainText("unknownCall");
-  // Before the line one went to there is the file, and before that the folder.
+  // Before what one chose there is the line one had come for, before that the
+  // file, and then the folder. The address has the line only as long.
+  assert.doesNotMatch(page.url(), /line=/);
+  await back.click();
+  await expect(graph.locator(".text-at")).toContainText("unknownCall");
   await back.click();
   await expect(graph.locator(".text-at")).toHaveCount(0);
   await back.click();

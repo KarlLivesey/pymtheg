@@ -68,13 +68,17 @@ export function namesOfFile(
       const holder = around.at(-1)?.id ?? null;
       around.push({ id, end });
       const { isHere, ...outside } = users.get(id) ?? nobody;
+      const line = lineOf(starts, start),
+        // Without the line break it may end with.
+        endLine = lineOf(starts, Math.max(start, end - 1));
       return {
         id,
         name,
         kind,
-        line: lineOf(starts, start),
-        // Without the line break it may end with.
-        endLine: lineOf(starts, Math.max(start, end - 1)),
+        line,
+        endLine,
+        column: start - starts[line - 1]!,
+        endColumn: end - starts[endLine - 1]!,
         holder,
         ...(kind === "parameter" || (scoped && innerKinds.has(kind))
           ? { isInner: true as const }

@@ -9,6 +9,7 @@ import {
   bounds,
   counted,
   membersOf,
+  notOfKind,
   standsForFile,
   within,
 } from "./link-sql.js";
@@ -113,7 +114,7 @@ export const usersOfNames = (
       store,
       `SELECT ${symbolId("s")} AS own,f.path FROM
          (SELECT own,file,count(*) AS links FROM (${linksBetween.in})
-          WHERE own IS NOT NULL AND kind<>(SELECT id FROM word WHERE text='imports') GROUP BY 1,2) g
+          WHERE own IS NOT NULL AND ${notOfKind("imports", "kind")} GROUP BY 1,2) g
        CROSS JOIN symbol s ON s.id=g.own AND NOT ${standsForFile("s")}
        CROSS JOIN file f ON f.id=g.file ORDER BY g.own,g.links DESC,f.path`,
     ).iterate(range)) {

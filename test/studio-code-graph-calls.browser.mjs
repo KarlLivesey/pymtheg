@@ -61,19 +61,10 @@ try {
   await expect(side.getByRole("region", { name: "Used by" })).toContainText(
     "main.go, line 18",
   );
-  // The list of its users, which has more to say than the one use there is.
-  const toUsers = async (name, file) => {
-    await page.evaluate(
-      ([name, file]) => {
-        const id = new URLSearchParams(location.hash.slice(1)).get("selected");
-        location.hash = `#${new URLSearchParams({ view: "code", graph: "focus", id, name, file, direction: "in", depth: "1" })}`;
-      },
-      [name, file],
-    );
-  };
   const users = graph.getByRole("region", { name: "Who uses ComputeTotal" });
   const caller = users.getByRole("button", { name: /^main/ });
-  await toUsers("ComputeTotal", "service/pricing/total.go");
+  // The list of its users has more to say than the one use there is.
+  await more("Who uses it");
   await expect(level).toHaveText("who uses ComputeTotal");
   await expect(users).toContainText("1 call in 1 file.");
   await expect(users).toContainText("No uncertain call names it.");
@@ -318,7 +309,7 @@ try {
   await expect(side).toContainText("This file has functions on very long");
   await find("f0", /^f0bundle/);
   await expect(side).toContainText("Nothing uses it for certain.");
-  await toUsers("f0", "bundle.js");
+  await more("Who uses it");
   await expect(graph).toContainText("1 file has functions on very long");
   console.log(
     "The code graph goes from a declaration to its callers, traces calls, and follows the index and its problems.",

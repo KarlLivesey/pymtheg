@@ -6,13 +6,18 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import type { FileText, NamesOfFile } from "../../../src/shared/code-file";
+import type {
+  FileText,
+  NameInFile,
+  NamesOfFile,
+} from "../../../src/shared/code-file";
 import { FILE_ITSELF } from "../../../src/shared/code-ties";
 import { basename } from "../app-helpers";
 import type { Level } from "../code-graph-draw";
@@ -29,9 +34,20 @@ import { AboutFile, AboutName } from "./AboutInFile";
 import type { CodeTextActions } from "./CodeText";
 import { FileHead } from "./FileHead";
 import { FolderSide } from "./FolderSide";
-import { marksOf, nameAt, nextName, strongNames } from "./file-names";
+import {
+  marksOf,
+  nameAt,
+  nextName,
+  strongNames,
+  type Spot,
+} from "./file-names";
+import { PlannedHere } from "./PlannedHere";
 import "./folder-page.css";
 import "./file-page.css";
+
+/** All that is planned here, chosen as a row is. */
+const plannedHere = "@planned";
+type At = { line: number } | NameInFile;
 
 const CodeText = lazy(() => import("./CodeText"));
 
@@ -104,12 +120,13 @@ export function FilePage({
   const text = useRef<CodeTextActions>(null),
     side = useRef<HTMLElement>(null),
     main = useRef<HTMLDivElement>(null);
-  /** The line one has come to by the keys, with nothing chosen. */
-  const [at, setAt] = useState<number | null>(line ?? null);
+  /** Where one has come to with nothing chosen: a line, or by the keys what is
+   * declared there. */
+  const [at, setAt] = useState<At | null>(line ? { line } : null);
   const [came, setCame] = useState(level);
   if (came !== level) {
     setCame(level);
-    setAt(line ?? null);
+    setAt(line ? { line } : null);
   }
   /** Chosen before the last press, which may have been the first of two. */
   const before = useRef<string | null>(null);
@@ -119,6 +136,22 @@ export function FilePage({
     left.current = document.scrollingElement?.scrollTop ?? null;
     onSelect(id);
   };
+  // A press before it is known what is declared there holds until it is. The
+  // last one counts, and none that was followed by something else.
+  const held = useRef<{ spot: Spot; hash: string } | null>(null);
+  const press = (spot: Spot, of?: string) => {
+    const name = all.find(({ id }) => id === of) ?? nameAt(all, spot);
+    if (!name) return;
+    setAt(null);
+    choose(name.id);
+  };
+  const letGo = useEffectEvent(() => {
+    const now = held.current;
+    if (!now || !names) return;
+    held.current = null;
+    if (now.hash === names.hash) press(now.spot);
+  });
+  useEffect(() => letGo(), [names]);
   const lineOf = chosen?.line ?? null;
   // One comes to the line of what is chosen: from the search, from another
   // file, or back from there.
@@ -159,7 +192,7 @@ export function FilePage({
   );
   // Where what is chosen takes the place of the text, the focus goes along,
   // as it does to what one asked for; and back to the text it goes with it.
-  const isAsked = selected === FILE_ITSELF,
+  const isAsked = selected === FILE_ITSELF || selected === plannedHere,
     isOpen = selected !== null,
     isRead = !!file,
     wasOpen = useRef(isOpen);
@@ -216,45 +249,61 @@ export function FilePage({
               </>
             ),
           }
-        : isAsked
+        : selected === plannedHere
           ? {
-              name: `About ${basename(path)}`,
+              name: "Planned here",
               shows: (
-                <AboutFile
-                  path={path}
-                  round={round}
-                  saidRound={saidRound}
-                  codeChanges={codeChanges}
-                  onGo={go}
-                  onProblem={onProblem}
-                  onLine={(line) => go({ type: "file", path, line }, selected)}
-                  onOpen={openRecord}
-                />
+                <div className="file-inside">
+                  <PlannedHere
+                    overlay={overlay}
+                    selected={null}
+                    onSelect={onSelect}
+                    onOpen={onParts}
+                  />
+                </div>
               ),
             }
-          : {
-              name: `About ${chosen?.name ?? "it"}`,
-              shows: (
-                <AboutName
-                  key={selected}
-                  id={selected}
-                  file={path}
-                  name={chosen}
-                  holder={all.find(({ id }) => id === chosen?.holder)}
-                  isRead={!!names}
-                  round={round}
-                  codeChanges={codeChanges}
-                  pathStart={pathStart}
-                  onSelect={onSelect}
-                  onGo={go}
-                  onList={onList}
-                  onPathStart={onPathStart}
-                  onPath={onPath}
-                  onDraw={onDraw}
-                  onOpen={openRecord}
-                />
-              ),
-            };
+          : isAsked
+            ? {
+                name: `About ${basename(path)}`,
+                shows: (
+                  <AboutFile
+                    path={path}
+                    round={round}
+                    saidRound={saidRound}
+                    codeChanges={codeChanges}
+                    onGo={go}
+                    onProblem={onProblem}
+                    onLine={(line) =>
+                      go({ type: "file", path, line }, selected)
+                    }
+                    onOpen={openRecord}
+                  />
+                ),
+              }
+            : {
+                name: `About ${chosen?.name ?? "it"}`,
+                shows: (
+                  <AboutName
+                    key={selected}
+                    id={selected}
+                    file={path}
+                    name={chosen}
+                    holder={all.find(({ id }) => id === chosen?.holder)}
+                    isRead={!!names}
+                    round={round}
+                    codeChanges={codeChanges}
+                    pathStart={pathStart}
+                    onSelect={onSelect}
+                    onGo={go}
+                    onList={onList}
+                    onPathStart={onPathStart}
+                    onPath={onPath}
+                    onDraw={onDraw}
+                    onOpen={openRecord}
+                  />
+                ),
+              };
   return (
     <div
       className="folder-page file-page"
@@ -269,6 +318,7 @@ export function FilePage({
           readAgain={readAgain}
           onItself={() => choose(FILE_ITSELF)}
           onPlanned={choose}
+          onAllPlanned={() => choose(plannedHere)}
           onDraw={onDraw}
         />
         {failure}
@@ -302,32 +352,32 @@ export function FilePage({
             said={said}
             start={line ?? lineOf ?? file.fault?.line ?? null}
             actions={text}
-            onLine={(pressed) => {
+            onPress={(spot, of) => {
               before.current = selected;
-              const name = nameAt(all, pressed);
-              if (!name) return;
-              setAt(null);
-              choose(name.id);
+              if (names) press(spot, of);
+              else {
+                setAt({ line: spot.line });
+                held.current = { spot, hash: file.hash };
+              }
             }}
-            onTwice={() => onSelect(before.current)}
+            onTwice={() => {
+              held.current = null;
+              onSelect(before.current);
+            }}
             onStep={(by) => {
-              const next = nextName(
-                all,
-                chosen ? { id: chosen.id } : { line: at ?? 0 },
-                by,
-              );
+              const next = nextName(all, chosen ?? at ?? { line: 0 }, by);
               if (!next) return;
+              held.current = null;
               if (chosen) onSelect(next.id);
-              else setAt(next.line);
+              else setAt(next);
               text.current?.show(next.line);
             }}
             onEnter={() => {
-              const name = at === null ? undefined : nameAt(all, at);
-              if (name) choose(name.id);
+              if (at) press(at, "id" in at ? at.id : undefined);
             }}
             onLeave={() => {
               if (selected === null) return false;
-              setAt(lineOf);
+              setAt(chosen ?? null);
               onSelect(null);
               return true;
             }}
@@ -341,7 +391,7 @@ export function FilePage({
           />
         </Suspense>
         <p className="sr-only" role="status">
-          {!chosen && at !== null ? (nameAt(all, at)?.name ?? "") : ""}
+          {!chosen && at && "name" in at ? at.name : ""}
         </p>
         {file.now === "same" && <div className="folder-foot">{foot}</div>}
       </div>
@@ -351,7 +401,7 @@ export function FilePage({
           name={inSide.name}
           back={basename(path)}
           onClose={() => {
-            setAt(lineOf);
+            setAt(chosen ?? null);
             onSelect(null);
           }}
         >

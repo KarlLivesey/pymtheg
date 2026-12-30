@@ -5,6 +5,7 @@ import type {
   NameInFile,
   NamesOfFile,
 } from "../../../src/shared/code-file";
+import type { Uses } from "../../../src/graph/uses";
 import { basename } from "../app-helpers";
 import { counted } from "./tie-words";
 
@@ -55,6 +56,19 @@ export function usedInWords({ users, isUsedHere, holder }: NameInFile): string {
     return `used in ${basename(users.first)}${users.files > 1 ? ` and ${(users.files - 1).toLocaleString("en")} more` : ""}`;
   if (users?.tests) return `used in ${counted(users.tests, "test file")}`;
   return isUsedHere && !holder ? "used in this file" : "";
+}
+
+/** What leads from the few uses that are shown to the list of all, in words;
+ * null where there is no more to see. The list has those in tests by themselves,
+ * where there are others. */
+export function moreUses(
+  { uses, users, tests }: Uses,
+  isIn: boolean,
+): string | null {
+  const total = isIn ? users || tests : users;
+  if (total > uses.length) return `Show all ${total.toLocaleString("en")}`;
+  const isAllSeen = isIn && uses.every(({ count }) => count === 1);
+  return isAllSeen ? null : "Show the lines of code";
 }
 
 /** `Method, lines 16 to 22`. */

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The declarations of a file, for whoever stands at a line of it.
 import type { NameInFile } from "../../../src/shared/code-file";
-import type { FolderRecords } from "../../../src/shared/code-folder";
 import type { PlanSlate } from "../../../src/shared/plan-list";
 import { drifted, shownItemState, type ShownState } from "../ui/state";
 import { usedInWords } from "./file-words";
@@ -21,24 +20,63 @@ const members = new Set([
 const isMember = ({ kind, isInner, holder }: NameInFile) =>
   !!isInner || (holder !== null && members.has(kind));
 
-/** What is declared around a line, the innermost. */
+/** Where in a line one is, with the words of the line; without a column the
+ * line as a whole is meant. */
+export interface Spot {
+  line: number;
+  column?: number;
+  text?: string;
+}
+/** Which of the names is meant there. In a line where several are declared it is
+ * the one whose name or words one is at, or the nearest; in any other line the
+ * innermost that has it. */
 export function nameAt(
   names: readonly NameInFile[],
-  line: number,
+  { line, column, text = "" }: Spot,
 ): NameInFile | undefined {
   // They come by their place, the outer first.
-  return names.findLast(
-    (one) => !one.isInner && one.line <= line && one.endLine >= line,
+  const there = names.filter(
+      (one) => !one.isInner && one.line <= line && one.endLine >= line,
+    ),
+    begun = there.filter((one) => one.line === line);
+  if (column === undefined) return begun[0] ?? there.at(-1);
+  const isNamed = ({ name }: NameInFile) =>
+    placesOf(text, name).some(
+      (at) => at <= column && column <= at + name.length,
+    );
+  const around = there.findLast(
+    (one) =>
+      (one.line < line || one.column <= column) &&
+      (one.endLine > line || one.endColumn >= column),
+  );
+  const away = ({ column: at }: NameInFile) => Math.abs(at - column);
+  return (
+    begun.findLast(isNamed) ??
+    (around && (around.line === line || around.endLine === line)
+      ? around
+      : (begun.toSorted((a, b) => away(a) - away(b))[0] ?? around))
   );
 }
+/** Where in a text a name stands by itself. */
+export function placesOf(text: string, name: string): number[] {
+  const found: number[] = [];
+  const isLetter = (one: string | undefined) =>
+    !!one && /[\p{L}\p{N}_$]/u.test(one);
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1))
+    if (!isLetter(text[at - 1]) && !isLetter(text[at + name.length]))
+      found.push(at);
+  return found;
+}
 
-/** The next declaration after a line, or the last before it. */
+/** The declaration after this one, or after a line; or the one before. */
 export function nextName(
   names: readonly NameInFile[],
   from: { id: string } | { line: number },
   by: 1 | -1,
 ): NameInFile | undefined {
-  const all = names.filter((one) => !isMember(one));
+  const all = names.filter((one) => !isMember(one)),
+    at = "id" in from ? all.findIndex(({ id }) => id === from.id) : -1;
+  if (at >= 0) return all[at + by];
   const line =
     "line" in from
       ? from.line
@@ -59,41 +97,37 @@ const stateOf = ({ state, kind, drift }: PlanSlate): ShownState => {
 /** The mark of a state by one name. */
 const markOf = ({ mark, tone }: ShownState) => `${mark} ${tone}`.trim();
 
-/** One mark for each line, and the states these are drawn in. */
+/** One mark for each line, and the states these are drawn in. Where several
+ * are declared in a line, it is of the first there is something to say of, with
+ * its name. */
 export function marksOf(names: readonly NameInFile[]): {
   marks: LineMark[];
   states: Map<string, ShownState>;
 } {
-  const states = new Map<string, ShownState>();
-  const lines = new Map<
-    number,
-    { slates: PlanSlate[]; total: number; used: string }
-  >();
-  const add = (records: FolderRecords | undefined, one: NameInFile) => {
-    const used = isMember(one) ? "" : usedInWords(one);
-    if (!records && !used) return;
-    const here = lines.get(one.line) ?? { slates: [], total: 0, used: "" };
-    lines.set(one.line, here);
-    here.slates.push(...(records?.slates ?? []));
-    here.total += records?.total ?? 0;
-    here.used ||= used;
-  };
-  for (const one of names) add(one.records, one);
-  const marks = [...lines].map(([line, { slates, total, used }]): LineMark => {
-    const [first] = slates;
-    if (!first) return { line, used };
-    const state = stateOf(first),
-      slate = markOf(state);
-    states.set(slate, state);
-    return {
-      line,
+  const states = new Map<string, ShownState>(),
+    marks = new Map<number, LineMark>(),
+    inLine = new Map<number, number>();
+  for (const one of names)
+    if (!isMember(one)) inLine.set(one.line, (inLine.get(one.line) ?? 0) + 1);
+  for (const one of names) {
+    const used = isMember(one) ? "" : usedInWords(one),
+      { slates = [], total = 0 } = one.records ?? {},
+      [first] = slates;
+    if (marks.has(one.line) || (!total && !used)) continue;
+    const state = first && stateOf(first),
+      slate = state && markOf(state);
+    if (state && slate) states.set(slate, state);
+    marks.set(one.line, {
+      line: one.line,
+      id: one.id,
       used,
-      slate,
-      title: first.title,
-      ...(total > 1
+      ...((inLine.get(one.line) ?? 0) > 1 ? { name: one.name } : {}),
+      ...(slate ? { slate } : {}),
+      ...(first ? { title: first.title } : {}),
+      ...(first && total > 1
         ? { more: `and ${(total - 1).toLocaleString("en")} more` }
         : {}),
-    };
-  });
-  return { marks, states };
+    });
+  }
+  return { marks: [...marks.values()], states };
 }

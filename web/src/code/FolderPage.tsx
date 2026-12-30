@@ -245,7 +245,7 @@ export function FolderPage({
           page={page}
           entries={entries}
           selected={selected}
-          goes={goingWith(linked?.edges ?? [], chosen?.id ?? null).how}
+          goes={goingWith(linked?.edges ?? [], chosen?.id ?? null)}
           isYours={isYours}
           list={list}
           keys={keys}

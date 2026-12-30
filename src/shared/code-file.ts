@@ -30,6 +30,9 @@ export interface NameInFile {
   kind: string;
   line: number;
   endLine: number;
+  /** Where in these lines it begins and ends, from 0. */
+  column: number;
+  endColumn: number;
   /** The innermost declaration around it. */
   holder: string | null;
   /** A parameter or a local value: its line is the line of its holder. */

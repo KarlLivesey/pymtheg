@@ -38,6 +38,7 @@ export function planRequest(
   data: LevelData | null,
 ): PlanLevelRequest | null {
   if (level.type === "plan") return { type: "plan", item: level.item };
+  if (level.type === "file") return { type: "file", path: level.path };
   if (!data) return null;
   if (level.type === "folder" && "nodes" in data && !("focus" in data))
     return {
@@ -46,7 +47,6 @@ export function planRequest(
       nodes: data.nodes.map((n) => n.id),
       ...(data.dir === level.dir ? {} : { from: level.dir }),
     };
-  if (level.type === "file") return { type: "file", path: level.path };
   if ("focus" in data)
     return {
       type: "declarations",

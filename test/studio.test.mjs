@@ -1498,6 +1498,20 @@ test("the code graph shows a folder's children with their links counted, a file'
     assert.equal(refused, 409);
     assert.match(why.error, /^R3 changed its place in the plan since; nothing/);
     assert.equal((await undo(null))[0], 409);
+    // Who uses something is known where no file imports anything as well.
+    for (const [path, text] of [
+      ["go.mod", "module example.com/small\n\ngo 1.22\n"],
+      ["a.go", "package small\n\nfunc A() int { return 4 }\n"],
+      ["b.go", "package small\n\nfunc B() int { return A() }\n"],
+    ])
+      await writeFile(join(fresh, path), text);
+    await executeGraph({ command: "index", root: fresh });
+    const { names: inA } = await get("file-names?path=a.go");
+    assert.deepEqual(inA.find(({ name }) => name === "A").users, {
+      first: "b.go",
+      files: 1,
+      tests: 0,
+    });
     await move("a");
     assert.equal((await undo(added.entry))[0], 200);
     // A page that asks while Studio closes begins no reader that nobody ends.

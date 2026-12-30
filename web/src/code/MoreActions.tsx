@@ -10,6 +10,7 @@ export function MoreActions({
   line,
   start,
   onStart,
+  onUsers,
   onDraw,
 }: {
   target: FocusTarget;
@@ -17,6 +18,8 @@ export function MoreActions({
   /** Where the call path begins that one looks for. */
   start: FocusTarget | null;
   onStart: (node: FocusTarget) => void;
+  /** To the list of all who use it. */
+  onUsers?: () => void;
   /** To a drawing of it with what goes with it. */
   onDraw?: () => void;
 }) {
@@ -49,6 +52,7 @@ export function MoreActions({
           ...(line === null
             ? []
             : [copy("location", `${target.file}:${line}`)]),
+          ...(onUsers ? [{ label: "Who uses it", onSelect: onUsers }] : []),
           ...(onDraw ? [{ label: "Draw it", onSelect: onDraw }] : []),
           {
             label: start ? "Start here instead" : "Start a call path here",

@@ -23,6 +23,7 @@ export function FileHead({
   readAgain,
   onItself,
   onPlanned,
+  onAllPlanned,
   onDraw,
 }: {
   file: FileText;
@@ -35,6 +36,8 @@ export function FileHead({
   /** To who uses the file and what it uses, or to why it was not read. */
   onItself: () => void;
   onPlanned: (id: string) => void;
+  /** To all that is planned here. */
+  onAllPlanned: () => void;
   onDraw: () => void;
 }) {
   const isPhone = usePhone();
@@ -94,7 +97,15 @@ export function FileHead({
                 </button>
               </StateMark>
             ))}
-            {more > 0 && <span>and {more.toLocaleString("en")} more</span>}
+            {more > 0 && (
+              <button
+                type="button"
+                className="text-link"
+                onClick={onAllPlanned}
+              >
+                and {more.toLocaleString("en")} more
+              </button>
+            )}
           </p>
         )}
       </div>

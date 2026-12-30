@@ -4,6 +4,7 @@
 // who uses it. The words begin where the line ends and never make the text
 // wider; where there is no room for them the mark stands alone, and on a phone
 // they have a line of their own above it.
+import { placesOf } from "./file-names";
 import {
   StateEffect,
   StateField,
@@ -23,6 +24,9 @@ import {
 
 export interface LineMark {
   line: number;
+  /** The declaration it is of, and its name where the line has several. */
+  id: string;
+  name?: string;
   /** The mark of its record, by the name `slate` knows it by. */
   slate?: string;
   title?: string;
@@ -40,13 +44,18 @@ export interface Shown {
   /** Draws a mark. */
   slate: (name: string) => Node | null;
 }
+/** The line one has come to, and what is declared in it. */
+export interface Here {
+  line: number;
+  name?: string;
+}
 export interface Lines {
   from: number;
   to: number;
 }
 
 const setShown = StateEffect.define<Shown>(),
-  setChosen = StateEffect.define<{ chosen: Lines | null; at: number | null }>(),
+  setChosen = StateEffect.define<{ chosen: Lines | null; at: Here | null }>(),
   setFault = StateEffect.define<number | null>();
 
 class Beside extends WidgetType {
@@ -62,6 +71,8 @@ class Beside extends WidgetType {
     return (
       other.isAbove === isAbove &&
       other.mark.slate === mark.slate &&
+      other.mark.id === mark.id &&
+      other.mark.name === mark.name &&
       other.mark.title === mark.title &&
       other.mark.more === mark.more &&
       other.mark.used === mark.used
@@ -74,12 +85,14 @@ class Beside extends WidgetType {
     return false;
   }
   override toDOM() {
-    const { slate, title, more, used } = this.mark;
+    const { id, name, slate, title, more, used } = this.mark;
     const all = document.createElement(this.isAbove ? "div" : "span");
     all.className = "text-mark";
+    all.dataset.of = id;
     const sign = slate && this.slate(slate);
     if (sign) all.append(sign);
-    for (const [name, words] of [
+    for (const [kind, words] of [
+      ["name", name && `${name}:`],
       ["title", title],
       ["more", more],
       ["used", used],
@@ -88,7 +101,7 @@ class Beside extends WidgetType {
       // Between two words for who hears them.
       all.append(" ");
       const one = all.appendChild(document.createElement("span"));
-      one.className = `text-mark-${name}`;
+      one.className = `text-mark-${kind}`;
       one.textContent = words;
     }
     all.title = [[title, more].filter(Boolean).join(" "), used]
@@ -105,19 +118,12 @@ function whereNamed(
 ): { line: number; from: number } | null {
   const last = Math.min(endLine, line + 8, doc.lines);
   for (let at = line; at <= last; at++) {
-    const { text, from } = doc.line(at);
-    for (
-      let found = text.indexOf(name);
-      found >= 0;
-      found = text.indexOf(name, found + 1)
-    )
-      if (!isLetter(text[found - 1]) && !isLetter(text[found + name.length]))
-        return { line: at, from: from + found };
+    const { text, from } = doc.line(at),
+      [found] = placesOf(text, name);
+    if (found !== undefined) return { line: at, from: from + found };
   }
   return null;
 }
-const isLetter = (one: string | undefined) =>
-  !!one && /[\p{L}\p{N}_$]/u.test(one);
 
 const strong = Decoration.mark({ class: "text-name" });
 function decorated(
@@ -165,6 +171,17 @@ const lineOf = (state: EditorState, line: number, name: string) =>
   line >= 1 && line <= state.doc.lines
     ? [Decoration.line({ class: name }).range(state.doc.line(line).from)]
     : [];
+
+const here = Decoration.mark({ class: "text-here" });
+function hereOf(state: EditorState, { line, name }: Here) {
+  const all: Range<Decoration>[] = lineOf(state, line, "text-at");
+  const at =
+    name && all.length
+      ? whereNamed(state.doc, { name, line, endLine: line })
+      : null;
+  if (name && at) all.push(here.range(at.from, at.from + name.length));
+  return all;
+}
 
 /** The words end at the edge of the window, or are left out. */
 const least = 120;
@@ -219,7 +236,7 @@ export const textMarks: Extension = [
               (_, i) => lineOf(state, chosen.from + i, "text-chosen"),
             ).flat()
           : []),
-        ...(at === null ? [] : lineOf(state, at, "text-at")),
+        ...(at === null ? [] : hereOf(state, at)),
       ],
       true,
     ),
@@ -240,7 +257,7 @@ export const showMarks = (view: EditorView, shown: Shown) =>
 export const showChosen = (
   view: EditorView,
   chosen: Lines | null,
-  at: number | null,
+  at: Here | null,
 ) => view.dispatch({ effects: setChosen.of({ chosen, at }) });
 export const showFault = (view: EditorView, line: number | null) =>
   view.dispatch({ effects: setFault.of(line) });
