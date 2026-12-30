@@ -90,9 +90,10 @@ export function EditorSetting({
         its path and <code>{"{line}"}</code> for the line.
       </small>
       <small onMouseDown={staysInField}>
-        Put in that of{" "}
-        {known.map(([name, its]) => (
+        Fill in the address for{" "}
+        {known.map(([name, its], i) => (
           <Fragment key={name}>
+            {i === known.length - 1 && "or "}
             <span className="settings-known">
               <button
                 type="button"
@@ -104,11 +105,11 @@ export function EditorSetting({
               >
                 {name}
               </button>
-              ,
+              {i < known.length - 2 ? "," : i === known.length - 1 && "."}
             </span>{" "}
           </Fragment>
         ))}
-        or any other that your editor has.
+        Any other works too.
       </small>
       {root && file && address && !editorTrouble(address) && (
         <a
