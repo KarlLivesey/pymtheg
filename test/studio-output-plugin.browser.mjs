@@ -9,7 +9,6 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { loadOutputRegistry } from "../dist/contracts/registry.js";
-import * as studio from "../dist/studio/service.js";
 import { openView } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-output-plugin-ui-"));
@@ -50,8 +49,14 @@ try {
   await expect(page.locator(".scaffold-preview")).toContainText(
     "Implementation intentionally left empty",
   );
-  const project = await studio.project(app.service);
-  assert.ok(project.agentConnection.args.includes("--plugin"));
+  // Only the entry by hand starts an agent's server with the plugin.
+  const { agents } = await (
+    await fetch(new URL("/api/agents", app.url), {
+      headers: { authorization: `Bearer ${app.token}` },
+    })
+  ).json();
+  for (const { command, entry } of agents)
+    assert.deepEqual([command, entry.includes("--plugin")], [null, true]);
   await page.screenshot({
     path: browserEvidence(
       "product-audit/post-eighth/studio-registered-plugin.png",

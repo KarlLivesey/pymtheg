@@ -44,6 +44,8 @@ import {
 } from "../architecture/plan-compared.js";
 import type { PlanCompared } from "../shared/plan-compared.js";
 import type { RecordInVersion } from "../shared/plan-list.js";
+import type { FoundOutside } from "../shared/search-found.js";
+import { recordsOutside } from "./outside-version.js";
 import type { MapTies, PlanMap } from "../shared/plan-map.js";
 import {
   planOfFile,
@@ -92,6 +94,7 @@ export interface PlanAnswers {
     | ({ remarks: Remarks } & Pick<OthersHave, "unread" | "rests">)
     | undefined;
   map: PlanMap;
+  outside: FoundOutside;
   ties: MapTies;
   /** None without records. */
   folder: PlanOfFolder | null;
@@ -114,6 +117,8 @@ export type PlanAsk =
   | { what: "elsewhere"; others?: readonly OtherCheckout[] }
   /** All records by what they belong to, and what goes with one of them. */
   | { what: "map" }
+  /** Those that a version does not have yet. */
+  | { what: "outside"; version: string }
   | { what: "ties"; id: string }
   /** The records with code in a folder. */
   | { what: "folder"; ask: FolderAsk }
@@ -214,6 +219,8 @@ export function answerPlan(
         return undefined;
       }
       if (asked.what === "list") return planList(source, asked.ask, signal);
+      if (asked.what === "outside")
+        return recordsOutside(architecture, standing, asked.version);
       if (asked.what === "recordsAt") {
         if (!storeActiveRevisionId(standing.store))
           return { total: 0, offset: 0, items: [] };

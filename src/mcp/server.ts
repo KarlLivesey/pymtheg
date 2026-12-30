@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { knowAgent } from "./saved-by.js";
+import { agentWorksHere } from "../project/agents-here.js";
+import { agentNameOf, knowAgent } from "./saved-by.js";
 import { reportGuide, reportGuideMark } from "./report-words.js";
 import { registerGraphTools } from "./graph.js";
 import {
@@ -215,6 +216,13 @@ export async function runAgentStdio(
       startSync();
       watchDesign();
     }));
+  // Studio says that it is connected. Who greets is known with the greeting,
+  // or where a program has none with its first call.
+  let leave: (() => void) | undefined;
+  const isHere = () => {
+    const name = agentNameOf(workspace);
+    if (name && !closing) leave ??= agentWorksHere(workspace.root, name);
+  };
   let resolveClosed: () => void = () => {};
   const closed = new Promise<void>((resolve) => {
     resolveClosed = resolve;
@@ -226,10 +234,12 @@ export async function runAgentStdio(
   const handle = serveStdio(
     () => {
       const server = createAgentServer(workspace, () =>
-        open(Promise.resolve(".")),
+        open(Promise.resolve(".")).then(isHere),
       );
-      if (root === undefined)
-        server.server.oninitialized = () => void open(clientRoot(server));
+      server.server.oninitialized = () =>
+        void open(
+          root === undefined ? clientRoot(server) : Promise.resolve(root),
+        ).then(isHere, () => {});
       return server;
     },
     {
@@ -238,6 +248,8 @@ export async function runAgentStdio(
     },
   );
   const close = () => {
+    leave?.();
+    leave = undefined;
     closing ??= (async () => {
       const opened = await opening?.then(
         () => true,

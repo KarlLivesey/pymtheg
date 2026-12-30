@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -35,7 +36,8 @@ import {
 } from "./coalescedRead";
 import { CodeIndexNotice } from "./ReindexCode";
 import { shownRecordId } from "./display";
-import { RecordPicker, type PickedRecord } from "./RecordPicker";
+import { useOutsideVersion } from "./plan/useOutsideVersion";
+import { RecordField } from "./search/RecordField";
 import { SaveButton } from "./SaveButton";
 import { Button } from "./ui/Button";
 import { versionName } from "../../src/shared/project-sentence";
@@ -148,7 +150,9 @@ export function PlanVersionsPanel({
   const isAskedFor = goTo?.at === "form" && goTo.count !== leftForm;
   const isFormOpen = isFinishing || isAskedFor || !!(nextId || nextTitle);
   const [marking, setMarking] = useState<ScopeDraft | null>(null);
-  const [adding, setAdding] = useState<PickedRecord | null>(null);
+  const [adding, setAdding] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const [addGroup, setAddGroup] = useState("");
   // Looking at a record or an older version keeps the open version's
   // drafts. A new open version must not inherit them.
@@ -180,7 +184,7 @@ export function PlanVersionsPanel({
 
   // Completed reads of the versions: the code-index notice reads with each.
   const [reads, setReads] = useState(0);
-  // This panel's own saves (and refused stale ones): the record picker starts
+  // This panel's own saves (and refused stale ones): the search starts
   // again with each, so a change made elsewhere keeps what is typed in it.
   const [saves, setSaves] = useState(0);
   // On return, wait for a fresh status before showing actions or starting
@@ -375,6 +379,12 @@ export function PlanVersionsPanel({
   const canStart = status && !status.versions.some((x) => x.status === "open");
   const open = v?.status === "open";
   const isAway = !!useContext(StudioAway);
+  const groupList = useId();
+  const outside = useOutsideVersion(open && isAdding ? v.id : "", reads);
+  // All of the form is in sight, with what comes into it.
+  useEffect(() => {
+    if (isAdding) addForm.current?.scrollIntoView({ block: "nearest" });
+  }, [isAdding, adding, outside.isRead]);
   const isNone = !!status && !status.versions.length;
   const filtering = status?.toBuildOnly !== toBuildOnly;
   const stale = status?.graph?.staleFiles ?? [];
@@ -677,45 +687,53 @@ export function PlanVersionsPanel({
                   );
                 }}
               >
-                <RecordPicker
-                  key={`${v.id}:${saves}`}
-                  label="Add a record"
-                  scope="plan"
-                  notInVersion={v.id}
-                  placeholder="Search the plan's records not in this version"
-                  onPick={setAdding}
-                />
                 {adding ? (
-                  <p>
-                    Adding {shownRecordId(adding.id)} {adding.name} (
-                    {adding.kind})
-                  </p>
-                ) : null}
-                <label>
-                  Group{" "}
-                  <input
-                    value={addGroup}
-                    maxLength={120}
-                    onChange={(e) => setAddGroup(e.target.value)}
+                  <>
+                    <p>
+                      {shownRecordId(adding.id)} <strong>{adding.name}</strong>
+                    </p>
+                    <label>
+                      Group (optional){" "}
+                      <input
+                        list={groupList}
+                        value={addGroup}
+                        maxLength={120}
+                        onChange={(e) => setAddGroup(e.target.value)}
+                      />
+                    </label>
+                    <datalist id={groupList}>
+                      {roof?.groups.map(
+                        ([name]) => name && <option key={name} value={name} />,
+                      )}
+                    </datalist>
+                    <div className="version-form-end">
+                      <Button onClick={() => setAdding(null)}>
+                        Choose another
+                      </Button>
+                      <SaveButton look="primary" type="submit" disabled={busy}>
+                        Add to {v.id}
+                      </SaveButton>
+                    </div>
+                  </>
+                ) : (
+                  <RecordField
+                    label="Add a record"
+                    likely={outside.likely}
+                    hint={outside.hint}
+                    without={[]}
+                    notInVersion={v.id}
+                    round={String(reads)}
+                    onPick={(id, name) => {
+                      setAdding({ id, name });
+                      focusOn(() => addForm.current?.querySelector("input"));
+                    }}
+                    onLeave={() => {
+                      setIsAdding(false);
+                      setAddGroup("");
+                      focusOn(() => addButton.current);
+                    }}
                   />
-                </label>{" "}
-                <Button
-                  onClick={() => {
-                    setIsAdding(false);
-                    setAdding(null);
-                    setAddGroup("");
-                    focusOn(() => addButton.current);
-                  }}
-                >
-                  Close
-                </Button>
-                <SaveButton
-                  look="primary"
-                  type="submit"
-                  disabled={busy || !adding}
-                >
-                  Add to {v.id}
-                </SaveButton>
+                )}
               </form>
             ) : null}
             {filtering && !readError && <p role="status">Reading records…</p>}

@@ -4,14 +4,12 @@
 // StudioService extends it with source contracts and architecture and
 // implementation records; this layer never depends on those.
 import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { storagePath } from "../storage/local.js";
 import { checkoutTrust, readWorkspace } from "../project/workspace.js";
 import { loadConfig } from "../project/config.js";
 import {
   emitOutput,
   emptyOutputRegistry,
-  outputRegistryLaunchArguments,
   outputRegistryTargets,
   type OutputRegistry,
 } from "../contracts/registry.js";
@@ -591,15 +589,6 @@ export async function project(service: StudioWorkspace): Promise<ProjectView> {
     root: service.root,
     outputTargets: outputRegistryTargets(service.outputRegistry),
     architectureAvailable: existsSync(storagePath(service.root, "planning")),
-    agentConnection: {
-      command: process.execPath,
-      args: [
-        fileURLToPath(new URL("../cli/main.js", import.meta.url)),
-        "mcp",
-        service.root,
-        ...outputRegistryLaunchArguments(service.outputRegistry),
-      ],
-    },
     files: inventory.files,
     filesSeen: inventory.filesSeen,
     runs: service.runs,

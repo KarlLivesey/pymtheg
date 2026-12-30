@@ -562,14 +562,45 @@ try {
   const add = panel.getByRole("form", { name: "Add records to this version" });
   await panel.getByRole("button", { name: "Add records" }).click();
   // A searched page from the server: R2, already in v2, is not offered.
-  await add.getByLabel("Add a record").fill("R");
-  await expect(add.getByText("1 match", { exact: true })).toBeVisible();
-  await add.getByRole("button", { name: "R1 Start (requirement)" }).click();
+  const toAdd = add.getByRole("combobox", { name: "Add a record" });
+  await expect(toAdd).toBeFocused();
+  // Dropped, it is none of those one would add; its name finds it.
+  await expect(add).toContainText("What is not in v2 is done or was dropped.");
+  await toAdd.fill("Total");
+  await expect(add).toContainText("No record outside v2 is called “Total”.");
+  await toAdd.fill("R");
+  await expect(add.getByRole("option")).toHaveText([/R1.*Start.*requirement/]);
+  // Chosen, it is not added yet: another can be, and its group is said first.
+  await toAdd.press("Enter");
+  await expect(add).toContainText("R1 Start");
+  await add.getByRole("button", { name: "Choose another" }).click();
+  await expect(toAdd).toBeFocused();
+  await toAdd.fill("start");
+  await expect(add.getByRole("option", { selected: true })).toHaveText(/Start/);
+  await toAdd.press("Enter");
+  await expect(add.getByLabel("Group")).toBeFocused();
   await add.getByLabel("Group").fill("core");
   await add.getByLabel("Group").press("Enter");
   await expect(items.getByRole("row", { name: /R1 Start core/ })).toContainText(
     "planned",
   );
+  // The next one is looked for at once.
+  await expect(toAdd).toBeFocused();
+  await expect(add).toContainText("All of the plan is in v2.");
+  await createRequirement({ ...options, id: "R9", title: "Receipt" });
+  await expect(
+    add.getByRole("group", { name: "Not in v2 yet" }).getByRole("option"),
+  ).toHaveText([/R9.*Receipt/]);
+  await toAdd.press("ArrowDown");
+  await toAdd.press("Enter");
+  await expect(add.getByRole("button", { name: "Add to v2" })).toBeInViewport({
+    ratio: 1,
+  });
+  await add.getByRole("button", { name: "Choose another" }).click();
+  await toAdd.press("Escape");
+  await expect(
+    panel.getByRole("button", { name: "Add records" }),
+  ).toBeFocused();
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 2 to build",
   );

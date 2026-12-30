@@ -29,6 +29,7 @@ import {
 } from "../architecture/store.js";
 import type { ArchitectureView } from "../architecture/view.js";
 import type { ArchitectureAccess } from "../architecture/access.js";
+import { outsideOf, type Outside } from "./outside-version.js";
 import { recordPickerPage, repeatsRecordIds } from "./service-record-picker.js";
 import { revisionView } from "./service-revision-index.js";
 import { capture, type SourceCatalogues } from "./service-source-catalogue.js";
@@ -105,6 +106,7 @@ function rankRows(
   store: ArchitectureStore,
   forms: readonly (readonly string[])[],
   read: "written" | "plain" | "plain names",
+  outside: Outside | undefined,
 ) {
   const plain = read !== "written",
     says = read === "plain names" ? "title" : "search_pre";
@@ -125,16 +127,17 @@ function rankRows(
         WHEN ${each((w) => `instr(lid || ' ' || name, ${w})`)} THEN ${matchRanks.name}
         ELSE ${matchRanks.text} END AS rank
      FROM (SELECT *, ${read === "plain names" ? "says" : plain ? "pym_plain(title)" : "substr(says, 1, length(title))"} AS name
-        FROM (SELECT rowid AS at, document, position, title,
+        FROM (SELECT rowid AS at, document, position, id, title,
           ${plain ? `pym_plain(${says})` : says} AS says,
           ${plain ? "CASE WHEN length(id) = octet_length(id) THEN lower(id) ELSE pym_plain(id) END" : "lower(id)"} AS lid
           FROM plan_records WHERE rowid > :after AND rowid <= :to AND kind <> 'owner'
           ${plain ? `AND (length(${says}) <> octet_length(${says}) OR length(id) <> octet_length(id))` : ""}
-          LIMIT -1)
-        WHERE ${each((w) => `instr(says, ${w}) OR instr(lid, ${w})`)} LIMIT -1)
+          LIMIT -1) AS found
+        WHERE ${each((w) => `instr(says, ${w}) OR instr(lid, ${w})`)}
+          ${outside ? `AND ${outside.has("found")}` : ""} LIMIT -1)
      ORDER BY rank, length, at LIMIT :limit`,
   );
-  const values: Record<string, string> = {};
+  const values: Record<string, string> = { ...outside?.values };
   forms.forEach((words, form) => {
     values[`typed_${form}`] = words.join(" ");
     words.forEach((word, i) => (values[`w${i}_${form}`] = word));
@@ -191,15 +194,32 @@ function addNames(
       tickets.push({ name: ticket.toLowerCase(), ticket, row });
   }
 }
+/** Every record with such a name that is `query`, or a ticket that begins so. */
+const leadingTo = ({ ids, tickets }: OtherNames, query: string) => {
+  const typed = query.trim().toLowerCase();
+  return [
+    ...new Set([
+      ...(ids.get(typed) ?? []),
+      ...tickets.flatMap(({ name, row }) =>
+        name.startsWith(typed) ? row : [],
+      ),
+    ]),
+  ];
+};
 /** The records that `query` leads to by such a name: the whole of one, or the
  * beginning of a ticket, which comes after the names it is in. */
-function namedBy({ ids, tickets }: OtherNames, query: string): RankedRow[] {
+function namedBy(
+  { ids, tickets }: OtherNames,
+  query: string,
+  /** Whether it is one of those that are looked for at all. */
+  isAsked: (row: RankedRow) => boolean,
+): RankedRow[] {
   const typed = query.trim().toLowerCase();
-  const found = [...(ids.get(typed) ?? [])];
+  const found = (ids.get(typed) ?? []).filter(isAsked);
   let begun: RankedRow[] = [],
     last: RankedRow | undefined;
   for (const { name, ticket, row } of tickets) {
-    if (!name.startsWith(typed)) continue;
+    if (!name.startsWith(typed) || !isAsked(row)) continue;
     if (name === typed) found.push({ ...row, rank: matchRanks.exact, ticket });
     // A record's tickets follow each other: it takes one place, by the first
     // that begins so.
@@ -242,6 +262,7 @@ async function searchRows(
   { view, store }: { view: ArchitectureView; store: ArchitectureStore },
   query: string,
   signal: AbortSignal,
+  notInVersion: string | undefined,
 ): Promise<Found<FoundRecord> | undefined> {
   const { db } = store;
   const words = searchWords(query);
@@ -251,7 +272,8 @@ async function searchRows(
       fresh && storeActiveRevisionId(store) === view.id ? read() : undefined,
     );
   const last = current(() =>
-    repeatsRecordIds(db, view)
+    // Of an ID that is there twice only the one that counts is outside.
+    notInVersion === undefined && repeatsRecordIds(db, view)
       ? undefined
       : Number(db.prepare("SELECT max(rowid) AS n FROM plan_records").get()!.n),
   );
@@ -270,7 +292,35 @@ async function searchRows(
     }
     otherNames.set(access, names);
   }
-  let best = keepBest(namedBy(names, query), []);
+  const outside =
+    notInVersion === undefined
+      ? undefined
+      : current(() => outsideOf(store, view, notInVersion));
+  if (notInVersion !== undefined && !outside) return;
+  let isAsked: (row: RankedRow) => boolean = () => true;
+  if (outside) {
+    // Before the best are taken: all the best could be in the version.
+    const rows = leadingTo(names, query),
+      taken = new Set<string>(),
+      read = db.prepare(
+        `SELECT record.document, record.position FROM json_each(:rows) AS asked CROSS JOIN plan_records AS record ON record.document = asked.value ->> 0 AND record.position = asked.value ->> 1 WHERE ${outside.has("record")}`,
+      );
+    for (let at = 0; at < rows.length; at += recordsAtOnce) {
+      const pause = rest();
+      if (pause) await pause;
+      const some = rows
+        .slice(at, at + recordsAtOnce)
+        .map(({ document, position }) => [document, position]);
+      const found = current(() =>
+        read.all({ ...outside.values, rows: JSON.stringify(some) }),
+      );
+      if (!found) return;
+      for (const { document, position } of found)
+        taken.add(`${Number(position)} ${String(document)}`);
+    }
+    isAsked = (row) => taken.has(place(row));
+  }
+  let best = keepBest(namedBy(names, query, isAsked), []);
   const search = async (rows: ReturnType<typeof rankRows>) => {
     for (let after = 0; after < last; after += recordsAtOnce) {
       const pause = rest();
@@ -297,9 +347,10 @@ async function searchRows(
   // As it is written first. Then the rows with accents without them: all they
   // say when little was found, else their names, which come before what many
   // others only say.
-  if (!(await search(rankRows(store, writtenForms(query), "written")))) return;
+  if (!(await search(rankRows(store, writtenForms(query), "written", outside))))
+    return;
   const more = best.length > foundLimit ? "plain names" : "plain";
-  if (!(await search(rankRows(store, [words], more)))) return;
+  if (!(await search(rankRows(store, [words], more, outside)))) return;
   return current(() => {
     const body = db.prepare(
       `SELECT ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? AND position = ?`,
@@ -332,6 +383,8 @@ export async function searchRecords(
   access: ArchitectureAccess,
   query: string,
   signal: AbortSignal,
+  /** Only those that this version does not have, and could. */
+  notInVersion?: string,
 ): Promise<Found<FoundRecord>> {
   const words = searchWords(query);
   if (!words.length) return { items: [], more: false };
@@ -342,7 +395,7 @@ export async function searchRecords(
     if (!read.view.nativeRows || read.view.id === before) break;
     before = read.view.id;
     const found = await inTurn(access, signal, () =>
-      searchRows(access, read, query, signal),
+      searchRows(access, read, query, signal, notInVersion),
     );
     if (found) return found;
   }
@@ -350,6 +403,7 @@ export async function searchRecords(
     query: words.join(" "),
     scope: "planning",
     exactFirst: true,
+    ...(notInVersion === undefined ? {} : { notInVersion }),
     offset: 0,
     limit: foundLimit,
   });

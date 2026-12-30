@@ -157,8 +157,12 @@ const recordVisible = (native: readonly string[], r: string) =>
   visible(native, `${r}.document`, `${r}.id`, `${r}.position`);
 const linkVisible = (native: readonly string[], l: string) =>
   visible(native, `${l}.document`, `substr(${l}.source, 6)`, `${l}.position`);
+/** Whether the row `r` is the one its ID stands for: visible, and the first of
+ * those with it, as a record is read by its ID. */
+export const recordCounts = (native: readonly string[], r: string) =>
+  `${recordVisible(native, r)} AND NOT EXISTS (SELECT 1 FROM plan_records AS e WHERE e.id = ${r}.id AND (e.document, e.position) < (${r}.document, ${r}.position) AND ${nativeSql(native, "e.document")})`;
 /** Plan order: the native plan's records, then other documents' by path. */
-const planOrder = (native: readonly string[], r: string) =>
+export const planOrder = (native: readonly string[], r: string) =>
   `NOT ${nativeSql(native, `${r}.document`)}, ${r}.document, ${r}.position`;
 
 function fromRows(db: Database, native: readonly string[]): PlanRecords {

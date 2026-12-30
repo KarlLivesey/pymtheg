@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: MIT */
+.agents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-top: var(--space-4);
+}
+.agents.others {
+  /* A name that begins a row stands under the first word, not its button. */
+  margin: var(--space-2) 0 0 calc(-1 * var(--space-3));
+}
+.agents.others > small {
+  margin-left: var(--space-3);
+}
+.agents.others .button {
+  min-height: var(--control-bar);
+  padding-block: 0;
+  border-color: transparent;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.agents.others .button[aria-pressed="true"] {
+  color: var(--action);
+}
+.agent-steps {
+  display: grid;
+  gap: var(--space-6);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.agent-steps h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-lead);
+}
+.agent-steps p {
+  margin: 0 0 var(--space-2);
+}
+.agent-steps details {
+  margin-top: var(--space-2);
+}
+.agent-steps summary {
+  width: fit-content;
+  margin-bottom: var(--space-2);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.to-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-4);
+  align-items: start;
+  margin-bottom: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+  background: var(--canvas);
+}
+.to-copy > :is(pre, blockquote) {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.to-copy > pre {
+  font: var(--text-caption) / 1.45 var(--mono);
+}
+/* Where it could not be copied. */
+.to-copy > label {
+  grid-column: 1 / -1;
+}
+.agents-here {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agents-here > li {
+  color: var(--ink-2);
+}
+.agents-here > .on {
+  color: var(--built);
+  font-weight: 600;
+}
