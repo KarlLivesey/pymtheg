@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: MIT */
+.record-field > div:first-child {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+.record-field input {
+  flex: 1;
+  min-width: 0;
+}
+.record-field > [role="listbox"] {
+  max-height: 340px;
+  margin-top: var(--space-1);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.record-field > p {
+  margin: var(--space-1) 0 0;
+}
+.record-field > p:empty {
+  display: none;
+}
+/* A column is narrow: its mark says how it stands, and at the end is what it
+   is. */
+.record-field .search-row {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  min-height: var(--row);
+  padding: 0 var(--space-2);
+}
+.record-field .search-mark {
+  grid-row: auto;
+}
+.record-field .search-name {
+  grid-column: auto;
+}
+.record-field .search-where {
+  position: absolute;
+  width: 1px;
+  clip-path: inset(50%);
+}
+.record-field .search-word {
+  grid-column: auto !important;
+  grid-row: auto !important;
+}
+.record-field .search-group {
+  padding-inline: var(--space-2);
+}

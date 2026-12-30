@@ -2,7 +2,6 @@
 // The search over everything: a field in the first row that opens into one
 // list. The focus stays in the field; the list is chosen in from there.
 import {
-  Fragment,
   useEffect,
   useEffectEvent,
   useId,
@@ -13,11 +12,7 @@ import {
   type RefObject,
 } from "react";
 import { isApple, withMod } from "../ui/keys";
-import {
-  matchedLetters,
-  matchPassage,
-  maxSearchLength,
-} from "../../../src/shared/search-match";
+import { maxSearchLength } from "../../../src/shared/search-match";
 import {
   readAddress,
   writeAddress,
@@ -25,15 +20,13 @@ import {
   type Place,
 } from "../address";
 import { searchedKinds } from "../../../src/shared/search-found";
-import { signs } from "../Rail";
 import { isComposing, pageStep } from "../search-keys";
 import { Segmented } from "../ui/Segmented";
-import { StateMark } from "../ui/StateMark";
 import { studioCommands, type CommandActions } from "./commands";
 import { commandRow, type FoundRow, type RowKind } from "./found-rows";
 import { noteOpened, recentRows } from "./recent";
+import { FoundLine } from "./FoundLine";
 import { FoundWhy, type AskedWhy } from "./FoundWhy";
-import { QuestionSign } from "../questions/QuestionSign";
 import { useFoundList, type LookIn } from "./useFoundList";
 import "./search.css";
 
@@ -82,12 +75,6 @@ const glass = (
     <path d="m10.5 10.5 3.5 3.5" />
   </svg>
 );
-const doing = (
-  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-    <path d="m6 4 4 4-4 4" />
-  </svg>
-);
-
 interface Shared {
   /** The project's design files, as lines. */
   designs: readonly FoundRow[];
@@ -360,7 +347,7 @@ function SearchPanel({
   }
 
   const option = (row: FoundRow) => (
-    <Line
+    <FoundLine
       key={row.key}
       id={`${id}-${rows.indexOf(row)}`}
       row={row}
@@ -534,105 +521,5 @@ function SearchPanel({
               : ""}
       </p>
     </div>
-  );
-}
-
-function Line({
-  id,
-  row,
-  words,
-  chosen,
-  line,
-  onPoint,
-  onPick,
-}: {
-  id: string;
-  row: FoundRow;
-  words: readonly string[];
-  chosen: boolean;
-  line: RefObject<HTMLDivElement | null> | undefined;
-  onPoint: () => void;
-  onPick: () => void;
-}) {
-  const { kind, state, text, keys, word } = row,
-    path = row.where ?? row.path ?? "";
-  // Of a long name the part that matches is shown.
-  const name =
-    row.name.length > 60 ? matchPassage(row.name, words, 200) : row.name;
-  const where =
-    state?.word ??
-    (kind === "code" && !("id" in row) && path.endsWith("/" + row.name)
-      ? path.slice(0, -row.name.length - 1)
-      : path === row.name
-        ? ""
-        : path);
-  return (
-    <div
-      id={id}
-      ref={line}
-      role="option"
-      aria-selected={chosen}
-      className="search-row"
-      data-leads={row.leads}
-      // Only a pointer that moves chooses, not a list that moves under it.
-      onPointerMove={onPoint}
-      onClick={onPick}
-    >
-      <span className="search-mark">
-        {state ? (
-          <StateMark state={state}>{""}</StateMark>
-        ) : row.key === "why" ? (
-          <QuestionSign look="answered" />
-        ) : kind === "commands" ? (
-          doing
-        ) : (
-          signs[kind === "records" ? "plan" : kind]
-        )}
-      </span>
-      <span className="search-name">
-        {row.id && (
-          <code>
-            <Marked text={row.id} words={words} />
-          </code>
-        )}
-        <span title={name === row.name ? undefined : row.name}>
-          <Marked text={name} words={words} />
-          {text && (
-            <small>
-              <Marked text={text} words={words} />
-            </small>
-          )}
-        </span>
-      </span>
-      <span className="search-where">
-        {keys ? (
-          <kbd>{keys}</kbd>
-        ) : (
-          <bdi>
-            <Marked text={where} words={state ? [] : words} />
-          </bdi>
-        )}
-      </span>
-      <span className="search-word">{word}</span>
-    </div>
-  );
-}
-
-/** `text` with what was typed made stronger. */
-function Marked({ text, words }: { text: string; words: readonly string[] }) {
-  if (!words.length || !text) return text;
-  const on = matchedLetters(text, words);
-  const pieces: { text: string; on: number }[] = [];
-  for (let i = 0; i < text.length; i++) {
-    const last = pieces.at(-1);
-    if (last && last.on === on[i]) last.text += text[i];
-    else pieces.push({ text: text[i]!, on: on[i]! });
-  }
-  return pieces.map((piece, i) =>
-    piece.on ? (
-      <mark key={i}>{piece.text}</mark>
-    ) : (
-      <Fragment key={i}>{piece.text}</Fragment>
-    ),
   );
 }

@@ -384,6 +384,7 @@ export const overviewSchema = z
           .strict(),
         unreviewed: z.array(branchSchema),
         unknown: z.array(branchSchema),
+        reviewed: z.array(branchSchema),
       })
       .strict(),
     displayedBranch: branchSchema.nullable(),

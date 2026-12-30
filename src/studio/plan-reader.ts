@@ -37,6 +37,12 @@ import type {
   RecordHistory,
   TakenBack,
 } from "../shared/plan-changes.js";
+import { pageRecords } from "../architecture/plan-pages.js";
+import {
+  planCompared,
+  type PlanComparedAsk,
+} from "../architecture/plan-compared.js";
+import type { PlanCompared } from "../shared/plan-compared.js";
 import type { RecordInVersion } from "../shared/plan-list.js";
 import type { MapTies, PlanMap } from "../shared/plan-map.js";
 import {
@@ -95,6 +101,8 @@ export interface PlanAnswers {
   changesOf: RecordHistory;
   /** None where that is no save of the plan. */
   takenBack: TakenBack | undefined;
+  /** None where one of the two is no version of the plan. */
+  compared: PlanCompared | undefined;
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
@@ -122,7 +130,9 @@ export type PlanAsk =
       id: string;
       ask: Parameters<typeof recordHistoryOf>[2];
     }
-  | { what: "takenBack"; save: string };
+  | { what: "takenBack"; save: string }
+  /** Two versions beside each other. */
+  | { what: "compared"; ask: PlanComparedAsk };
 
 /** A plan opened to be read. */
 export interface OpenPlan {
@@ -178,6 +188,8 @@ export function answerPlan(
     if (asked.what === "changesOf")
       return recordHistoryOf(db, asked.id, asked.ask);
     if (asked.what === "takenBack") return takenBack(db, asked.save);
+    if (asked.what === "compared")
+      return planCompared(standing.store, asked.ask);
     // Before anything is judged: that reads the index, which may not be one yet.
     if (asked.what === "folder" && asked.ask.early)
       return storeActiveRevisionId(standing.store) ? unknownPlaces : null;
@@ -293,7 +305,7 @@ export async function askPlan<W extends PlanAsk["what"]>(
     if (asked.what === "map") return emptyMap as PlanAnswers[W];
     throw new StudioError(404, "There is no plan yet.");
   }
-  const large = isLarge(store);
+  const large = isLarge(store) || isOfLarge(store, asked);
   let reader = readers.get(service);
   if (!reader)
     readers.set(service, (reader = { turn: Promise.resolve(), asked: 0 }));
@@ -320,6 +332,20 @@ export async function askPlan<W extends PlanAsk["what"]>(
   return answer as Promise<PlanAnswers[W]>;
 }
 
+/** Of a small plan compared with a large branch the branch decides. */
+const isOfLarge = (store: ArchitectureStore, asked: PlanAsk) =>
+  asked.what === "compared" &&
+  asked.ask.withRecords &&
+  planPagesIn(store, asked.ask.current) * pageRecords > smallPlan;
+/** How many pages the plan has in a version, each up to `pageRecords`. */
+const planPagesIn = ({ db }: ArchitectureStore, version: string) =>
+  Number(
+    db
+      .prepare(
+        "SELECT count(*) AS n FROM checkpoints AS c JOIN documents AS d ON d.revision = c.snapshot WHERE c.id = ? AND d.path GLOB 'architecture/plan/*.json'",
+      )
+      .get(version)!.n,
+  );
 function isLarge({ db }: ArchitectureStore) {
   const some = (table: string) =>
     Number(

@@ -3,6 +3,7 @@
 // for, who uses it and what it uses; of the file the same, and why it could not
 // be read.
 import type { NameInFile } from "../../../src/shared/code-file";
+import { kindFits } from "../../../src/shared/plan-code-kinds";
 import type { NodeDetail } from "../../../src/studio/code-graph-detail";
 import { basename } from "../app-helpers";
 import type { Level } from "../code-graph-draw";
@@ -12,11 +13,13 @@ import { PossibleCallers } from "../PossibleCallers";
 import { SaidOfFile } from "../questions/SaidInCode";
 import { WhyOfSymbol } from "../questions/WhyOfCode";
 import { Button } from "../ui/Button";
+import type { FoundRow } from "../search/found-rows";
 import { usePanelRead } from "../usePanelRead";
 import { EntryTies } from "./EntryTies";
-import { whatInWords } from "./file-words";
+import { misfitInWords, whatInWords } from "./file-words";
 import { BuiltFor } from "./FolderSide";
 import { IndexProblem } from "./IndexProblem";
+import { LinkRecord } from "./LinkRecord";
 import { MoreActions } from "./MoreActions";
 import { UsesShort } from "./UsesShort";
 
@@ -33,6 +36,9 @@ export function AboutName({
   name,
   holder,
   isRead,
+  hasPlan,
+  likely,
+  onLinked,
   round,
   codeChanges,
   pathStart,
@@ -51,6 +57,12 @@ export function AboutName({
   holder: NameInFile | undefined;
   /** The declarations of the file are known. */
   isRead: boolean;
+  /** There is a plan it can be linked to. */
+  hasPlan: boolean;
+  /** Records it may have been built for. */
+  likely: readonly (readonly [title: string, rows: readonly FoundRow[]])[];
+  /** A link was made, or taken back. */
+  onLinked: () => void;
   pathStart: FocusTarget | null;
   onSelect: (id: string) => void;
   onList: (name: FocusTarget, direction: "in" | "out") => void;
@@ -99,7 +111,38 @@ export function AboutName({
       {last?.note && <p className="code-graph-note">{last.note}</p>}
       <GraphReadError error={error} label="Read it again" retry={retry} />
       {/* What they say is told below, where one asks why. */}
-      <BuiltFor path={file} id={id} isBrief round={round} onOpen={onOpen} />
+      {hasPlan && (
+        <>
+          {name.records ? (
+            <BuiltFor
+              path={file}
+              id={id}
+              isBrief
+              round={round}
+              onOpen={onOpen}
+            />
+          ) : (
+            <section aria-label="Built for">
+              <h3>Built for</h3>
+            </section>
+          )}
+          {(name.records?.slates ?? [])
+            .filter(({ kind }) => !kindFits(kind, name.kind))
+            .map(({ id, title, kind }) => (
+              <p key={id} className="folder-look">
+                {misfitInWords(title, kind, name.kind)}
+              </p>
+            ))}
+          <LinkRecord
+            id={id}
+            name={name.name}
+            linked={(name.records?.slates ?? []).map(({ id }) => id)}
+            likely={likely}
+            round={round}
+            onChanged={onLinked}
+          />
+        </>
+      )}
       {pathStart && pathStart.id !== id && (
         <Button onClick={() => onPath(id)}>
           Call path from {pathStart.name} to here

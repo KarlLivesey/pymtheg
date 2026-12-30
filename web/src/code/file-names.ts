@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 // The declarations of a file, for whoever stands at a line of it.
 import type { NameInFile } from "../../../src/shared/code-file";
+import type { PlanVersionItem } from "../../../src/architecture/plan-versions-store";
+import { kindFits } from "../../../src/shared/plan-code-kinds";
 import type { PlanSlate } from "../../../src/shared/plan-list";
+import { plannedNode } from "../code-graph-plan";
+import { recordRow, type FoundRow } from "../search/found-rows";
 import { drifted, shownItemState, type ShownState } from "../ui/state";
 import { usedInWords } from "./file-words";
 import type { LineMark } from "./text-marks";
@@ -122,3 +126,49 @@ export function marksOf(names: readonly NameInFile[]): {
   }
   return { marks: [...marks.values()], states };
 }
+
+/** Records that a declaration of this kind may have been built for: those
+ * planned here without code yet, then those that other code here is linked with.
+ * What is planned as something else goes last. */
+export function likelyRecords(
+  names: readonly NameInFile[],
+  planned: readonly PlanVersionItem[],
+  codeKind: string,
+): (readonly [title: string, rows: FoundRow[]])[] {
+  const others = new Map(
+    names.flatMap(({ records }) =>
+      (records?.slates ?? []).map((slate) => [slate.id, slate] as const),
+    ),
+  );
+  const isOther = ({ kind }: { kind: string }) =>
+    Number(!kindFits(kind, codeKind));
+  const groups = [
+    {
+      title: "Planned here",
+      records: planned.map((item) => ({ ...item, id: plannedNode(item) })),
+    },
+    { title: "Of other code here", records: [...others.values()] },
+  ].map(({ title, records }) => ({
+    title,
+    records: records
+      .toSorted((a, b) => isOther(a) - isOther(b))
+      .slice(0, LIKELY),
+  }));
+  const hasNone = ({ records }: (typeof groups)[number]) =>
+    Number(records.every(isOther));
+  return groups
+    .toSorted((a, b) => hasNone(a) - hasNone(b))
+    .map(({ title, records }) => [
+      title,
+      records.map(({ id, title, kind, state }) =>
+        recordRow({
+          id,
+          name: title || id.replace(/^plan:/, ""),
+          kind,
+          status: state,
+          text: "",
+        }),
+      ),
+    ]);
+}
+const LIKELY = 5;

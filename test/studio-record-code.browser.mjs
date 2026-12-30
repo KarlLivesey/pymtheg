@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { expect as baseExpect } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { interceptFirst } from "./browser-intercept.ts";
+import { interceptFirst, switchedRoute } from "./browser-intercept.ts";
 import { openRecordCode } from "./browser-record-code.ts";
 import {
   createCodeLink,
@@ -17,7 +17,31 @@ import { sayFeedback } from "../dist/architecture/feedback-change.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   { root, options, app, page, close, linked, codeOf } = await openRecordCode();
+/** Holds the answers to a search of records back, from when it is told to. */
+const search = {};
 try {
+  const held = await switchedRoute(
+    page,
+    /\/api\/search\?in=records/,
+    async (route) => {
+      const { answered, isLost } = search;
+      search.heard();
+      await answered;
+      await (isLost ? route.abort() : route.fallback());
+    },
+  );
+  search.hold = (isLost = false) => {
+    search.isLost = isLost;
+    search.asked = new Promise((heard) => (search.heard = heard));
+    search.answered = new Promise((answer) => {
+      search.answer = () => {
+        held.off();
+        answer();
+      };
+    });
+    held.on();
+  };
+  await page.reload();
   const rowOf = (hasText) => page.locator(".plan-row").filter({ hasText });
   await rowOf("Total").first().click();
   /** What else can be done with it is in the menu of its line. */
@@ -64,6 +88,129 @@ try {
   await expect(page.locator(".question-page")).toContainText(remark.name);
   await page.goBack();
   await expect(side.getByRole("heading", { level: 2 })).toHaveText("total");
+  // What it was built for can be said there: a record is looked for by its
+  // name and linked, and that is taken back. Escape leaves it as it is.
+  const builtFor = side.getByRole("region", { name: "Built for" }),
+    linkAnother = side.getByRole("button", { name: "Link another record" }),
+    sought = side.getByRole("combobox", { name: "What total was built for" }),
+    offered = side.getByRole("option");
+  await linkAnother.press("Enter");
+  await expect(sought).toBeFocused();
+  await sought.press("Escape");
+  await expect(linkAnother).toBeFocused();
+  await linkAnother.press("Enter");
+  // What other code here is linked with is offered at once, and none of it is
+  // taken until one goes to it. The one it is linked with is none to choose.
+  await expect(offered).toHaveText([/Start/]);
+  await sought.press("Enter");
+  await expect(sought).toBeFocused();
+  await expect(
+    side.locator('[role="option"][aria-selected="true"]'),
+  ).toHaveCount(0);
+  // What others plan here meanwhile stands there too, what is of another kind
+  // last, and the keys go through just what is seen.
+  const inApp = (item, kind, title) =>
+    changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item, kind, title, location: { path: "app.ts", symbol: item } },
+      ],
+    });
+  const taken = side.locator('[role="option"][aria-selected="true"]');
+  await inApp("R20", "type", "Shape");
+  await inApp("R21", "function", "Counted");
+  await expect(offered).toHaveText([/Counted/, /Shape/, /Start/]);
+  await sought.press("ArrowDown");
+  await expect(taken).toHaveText(/Counted/);
+  await sought.press("ArrowDown");
+  await expect(taken).toHaveText(/Shape/);
+  // The one gone to stays so while others change it or what is around it.
+  await inApp("R20", "function", "Form");
+  await expect(taken).toHaveText(/Form/);
+  await sought.press("Enter");
+  await expect(page.getByText("total is linked to Form")).toBeVisible();
+  await expect(builtFor).toContainText("Form");
+  await linkAnother.press("Enter");
+  await expect(offered).toHaveText([/Counted/, /Start/]);
+  await sought.fill("Total");
+  await expect(side).toContainText("No record is called “Total”.");
+  // Found ones follow the plan as well, and are called what they are now.
+  await sought.fill("counted");
+  await expect(taken).toHaveText(/Counted/);
+  await inApp("R21", "function", "Counted twice");
+  await expect(taken).toHaveText(/Counted twice/);
+  const { link: elsewhere } = await createCodeLink({
+    ...options,
+    record: "R21",
+    selector: "total",
+  });
+  await expect(offered).toHaveCount(0);
+  await sought.press("Enter");
+  await expect(sought).toBeFocused();
+  await removeCodeLink({ ...options, link: elsewhere.id });
+  await expect(taken).toHaveText(/Counted twice/);
+  // The lines of the last answer stay until the next one comes, but none of them
+  // is chosen, and Enter takes nothing, then or later.
+  await inApp("R10", "function", "Tenth");
+  await sought.fill("R10");
+  await expect(taken).toHaveText(/Tenth/);
+  search.hold();
+  await sought.fill("R1");
+  await search.asked;
+  await expect(offered).toHaveText([/Tenth/]);
+  await expect(taken).toHaveCount(0);
+  await expect(sought).not.toHaveAttribute("aria-activedescendant");
+  await sought.press("Enter");
+  search.answer();
+  await expect(taken).toHaveText(/R1.*Start/);
+  await expect(sought).toBeFocused();
+  await expect(builtFor).not.toContainText("Start");
+  // One gone to meanwhile is one's own choice, and stays so.
+  search.hold();
+  await sought.fill("R10");
+  await search.asked;
+  await expect(taken).toHaveCount(0);
+  await sought.press("ArrowDown");
+  await expect(taken).toHaveText(/Tenth/);
+  search.answer();
+  await expect(taken).toHaveText(/Tenth/);
+  // However late it comes, the best of an answer stands first and is chosen.
+  await sought.fill("");
+  await sought.fill("R10");
+  await expect(taken).toHaveText(/Tenth/);
+  search.hold();
+  await sought.fill("R1");
+  await expect(side).toContainText("Still looking…");
+  await expect(taken).toHaveCount(0);
+  search.answer();
+  await expect(taken).toHaveText(/R1.*Start/);
+  await expect(offered.first()).toHaveText(/R1.*Start/);
+  // Of what was there before one that failed none is.
+  search.hold(true);
+  await sought.fill("R10");
+  await search.asked;
+  search.answer();
+  await expect(side).toContainText("The plan did not answer.");
+  await expect(offered).toHaveText([/Tenth/, /Try again/]);
+  await expect(taken).toHaveCount(0);
+  await sought.press("Enter");
+  await expect(sought).toBeFocused();
+  await sought.press("ArrowUp");
+  await sought.press("Enter");
+  await expect(taken).toHaveText(/Tenth/);
+  await sought.fill("star");
+  await expect(offered).toHaveText([/R1.*Start.*requirement/]);
+  await expect(sought).toBeFocused();
+  await sought.press("Enter");
+  await expect(builtFor).toContainText("Start");
+  await expect(linkAnother).toBeFocused();
+  await expect(
+    graph.locator(".cm-line").filter({ hasText: "function total" }),
+  ).toContainText("and 2 more");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(builtFor).not.toContainText("Start");
+  await expect(builtFor).toContainText("Total");
   await page.goBack();
   await expect(linked).toBeVisible();
   const { link: started } = await createCodeLink({

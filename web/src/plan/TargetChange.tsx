@@ -107,7 +107,13 @@ export function TargetChange({
       ) : !was ? (
         <p>How it was then is not kept.</p>
       ) : now ? (
-        <Differences was={was} now={now} since={before!} nameOf={nameOf} />
+        <Differences
+          target={target}
+          was={was}
+          now={now}
+          since={before!}
+          nameOf={nameOf}
+        />
       ) : (
         <AsItWas version={was} />
       )}
@@ -116,11 +122,13 @@ export function TargetChange({
 }
 
 function Differences({
+  target,
   was,
   now,
   since,
   nameOf,
 }: {
+  target: string;
   was: Version;
   now: Version;
   /** The revision of `was`. */
@@ -146,9 +154,10 @@ function Differences({
             ? "What it uses and how it is stored can be different too."
             : `${told.length ? "More" : "Something"} is different that this page has no words for: in what it uses, or in how it is stored.`}{" "}
           <a
-            href={writeAddress({ view: "plan", show: "history", with: since })}
+            className="text-link"
+            href={writeAddress({ view: "plan", record: target, rev: since })}
           >
-            Compare the plan with version {since.slice(0, 8)}
+            See it as it was then
           </a>
         </p>
       )}

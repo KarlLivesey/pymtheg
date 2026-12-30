@@ -15,7 +15,7 @@ import {
 import { startStudio } from "../dist/studio/server.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import { architectureDocument } from "../dist/architecture/store-document.js";
-import { openHistory, openImport } from "./studio-places.ts";
+import { openImport } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-v3-ui-"));
 let app, browser, store;
@@ -70,8 +70,9 @@ try {
   await page
     .getByRole("button", { name: "Save reviewed import", exact: true })
     .click();
-  await openHistory(page);
-  await expect(page.getByLabel("Stored revision")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save reviewed import", exact: true }),
+  ).toHaveCount(0);
   const current = (await queries.architectureOverview(app.service.architecture))
     .index;
   assert.equal(

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
-import { CopyId } from "./CopyId";
 import { useChanged } from "./useChanged";
 import { api } from "./api";
 import { BranchWithdrawals } from "./BranchWithdrawals";
@@ -9,9 +8,8 @@ import type {
   branchSchema,
   listedRevisionSchema,
   overviewSchema,
-  ArchitectureIndex,
 } from "../../src/architecture/schema";
-import { moment } from "./home/moment";
+import { BranchDifference } from "./history/BranchDifference";
 import { Button } from "./ui/Button";
 import { SaveButton } from "./SaveButton";
 
@@ -19,11 +17,7 @@ type Revision = import("zod").infer<typeof listedRevisionSchema>;
 type Branch = import("zod").infer<typeof branchSchema>;
 type RevisionSummary = Pick<
   import("zod").infer<typeof overviewSchema>,
-  | "revisionTotal"
-  | "revisionNextOffset"
-  | "branches"
-  | "displayedBranch"
-  | "childCount"
+  "branches"
 >;
 type ReviewPage = import("zod").infer<typeof acknowledgementPageSchema>;
 
@@ -57,18 +51,17 @@ export function useBranchAudit(
 }
 
 /**
- * The stored revision picker and its lineage, and the review of separate
- * branches that keeps the current design.
+ * The separate branches that wait for a look, the review of the one on display,
+ * which keeps the current design, and the versions of unknown lineage.
  */
-export function ArchitectureViewRevisions({
-  picker,
-  showHistory,
-  index,
+export function BranchReview({
+  onShow,
+  round,
+  comparedWith,
+  onCompared,
   revisions,
   activeRevision,
-  selectedRevision,
   revisionSummary,
-  loadOlderRevisions,
   otherBranches,
   unknownHistory,
   displayedBranch,
@@ -80,17 +73,18 @@ export function ArchitectureViewRevisions({
   setBranchAudit,
   load,
   setError,
-  closeOpened,
 }: {
-  /** The history itself is shown; elsewhere only what it asks for. */
-  picker: boolean;
-  showHistory: () => void;
-  index: ArchitectureIndex;
+  /** The version that was read is shown. */
+  onShow: () => void;
+  /** Changes with the plan: what is different is read again. */
+  round: number;
+  /** The version that the review was read against; none while it is read. */
+  comparedWith: string | undefined;
+  /** Which version what is said here was compared with; none while it is read. */
+  onCompared: (version: string | undefined) => void;
   revisions: Revision[];
   activeRevision: string;
-  selectedRevision: Revision | undefined;
   revisionSummary: RevisionSummary;
-  loadOlderRevisions: () => Promise<void>;
   otherBranches: Branch[];
   unknownHistory: Branch[];
   displayedBranch: Branch | undefined;
@@ -102,96 +96,14 @@ export function ArchitectureViewRevisions({
   setBranchAudit: (page: ReviewPage | null) => void;
   load: (revision?: string) => Promise<unknown>;
   setError: (message: string) => void;
-  closeOpened: () => void;
 }) {
   const failed = (e: unknown) => {
     if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
   };
+  const open = (id: string) => void load(id).then(onShow).catch(failed),
+    { counts, reviewed } = revisionSummary.branches;
   return (
     <>
-      {picker && (
-        <div className="architecture-revisions">
-          <label>
-            Stored revision
-            <select
-              aria-label="Stored revision"
-              value={index.id}
-              onChange={(e) => {
-                closeOpened();
-                void load(e.target.value).catch(failed);
-              }}
-            >
-              {revisions.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.id === activeRevision
-                    ? "Current · "
-                    : r.branch?.lineage === "unknown"
-                      ? "Unknown lineage · "
-                      : r.branch?.reviewed
-                        ? "Reviewed branch · "
-                        : r.branch
-                          ? "Separate branch · "
-                          : ""}
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {revisionSummary.revisionNextOffset !== null && (
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => void loadOlderRevisions().catch(failed)}
-            >
-              Show older revisions ({revisions.length} of{" "}
-              {revisionSummary.revisionTotal} listed)
-            </button>
-          )}
-          <div className="architecture-revision-context">
-            <strong>{selectedRevision?.label}</strong>
-            <div>
-              {index.id === activeRevision
-                ? "Current saved version"
-                : revisionSummary.displayedBranch?.lineage === "unknown"
-                  ? "Earlier version — lineage was not recorded"
-                  : displayedBranch?.reviewed
-                    ? "Separate branch — reviewed; current design retained"
-                    : displayedBranch
-                      ? "Separate saved branch — review before using"
-                      : "Historical version"}
-              {selectedRevision && ` · ${moment(selectedRevision.created)}`}
-            </div>
-            <div>
-              Stored claims are unverified{" "}
-              <CopyId
-                key={index.id}
-                id={index.id}
-                label="Copy revision ID"
-                accessibleName={`Copy revision ID ${index.id}`}
-              />
-            </div>
-            <div>
-              {selectedRevision?.parentId === undefined ? (
-                "Earlier history: parent was not recorded"
-              ) : selectedRevision.parentId === null ? (
-                "First saved version in this history"
-              ) : (
-                <>
-                  Saved after:{" "}
-                  {revisions.find((r) => r.id === selectedRevision.parentId)
-                    ?.label ?? selectedRevision.parentId.slice(0, 12)}
-                </>
-              )}
-            </div>
-            {revisionSummary.childCount > 1 && (
-              <div>
-                Separate branches continue from this version. Import order does
-                not imply a single edit sequence.
-              </div>
-            )}
-          </div>
-        </div>
-      )}
       {!!revisionSummary.branches.counts.unreviewed && (
         <section
           className="message notice-message"
@@ -209,18 +121,17 @@ export function ArchitectureViewRevisions({
             Importing them did not merge their decisions into the current
             design.
           </p>
-          {otherBranches.map((branch) => (
-            <Button
-              bar
-              key={branch.id}
-              onClick={() =>
-                void load(branch.id).then(showHistory).catch(failed)
-              }
-            >
-              Review {branch.label}
-              {branch.lineage === "unknown" ? " (earlier lineage unknown)" : ""}
-            </Button>
-          ))}
+          {otherBranches
+            // One that is open already is below.
+            .filter(({ id }) => id !== displayedBranch?.id)
+            .map((branch) => (
+              <Button bar key={branch.id} onClick={() => open(branch.id)}>
+                Review {branch.label}
+                {branch.lineage === "unknown"
+                  ? " (earlier lineage unknown)"
+                  : ""}
+              </Button>
+            ))}
         </section>
       )}
       {displayedBranch && activeRevision && (
@@ -232,6 +143,11 @@ export function ArchitectureViewRevisions({
             Compare this branch with the current design before acknowledging it.
             This keeps both versions; it does not merge their decisions.
           </p>
+          <BranchDifference
+            branch={displayedBranch.id}
+            round={round}
+            onCompared={onCompared}
+          />
           <label>
             Reviewer (optional)
             <input
@@ -253,10 +169,12 @@ export function ArchitectureViewRevisions({
           {!displayedBranch.reviewed && (
             <SaveButton
               look="primary"
+              // What one has read is what one confirms.
+              disabled={!comparedWith}
               onClick={() => {
                 void api("architecture/review-branch", {
                   tip: displayedBranch.id,
-                  active: activeRevision,
+                  active: comparedWith,
                   ...(reviewer.trim() ? { reviewer: reviewer.trim() } : {}),
                   ...(reviewReason.trim()
                     ? { reason: reviewReason.trim() }
@@ -300,10 +218,11 @@ export function ArchitectureViewRevisions({
                   </p>
                 ) : (
                   <SaveButton
+                    disabled={!comparedWith}
                     onClick={() =>
                       void api("architecture/withdraw-review", {
                         tip: record.id,
-                        active: activeRevision,
+                        active: comparedWith,
                         ...(reviewer.trim()
                           ? { reviewer: reviewer.trim() }
                           : {}),
@@ -348,31 +267,60 @@ export function ArchitectureViewRevisions({
           </details>
         </section>
       )}
-      {!!revisionSummary.branches.counts.unknown && (
-        <details>
-          <summary>
-            {revisionSummary.branches.counts.unknown} earlier versions have
-            unknown lineage
-            {revisionSummary.branches.counts.unknown > unknownHistory.length
-              ? ` (the newest ${unknownHistory.length} are listed)`
-              : ""}
-          </summary>
-          <p>
-            These legacy versions may belong to the same edit history. They are
-            not classified as separate branches.
-          </p>
-          {unknownHistory.map((version) => (
-            <Button
-              key={version.id}
-              onClick={() =>
-                void load(version.id).then(showHistory).catch(failed)
-              }
-            >
-              {version.label}
-            </Button>
-          ))}
-        </details>
-      )}
+      <Branches
+        said={(n) =>
+          `${n} separate ${n === 1 ? "branch was" : "branches were"} looked at`
+        }
+        count={counts.reviewed}
+        listed={reviewed}
+        onOpen={open}
+      >
+        The current design was kept. One can look again, and withdraw the
+        review.
+      </Branches>
+      <Branches
+        said={(n) =>
+          `${n} earlier ${n === 1 ? "version has" : "versions have"} unknown lineage`
+        }
+        count={counts.unknown}
+        listed={unknownHistory}
+        onOpen={open}
+      >
+        These legacy versions may belong to the same edit history. They are not
+        classified as separate branches.
+      </Branches>
     </>
+  );
+}
+
+/** Versions beside the current plan's own line that ask for nothing. */
+function Branches({
+  said,
+  count,
+  listed,
+  onOpen,
+  children,
+}: {
+  said: (count: number) => string;
+  count: number;
+  /** The newest of them. */
+  listed: readonly Branch[];
+  onOpen: (id: string) => void;
+  children: React.ReactNode;
+}) {
+  if (!count) return null;
+  return (
+    <details>
+      <summary>
+        {said(count)}
+        {count > listed.length && ` (the newest ${listed.length} are listed)`}
+      </summary>
+      <p>{children}</p>
+      {listed.map(({ id, label }) => (
+        <Button key={id} onClick={() => onOpen(id)}>
+          {label}
+        </Button>
+      ))}
+    </details>
   );
 }

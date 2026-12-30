@@ -32,6 +32,15 @@ const recordSchema = askedSchema
   .pick({ since: true, before: true })
   .extend({ id: z.string().min(1).max(200) })
   .strict();
+const comparedSchema = z
+  .object({
+    current: z.string().min(1).max(200),
+    /** Else the plan of today. */
+    previous: z.string().min(1).max(200).optional(),
+    /** Only what is different in the documents. */
+    only: z.literal("documents").optional(),
+  })
+  .strict();
 const backSchema = z.object({ to: z.string().min(1).max(200) }).strict();
 
 export async function planChangesRoute({
@@ -41,7 +50,9 @@ export async function planChangesRoute({
   service,
   send,
 }: StudioRoute): Promise<boolean> {
-  const what = /^\/api\/plan-changes(\/record|\/back)?$/.exec(url.pathname);
+  const what = /^\/api\/plan-changes(\/record|\/back|\/compared)?$/.exec(
+    url.pathname,
+  );
   if (req.method !== "GET" || !what) return false;
   const given = Object.fromEntries(url.searchParams),
     isThere = !!(await open(service.architecture)),
@@ -56,6 +67,14 @@ export async function planChangesRoute({
       found =
         isThere &&
         (await askPlan(service, { what: "takenBack", save: to }, signal));
+    if (!found) throw new StudioError(404, "This version is not in the plan.");
+    return send(found);
+  }
+  if (what[1] === "/compared") {
+    const { only, ...versions } = read(comparedSchema, given),
+      ask = { ...versions, withRecords: !only },
+      found =
+        isThere && (await askPlan(service, { what: "compared", ask }, signal));
     if (!found) throw new StudioError(404, "This version is not in the plan.");
     return send(found);
   }

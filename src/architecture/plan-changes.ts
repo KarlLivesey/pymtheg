@@ -5,7 +5,7 @@
 import type { DatabaseSync as Database } from "node:sqlite";
 import type {
   ManyChanges,
-  OtherSaves,
+  OneSave,
   PlanChange,
   PlanChanges,
   RecordChange,
@@ -40,7 +40,8 @@ const pageLines = 40;
 /** Saves looked at for one page: those whose records all changed again later
  * have no line. */
 const pageSaves = 2000;
-const namedOther = 3;
+/** Saves without a changed record that stand in one line. */
+const otherSaves = 20;
 
 export interface PlanChangesAsk {
   /** Since when (ISO); from the beginning without it. */
@@ -54,21 +55,36 @@ export interface PlanChangesAsk {
   after?: number | undefined;
 }
 export function planChanges(db: Database, ask: PlanChangesAsk): PlanChanges {
-  const { begins, upTo, lost } = toldTime(db, ask.since, ask.upTo),
+  const { first, begins, upTo, lost } = toldTime(db, ask.since, ask.upTo),
     reader = changesReader(db, begins, upTo),
     isFirstPage = ask.before === undefined && ask.save === undefined;
   return {
-    ...(!reader
-      ? { items: [], names: {} }
-      : ask.save !== undefined
-        ? reader.ofSave(ask.save, ask.after)
-        : reader.page(ask.before ?? upTo + 1)),
+    ...(ask.save !== undefined
+      ? (reader?.ofSave(ask.save, ask.after) ?? { items: [], names: {} })
+      : page(ask.before ?? upTo + 1)),
     ...(isFirstPage && ask.since !== undefined
       ? { counts: reader?.counts() ?? noCounts() }
       : {}),
     ...(lost ? { notKept: { lost, ...keptFrom(db, lost, upTo) } } : {}),
     upTo,
   };
+
+  /** After what is known the saves of which it is not known what they changed:
+   * each of them can be seen all the same. */
+  function page(before: number): Told {
+    const known = reader?.page(before) ?? { items: [], names: {} };
+    if (known.next !== undefined || (reader && begins <= first)) return known;
+    const { items, next } = linesBefore(
+      db,
+      first,
+      reader ? Math.min(before, begins) : before,
+    );
+    return {
+      ...known,
+      items: [...known.items, ...items],
+      ...(next === undefined ? {} : { next }),
+    };
+  }
 }
 /** Every change of one record, a page at a time, and what a time did to it. */
 export function recordHistoryOf(
@@ -137,6 +153,59 @@ const asSave = (row: Record<string, unknown>): Save => ({
   source: String(row.source),
 });
 const saveColumns = "l.ordinal, c.id, c.label, c.source, c.created";
+/** When a save was made and by whom, where that was here. */
+function savedIn(db: Database) {
+  const imported = importedSaves(db);
+  return ({ ordinal, at, source }: Save) => ({
+    at,
+    by: imported(ordinal) ? null : savedBy(source),
+  });
+}
+
+/** A page of lines, from the save before `before` back to `firstSave`:
+ * `changesOf` gives those of a save that changed records. The others stand in
+ * one line where they are beside each other, as long as it is no long list. */
+function linesBefore(
+  db: Database,
+  firstSave: number,
+  before: number,
+  changesOf: (save: Save) => PlanChange[] | undefined = () => undefined,
+): Pick<PlanChanges, "items" | "next"> {
+  const items: PlanChange[] = [],
+    saved = savedIn(db),
+    { before: versionBefore } = savedOn(db);
+  let seen = 0;
+  for (const row of db
+    .prepare(
+      `SELECT ${saveColumns} ${savesFrom} WHERE l.ordinal < ? AND l.ordinal >= ? ORDER BY l.ordinal DESC`,
+    )
+    .iterate(before, firstSave)) {
+    const save = asSave(row),
+      changes = changesOf(save);
+    if (changes) items.push(...changes);
+    else addOther(save);
+    if (items.length >= pageLines || ++seen >= pageSaves)
+      return { items, next: save.ordinal };
+  }
+  return { items };
+
+  function addOther(save: Save) {
+    const last = items.at(-1),
+      now = saved(save),
+      earlier = versionBefore(save.id);
+    const one: OneSave = {
+      ...{ label: save.label, at: save.at, revision: save.id },
+      ...(earlier === undefined ? {} : { before: earlier }),
+    };
+    if (
+      last?.is === "other" &&
+      last.by === now.by &&
+      last.saves.length < otherSaves
+    )
+      last.saves.push(one);
+    else items.push({ is: "other", save: save.ordinal, saves: [one], ...now });
+  }
+}
 
 /** The saves from `firstSave` to `upTo`, both by their numbers in the log; none
  * where there are none, or no change of a record was ever kept. */
@@ -149,11 +218,8 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
       numberBefore(upTo + 1),
     ),
     imported = importedSaves(db),
+    saved = savedIn(db),
     names: Record<string, string> = {};
-  const saved = ({ ordinal, at, source }: Save) => ({
-    at,
-    by: imported(ordinal) ? null : savedBy(source),
-  });
   const lines = (save: Save, ids: { id: string }[]) =>
     ids.flatMap(({ id }): RecordChange[] => {
       const change = records.change(id);
@@ -173,29 +239,20 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
   });
   return {
     page(before: number): Told {
-      const items: PlanChange[] = [];
-      let run = runAt(numberBefore(before)),
-        seen = 0,
-        next: number | undefined;
-      for (const row of db
-        .prepare(
-          `SELECT ${saveColumns} ${savesFrom} WHERE l.ordinal < ? AND l.ordinal >= ? ORDER BY l.ordinal DESC`,
-        )
-        .iterate(before, firstSave)) {
-        const save = asSave(row);
-        if (run?.save === save.id) {
-          const last = records.lastIn(run, eachNamed + 1);
-          if (last.length > eachNamed)
-            items.push(many(save, run, last.slice(0, eachNamed)));
-          else items.push(...lines(save, last));
-          run = runAt(run.begin - 1);
-        } else addOther(items, save);
-        if (items.length >= pageLines || ++seen >= pageSaves) {
-          next = save.ordinal;
-          break;
-        }
-      }
-      return { items, names, ...(next === undefined ? {} : { next }) };
+      let run = runAt(numberBefore(before));
+      const page = linesBefore(db, firstSave, before, (save) => {
+        if (run?.save !== save.id) return undefined;
+        const own = run,
+          last = records.lastIn(own, eachNamed + 1);
+        run = runAt(own.begin - 1);
+        // What it changed was changed again later: that is told at its records.
+        // Where nothing of it was a change, it is a save like the others.
+        if (!last.length && !records.isChangedIn(own)) return undefined;
+        return last.length > eachNamed
+          ? [many(save, own, last.slice(0, eachNamed))]
+          : lines(save, last);
+      });
+      return { ...page, names };
     },
     ofSave(ordinal: number, after = newestSeq): Told {
       const row = db
@@ -271,24 +328,5 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
       titles: last.slice(0, 3).map(({ id }) => records.titleLast(id)),
       ...saved(save),
     };
-  }
-  /** Beside each other they are one line: the newest is said. */
-  function addOther(items: PlanChange[], save: Save) {
-    const last = items.at(-1),
-      now = saved(save);
-    if (last?.is === "other" && last.by === now.by) {
-      last.count++;
-      if (last.labels.length < namedOther && !last.labels.includes(save.label))
-        last.labels.push(save.label);
-      return;
-    }
-    const other: OtherSaves = {
-      is: "other",
-      save: save.ordinal,
-      count: 1,
-      labels: [save.label],
-      ...now,
-    };
-    items.push(other);
   }
 }

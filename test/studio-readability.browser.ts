@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import * as imports from "../dist/architecture/imports.js";
-import { openHistory } from "./studio-places.ts";
+import { openChanges } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-readable-"));
 let app, browser;
@@ -134,15 +134,11 @@ try {
     await theme.selectOption("system");
   });
   await expect(workspace).toHaveCSS("color", light);
-  await openHistory(page);
-  const selector = page.getByLabel("Stored revision");
-  await expect(selector).toBeVisible();
-  await expect(page.locator(".architecture-revision-context")).toContainText(
-    version,
-  );
-  await expect(page.locator(".architecture-revision-context")).toContainText(
-    "Current saved version",
-  );
+  await openChanges(page);
+  const title = page.getByRole("heading", { name: "What changed in the plan" });
+  await expect(title).toBeVisible();
+  const saved = page.getByRole("button", { name: `Saved: ${version}` });
+  await expect(saved).toBeVisible();
   // On a phone the menu of the documents and of the plan is reachable from the
   // keyboard, and has what there is no other place for.
   await resize(page, { width: 320, height: 844 });
@@ -167,7 +163,7 @@ try {
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   for (const width of [1440, 1100]) {
     await resize(page, { width, height: 1000 });
-    await expect(selector).toBeVisible();
+    await expect(saved).toBeVisible();
     const layout = await page.evaluate(() => ({
       overflow: document.documentElement.scrollWidth > innerWidth,
       fonts: [
@@ -177,14 +173,9 @@ try {
       ]
         .filter((e) => e.getClientRects().length)
         .map((e) => parseFloat(getComputedStyle(e).fontSize)),
-      selector: document
-        .querySelector('[aria-label="Stored revision"]')!
-        .getBoundingClientRect()
-        .toJSON(),
     }));
     assert.equal(layout.overflow, false, JSON.stringify(layout));
     assert.ok(layout.fonts.every((size) => size >= 14));
-    assert.ok(layout.selector.width >= 400);
   }
   await page.getByRole("button", { name: "List", exact: true }).click();
   await page.getByLabel("Search architecture").fill("Recovery");

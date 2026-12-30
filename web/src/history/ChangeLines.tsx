@@ -4,7 +4,6 @@
 import { useState } from "react";
 import type {
   ManyChanges,
-  OtherSaves,
   PlanChange,
   RecordChange,
 } from "../../../src/shared/plan-changes";
@@ -12,21 +11,17 @@ import type { PlanChangesRead } from "../../../src/studio/server-plan-changes";
 import type { ShownState } from "../../../src/architecture/plan-shown-state";
 import { writeAddress } from "../address";
 import { follow } from "../Rail";
-import { clock, dayName } from "../home/moment";
+import { dayName } from "../home/moment";
 import { useRead } from "../home/useRead";
 import { Button } from "../ui/Button";
 import { usePages } from "../ui/usePages";
 import { StateMark } from "../ui/StateMark";
 import { shownItemState, shownState } from "../ui/state";
 import { object } from "../../../src/shared/guards";
-import {
-  changeSaid,
-  savedByWords,
-  tags,
-  whyNotKnown,
-  type Said,
-} from "./change-words";
+import { changeSaid, tags, whyNotKnown, type Said } from "./change-words";
+import { SavesLine } from "./SavesLine";
 import { changesPath } from "./usePlanChanges";
+import { When } from "./When";
 
 interface Shared {
   names: Record<string, string>;
@@ -39,6 +34,8 @@ interface Shared {
   time: string;
   /** The record whose changes stand beside them. */
   chosen: string;
+  /** The version that is the plan of today. */
+  active: string;
   onChoose: (id: string) => void;
 }
 export function ChangeLines({
@@ -83,24 +80,13 @@ function Lines({ items, ...shared }: Shared & { items: PlanChange[] }) {
           ) : one.is === "many" ? (
             <ManyLine {...shared} change={one} />
           ) : (
-            <OtherLine change={one} />
+            <SavesLine change={one} time={shared.time} active={shared.active} />
           )}
         </li>
       ))}
     </ul>
   );
 }
-
-/** One that is new was made by who made it: who changed it last, its words
- * say. */
-const isChangedSince = (change: PlanChange) =>
-  change.is === "record" && change.change === "new" && change.times > 1;
-const When = ({ change }: { change: PlanChange }) => (
-  <small className="history-when">
-    {change.by && !isChangedSince(change) && `${savedByWords(change.by)}, `}
-    <time dateTime={change.at}>{clock(new Date(change.at))}</time>
-  </small>
-);
 
 function RecordLine({
   change,
@@ -261,19 +247,5 @@ function SaveLines({ save, ...shared }: Shared & { save: number }) {
       )}
       {error && <p role="alert">Not read: {error}</p>}
     </div>
-  );
-}
-
-function OtherLine({ change }: { change: OtherSaves }) {
-  const { count, labels } = change;
-  return (
-    <p className="history-line is-other">
-      <span className="history-mark" />
-      <span className="history-name">
-        Saved: {labels.join(", ")}
-        {count > labels.length && ` and ${count - labels.length} more`}
-      </span>
-      <When change={change} />
-    </p>
   );
 }

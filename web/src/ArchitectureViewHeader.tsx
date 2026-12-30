@@ -34,6 +34,7 @@ export function ArchitectureViewHeader({
   moreButton,
   view,
   setView,
+  onCopyId,
   onAsk,
   isAsked,
   isNew,
@@ -72,6 +73,8 @@ export function ArchitectureViewHeader({
   moreButton?: React.MutableRefObject<HTMLButtonElement | null>;
   view: string;
   setView: (view: string) => void;
+  /** Copies the ID of the version that is shown. */
+  onCopyId: () => void;
   onAsk: () => void;
   /** One question is open, in the place of the list on a phone. */
   isAsked: boolean;
@@ -170,6 +173,11 @@ export function ArchitectureViewHeader({
                 },
               },
             ]),
+        {
+          label: "Copy the ID of this version",
+          disabled: !index,
+          onSelect: onCopyId,
+        },
         {
           label: "History space",
           disabled: !index,

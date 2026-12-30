@@ -22,7 +22,7 @@
  * kept in between), so memory holds the records' words and a few candidates
  * per record, never the program. */
 import type { FrozenEntity } from "./schema.js";
-import { kindFits, namesCode } from "./code-links-select.js";
+import { kindFits, namesCode } from "../shared/plan-code-kinds.js";
 import { graphView, openGraph } from "./code-links-graph.js";
 import { resolveAll } from "./code-links-resolve.js";
 import {

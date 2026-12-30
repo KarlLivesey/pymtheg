@@ -48,6 +48,7 @@ export interface Typed {
 
 export function useFoundList({
   here,
+  kind: alone,
   own,
   start,
   lead,
@@ -55,6 +56,9 @@ export function useFoundList({
 }: {
   /** The folder or file of the code one is at, looked in first. */
   here: string;
+  /** The one kind it is a list of, where it is of no other: a field to choose
+   * one in, for something that a press changes. */
+  kind?: SearchedKind;
   /** What the page can find by itself: its design files and commands. */
   own: readonly FoundRow[];
   /** What is listed before anything is typed. */
@@ -73,7 +77,7 @@ export function useFoundList({
 }) {
   const [typed, setTyped] = useState<Typed>({
     query: "",
-    only: here ? "here" : "",
+    only: here ? "here" : (alone ?? ""),
   });
   const [list, setList] = useState<FoundList>(() => asked([], "", start(), []));
   const [failed, setFailed] = useState<readonly SearchedKind[]>([]);
@@ -85,7 +89,7 @@ export function useFoundList({
   /** The last answer of each kind: the next letter begins with it. */
   const known = useRef(new Map<SearchedKind, FoundRow[]>());
   /** Where those were looked for. */
-  const knownIn = useRef<LookIn>(here ? "here" : "");
+  const knownIn = useRef<LookIn>(here ? "here" : (alone ?? ""));
   /** A second has passed: Enter opens the best line there is. */
   const patient = useRef(true);
   /** Enter came before there was a line to open. */
@@ -110,7 +114,7 @@ export function useFoundList({
     if (row && !row.leads) onOpen(row);
   }
 
-  function type(next: Typed) {
+  function type(next: Typed, stayAt: string | null = null) {
     reads.current?.abort();
     const read = new AbortController();
     reads.current = read;
@@ -165,8 +169,10 @@ export function useFoundList({
             ? own
             : start(),
         waiting,
+        !!alone,
       ),
     );
+    if (stayAt !== null) show(choose(now.current, stayAt));
     if (!waiting.length) return;
     const timer = setTimeout(() => {
       late = true;
@@ -219,7 +225,9 @@ export function useFoundList({
   });
   // Opened: what the last things are called now, whether the code can be
   // searched, and the declarations of the design files, which take longest.
+  const isOfAll = !alone;
   useEffect(() => {
+    if (!isOfAll) return () => reads.current?.abort();
     const read = new AbortController();
     const { signal } = read;
     const ids = recentRecords();
@@ -249,7 +257,7 @@ export function useFoundList({
       read.abort();
       reads.current?.abort();
     };
-  }, []);
+  }, [isOfAll]);
 
   return {
     typed,
@@ -258,7 +266,13 @@ export function useFoundList({
     slow,
     index,
     type,
-    again: () => type(typed),
+    /** Asks once more. In a field one stays at the line one went to, but for
+     * the one that asks this. */
+    again: () => {
+      const { rows, chosen, isOwn } = now.current;
+      const asks = rows.some(({ key, leads }) => leads && key === chosen);
+      type(typed, alone && isOwn && !asks ? chosen : null);
+    },
     move: (steps: number, round?: boolean) =>
       show(moved(now.current, steps, round)),
     choose: (key: string) => show(choose(now.current, key)),

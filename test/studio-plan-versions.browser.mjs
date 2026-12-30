@@ -5,6 +5,7 @@
 // studio-record-code, document planning and gates in the architecture import
 // journey.
 import { browserExecutable, browserType } from "./browser-launch.ts";
+import { switchedRoute } from "./browser-intercept.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import assert from "node:assert/strict";
@@ -63,6 +64,12 @@ try {
   const laptop = { width: 1024, height: 650 };
   context = await browser.newContext({ viewport: laptop });
   const page = await context.newPage();
+  const noConnection = await switchedRoute(
+    page,
+    "**/api/plan-versions",
+    (route) =>
+      route.request().method() === "POST" ? route.abort() : route.fallback(),
+  );
   // Studio opens on Home: what to build next, what is wrong and what changed,
   // each read by itself. One that cannot be read says so in its place, with
   // nothing older shown, and the others stay.
@@ -397,15 +404,12 @@ try {
   await total.getByRole("button", { name: "Plan again" }).click();
   await expect(progress).toHaveText("0 of 2 built, 2 to build");
   await expect(plannedAgain).toBeVisible();
-  const changesPath = "**/api/plan-versions";
-  await page.route(changesPath, (route) =>
-    route.request().method() === "POST" ? route.abort() : route.continue(),
-  );
+  noConnection.on();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(
     page.getByText("Planned again: R2. Not taken back: no connection."),
   ).toBeVisible();
-  await page.unroute(changesPath);
+  noConnection.off();
   await page.getByRole("button", { name: /^Undo/ }).click();
   await expect(total).toContainText("carried to next (needs the totals API)");
   // Ten seconds later, by the browser's own clock, it is over.

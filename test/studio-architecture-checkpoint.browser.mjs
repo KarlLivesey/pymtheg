@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as imports from "../dist/architecture/imports.js";
-import { openChanges, openHistory } from "./studio-places.ts";
+import { openChanges } from "./studio-places.ts";
 import { createRequirement } from "../dist/architecture/code-links.js";
 import {
   answerQuestion,
@@ -79,27 +79,22 @@ try {
     .index;
   assert.notEqual(current.id, original.id);
   assert.equal(current.snapshotHash, original.snapshotHash);
-  await openHistory(page);
-  await expect(page.getByLabel("Stored revision")).toHaveValue(current.id);
-  await expect(page.locator(".architecture-revision-context")).toContainText(
-    "Saved after: Initial baseline",
-  );
-  const options = await page
-    .getByLabel("Stored revision")
-    .locator("option")
-    .allTextContents();
-  assert.ok(options.some((s) => s.includes("Initial baseline")));
-  assert.ok(options.some((s) => s.includes("Ready for API review")));
+  await openChanges(page);
+  // Saves that changed no record: a line by who saved, which opens to each.
+  const baseline = page.getByRole("button", { name: /^Saved: Initial/ });
+  await page.getByRole("button", { name: /^Saved: Ready for/ }).click();
+  await baseline.click();
+  const saves = page.locator(".history-saves").getByRole("listitem");
+  await expect(saves).toHaveText([/Ready for API review/, /Initial baseline/]);
   await page.screenshot({
     path: browserEvidence("product-audit/named-checkpoint.png"),
     fullPage: true,
   });
-  await page
-    .getByLabel("Compare with", { exact: true })
-    .selectOption(original.id);
-  await expect(page.locator(".architecture-changes")).toContainText(
-    "0 records changed",
-  );
+  await saves
+    .first()
+    .getByRole("button", { name: "What it changed in the documents" })
+    .click();
+  await expect(saves.first()).toContainText("Nothing is different in them.");
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page
@@ -125,8 +120,8 @@ try {
   assert.equal(archive.revisions[0].parentId, original.id);
   assert.equal(archive.revisions[1].parentId, null);
   await page.reload();
-  await expect(page.getByLabel("Stored revision")).toHaveValue(current.id);
-  await page.getByLabel("Stored revision").selectOption(original.id);
+  await baseline.click();
+  await saves.getByRole("link", { name: "The plan as it was then" }).click();
   await expect(
     page.getByText(/This is the plan as it was .*, not as it is today/),
   ).toBeVisible();
@@ -218,8 +213,9 @@ try {
     });
   const start = today.getByRole("link", { name: /Start/ });
   // Where its beginning is not known, nor is how often it changed since then.
-  // Every word of a save has it read again: all answers are so meanwhile.
-  await page.route("**/api/plan-changes/record?*", async (route) => {
+  // It is read again with every word of a save, so all answers are that one.
+  const recordAnswers = "**/api/plan-changes/record?*";
+  await page.route(recordAnswers, async (route) => {
     const response = await route.fetch(),
       kept = await response.json();
     const steps = kept.steps.slice(0, -1);
@@ -228,7 +224,7 @@ try {
   await start.click();
   const known = page.getByRole("heading", { name: /^The changes of it/ });
   await expect(known).toHaveText("The changes of it that are known");
-  await page.unroute("**/api/plan-changes/record?*");
+  await page.unroute(recordAnswers);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await start.click();
   await expect(page).toHaveURL(/show=history&time=today&changed=R1$/);
@@ -262,7 +258,9 @@ try {
   await expect(start).toBeFocused();
   await expect(side).toBeVisible();
   // Taking the plan back says first what it does, and is a save of its own.
-  await then.nth(1).click();
+  // The newest change has no such link: that is the plan of today.
+  await expect(then).toHaveCount(2);
+  await then.first().click();
   await back.click();
   const question = page.getByRole("dialog", { name: /^Take the plan back to/ });
   await expect(question).toContainText("One record will be as it was");
@@ -310,7 +308,24 @@ try {
   await expect(history.getByRole("link", { name: /Late 00/ })).toBeVisible();
   await createRequirement({ root, id: "R3", title: "Newest" });
   await history.getByRole("button", { name: "Show it" }).click();
-  await expect(history.getByRole("link", { name: /Newest/ })).toBeVisible();
+  // Each change leads to the plan as it was then, also the only one of its
+  // record; the newest is the plan of today.
+  await history.getByRole("link", { name: /Newest/ }).click();
+  const newest = page.getByRole("complementary", { name: "Newest" });
+  await expect(newest).toContainText("It was written down");
+  await expect(newest.getByRole("link", { name: /as it was/ })).toHaveCount(0);
+  await newest.getByRole("button", { name: "Close" }).click();
+  await history.getByRole("link", { name: /Late 57/ }).click();
+  await page
+    .getByRole("complementary", { name: "Late 57" })
+    .getByRole("link", { name: "The plan as it was then" })
+    .click();
+  await expect(band).toContainText("not as it is today");
+  await band.getByRole("button", { name: "Back to what changed" }).click();
+  await page
+    .getByRole("complementary", { name: "Late 57" })
+    .getByRole("button", { name: "Close" })
+    .click();
   // Nothing since one was here: that is said, and the last days are below it.
   const at = new Date().toISOString();
   await page.route("**/api/plan-changes?since=visit", (route) =>

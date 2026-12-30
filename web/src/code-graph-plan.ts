@@ -15,7 +15,8 @@ import { shownState } from "./ui/state";
 /** The plan answer for the level being shown. */
 export type PlanStatus = PlanLevel;
 /** A planned item's node id. */
-export const plannedNode = (item: PlanVersionItem) => "plan:" + item.item;
+export const plannedNode = ({ item }: Pick<PlanVersionItem, "item">) =>
+  "plan:" + item;
 
 export interface PlanOverlay {
   byNode: Map<string, NodePlan>;
