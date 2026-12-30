@@ -361,10 +361,17 @@ function expression(f: Frame, e: ContractExpr): string {
           "A suspending call inside a match expression",
         );
       f.awaits = awaited;
-      return `((${subject}): ${f.scope.type(e.type)} => { switch (${subject}.tag) { ${arms.join(" ")} } throw new Error("Unreachable: every outcome is matched"); })(${expression(f, e.value)})`;
+      return `((${subject}): ${f.scope.type(e.type)} => { switch (${subject}.tag) { ${arms.join(" ")} } throw new Error("Unreachable: every outcome is matched"); })(${matched(f, e)})`;
     }
   }
 }
+/** What is matched on. TypeScript finds out by itself which cases of a local
+ * are left where it was given another value; it is asked for all of them. */
+const matched = (
+  f: Frame,
+  { value, changing }: { value: ContractExpr; changing?: ContractType },
+) =>
+  `${expression(f, value)}${changing ? ` as ${f.scope.type(changing)}` : ""}`;
 const returns = (body: ContractStatement[]) => {
   const last = body.at(-1);
   return last?.kind === "return" || last?.kind === "unknown";
@@ -519,8 +526,8 @@ function statements(
         );
         break;
       case "match": {
-        let value = expression(f, s.value);
-        if (s.value.kind !== "local") {
+        let value = matched(f, s);
+        if (s.value.kind !== "local" || s.changing) {
           const temp = fresh(f, "matched");
           out.push(`${indent}const ${temp} = ${value};`);
           value = temp;

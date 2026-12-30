@@ -498,6 +498,23 @@ flow maybe(start: Result<Signed, Narrow>, c: Bool, d: Bool) -> Result<Count, Nar
   if d { r = Lost; } else { for i in 1 { if c { propagate r; } } }
   propagate r;
 }
+flow only(start: Result<Bool, Narrow>, c: Bool) -> Result<Bool, Wide> {
+  let mut r = start;
+  if c { r = Late; } else { let v = r?; return Ok(v); }
+  let late = match r { Ok(v) => v, Lost => false, Late => true };
+  if late { match r { Ok(v) => { r = Lost; propagate r; } Lost => { return Gone; } Late => { propagate r; } } }
+  propagate r;
+}
+type Other = Odd(Nat);
+flow twice(a: Result<Bool, Narrow>, b: Result<Nat, Other>, c: Bool) -> Nat {
+  if c { let mut r = a; r = Late; match r { Ok(v) => { return 1; } Lost => { return 2; } Late => { return 3; } } }
+  else { let r = b; match r { Ok(v) => { return v; } Odd(n) => { return n; } } }
+}
+flow each(a: Result<Bool, Narrow>, bs: List<Result<Nat, Other>>) -> Nat {
+  if bs.count == 0 { let mut r = a; r = Late; let n = match r { Ok(v) => 1, Lost => 2, Late => 3 }; return n; }
+  for r in bs { match r { Ok(v) => { return v; } Odd(n) => { return n; } } }
+  return 0;
+}
 flow append<T>(xs: List<T>, v: T) -> List<T> { return xs + [v]; }
 flow first() -> List<Nat> { call append([], 3) as xs; return xs; }
 type U8 = Nat in 0..255;
@@ -548,6 +565,17 @@ flow cc() -> Unit { call cb(); return unit; }`,
     assert.deepEqual(generated.falls({ tag: "Lost" }, six), six);
     assert.equal(generated.falls({ tag: "Late" }, six).tag, "Late");
     assert.deepEqual(generated.first(), [3n]);
+    // One name, for two things in two blocks.
+    const odd = { tag: "Odd", value: 7n };
+    assert.deepEqual(
+      [
+        generated.twice(six, odd, true),
+        generated.twice(six, odd, false),
+        generated.each(six, []),
+        generated.each(six, [odd]),
+      ],
+      [3n, 7n, 3n, 7n],
+    );
     // What a branch or a loop would have given it, it has only if that ran.
     assert.deepEqual(
       [

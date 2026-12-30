@@ -121,6 +121,7 @@ export type ContractExpr =
   | {
       kind: "match";
       value: ContractExpr;
+      changing?: ContractType;
       result?: true;
       arms: {
         tag: string;
@@ -220,6 +221,8 @@ export type ContractStatement =
   | {
       kind: "match";
       value: ContractExpr;
+      /** The declared type of a local that can be given another value. */
+      changing?: ContractType;
       /** The matched value is a Result. */
       result?: true;
       arms: {
@@ -555,8 +558,23 @@ export function lowerBody(
       ? declared(d.variants.find((v) => v.name === name)?.payload)
       : undefined;
   };
-  const bind = (name: string | null, t: Type | null | undefined) => {
-    if (name && t) locals.set(name, t);
+  /** Those that can be given another value, of the names bound last: another
+   * block can use one again for something else. */
+  const mutable = new Set<string>();
+  const bind = (
+    name: string | null,
+    t: Type | null | undefined,
+    canChange = false,
+  ) => {
+    if (!name) return;
+    if (t) locals.set(name, t);
+    if (canChange) mutable.add(name);
+    else mutable.delete(name);
+  };
+  /** Said of what is matched on, where it is such a local. */
+  const changing = (e: Expr): { changing?: ContractType } => {
+    const t = e.kind === "name" && mutable.has(e.name) ? typeOf(e) : undefined;
+    return t ? { changing: type(t) } : {};
   };
   /** The union declaring variant `name` of a value of type `t`. */
   const owner = (t: Type | undefined, name: string) => {
@@ -849,6 +867,7 @@ export function lowerBody(
         return {
           kind: "match",
           value: expr(e.expr),
+          ...changing(e.expr),
           ...(scrutinee?.kind === "result" ? { result: true as const } : {}),
           arms: outcomeArms(scrutinee, e.arms).map((a) => {
             const { unionId, unionArgs, payload } = armShape(scrutinee, a);
@@ -987,6 +1006,7 @@ export function lowerBody(
     return {
       kind: "match",
       value: expr(e),
+      ...changing(e),
       result: true,
       arms: [
         { tag: "Ok", binding: okBinding, ...okShape, body: okBody },
@@ -1078,7 +1098,7 @@ export function lowerBody(
             : undefined,
           `The value converted to ${range?.name ?? ""}`,
         );
-        bind(s.name, t);
+        bind(s.name, t, !!s.mutable);
         return {
           kind: "let",
           name: s.name,
@@ -1161,6 +1181,7 @@ export function lowerBody(
         return {
           kind: "match",
           value: expr(s.expr),
+          ...changing(s.expr),
           ...(t?.kind === "result" ? { result: true as const } : {}),
           arms: outcomeArms(t, s.arms).map((a) => {
             const payload = t ? variants(ir, t).get(a.tag) : undefined;
