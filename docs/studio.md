@@ -413,7 +413,9 @@ in the search, a graph command or an MCP request. **Copy location** copies
 the project-relative path and first line of the indexed declaration as
 `path:line`. Several declarations can share a line.
 If clipboard access is blocked, Studio selects the text for you.
-Linking code to a planning record has a search of its own: choose **Filter names
+To say what a declaration was built for, choose **Link a record** beside the text
+of its file and look for the record by its name or ID. **Undo** takes it back.
+Linking code to a planning record from its own page has a search: choose **Filter names
 by path** or **Filter notes by path** there where more match than are shown.
 Tab and Shift+Tab bring the focused node into view without changing the
 zoom or selection. Press Space to select it or Esc to clear the selection.

@@ -64,6 +64,38 @@ try {
   await expect(page.locator(".question-page")).toContainText(remark.name);
   await page.goBack();
   await expect(side.getByRole("heading", { level: 2 })).toHaveText("total");
+  // What it was built for can be said there: a record is looked for by its
+  // name and linked, and that is taken back. Escape leaves it as it is.
+  const builtFor = side.getByRole("region", { name: "Built for" }),
+    linkAnother = side.getByRole("button", { name: "Link another record" }),
+    sought = side.getByRole("combobox", { name: "What total was built for" }),
+    offered = side.getByRole("option");
+  await linkAnother.press("Enter");
+  await expect(sought).toBeFocused();
+  await sought.press("Escape");
+  await expect(linkAnother).toBeFocused();
+  await linkAnother.press("Enter");
+  // What other code here is linked with is offered at once, and none of it is
+  // taken until one goes to it. The one it is linked with is none to choose.
+  await expect(offered).toHaveText([/Start/]);
+  await sought.press("Enter");
+  await expect(sought).toBeFocused();
+  await expect(
+    side.locator('[role="option"][aria-selected="true"]'),
+  ).toHaveCount(0);
+  await sought.fill("Total");
+  await expect(side).toContainText("No record is called “Total”.");
+  await sought.fill("star");
+  await expect(offered).toHaveText([/R1.*Start.*requirement/]);
+  await sought.press("Enter");
+  await expect(builtFor).toContainText("Start");
+  await expect(linkAnother).toBeFocused();
+  await expect(
+    graph.locator(".cm-line").filter({ hasText: "function total" }),
+  ).toContainText("and 1 more");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(builtFor).not.toContainText("Start");
+  await expect(builtFor).toContainText("Total");
   await page.goBack();
   await expect(linked).toBeVisible();
   const { link: started } = await createCodeLink({

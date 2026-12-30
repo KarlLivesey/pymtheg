@@ -84,5 +84,8 @@ const words =
 /** A small number as a word. */
 export const few = (n: number, one: string, more: string) =>
   `${words[n] ?? n.toLocaleString("en")} ${n === 1 ? one : more}`;
+/** `a record`, `an interface`. */
+export const withArticle = (word: string) =>
+  `${/^[aeiou]/.test(word) ? "an" : "a"} ${word}`;
 export const capital = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1);

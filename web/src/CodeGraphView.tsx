@@ -716,6 +716,7 @@ export function CodeGraphView({
             onProblem={openProblem}
             onFolder={(dir) => setLevel({ type: "folder", dir })}
             onParts={open}
+            onLinked={() => onPlanned()}
             onDraw={() =>
               drawWith(
                 { type: "file", path: level.path },

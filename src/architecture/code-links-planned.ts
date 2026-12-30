@@ -18,7 +18,7 @@ import {
 import type { ArchitectureStore } from "./store.js";
 import { planRecord, planRowsFresh } from "./plan-rows.js";
 import { projectRoot, withStore } from "./code-links-store.js";
-import { kindFits } from "./code-links-select.js";
+import { kindFits } from "../shared/plan-code-kinds.js";
 import {
   graphView,
   openGraph,

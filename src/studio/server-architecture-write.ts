@@ -12,7 +12,10 @@ import {
   refreshCodeLink,
   removeCodeLink,
 } from "../architecture/code-links.js";
-import { restoreCodeLink } from "../architecture/code-links-edit.js";
+import {
+  linkTargetDigest,
+  restoreCodeLink,
+} from "../architecture/code-links-edit.js";
 import type { StoredCodeLink } from "../architecture/code-links-types.js";
 import { StudioError } from "./service.js";
 import { planVersionStudioError } from "./server-plan-versions.js";
@@ -119,6 +122,13 @@ export async function architectureWriteRoutes({
         await withConflicts(service, {
           status: result.status,
           message: result.message,
+          // What takes it back again.
+          ...(result.status === "created" && result.link
+            ? {
+                link: result.link.id,
+                target: linkTargetDigest(result.link),
+              }
+            : {}),
         }),
       );
     }

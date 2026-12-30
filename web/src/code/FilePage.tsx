@@ -35,6 +35,7 @@ import type { CodeTextActions } from "./CodeText";
 import { FileHead } from "./FileHead";
 import { FolderSide } from "./FolderSide";
 import {
+  likelyRecords,
   marksOf,
   nameAt,
   nextName,
@@ -78,6 +79,7 @@ export function FilePage({
   onFolder,
   onParts,
   onDraw,
+  onLinked,
   onOpenRecord,
 }: {
   level: Extract<Level, { type: "file" }>;
@@ -106,6 +108,8 @@ export function FilePage({
   /** Goes into a planned record, to its parts. */
   onParts: (id: string) => void;
   onDraw: () => void;
+  /** A record was linked to something here, or no longer is. */
+  onLinked: () => void;
   onOpenRecord: (record: string) => void;
 }) {
   const { path, line } = level;
@@ -198,6 +202,10 @@ export function FilePage({
           ?.cloneNode(true) ?? null,
     }),
     [marks, all, isPhone],
+  );
+  const likely = useMemo(
+    () => likelyRecords(all, overlay?.planned ?? []),
+    [all, overlay],
   );
   const saidIn = useSaidIn({ file: path }, saidRound);
   const said = useMemo(
@@ -312,6 +320,9 @@ export function FilePage({
                     name={chosen}
                     holder={all.find(({ id }) => id === chosen?.holder)}
                     isRead={!!names}
+                    hasPlan={!!names?.hasPlan}
+                    likely={likely}
+                    onLinked={onLinked}
                     round={round}
                     codeChanges={codeChanges}
                     pathStart={pathStart}

@@ -50,6 +50,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.link-record {
+  margin-top: var(--space-2);
+}
+.link-record .muted {
+  margin: var(--space-1) 0;
+}
 .file-page > aside .code-about-name h2 {
   flex: 1;
 }

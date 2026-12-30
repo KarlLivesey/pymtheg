@@ -6,6 +6,7 @@ import type {
   NamesOfFile,
 } from "../../../src/shared/code-file";
 import type { Uses } from "../../../src/graph/uses";
+import { withArticle } from "../../../src/shared/project-sentence";
 import { basename } from "../app-helpers";
 import { counted } from "./tie-words";
 
@@ -69,6 +70,16 @@ export function moreUses(
   if (total > uses.length) return `Show all ${total.toLocaleString("en")}`;
   const isAllSeen = isIn && uses.every(({ count }) => count === 1);
   return isAllSeen ? null : "Show the lines of code";
+}
+
+/** What a declaration is and what a record of it is planned as, where that does
+ * not go together. */
+export function misfitInWords(
+  title: string,
+  planned: string,
+  kind: string,
+): string {
+  return `“${title}” is planned as ${withArticle(planned)}, and this is ${withArticle(kind)}. Is it the one you mean?`;
 }
 
 /** `Method, lines 16 to 22`. */

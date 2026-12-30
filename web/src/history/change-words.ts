@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What changed in the plan, in words: all of it in one sentence, and each
 // record in one line, with the words its own page uses.
+import { withArticle } from "../../../src/shared/project-sentence";
 import type {
   ChangeCounts,
   RecordChange,
@@ -158,5 +159,3 @@ const lastBy = (by: SavedBy) => {
   const words = savedByWords(by);
   return words && `, last ${by === "agent" ? "by " : ""}${words}`;
 };
-const withArticle = (word: string) =>
-  `${/^[aeiou]/.test(word) ? "an" : "a"} ${word}`;
