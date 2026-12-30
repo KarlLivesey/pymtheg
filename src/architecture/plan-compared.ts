@@ -5,15 +5,8 @@
 import type { DocumentChange, PlanCompared } from "../shared/plan-compared.js";
 import { object } from "../shared/guards.js";
 import { changedText } from "./diff.js";
-import { inventoryPath } from "./folder-source.js";
-import { headingRegistryPath } from "./headings.js";
-import {
-  nativePlanDocuments,
-  sourceRegistry,
-  sourceRegistryPath,
-} from "./import-merge.js";
 import { compareArchitecture } from "./model.js";
-import { mayBePlan, type ArchitectureDocument } from "./schema.js";
+import type { ArchitectureDocument } from "./schema.js";
 import {
   findStoreDocument,
   readStoreRevisionView,
@@ -41,14 +34,16 @@ export async function planCompared(
     Map<string, string>,
   ];
   if (!now.size || !was.size) return undefined;
-  const isOwn = ownDocuments(store, [
-      [current, now],
-      [previous, was],
-    ]),
+  /** Somebody wrote it, in one of the two at least. */
+  const isWritten = (path: string) =>
+      [current, previous].some((id) => {
+        const document = findStoreDocument(store, id, path);
+        return !!document && !isOwn(document);
+      }),
     different = [...now.keys()].filter(
-      (path) => now.get(path) !== was.get(path) && !isOwn(path),
+      (path) => now.get(path) !== was.get(path) && isWritten(path),
     ),
-    gone = [...was.keys()].filter((path) => !now.has(path) && !isOwn(path));
+    gone = [...was.keys()].filter((path) => !now.has(path) && isWritten(path));
   const text = (id: string, path: string) =>
     findStoreDocument(store, id, path)?.text ?? "";
   const records = withRecords
@@ -80,42 +75,21 @@ const hashesOf = ({ db }: ArchitectureStore, id: string) =>
       .map(({ path, hash }) => [String(path), String(hash)]),
   );
 
-/** Whether nobody wrote a document by hand: a page of the plan itself, and what
- * Pymtheg notes of imports and of headings. */
-function ownDocuments(
-  store: ArchitectureStore,
-  versions: [id: string, documents: Map<string, string>][],
-) {
-  const own = new Set([sourceRegistryPath, headingRegistryPath]),
-    inventories = new Set<string>();
-  for (const [id, documents] of versions) {
-    const registry = findStoreDocument(store, id, sourceRegistryPath);
-    for (const path of nativePlanDocuments(
-      [...documents.keys()],
-      () => registry?.text,
-    ))
-      own.add(path);
-    if (registry)
-      for (const source of sourceRegistry([registry]).sources)
-        inventories.add(inventoryPath(source.id));
-  }
-  // A second one of the same name has a number at its end.
-  return (path: string) =>
-    own.has(path) ||
-    inventories.has(path) ||
-    inventories.has(path.replace(/-\d+\.json$/, ".json")) ||
-    versions.some(
-      ([id, documents]) =>
-        documents.has(path) && holdsRecords(findStoreDocument(store, id, path)),
-    );
-}
-/** Also a plan that was imported: its records are told by themselves. */
-function holdsRecords(document: ArchitectureDocument | undefined) {
-  if (!document?.path.endsWith(".json") || !mayBePlan(document.text))
-    return false;
+/** What Pymtheg keeps for itself, by what it says that it is: pages of a plan,
+ * whose records are told by themselves, and its notes of imports and headings.
+ * Those of another plan came with it and lie on other paths. */
+const ownSchemas = new Set([
+  "pymtheg.plan/v1",
+  "pymtheg.sources/v1",
+  "pymtheg.import/v1",
+  "pymtheg.heading-identities/v1",
+]);
+function isOwn({ path, text }: ArchitectureDocument) {
+  // Mostly this is enough; a text with an escape may spell it otherwise.
+  if (!path.endsWith(".json") || !/"pymtheg\.|\\/.test(text)) return false;
   try {
-    const value: unknown = JSON.parse(document.text);
-    return object(value) && value.schema === "pymtheg.plan/v1";
+    const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ""));
+    return object(value) && ownSchemas.has(String(value.schema));
   } catch {
     return false;
   }

@@ -227,6 +227,10 @@ try {
   await question.getByRole("button", { name: "Leave it as it is" }).click();
   // The review says it by now, and what one has read can be confirmed.
   await expect(differs).toContainText("elsewhere.md");
+  const looked = page.getByRole("button", { name: /^I reviewed this branch/ });
+  await looked.click();
+  await expect(looked).toHaveCount(0);
+  await expect(differs).toContainText("elsewhere.md");
   await goThere.click();
   await take.click();
   await expect(band).toHaveCount(0);

@@ -4566,4 +4566,39 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
     ["D", "new", 1],
     ["Q", "new", 1],
   ]);
+  // Two versions beside each other: what Pymtheg keeps for itself is no document
+  // that somebody wrote, wherever it lies; what somebody wrote is one, wherever
+  // it lies.
+  const { planCompared } = await import(
+    "../dist/architecture/plan-compared.js"
+  );
+  const root = await mkdtemp(join(tmpdir(), "pym-arch-compared-")),
+    store = await openArchitectureStore(root);
+  try {
+    const page = { path: "a.md", text: "One" },
+      kept = (name, version) => ({
+        path: `brought/${name}.json`,
+        text: JSON.stringify({ schema: `pymtheg.${name}/v1`, version }),
+      });
+    const was = await saveStoreCheckpoint(store, "Was", "test", [
+      ...[page, kept("import", 1)],
+    ]);
+    const now = await saveStoreCheckpoint(store, "Now", "test", [
+      { ...page, text: "Two" },
+      ...["import", "heading-identities"].map((name) => kept(name, 2)),
+      { path: ".pymtheg-imports/mine.json", text: '{"mine": true}' },
+      { path: "data-1.json", text: "[1]" },
+    ]);
+    const { documents, records, previous } = await planCompared(store, {
+      ...{ current: now.id, previous: was.id, withRecords: false },
+    });
+    assert.deepEqual(
+      [documents.count, documents.first.map(({ path }) => path)],
+      [3, [".pymtheg-imports/mine.json", "a.md", "data-1.json"]],
+    );
+    assert.deepEqual([records, previous], [undefined, was.id]);
+  } finally {
+    closeArchitectureStore(store);
+    await rm(root, { recursive: true, force: true });
+  }
 });

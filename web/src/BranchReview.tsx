@@ -57,6 +57,7 @@ export function useBranchAudit(
 export function BranchReview({
   onShow,
   round,
+  comparedWith,
   onCompared,
   revisions,
   activeRevision,
@@ -77,6 +78,8 @@ export function BranchReview({
   onShow: () => void;
   /** Changes with the plan: what is different is read again. */
   round: number;
+  /** The version that the review was read against; none while it is read. */
+  comparedWith: string | undefined;
   /** Which version what is said here was compared with; none while it is read. */
   onCompared: (version: string | undefined) => void;
   revisions: Revision[];
@@ -166,10 +169,12 @@ export function BranchReview({
           {!displayedBranch.reviewed && (
             <SaveButton
               look="primary"
+              // What one has read is what one confirms.
+              disabled={!comparedWith}
               onClick={() => {
                 void api("architecture/review-branch", {
                   tip: displayedBranch.id,
-                  active: activeRevision,
+                  active: comparedWith,
                   ...(reviewer.trim() ? { reviewer: reviewer.trim() } : {}),
                   ...(reviewReason.trim()
                     ? { reason: reviewReason.trim() }
@@ -213,10 +218,11 @@ export function BranchReview({
                   </p>
                 ) : (
                   <SaveButton
+                    disabled={!comparedWith}
                     onClick={() =>
                       void api("architecture/withdraw-review", {
                         tip: record.id,
-                        active: activeRevision,
+                        active: comparedWith,
                         ...(reviewer.trim()
                           ? { reviewer: reviewer.trim() }
                           : {}),

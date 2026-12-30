@@ -1505,6 +1505,7 @@ export function ArchitectureView({
                 if (view !== "documents") setView("records");
               }}
               round={planningChange.count}
+              comparedWith={comparedWith}
               onCompared={setComparedWith}
               revisions={revisions}
               activeRevision={activeRevision}
