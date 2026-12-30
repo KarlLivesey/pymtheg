@@ -3,12 +3,8 @@
 import type { GraphSymbol } from "../graph/types.js";
 import { identity } from "../shared/identity.js";
 import { kindFits } from "../shared/plan-code-kinds.js";
-import {
-  graphView,
-  openGraph,
-  runGraph,
-  symbolReference,
-} from "./code-links-graph.js";
+import { graphView, runGraph, symbolReference } from "./code-links-graph.js";
+import { openGraph } from "./stored-graph.js";
 import { recordTwins } from "./code-links-resolve.js";
 import {
   CodeLinkError,

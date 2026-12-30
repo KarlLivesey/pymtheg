@@ -23,7 +23,7 @@ export function courseOfFiles(
   }
   return {
     id: filesCourse,
-    of: "part",
+    of: "files",
     name: "Design files",
     total: declared.length,
     done: 0,

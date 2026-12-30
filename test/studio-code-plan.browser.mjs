@@ -663,6 +663,13 @@ try {
   await designSearch.press("Enter");
   await expect(slate("Zone part 61")).toHaveAttribute("aria-current", "true");
   await expect(map.locator(".map-slate[data-goes]")).toHaveCount(2);
+  // The others keep their names, small. All that is here is in the open version,
+  // and how much of it is done is not known of a part of its groups.
+  await expect(map.locator(".map-name")).not.toHaveCount(0);
+  await expect(slate("Zone 02")).toHaveText("Zone 02");
+  await expect(map.getByRole("heading", { level: 2 })).toHaveText([
+    "v2 Second cut",
+  ]);
   // Where there is no room for both, the record has the map's place.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(map).toBeHidden();

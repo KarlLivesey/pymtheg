@@ -3,7 +3,8 @@
 import type { GraphResponse } from "../graph/commands.js";
 import type { GraphSymbol } from "../graph/types.js";
 import { sha } from "./code-links-fingerprint.js";
-import { graphView, openGraph, runGraph } from "./code-links-graph.js";
+import { graphView, runGraph } from "./code-links-graph.js";
+import { openGraph } from "./stored-graph.js";
 import { codeDifference } from "../shared/code-difference.js";
 import * as graphStore from "../graph/store.js";
 import { resolveAll } from "./code-links-resolve.js";

@@ -30,6 +30,7 @@ export function FolderPage({
   dir: askedFor,
   anchor,
   round,
+  onRead,
   codeChanges,
   links,
   overlay,
@@ -52,6 +53,8 @@ export function FolderPage({
   anchor: string | undefined;
   /** Another whenever the code or the plan is. */
   round: string;
+  /** Its rows are there, of this round. */
+  onRead: () => void;
   codeChanges: number;
   /** The links between the largest of its entries, once they are counted. They
    * come by a request of their own, and may be of another folder still. */
@@ -84,6 +87,7 @@ export function FolderPage({
   const { read, error, order, retry, more, orderBy } = useFolderPages(
     askedFor,
     round,
+    onRead,
   );
   const isAsked =
     selected === differs || selected === itself || selected === notRead;

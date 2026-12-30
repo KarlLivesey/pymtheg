@@ -5,8 +5,8 @@
 import "../shared/quiet-warnings.js";
 import { RequestError } from "../shared/request-error.js";
 import { parentPort, threadId, workerData } from "node:worker_threads";
-import { openGraph } from "../architecture/code-links-graph.js";
-import { fileIdentity } from "../architecture/store.js";
+import { openGraph } from "../architecture/stored-graph.js";
+import { fileIdentity } from "../shared/file-identity.js";
 import { storagePath } from "../storage/local.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";

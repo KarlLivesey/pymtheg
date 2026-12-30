@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 /** Graph requests and the read-only graph view the code-link commands resolve against. */
 import { holdsDesignLock } from "./design-lock.js";
-import { existsSync } from "node:fs";
+import { openGraph } from "./stored-graph.js";
 import type { GraphRequest, GraphResponse } from "../graph/commands.js";
 import { graphLocations, locate } from "../graph/command-locations.js";
-import { openSqliteGraphStore, SqliteGraphStore } from "../graph/store.js";
+import type { SqliteGraphStore } from "../graph/store.js";
 import { codeRange, madeByCall } from "../graph/symbol-code.js";
 import type { GraphSymbol } from "../graph/types.js";
-import { storagePath } from "../storage/local.js";
 import {
   attachedAttributes,
   fingerprintText,
@@ -163,19 +162,6 @@ export function storedGraph(root: string): { summary: GraphSummary } {
       warningsIncomplete: false,
     },
   };
-}
-
-export function openGraph(root: string): SqliteGraphStore | null {
-  const path = storagePath(root, "graph");
-  // No index yet: a read-only open cannot create one, and SQLite reports a
-  // missing file as "unable to open database file", not ENOENT.
-  if (!existsSync(path)) return null;
-  try {
-    return openSqliteGraphStore(path, undefined, { readOnly: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
 }
 
 export interface GraphView {

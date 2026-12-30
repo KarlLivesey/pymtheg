@@ -5,7 +5,8 @@ import { ArchitectureConflict, retryableWhenStale } from "./import-merge.js";
 import { newPlanItem } from "./planning.js";
 import { reviewSourceDigest, sha } from "./code-links-fingerprint.js";
 import { linkReviewHash } from "./plan-entity.js";
-import { graphView, openGraph, symbolReference } from "./code-links-graph.js";
+import { graphView, symbolReference } from "./code-links-graph.js";
+import { openGraph } from "./stored-graph.js";
 import { recordTwins, resolveAll } from "./code-links-resolve.js";
 import {
   captureSymbol,

@@ -142,12 +142,26 @@ export function CodeGraphView({
       ask && JSON.stringify({ level: ask, version: planVersion || undefined })
     );
   }, [level, dataForPlan, planVersion]);
-  const planKey = JSON.stringify([
-    planShape,
-    planTick,
-    planningChanges,
-    codeChanges,
-  ]);
+  // Of a file that is not in the index there is nothing to draw.
+  const isDrawn =
+    isDrawingAsked && !(data && "symbols" in data && !data.exists);
+  // A file is read as its text and a folder as a list; the drawing of either is
+  // there for who asks for it. Both read what they show by themselves.
+  const folder =
+    level.type === "folder" && data && "linksReady" in data && !isDrawn
+      ? data
+      : null;
+  const isFolder = level.type === "folder" && !isDrawn,
+    isFile = level.type === "file" && !isDrawn;
+  const isList = isFile || isFolder;
+  // The rows of a list are what one waits for: the plan beside them is asked
+  // for after them, as it can hold them up.
+  const round = `${codeChanges} ${planningChanges} ${planTick}`,
+    rowsAsked = isFolder ? JSON.stringify([level.dir, round]) : "",
+    [rowsRead, setRowsRead] = useState("");
+  if (!isFolder && rowsRead) setRowsRead("");
+  const isPlanAwaited = rowsRead !== rowsAsked;
+  const planKey = JSON.stringify([planShape, round]);
   const [planFailed, setPlanFailed] = useState<{
     key: string;
     error: string;
@@ -155,7 +169,7 @@ export function CodeGraphView({
   const planError = planFailed?.key === planKey ? planFailed.error : "";
   useEffect(() => {
     // The plan over the nodes on screen (none when the project has no plan).
-    if (!planShape) return;
+    if (!planShape || isPlanAwaited) return;
     const abort = new AbortController();
     apiJson("code-graph/plan-level", { body: planShape }, abort.signal)
       .then((p) => {
@@ -169,20 +183,8 @@ export function CodeGraphView({
           setPlanFailed({ key: planKey, error: String(e) });
       });
     return () => abort.abort();
-  }, [planKey, planShape]);
+  }, [planKey, planShape, isPlanAwaited]);
 
-  // Of a file that is not in the index there is nothing to draw.
-  const isDrawn =
-    isDrawingAsked && !(data && "symbols" in data && !data.exists);
-  // A file is read as its text and a folder as a list; the drawing of either is
-  // there for who asks for it. Both read what they show by themselves.
-  const folder =
-    level.type === "folder" && data && "linksReady" in data && !isDrawn
-      ? data
-      : null;
-  const isFolder = level.type === "folder" && !isDrawn,
-    isFile = level.type === "file" && !isDrawn;
-  const isList = isFile || isFolder;
   const isPlanShown = showPlan || isList;
   const overlay = useMemo(
     () =>
@@ -640,7 +642,8 @@ export function CodeGraphView({
             key={level.dir}
             dir={level.dir}
             anchor={level.anchor}
-            round={`${codeChanges} ${planningChanges} ${planTick}`}
+            round={round}
+            onRead={() => setRowsRead(rowsAsked)}
             codeChanges={codeChanges}
             links={folder}
             overlay={overlay}
