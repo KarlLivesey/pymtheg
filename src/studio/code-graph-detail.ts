@@ -20,8 +20,6 @@ import type { NodeRef } from "../graph/store-view.js";
 import {
   fileSource,
   type GraphSource,
-  sourceContext,
-  type SourceContext,
   sourceLines,
   type SourceCache,
 } from "./code-graph.js";
@@ -39,8 +37,8 @@ export interface NodeDetail {
   diagnostic?: string;
   /** What the graph leaves out of the file on purpose. */
   leftOut?: string;
-  /** The reported line and its neighbours from the indexed file. */
-  problemSource?: SourceContext;
+  /** The reported line, in the file as it was indexed. */
+  problemLine?: number;
   /** Adjacent failed or partial files in project path order. */
   previousProblem?: string;
   nextProblem?: string;
@@ -179,8 +177,12 @@ export function nodeDetail(
     ...(typeof file?.diagnostic === "string" && {
       diagnostic: file.diagnostic,
       ...(includeSource &&
-        typeof file.diagnosticStart === "number" &&
-        problemSource(fileSource(store, path, cache), file.diagnosticStart)),
+        typeof file.diagnosticStart === "number" && {
+          problemLine: declarationLine(
+            fileSource(store, path, cache),
+            file.diagnosticStart,
+          ),
+        }),
     }),
     ...(file?.leftOut && { leftOut: file.leftOut }),
     ...((file?.status === "failed" || file?.status === "partial") &&
@@ -188,11 +190,6 @@ export function nodeDetail(
     line: null,
     note: graphStore.fileNote(store, path),
   };
-}
-
-function problemSource(file: GraphSource, offset: number) {
-  const context = sourceContext(file, offset);
-  return context && { problemSource: context };
 }
 
 /** One declaration's stored source and location. */

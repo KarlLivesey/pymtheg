@@ -77,6 +77,18 @@ export async function openCodeGraph() {
       'import { readValue as get } from "./sample";\n' +
         "export function renamed(readValues: number) { return get() + readValues; }\n",
     );
+    // Two in one line, of which one is used; what one is called stands in the
+    // other as well. With the line ends of several systems above them.
+    await writeFile(
+      join(root, "pair.ts"),
+      '// One\r\n// Two\r\r\n\nexport const first = "second", second = 2;\r\n' +
+        "export class Box { #open() { return 4; } open() { return this.#open(); } }\r\n",
+    );
+    await writeFile(
+      join(root, "takes.ts"),
+      'import { first } from "./pair";\n' +
+        "export function takes() { return first; }\n",
+    );
     // The first calls the third past the second.
     await writeFile(
       join(root, "rules.ts"),
@@ -124,7 +136,16 @@ export async function openCodeGraph() {
         await page.keyboard.press("Enter");
       },
       panel,
-      inFile: graph.locator(".file-inside [data-row]"),
+      /** What is told beside the text of a file. */
+      side: graph.locator(".file-page > aside"),
+      /** The text of the lines of what is chosen in it. */
+      chosen: graph.locator(".text-chosen"),
+      line: (words: string | RegExp) =>
+        graph.locator(".cm-line").filter({ hasText: words }).first(),
+      ofFile: async (name: string) => {
+        await graph.getByRole("button", { name: "More of this file" }).click();
+        await page.getByRole("menuitem", { name }).press("Enter");
+      },
       found,
       search: (words: string, on = page) => searchAll(on, words),
       /** Opens what a search finds by that name. */
@@ -133,8 +154,8 @@ export async function openCodeGraph() {
         await found.filter({ hasText: name }).first().click();
       },
       more: async (name: string) => {
-        await panel.getByRole("button", { name: "More to do with it" }).click();
-        await panel.getByRole("menuitem", { name }).press("Enter");
+        await graph.getByRole("button", { name: "More to do with it" }).click();
+        await graph.getByRole("menuitem", { name }).press("Enter");
       },
       /** Clipboard access is optional: a copy is offered to be taken by hand. */
       withoutClipboard: () =>

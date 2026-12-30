@@ -4,12 +4,9 @@
 // and the index behind it all: studio-code-graph-calls.
 import assert from "node:assert/strict";
 import { expect as baseExpect } from "@playwright/test";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { openCodeGraph } from "./browser-code-graph.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   {
-    root,
     app,
     browser,
     page,
@@ -17,8 +14,10 @@ const expect = baseExpect.configure({ timeout: 0 }),
     graph,
     node,
     open,
-    panel,
-    inFile,
+    side,
+    chosen,
+    line,
+    ofFile,
     search,
     find,
     found,
@@ -48,16 +47,26 @@ try {
     await page.keyboard.press("Escape");
   };
   await staysWhenChosen("sample.ts", "renamed.ts");
+  // A file is its text, with who uses it at the lines. A press tells of what is
+  // declared there, and the line stays where it is.
   await node("busy.ts").dblclick();
   await expect(page.locator(".code-graph-crumbs strong")).toHaveText("busy.ts");
-  const idOf = (name) =>
-    graph
-      .locator(".file-inside [data-row]")
-      .filter({ hasText: new RegExp(`^${name} `) })
-      .getAttribute("data-row");
-  // Once what goes with it is read, no line comes or goes above the rows.
-  await expect(graph).toContainText("Choose one to see more");
-  await staysWhenChosen(await idOf("base"), await idOf("last"));
+  const base = line("function base()");
+  await expect(base).toContainText("used in 1 test file");
+  const { y } = await base.boundingBox();
+  await base.click({ position: { x: 40, y: 8 } });
+  await expect(side).toContainText("Function, line 1");
+  await expect(chosen).toContainText("export function base()");
+  assert.equal((await base.boundingBox()).y, y);
+  // An open side follows the keys, and the next press.
+  await page.keyboard.press("ArrowDown");
+  await expect(side.getByRole("heading", { level: 2 })).toHaveText("user0");
+  // Words that are marked to be copied are no press.
+  await page.keyboard.press("Escape");
+  await expect(side).toHaveCount(0);
+  await line("function user3()").dblclick({ position: { x: 40, y: 8 } });
+  assert.notEqual(await page.evaluate(() => `${getSelection()}`), "");
+  await expect(side).toHaveCount(0);
   await page.goBack();
   // What one chooses is shown beside the list, first what it says of itself.
   await node("sample.ts").press("Space");
@@ -67,37 +76,37 @@ try {
       .getByRole("heading", { level: 2 }),
   ).toHaveText("sample.ts");
   await open("sample.ts");
-  // The file reads as a list: who uses it, what is in it, what it uses, and
-  // where that is not known.
-  const usesOfFile = graph.getByRole("region", { name: "It uses" });
-  await expect(usesOfFile).toContainText(/links? not known/);
-  const uses = graph.getByRole("region", { name: "Uses this" });
-  await expect(uses).toContainText("In 1 test file");
-  await inFile.filter({ hasText: "readValue" }).press("Space");
-  await expect(
-    uses.getByRole("listitem").filter({ hasText: "renamed" }),
-  ).toHaveAttribute("data-goes", "true");
-  await expect(inFile.filter({ hasText: "twice" })).toContainText("uses it");
-  // On a phone what one chooses takes the file's place, and the focus goes
+  await expect(graph.getByRole("heading", { level: 2 })).toHaveText(
+    "sample.ts has 11 lines",
+  );
+  await expect(graph).toContainText("Used by renamed.ts and 1 test file.");
+  // What it uses, and where that is not known, is one press away; from there
+  // one goes to the line.
+  await ofFile("Who uses it, and what it uses");
+  await expect(side).toBeFocused();
+  await expect(side).toContainText(
+    "What is imported here leads to no code that was read.",
+  );
+  await side.getByRole("button", { name: "3", exact: true }).first().click();
+  await expect(graph.locator(".text-at")).toContainText("unknownCall");
+  // On a phone what one chooses takes the text's place, and the focus goes
   // there and back again.
-  await page.keyboard.press("Escape");
+  await side.press("Escape");
   await page.setViewportSize({ width: 390, height: 844 });
-  const readRow = inFile.filter({ hasText: "readValue" });
-  await expect(uses.locator("summary")).toHaveText(/^Used from \d files$/);
-  await readRow.press("Enter");
+  const reads = line("function readValue()");
+  await reads.click({ position: { x: 40, y: 8 } });
   const toFile = graph.getByRole("button", { name: "← sample.ts" });
-  await expect(toFile).toBeFocused();
-  await expect(readRow).toBeHidden();
+  await expect(side).toBeFocused();
+  await expect(reads).toBeHidden();
   // A drawing there has only the chosen one and what goes with it.
-  await graph.getByRole("button", { name: "Draw it" }).press("Enter");
+  await more("Draw it");
   const boxes = graph.locator(".code-graph-node");
   await expect(boxes.filter({ hasText: "readValue" })).toBeVisible();
   assert.ok((await boxes.count()) <= 8);
   await page.goBack();
-  await toFile.focus();
   await toFile.press("Enter");
-  await expect(readRow).toBeFocused();
-  await expect(graph.getByRole("button", { name: "Draw it" })).toHaveCount(0);
+  await expect(reads).toBeVisible();
+  await expect(graph.getByRole("textbox")).toBeFocused();
   // A line that passes a box goes beside it.
   const phone = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -112,7 +121,8 @@ try {
       .getByRole("option", { name })
       .first()
       .click();
-    await phone.getByRole("button", { name: "Draw it" }).click();
+    await phone.getByRole("button", { name: "More to do with it" }).click();
+    await phone.getByRole("menuitem", { name: "Draw it" }).click();
   };
   await drawFound("validate", /^validate.*rules/s);
   await expect(phone.locator(".code-graph-edge")).toHaveCount(3);
@@ -145,7 +155,8 @@ try {
   );
   await phone.close();
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await inFile.filter({ hasText: "other" }).press("Space");
+  await line("function other()").click({ position: { x: 40, y: 8 } });
+  await expect(chosen).toContainText("unknownCall");
   // An address can outlive its file: that is said, with the way on.
   const here = page.url();
   for (const drawn of ["", "&drawn=1"]) {
@@ -159,28 +170,146 @@ try {
   await expect(node("main.go")).toBeVisible();
   for (let i = 0; i < 3; i++) await page.goBack();
   await expect(page).toHaveURL(here);
-  // What goes with the chosen one on another page is not left unsaid.
+  // Who uses it in the same file is told with the line, and that leads there;
+  // Back leads to the line one came from, and its side.
   await page.evaluate(() => {
     location.hash = "#view=code&graph=file&file=steps.ts";
   });
-  await inFile.filter({ hasText: /^step0 / }).press("Space");
-  await expect(graph).toContainText("Other pages use it, too");
+  await expect(line("function step0()")).toContainText("used in this file");
+  await line("function step0()").click({ position: { x: 40, y: 8 } });
+  await side.getByRole("link", { name: "step120" }).click();
+  await expect(graph.locator(".text-at")).toContainText("step0();");
+  await expect(line("function step120()")).toBeInViewport();
+  await page.goBack();
+  await expect(side.getByRole("heading", { level: 2 })).toHaveText("step0");
+  await expect(line("function step0()")).toBeInViewport();
+  // One beyond the first part of a drawing is drawn as well.
+  await page.getByRole("textbox").press("End");
+  await page.keyboard.press("Control+End");
+  await line("function step120()").click({ position: { x: 40, y: 8 } });
+  await more("Draw it");
+  await expect(
+    graph.locator(".code-graph-node").filter({ hasText: "step120" }),
+  ).toBeVisible();
+  await page.goBack();
+  // A press before it is known what is declared there holds until it is, and
+  // the last one counts. Of two in a line it is the one that was pressed.
+  let letNames;
+  const namesHeld = new Promise((resolve) => (letNames = resolve));
+  const names = "**/api/code-graph/file-names?path=pair.ts";
+  await page.route(names, async (route) => {
+    await namesHeld;
+    await route.continue();
+  });
+  await page.evaluate(() => {
+    location.hash = "#view=code&graph=file&file=pair.ts";
+  });
+  const both = line("export const first");
+  await expect(both).toBeVisible();
+  /** On the letters of a word, or of its `nth` place in the line. */
+  const pressOn = async (words, at = both, nth = 0) => {
+    const { x, y } = await at.evaluate(
+      (line, [words, nth]) => {
+        const letters = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        let from = -1;
+        for (let i = 0; i <= nth; i++)
+          from = line.textContent.indexOf(words, from + 1);
+        for (let at = letters.nextNode(); at; at = letters.nextNode()) {
+          if (from < at.data.length) {
+            const range = document.createRange();
+            range.setStart(at, from);
+            range.setEnd(at, from + 1);
+            const box = range.getBoundingClientRect();
+            return { x: box.x + box.width - 1, y: box.y + box.height / 2 };
+          }
+          from -= at.data.length;
+        }
+      },
+      [words, nth],
+    );
+    await page.mouse.click(x, y);
+  };
+  const called = side.getByRole("heading", { level: 2 });
+  // Whatever one does after it counts, and not the press: nothing opens later.
+  await pressOn("first");
+  await expect(graph.locator(".text-at")).toContainText("second");
+  await ofFile("Who uses it, and what it uses");
+  await expect(called).toHaveText("pair.ts");
+  letNames();
+  await expect(both).toContainText("first: used in takes.ts");
+  await expect(called).toHaveText("pair.ts");
+  await side.press("Escape");
+  await expect(side).toHaveCount(0);
+  // The keys as well; and of two presses the last one.
+  for (const [does, opens] of [
+    [() => page.keyboard.press("Escape"), null],
+    [() => page.keyboard.press("ArrowDown"), null],
+    [() => pressOn("first"), "first"],
+    [() => pressOn("second = 2"), "second"],
+  ]) {
+    let letAgain;
+    const heldAgain = new Promise((resolve) => (letAgain = resolve));
+    await page.unroute(names);
+    await page.route(names, async (route) => {
+      await heldAgain;
+      await route.continue().catch(() => {});
+    });
+    await page.reload();
+    await expect(both).toBeVisible();
+    await pressOn("second = 2");
+    await expect(graph.locator(".text-at")).toContainText("second");
+    await does();
+    letAgain();
+    await expect(both).toContainText("first: used in takes.ts");
+    if (opens) {
+      await expect(called).toHaveText(opens);
+      // That is where one is now: Enter is of it, and no longer of the line.
+      await page.keyboard.press("Enter");
+      await expect(called).toHaveText(opens);
+    } else await expect(side).toHaveCount(0);
+  }
+  await pressOn("first");
+  await expect(called).toHaveText("first");
+  await page.unroute(names);
+  await page.keyboard.press("ArrowDown");
+  await expect(called).toHaveText("second");
+  // By the keys alone it is underlined where it is declared, and not where the
+  // other has the same word.
+  await page.keyboard.press("Escape");
+  const underlined = graph.locator(".text-here");
+  await expect(underlined).toHaveText("second");
+  assert.equal(
+    await underlined.evaluate((one) => one.previousSibling?.textContent),
+    ' = "second", ',
+  );
+  await expect(graph).not.toContainText("The file has changed");
+  // The letters of one name are not those of another.
+  const box = line("class Box {");
+  await pressOn("#open", box);
+  await expect(called).toHaveText("#open");
+  await pressOn("open()", box, 1);
+  await expect(called).toHaveText("open");
+  await page.goBack();
+  await expect(called).toHaveText("step120");
   await page.goBack();
   await expect(page).toHaveURL(here);
-  await expect(graph.locator(".code-graph-source")).toContainText(
-    "unknownCall",
-  );
-  await expect(usesOfFile).toContainText(
-    "What is imported here leads to no code that was read.",
-  );
+  await expect(chosen).toContainText("unknownCall");
+  // Before what one chose there is the line one had come for, before that the
+  // file, and then the folder. The address has the line only as long.
+  assert.doesNotMatch(page.url(), /line=/);
+  await back.click();
+  await expect(graph.locator(".text-at")).toContainText("unknownCall");
+  await back.click();
+  await expect(graph.locator(".text-at")).toHaveCount(0);
   await back.click();
   await expect(node("sample.ts")).toHaveAttribute("aria-current", "true");
   // A method called through its interface alone: that nobody calls it for
   // certain is not all that is known.
   await find("Drawer.find", /^Drawer\.find/);
-  const may = panel.getByRole("region", { name: "Calls that may lead here" });
+  const may = graph.getByRole("region", { name: "Calls that may lead here" });
+  await expect(side).toContainText("Nothing uses it for certain.");
   await expect(may).toContainText(
-    "No call leads here for certain. 2 may: calls of Shelf.find, which this answers.",
+    "2 may: calls of Shelf.find, which this answers.",
   );
   // One that only shares the name is no reason to think so, but is told.
   await expect(may.locator(".muted")).toHaveText(
@@ -228,7 +357,7 @@ try {
   // Several calls of one function are one row, opened to each; tests are told
   // by their number, and by name once asked for.
   await find("readValue", /^readValue/);
-  await panel.getByRole("button", { name: "Who uses this" }).click();
+  await side.getByRole("button", { name: /that use it$/ }).click();
   const readers = graph.getByRole("region", { name: "Who uses readValue" });
   await expect(readers).toContainText("3 calls in 2 files.");
   const renamed = readers.getByRole("button", { name: /^renamed/ });
@@ -257,15 +386,13 @@ try {
   await readers.getByRole("button", { name: "1 use in tests" }).click();
   await expect(readers.getByRole("button", { name: /^checks/ })).toBeVisible();
   await back.click();
-  await expect(panel.getByRole("heading", { level: 2 })).toHaveText(
-    "readValue",
-  );
+  await expect(side.getByRole("heading", { level: 2 })).toHaveText("readValue");
   await back.click();
   await expect(may).toBeVisible();
   // Beyond the first page and in tests: all can be reached, and Back and a
   // reload come to the same line of the same list.
   await find("base", /^base/);
-  await panel.getByRole("button", { name: "Who uses this" }).click();
+  await side.getByRole("button", { name: /that use it$/ }).click();
   const busy = graph.getByRole("region", { name: "Who uses base" });
   const inTests = busy.getByRole("button", { name: /^checksBase/ });
   // Where counting stopped, a folder without any is not said to have none.
@@ -314,10 +441,8 @@ try {
   await everything.fill("ComputeTotal");
   await expect(found.first()).toContainText("ComputeTotal");
   await page.keyboard.press("Enter");
-  await expect(graph.locator(".code-graph-source")).toContainText(
-    "func ComputeTotal",
-  );
-  await expect(graph.locator(".file-inside [aria-current]")).toContainText(
+  await expect(chosen.first()).toContainText("func ComputeTotal");
+  await expect(side.getByRole("heading", { level: 2 })).toHaveText(
     "ComputeTotal",
   );
   await page.keyboard.press("/");
@@ -364,9 +489,7 @@ try {
   await everything.fill("service/pricing/total.go:4:6");
   await expect(found.first()).toContainText("service/pricing/total.go:4");
   await page.keyboard.press("Enter");
-  await expect(graph.locator(".code-graph-source")).toContainText(
-    "func ComputeTotal",
-  );
+  await expect(chosen.first()).toContainText("func ComputeTotal");
   // Clipboard access is optional. The fallback still gives the exact ID.
   await withoutClipboard();
   await more("Copy selector");
@@ -385,16 +508,6 @@ try {
   const location = graph.getByLabel("Copy location manually");
   await expect(location).toBeFocused();
   await expect(location).toHaveValue("service/pricing/total.go:4");
-  await graph.getByRole("button", { name: "Copy excerpt" }).press("Enter");
-  const copied = graph.getByLabel("Copy excerpt manually");
-  await expect(copied).toBeFocused();
-  const pricing = await readFile(
-    join(root, "service/pricing/total.go"),
-    "utf8",
-  );
-  await expect(copied).toHaveValue(
-    pricing.split("\n").slice(3).join("\n").trimEnd(),
-  );
   // What was copied finds it again.
   for (const pasted of [await location.inputValue(), selector]) {
     await search(pasted);
@@ -404,11 +517,9 @@ try {
   await back.click();
   // A field folded into its type on the canvas still has its own source.
   await find("items", /^Cart\.items/);
-  await expect(graph.locator(".code-graph-source")).toContainText(
-    "items []int",
-  );
+  await expect(chosen).toContainText("items []int");
   // The same as a drawing, for who asks for it.
-  await graph.getByRole("button", { name: "Draw it" }).press("Enter");
+  await ofFile("Draw it");
   await expect(graph.locator(".code-graph-source")).toContainText(
     "items []int",
   );
@@ -428,7 +539,7 @@ try {
     "items []int",
   );
   await back.click();
-  await expect(inFile.filter({ hasText: "Cart" }).first()).toBeVisible();
+  await expect(line("type Cart struct")).toBeVisible();
   await back.click();
   console.log(
     "The code graph opens folders, files and declarations with their source, says who uses them, and finds them.",

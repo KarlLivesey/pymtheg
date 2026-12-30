@@ -1,0 +1,89 @@
+/* SPDX-License-Identifier: MIT */
+/* The text has the room there is, and scrolls in it. */
+.file-page > .folder-main {
+  overflow: hidden;
+}
+.file-page .folder-foot {
+  padding-top: var(--space-3);
+}
+.file-page .folder-main > header {
+  margin-bottom: var(--space-6);
+}
+/* Behind the sentence that says why, on its line. */
+.file-changed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: center;
+  margin-top: var(--space-1);
+}
+.file-changed .reindex-code.quiet {
+  margin: 0;
+  font-size: inherit;
+}
+.file-planned .state-mark {
+  min-width: 0;
+}
+.uses-short {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.uses-short li {
+  margin-bottom: var(--space-3);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.uses-short a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.uses-short a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.uses-short a + span + code {
+  display: block;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-page > aside .code-about-name h2 {
+  flex: 1;
+}
+/* One line each beside the text and above it: what is chosen moves nothing. */
+@media (min-width: 701px) {
+  .file-page .folder-says :is(h2, p) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .file-page[data-beside] .file-title-rest {
+    display: none;
+  }
+  /* The titles give way, and never the way to the rest. */
+  .file-page .folder-says .file-planned {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+  }
+  .file-planned > :is(span:not(.state-mark), .text-link) {
+    flex: none;
+  }
+  .file-planned .state-mark {
+    overflow: hidden;
+  }
+  .file-planned .state-mark .text-link {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 700px) {
+  .file-page > .folder-main {
+    overflow: visible;
+  }
+}

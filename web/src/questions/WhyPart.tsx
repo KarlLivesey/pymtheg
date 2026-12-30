@@ -208,7 +208,11 @@ function Told({
       ))}
       {!isSaid && (
         <p>
-          <strong>Nothing says why.</strong>
+          {nearest.length ? (
+            `No decision is written down. ${nearest.length > 1 ? "Its records say" : "Its record says"}:`
+          ) : (
+            <strong>Nothing says why.</strong>
+          )}
         </p>
       )}
       {notes.map((note) => (
@@ -219,7 +223,7 @@ function Told({
       {nearest.map(({ record, title: name, note }) => (
         <p key={record}>
           <ToRecord id={record}>{name}</ToRecord>{" "}
-          <span className="why-quiet">has a note: {note}</span>
+          <span className="why-quiet">{note}</span>
         </p>
       ))}
       {fallen.length > 0 && (

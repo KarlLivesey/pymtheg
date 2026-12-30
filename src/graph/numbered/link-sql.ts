@@ -5,8 +5,12 @@ import { STRUCTURE } from "../store-rollup.js";
 import { firstKey } from "./keys.js";
 import { fileNumber, type NumberedStore } from "./store.js";
 
+/** Links of any other kind. A project need not have a link of this one: then its
+ * word is not stored, and every link is of another. */
+export const notOfKind = (kind: string, column = "l.kind") =>
+  `${column} IS NOT (SELECT id FROM word WHERE text='${kind}')`;
 /** Every link `l` counts but `contains`, which records nesting. */
-export const counted = `l.kind IS NOT (SELECT id FROM word WHERE text='${STRUCTURE}')`;
+export const counted = notOfKind(STRUCTURE);
 export const membersOf = "link l CROSS JOIN candidate c ON c.link=l.id";
 /** Whether a key is of the file whose `bounds` are given. */
 export const within = (key: string) => `${key}>=:first AND ${key}<:end`;

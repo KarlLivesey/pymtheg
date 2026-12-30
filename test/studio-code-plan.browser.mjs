@@ -79,8 +79,9 @@ try {
     await page.keyboard.press("Enter");
   };
   const panel = page.locator(".code-graph-panel");
-  const inFile = graph.locator(".file-inside [data-row]");
-  const total = inFile.filter({ hasText: "ComputeTotal" });
+  const total = graph
+    .locator(".cm-line")
+    .filter({ hasText: "func ComputeTotal" });
   // Plan from the graph: a planned item appears as its own node.
   await page.getByText("Plan something here").click();
   const form = page.locator(".code-graph-plan-form form").first();
@@ -313,40 +314,33 @@ try {
     await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Code", exact: true }).click();
   for (const id of ["service", "pricing", "total.go"]) await open(id);
-  await total.focus();
-  await page.keyboard.press(" ");
-  // Of many records a declaration has, the first are told and how many there
-  // are; one that this page does not list keeps its own name.
-  await page.route("**/api/code-graph/plan-level", async (route) => {
-    const level = await (await route.fetch()).json();
-    const one = level.nodes?.ComputeTotal;
-    if (one) {
-      one.list = Array.from({ length: 12 }, (_, i) => ({
-        ...one.list[0],
-        item: `M${i}`,
-      }));
-      one.items = 13;
-      level.nodes.finish = { ...one, items: 1, list: one.list.slice(0, 1) };
-    }
-    await route.fulfill({ json: level });
+  await expect(total).toBeVisible();
+  // Of many records a declaration has, the first is told at its line and how
+  // many there are.
+  await page.route("**/api/code-graph/file-names?*", async (route) => {
+    const file = await (await route.fetch()).json();
+    const { records } = file.names.find(({ name }) => name === "ComputeTotal");
+    records.total = 13;
+    await route.fulfill({ json: file });
   });
   await page.reload();
-  await expect(total).toContainText("and 11 more records");
-  await expect(
-    graph.getByRole("listitem").filter({ hasText: /^finish/ }),
-  ).toContainText("Compute the total");
-  await page.unroute("**/api/code-graph/plan-level");
+  await expect(total).toContainText("Compute the total and 12 more");
+  await page.unroute("**/api/code-graph/file-names?*");
   await page.reload();
+  await expect(total).toContainText("Compute the total");
+  await expect(total).not.toContainText("more");
+  await total.click({ position: { x: 40, y: 8 } });
+  await expect(aside.getByRole("region", { name: "Built for" })).toContainText(
+    "Compute the total",
+  );
+  await expect(aside).toContainText("Sum the lines, then the tax.");
   const planned = panel.getByRole("region", { name: "Built for" });
-  await expect(planned).toContainText("Compute the total");
-  await expect(planned).toContainText("Sum the lines, then the tax.");
   // The next version is still empty, so the plan shown is the latest one
   // with items; choosing the open one says where the item was built.
   const legend = graph.locator(".code-graph-legend");
   const show = graph.getByRole("button", { name: /^Show ?▾?$/ });
-  await expect(total).toContainText("Compute the total");
-  const drawIt = graph.getByRole("button", { name: "Draw it" });
-  await drawIt.click();
+  await graph.getByRole("button", { name: "More of this file" }).click();
+  await page.getByRole("menuitem", { name: "Draw it" }).click();
   await show.click();
   await expect(legend).toContainText("Plan v1");
   await expect(
@@ -377,24 +371,14 @@ try {
   await expect(aside.getByRole("region", { name: "Built for" })).toContainText(
     "Compute the total",
   );
-  // Nor is one record of a declaration.
   for (const id of ["service", "pricing", "total.go"]) await open(id);
-  await interceptFirst(
-    page,
-    "**/api/code-graph/plan-item?item=TOTAL*",
-    (route) => route.fulfill({ status: 503, json: { error: "Note failed" } }),
-  );
-  await total.press("Space");
-  await expect(planned).toContainText("Note failed");
-  await planned
-    .getByRole("button", { name: "Retry note TOTAL" })
-    .press("Enter");
-  await expect(planned).toContainText("Compute the total");
-  await expect(
-    planned.getByRole("heading", { name: "Built for" }),
-  ).toBeFocused();
+  await expect(total).toContainText("Compute the total");
+  await total.click({ position: { x: 40, y: 8 } });
   // The planned item opens as its record in the architecture view.
-  await planned.getByRole("button", { name: "Open record TOTAL" }).click();
+  await aside
+    .getByRole("region", { name: "Built for" })
+    .getByRole("link", { name: "Compute the total" })
+    .click();
   await expect(
     page.getByRole("heading", { level: 2, name: "Compute the total" }),
   ).toBeVisible();

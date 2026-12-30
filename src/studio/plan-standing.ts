@@ -159,7 +159,7 @@ export function createPlanStanding(
      CREATE TEMP TABLE code_issues (place INTEGER PRIMARY KEY, id TEXT NOT NULL, issue TEXT NOT NULL);
      CREATE INDEX temp.code_issues_id ON code_issues (id);
      CREATE TEMP TABLE progressed (item TEXT PRIMARY KEY, state TEXT NOT NULL) WITHOUT ROWID;
-     CREATE TEMP TABLE code_at (path TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (path, id)) WITHOUT ROWID;
+     CREATE TEMP TABLE code_at (path TEXT NOT NULL, id TEXT NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY (path, id, symbol)) WITHOUT ROWID;
      CREATE INDEX temp.code_at_id ON code_at (id);
      CREATE TEMP TABLE ordered (place INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, waits_for TEXT NOT NULL, waits INTEGER NOT NULL, awaited INTEGER NOT NULL, work TEXT NOT NULL, asks TEXT NOT NULL);`,
   );

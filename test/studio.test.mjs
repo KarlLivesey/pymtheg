@@ -23,6 +23,7 @@ import {
   readCodeGraph,
 } from "../dist/studio/code-graph-jobs.js";
 import { commandFor, whyNotKnown } from "../dist/shared/not-known-words.js";
+import { placeOfName } from "../dist/studio/name-place.js";
 import { DatabaseSync } from "node:sqlite";
 import { storagePath } from "../dist/storage/local.js";
 import { mergeRun } from "../dist/studio/state.js";
@@ -1343,6 +1344,50 @@ test("the code graph shows a folder's children with their links counted, a file'
       (await get("folder-records?path=ui/parts/box.ts")).items[0].id,
       "plan:R2",
     );
+    // A file's text comes by itself, and with it whether the file is still
+    // that; its declarations with who uses them, what holds them and their
+    // records, of the text with that hash.
+    const boxText = await get("file-text?path=ui/parts/box.ts"),
+      boxNames = await get("file-names?path=ui/parts/box.ts");
+    assert.match(boxText.text, /^export function box/);
+    assert.deepEqual(
+      [boxText.now, boxText.fault, boxNames.hash],
+      ["same", null, boxText.hash],
+    );
+    assert.deepEqual(
+      boxNames.names.map((one) => [
+        one.name,
+        one.line,
+        one.endLine,
+        ...stands(one.records ?? {}),
+      ]),
+      [
+        ["box", 1, 3, "R2 built"],
+        ["go", 4, 4],
+      ],
+    );
+    const { names: inCart } = await get(
+        "file-names?path=service/pricing/cart.go",
+      ),
+      { holder } = inCart.find(({ name }) => name === "items");
+    assert.equal(inCart.find(({ id }) => id === holder).name, "Cart");
+    assert.deepEqual(boxNames.names[0].users, {
+      first: "ui/page.ts",
+      files: 1,
+      tests: 1,
+    });
+    assert.deepEqual(
+      [boxNames.usedBy, boxNames.tests, boxNames.records.total],
+      [["ui/page.ts"], 1, 1],
+    );
+    const ofBox = "folder-records?path=ui/parts/box.ts&id=";
+    assert.equal((await get(ofBox + boxNames.names[0].id)).total, 1);
+    assert.equal((await get(ofBox + boxNames.names[1].id)).total, 0);
+    const boxFile = join(dir, "ui/parts/box.ts");
+    await writeFile(boxFile, boxText.text + "// more\n");
+    assert.equal((await get("file-text?path=ui/parts/box.ts")).now, "changed");
+    await writeFile(boxFile, boxText.text);
+    assert.equal((await get("file-text?path=ui/none.ts")).text, null);
     assert.deepEqual(stands(top.noCode), [
       "R3 planned",
       "R5 unverified drift",
@@ -1454,6 +1499,92 @@ test("the code graph shows a folder's children with their links counted, a file'
     assert.equal(refused, 409);
     assert.match(why.error, /^R3 changed its place in the plan since; nothing/);
     assert.equal((await undo(null))[0], 409);
+    // Who uses something is known where no file imports anything as well.
+    for (const [path, text] of [
+      ["go.mod", "module example.com/small\n\ngo 1.22\n"],
+      ["a.go", "package small\n\nfunc A() int { return 4 }\n"],
+      ["b.go", "package small\n\nfunc B() int { return A() }\n"],
+      [
+        "d.go",
+        "package small\n\ntype T struct{}\n\nfunc (list *T) list() {}\n",
+      ],
+      [
+        "cases.ts",
+        `class Box {
+  @tag("list")
+  list() { return 1; }
+  @part({
+    selector: "wide", // wide
+  })
+  wide() { return 2; }
+  @near near() { return 3; }
+  #open() { return 4; } open() { return this.#open(); }
+  "by-hand"() { return 5; }
+}
+export const first = "second", second = 2;
+`,
+      ],
+      ["c.go", "package small\r\n\r\nfunc C() int {\r\n\treturn 1\n}\r\n"],
+    ])
+      await writeFile(join(fresh, path), text);
+    await executeGraph({ command: "index", root: fresh });
+    // Its lines and places are the same with the line ends of Windows.
+    const { names: inC } = await get("file-names?path=c.go");
+    assert.deepEqual(
+      inC
+        .filter(({ name }) => name === "C")
+        .map((one) => [one.line, one.column, one.endLine, one.endColumn]),
+      [[3, 0, 5, 1]],
+    );
+    assert.equal((await get("file-text?path=c.go")).now, "same");
+    // A name stands where it is declared, and not where the same word is in
+    // what decorates it, in a text, a comment or another declaration.
+    const placesIn = async (path) =>
+      Object.fromEntries(
+        (await get("file-names?path=" + path)).names.map(({ name, named }) => [
+          name,
+          named && [named.line, named.column],
+        ]),
+      );
+    assert.deepEqual(await placesIn("cases.ts"), {
+      Box: [1, 6],
+      list: [3, 2],
+      wide: [7, 2],
+      near: [8, 8],
+      "#open": [9, 2],
+      open: [9, 24],
+      // The index calls it with its quotes.
+      '"by-hand"': [10, 2],
+      first: [12, 13],
+      second: [12, 31],
+    });
+    assert.deepEqual((await placesIn("d.go")).list, [5, 15]);
+    for (const [text, name, at] of [
+      // A lifetime opens no text, and a letter in quotes is one.
+      ["impl<'a> Show<'a> for Held<'a> {}", "Held", 22],
+      ["unsafe impl<'a, T: 'static> Held<'a, T> {}", "Held", 28],
+      ["#[sep = '('] fn split() {}", "split", 16],
+      [
+        '#[doc = "it\'s split"]\n// split\npub(crate) fn split() {}',
+        "split",
+        45,
+      ],
+      ["@say('split it (') split() {}", "split", 19],
+      ["[split]() {}", "split", 1],
+      ["other() {}", "split", null],
+      ["other() {}", "", null],
+    ])
+      assert.equal(
+        placeOfName(text, { start: 0, end: text.length, name }),
+        at,
+        text,
+      );
+    const { names: inA } = await get("file-names?path=a.go");
+    assert.deepEqual(inA.find(({ name }) => name === "A").users, {
+      first: "b.go",
+      files: 1,
+      tests: 0,
+    });
     await move("a");
     assert.equal((await undo(added.entry))[0], 200);
     // A page that asks while Studio closes begins no reader that nobody ends.

@@ -23,6 +23,8 @@ export type CodeGraphRequest =
   /** What a folder's page says of its code. */
   | { op: "folder-page"; under: string; offset: number; order: FolderOrder }
   | { op: "file"; path: string; page: number; anchor: string }
+  /** The text of a file, and what there is to say of its declarations. */
+  | { op: "file-text" | "file-names"; path: string }
   /** What uses a file or folder, and what it uses. */
   | { op: "file-ties" | "folder-ties"; path: string }
   | { op: "source"; id: string }

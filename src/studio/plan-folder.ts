@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
-/** The records of the plan with code in a folder, by its entries. Where their
+/** The records of the plan with code in a folder, by its entries, or in a file,
+ * by its declarations. Where their
  * code is now is looked up when a folder is first asked for, and then only
  * for the records judged anew (plan-standing.ts). */
 import type { DatabaseSync as Database } from "node:sqlite";
 import { openVersion } from "../architecture/plan-versions-table.js";
 import { folderBounds, folderRange } from "../graph/store-folders.js";
+import type { PlanOfFile } from "../shared/code-file.js";
 import {
   recordsListed,
   type FolderRecords,
@@ -14,17 +16,20 @@ import {
 import { counting, kindOf, namedAtMost } from "./plan-roof.js";
 import { pageRows, read, type PlanStanding } from "./plan-standing.js";
 
-/** Keeps in `temp.code_at` in which files the code of each record is; what is
- * gone is in none. */
+/** Keeps in `temp.code_at` in which files the code of each record is, and which
+ * declaration there; what is gone is in none. */
 async function placeRecords(standing: PlanStanding, signal: AbortSignal) {
   const { unplaced } = standing,
     { db } = standing.store;
   if (unplaced && !unplaced.size) return;
   await read(standing, signal, (_plan, code, pause) => {
-    const put = db.prepare("INSERT OR IGNORE INTO temp.code_at VALUES (?, ?)");
+    const put = db.prepare(
+      "INSERT OR IGNORE INTO temp.code_at VALUES (?, ?, ?)",
+    );
     const place = (ids: readonly string[]) => {
       for (const [id, links] of code.placesNear(ids))
-        for (const { graphId, path } of links) if (graphId) put.run(path, id);
+        for (const { graphId, path } of links)
+          if (graphId) put.run(path, id, graphId);
       pause();
     };
     if (unplaced) {
@@ -146,18 +151,38 @@ export async function planOfFolder(
     entries: [...found],
   };
 }
+/** The records with code in one file, by the declaration that is. */
+export async function planOfFile(
+  standing: PlanStanding,
+  path: string,
+  signal: AbortSignal,
+): Promise<PlanOfFile> {
+  await placeRecords(standing, signal);
+  const { db } = standing.store,
+    values = { path },
+    within = "FROM temp.code_at WHERE path = :path";
+  const byName = `SELECT symbol AS child, id ${within}`;
+  const names = counted(db, byName, values);
+  nameThem(db, byName, values, names);
+  const whole = counted(
+    db,
+    `SELECT DISTINCT '' AS child, id ${within}`,
+    values,
+  );
+  return { records: whole.get("") ?? none, names: [...names] };
+}
 /** A page of the records with code in a folder or a file. */
 export async function recordsAt(
   standing: PlanStanding,
-  asked: { path: string; offset: number },
+  asked: { path: string; offset: number; symbol?: string | undefined },
   signal: AbortSignal,
 ): Promise<RecordsAt> {
   await placeRecords(standing, signal);
-  const { path } = asked,
+  const { path, symbol } = asked,
     { db } = standing.store,
     { prefix = "", end = "" } = path ? folderRange(path) : {};
-  const at = `SELECT DISTINCT '' AS child, id FROM temp.code_at ${path ? "WHERE path = :path OR (path >= :prefix AND path < :end)" : ""}`,
-    values = path ? { path, prefix, end } : {};
+  const at = `SELECT DISTINCT '' AS child, id FROM temp.code_at ${symbol ? "WHERE symbol = :symbol" : path ? "WHERE path = :path OR (path >= :prefix AND path < :end)" : ""}`,
+    values: Values = symbol ? { symbol } : path ? { path, prefix, end } : {};
   const total = counted(db, at, values).get("")?.total ?? 0;
   const last = Math.floor(Math.max(0, total - 1) / recordsListed);
   const offset = Math.min(asked.offset, last * recordsListed);

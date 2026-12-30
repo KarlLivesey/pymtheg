@@ -40,11 +40,13 @@ import type {
 import type { RecordInVersion } from "../shared/plan-list.js";
 import type { MapTies, PlanMap } from "../shared/plan-map.js";
 import {
+  planOfFile,
   planOfFolder,
   recordsAt,
   unknownPlaces,
   type FolderAsk,
 } from "./plan-folder.js";
+import type { PlanOfFile } from "../shared/code-file.js";
 import type { PlanOfFolder, RecordsAt } from "../shared/code-folder.js";
 import { emptyMap, mapTies, planMap } from "./plan-map.js";
 import { storagePath } from "../storage/local.js";
@@ -87,6 +89,7 @@ export interface PlanAnswers {
   ties: MapTies;
   /** None without records. */
   folder: PlanOfFolder | null;
+  file: PlanOfFile | null;
   recordsAt: RecordsAt;
   changes: PlanChanges;
   changesOf: RecordHistory;
@@ -106,8 +109,11 @@ export type PlanAsk =
   | { what: "ties"; id: string }
   /** The records with code in a folder. */
   | { what: "folder"; ask: FolderAsk }
-  /** The same by name, a page at a time. */
-  | { what: "recordsAt"; path: string; offset: number }
+  /** Those with code in a file, by declaration. */
+  | { what: "file"; path: string }
+  /** The same by name, a page at a time; of one declaration, where that is
+   * given. */
+  | { what: "recordsAt"; path: string; offset: number; symbol?: string }
   /** What changed in a time, what happened to one record, and what going back
    * to a save would do. */
   | { what: "changes"; ask: PlanChangesAsk }
@@ -207,6 +213,12 @@ export function answerPlan(
         await checkStanding(standing, true);
         await orderStanding(standing, signal);
         return planOfFolder(standing, asked.ask, signal);
+      }
+      if (asked.what === "file") {
+        if (!storeActiveRevisionId(standing.store)) return null;
+        await checkStanding(standing, true);
+        await orderStanding(standing, signal);
+        return planOfFile(standing, asked.path, signal);
       }
       if (asked.what === "map" || asked.what === "ties") {
         if (!storeActiveRevisionId(standing.store) && asked.what === "map")

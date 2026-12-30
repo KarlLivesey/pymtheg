@@ -448,7 +448,12 @@ export function ReindexCode({
       )}
       <span role="status">
         {!run && !readError && " Checking index status…"}
-        {starting ? " Starting…" : run && indexStatus(run, statusError)}
+        {starting
+          ? " Starting…"
+          : run &&
+            // How an earlier run ended is of its age, too.
+            (saysAge || run.state !== "complete") &&
+            indexStatus(run, statusError)}
         {retry}
       </span>
       {running && progressDetails(run.progress)}
