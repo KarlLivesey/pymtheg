@@ -132,7 +132,7 @@ const partsOf = (t: Type): Type[] => {
   return parts;
 };
 /** The same type with each part that it holds put through `each`. */
-function mapParts(t: Type, each: (part: Type) => Type): Type {
+export function mapParts(t: Type, each: (part: Type) => Type): Type {
   switch (t.kind) {
     case "nominal":
       return t.args?.length ? { ...t, args: t.args.map(each) } : t;

@@ -77,10 +77,67 @@ export const goHelpers = {
     "    return false",
     "}",
   ],
+  // reflect.DeepEqual alone tells a list of nothing that is nil from one that
+  // is not, and a zero that was calculated from one that was written. A type
+  // parameter can hold a value of any package: what has fields of its own that
+  // nobody else sees is left to it.
+  pymthegEqual: [
+    "func pymthegEqual(a, b any) bool {",
+    "    return reflect.DeepEqual(a, b) || pymthegEqualValues(reflect.ValueOf(a), reflect.ValueOf(b))",
+    "}",
+  ],
+  pymthegEqualValues: [
+    "func pymthegEqualValues(a, b reflect.Value) bool {",
+    "    if !a.IsValid() || !b.IsValid() {",
+    "        return a.IsValid() == b.IsValid()",
+    "    }",
+    "    if a.Type() != b.Type() {",
+    "        return false",
+    "    }",
+    "    if x, ok := a.Interface().(*big.Int); ok && a.Kind() == reflect.Pointer {",
+    "        y := b.Interface().(*big.Int)",
+    "        if x == nil || y == nil {",
+    "            return x == y",
+    "        }",
+    "        return x.Cmp(y) == 0",
+    "    }",
+    "    switch a.Kind() {",
+    "    case reflect.Slice, reflect.Array:",
+    "        for i := 0; i < a.Len() && i < b.Len(); i++ {",
+    "            if !pymthegEqualValues(a.Index(i), b.Index(i)) {",
+    "                return false",
+    "            }",
+    "        }",
+    "        return a.Len() == b.Len()",
+    "    case reflect.Map:",
+    "        for _, k := range a.MapKeys() {",
+    "            if y := b.MapIndex(k); !y.IsValid() || !pymthegEqualValues(a.MapIndex(k), y) {",
+    "                return false",
+    "            }",
+    "        }",
+    "        return a.Len() == b.Len()",
+    "    case reflect.Struct:",
+    "        same := true",
+    "        for i := 0; i < a.NumField(); i++ {",
+    "            if !a.Type().Field(i).IsExported() {",
+    "                return reflect.DeepEqual(a.Interface(), b.Interface())",
+    "            }",
+    "            same = same && pymthegEqualValues(a.Field(i), b.Field(i))",
+    "        }",
+    "        return same",
+    "    case reflect.Interface, reflect.Pointer:",
+    "        if a.IsNil() || b.IsNil() {",
+    "            return a.IsNil() == b.IsNil()",
+    "        }",
+    "        return pymthegEqualValues(a.Elem(), b.Elem())",
+    "    }",
+    "    return reflect.DeepEqual(a.Interface(), b.Interface())",
+    "}",
+  ],
   pymthegHasEqual: [
     "func pymthegHasEqual[T any](xs []T, x T) bool {",
     "    for _, y := range xs {",
-    "        if reflect.DeepEqual(y, x) {",
+    "        if pymthegEqual(y, x) {",
     "            return true",
     "        }",
     "    }",
@@ -257,6 +314,11 @@ function integer(f: Frame, value: string): string {
   return `pymthegBig(${JSON.stringify(value)})`;
 }
 
+/** What `pymthegEqual` needs. */
+function equal(f: Frame): void {
+  for (const one of ["reflect", "math/big"]) f.scope.imports.add(one);
+  f.scope.helpers.add("pymthegEqual").add("pymthegEqualValues");
+}
 function expression(f: Frame, e: ContractExpr): string {
   switch (e.kind) {
     case "inRange":
@@ -379,8 +441,8 @@ function expression(f: Frame, e: ContractExpr): string {
       const left = expression(f, e.left),
         right = expression(f, e.right);
       if (e.structural) {
-        f.scope.imports.add("reflect");
-        return `${e.op === "!=" ? "!" : ""}reflect.DeepEqual(${left}, ${right})`;
+        equal(f);
+        return `${e.op === "!=" ? "!" : ""}pymthegEqual(${left}, ${right})`;
       }
       if (e.listConcat) {
         f.scope.imports.add("slices");
@@ -413,9 +475,14 @@ function expression(f: Frame, e: ContractExpr): string {
         return `pymthegHasInteger(${list}, ${item})`;
       }
       if (e.structural) {
-        f.scope.imports.add("reflect");
+        equal(f);
         f.scope.helpers.add("pymthegHasEqual");
-        return `pymthegHasEqual(${list}, ${item})`;
+        // An outcome has a type of its own in Go: the list says of what it is.
+        const of =
+          e.element && e.item.kind === "variant"
+            ? `[${f.scope.type(e.element)}]`
+            : "";
+        return `pymthegHasEqual${of}(${list}, ${item})`;
       }
       f.scope.imports.add("slices");
       return `slices.Contains(${list}, ${item})`;

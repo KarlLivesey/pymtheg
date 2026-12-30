@@ -1006,8 +1006,11 @@ export function expression(
         break;
       }
       if (e.op === "in") {
-        if (b.kind === "list") expect(ctx, a, widened(b.element), e.left.span);
-        else if (b.kind !== "error")
+        if (b.kind === "list") {
+          expect(ctx, a, widened(b.element), e.left.span);
+          settle(ctx, e.left, b.element);
+          settle(ctx, e.right, { kind: "list", element: a });
+        } else if (b.kind !== "error")
           add(ctx, "T002", "in needs a List on its right", e.right.span);
         t = primitive("Bool");
         break;
@@ -1016,6 +1019,9 @@ export function expression(
         expect(ctx, a, primitive("Bool"), e.left.span);
         expect(ctx, b, primitive("Bool"), e.right.span);
       } else if (["==", "!="].includes(e.op)) {
+        // A list of nothing is one of what it is compared with.
+        settle(ctx, e.left, b);
+        settle(ctx, e.right, a);
         if (!compatible(a, b) && !compatible(b, a))
           add(ctx, "T002", "Incompatible equality operands", e.span);
         // An interface value is any implementation: there is no equality
@@ -1162,6 +1168,8 @@ export function expression(
       ? { suggestions, suggestionsComplete: suggestionsComplete! }
       : {}),
   });
+  // A list of nothing, or the name of one, is here one of what is asked for.
+  if (expected) settle(ctx, e, expected);
   return t;
 }
 /** State (or a fixed parameter) `name` of machine `machineName`, as seen
