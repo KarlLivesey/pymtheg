@@ -18,6 +18,8 @@ export interface Saved {
   at: string;
   /** Who made the last of them. */
   by: SavedBy;
+  /** The agent's program, by the name it gave itself, where it did. */
+  agent?: string;
 }
 export interface RecordChange extends Saved {
   is: "record";
@@ -35,6 +37,9 @@ export interface RecordChange extends Saved {
   answer?: { title: string; by: string };
   /** Else how often something was said to it, which settled nothing anew. */
   said?: number;
+  /** The ID it had until this change gave it the one it has. What was kept
+   * under that is told with it, but where it is "new": there it is not known. */
+  hadId?: string;
 }
 /** One save's change of a record. */
 export interface RecordStep extends RecordChange {
@@ -44,32 +49,35 @@ export interface RecordStep extends RecordChange {
 }
 /** What happened to one record. */
 export interface RecordHistory {
+  /** Asked of a version that the plan of today did not come from. */
+  isNotKnown?: true;
   /** What the time did to it; none where it did nothing. */
   change?: RecordChange;
   /** Who wrote it down and when, where it is new in that time. */
   made?: Saved;
   /** The plan as it was before the first change of that time, where it is known
-   * which one that was. */
+   * which one that was, and the ID it had there, where that is another one. */
   before?: string;
+  idBefore?: string;
+  /** Asked of an earlier version: the ID it has by now, where that is another
+   * one. */
+  idNow?: string;
   /** Every change of it, the newest first. */
   steps: RecordStep[];
   names: Record<string, string>;
   /** Where the next page of them begins. */
   next?: number;
 }
-/** What going back to an earlier plan would do to its records. */
+/** What taking the plan to another of its versions would do to its records, by
+ * comparing the two. */
 export interface TakenBack {
-  /** The current version that this is told of: to go back is asked with it. */
+  /** The current version that this is told of: to go there is asked with it. */
   active: string;
-  counts: ChangeCounts;
-  /** How many of those that would be different were changed by somebody else
-   * than a person in Studio. */
-  others: number;
-  /** The first of those. */
-  first: { id: string; title: string }[];
-  /** More can be different: not all that changed since is known, or nothing of
-   * it, where the plan did not come from that version. */
-  isPartly?: true;
+  /** How many would be as they are there, and how many come back. */
+  changed: number;
+  back: number;
+  /** Those that would be gone, the first of them by name. */
+  gone: { count: number; first: { id: string; title: string }[] };
   /** Those that would be gone and cannot, as the open version plans them or
    * code is linked to them: while there are any it is refused. */
   inUse: { id: string; title: string }[];
@@ -82,7 +90,7 @@ export interface ManyChanges extends Saved {
   count: number;
   /** There are more than were counted. */
   isMore: boolean;
-  titles: string[];
+  first: { id: string; title: string }[];
 }
 /** Saves in a row that changed no record: a document, a version. */
 export interface OtherSaves extends Saved {
@@ -115,6 +123,8 @@ export interface NotKept {
 }
 export interface PlanChanges {
   counts?: ChangeCounts;
+  /** The first records of the time, where only those were asked for. */
+  first?: { id: string; title: string }[];
   items: PlanChange[];
   /** What records are called that others are connected with. */
   names: Record<string, string>;

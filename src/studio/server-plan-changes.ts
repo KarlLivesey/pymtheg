@@ -25,12 +25,17 @@ const askedSchema = z
     save: number,
     after: number,
     upTo: number,
+    /** No lines, but the names of so many records. */
+    first: z.coerce.number().int().min(1).max(40).optional(),
   })
   .strict();
 const never = "9999-01-01T00:00:00.000Z";
 const recordSchema = askedSchema
   .pick({ since: true, before: true })
-  .extend({ id: z.string().min(1).max(200) })
+  .extend({
+    id: z.string().min(1).max(200),
+    upToVersion: z.string().min(1).max(200).optional(),
+  })
   .strict();
 const comparedSchema = z
   .object({
@@ -79,7 +84,7 @@ export async function planChangesRoute({
     return send(found);
   }
   if (what[1] === "/record") {
-    const { id, before, since: from } = read(recordSchema, given),
+    const { id, before, upToVersion, since: from } = read(recordSchema, given),
       { since } = timeOf(from);
     return send(
       isThere
@@ -89,7 +94,11 @@ export async function planChangesRoute({
               what: "changesOf",
               id,
               // A time that is none holds no change.
-              ask: { before, since: since === null ? never : since },
+              ask: {
+                before,
+                upToVersion,
+                since: since === null ? never : since,
+              },
             },
             signal,
           )

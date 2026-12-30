@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { savedOver } from "./saved-by.js";
 import {
   autoSyncSettled,
   graphSyncStatus,
@@ -421,6 +422,8 @@ export function registerLinkTools(
         if (a.action === "requirement" || a.action === "add")
           if (await agentWorkspace.trustForFirstWrite(workspace, a.trust))
             input.trust = a.trust;
+        if (a.action === "requirement")
+          input.source = savedOver(workspace, "requirement_links");
         if (readActions.has(a.action))
           await noticesSoFar(findProjectRoot(realpathSync(workspace.root)));
         // While the tree is watched, the job's graph requests (one per pair

@@ -179,3 +179,13 @@ a.happened-line:hover > strong {
     min-height: calc(100vh - 100px);
   }
 }
+.plan-changed {
+  display: grid;
+  gap: var(--space-1);
+  /* Nearer to the days above it than another part is. */
+  margin-top: calc(-1 * var(--space-6));
+  color: var(--ink-2);
+}
+.plan-changed p {
+  margin: 0;
+}

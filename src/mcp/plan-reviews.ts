@@ -119,7 +119,15 @@ const paged = (status: GateStatus, offset: number, limit: number) => ({
 });
 
 export async function reviewAnswer(
-  options: { root: string; signal?: AbortSignal },
+  {
+    source,
+    ...options
+  }: {
+    root: string;
+    signal?: AbortSignal;
+    /** What a change says of who made it. */
+    source: string;
+  },
   review: ReviewInput,
   page: { offset: number; limit: number },
 ): Promise<Record<string, unknown>> {
@@ -154,7 +162,6 @@ export async function reviewAnswer(
       ? { by: detail.by, reason: text, ...position }
       : { points: detail.points, evidence: text, ...position };
   }
-  const source = "Saved over MCP (plan_versions)";
   if (review.op === "remove")
     return {
       ...(await removeReview({

@@ -7,6 +7,7 @@
  * without syncing on this thread. When the update cannot finish in time, or
  * another job holds the graph, the answer says so and keeps
  * `graph.staleFiles`. */
+import { savedOver } from "./saved-by.js";
 import { autoSyncSettled, graphSyncStatus } from "./graph-sync.js";
 import { checkPlanPage } from "../architecture/plan-versions.js";
 import { bare } from "../architecture/plan-records-read.js";
@@ -588,7 +589,7 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
           ? await takeAnswers({
               root,
               signal: ctx.mcpReq.signal,
-              source: "Saved over MCP (plan_versions)",
+              source: savedOver(workspace, "plan_versions"),
             })
           : [];
         if (designLoaded) await loadDesignTextForRead(root);
@@ -807,7 +808,7 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
           };
         } else if (a.action === "review")
           body = await reviewAnswer(
-            options,
+            { ...options, source: savedOver(workspace, "plan_versions") },
             a.review ?? { op: "status" },
             page,
           );
@@ -837,14 +838,14 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
             ...(await restoreCheckpoint({
               ...options,
               checkpoint: need(a.checkpoint, "checkpoint") as string,
-              source: "Restored over MCP (plan_versions)",
+              source: savedOver(workspace, "plan_versions", "Restored"),
             })),
           };
         } else if (a.action === "remove") {
           body = await removePlanRecord({
             ...options,
             item: need(a.item, "item") as string,
-            source: "Saved over MCP (plan_versions)",
+            source: savedOver(workspace, "plan_versions"),
           });
         } else {
           let change: PlanVersionChange;
@@ -905,7 +906,7 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
             ...(a.version && change.action !== "start"
               ? { expectedVersion: a.version }
               : {}),
-            source: "Saved over MCP (plan_versions)",
+            source: savedOver(workspace, "plan_versions"),
           });
           const view = statusView(
             result,
