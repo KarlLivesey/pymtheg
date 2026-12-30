@@ -48,6 +48,8 @@ export function BranchAnswers({
   onTaken: () => void;
 }) {
   const [round, setRound] = useState(0),
+    // What one writes is of the page: it stays whatever is offered meanwhile.
+    [words, setWords] = useState(noWords),
     [error, setError] = useState("");
   const pathAt = (offset: number) =>
     `architecture/review-history?${new URLSearchParams({ revision: branch.id, offset: String(offset) }).toString()}`;
@@ -70,6 +72,7 @@ export function BranchAnswers({
       ...(said.reason.trim() ? { reason: said.reason.trim() } : {}),
     })
       .then(() => {
+        setWords(noWords);
         hasSent.current = true;
         return onChanged();
       })
@@ -96,6 +99,7 @@ export function BranchAnswers({
       onDone={onTaken}
     />
   );
+  const writing = { words, onWords: setWords, waits };
   return (
     <section
       ref={ref}
@@ -107,9 +111,8 @@ export function BranchAnswers({
         <Kept
           key={standing?.id}
           ref={stands}
-          isSame={isSame}
           look={standing}
-          waits={waits}
+          writing={writing}
           take={take}
           onWithdraw={(said) =>
             standing && send("architecture/withdraw-review", standing.id, said)
@@ -119,7 +122,7 @@ export function BranchAnswers({
         <Choice
           isSame={isSame}
           would={would.value}
-          waits={waits}
+          writing={writing}
           take={take}
           onKeep={(said) => send("architecture/review-branch", branch.id, said)}
         />
@@ -158,11 +161,18 @@ interface Words {
   reviewer: string;
   reason: string;
 }
+const noWords: Words = { reviewer: "", reason: "" };
+/** For the forms that ask who and why. */
+interface Writing {
+  words: Words;
+  onWords: (words: Words) => void;
+  waits: string | undefined;
+}
 /** One is chosen before anything is done, and then says what it takes. */
 function Choice({
   isSame,
   would,
-  waits,
+  writing,
   take,
   onKeep,
 }: {
@@ -170,7 +180,7 @@ function Choice({
   isSame: boolean;
   /** What taking that plan does; none while it is read. */
   would: TakenBack | null;
-  waits: string | undefined;
+  writing: Writing;
   take: React.ReactNode;
   onKeep: (said: Words) => Promise<void>;
 }) {
@@ -212,7 +222,7 @@ function Choice({
           who="Who looked at it (optional)"
           why="Why, for those who come later (optional)"
           does={isSame ? "Mark as looked at" : "Keep the plan of today"}
-          waits={waits}
+          {...writing}
           onSend={onKeep}
         />
       )}
@@ -225,34 +235,37 @@ function Said({
   who,
   why,
   does,
+  words,
+  onWords,
   waits,
   onSend,
-}: {
+}: Writing & {
   who: string;
   why: string;
   does: string;
-  waits: string | undefined;
   onSend: (said: Words) => Promise<void>;
 }) {
-  const [reviewer, setReviewer] = useState(""),
-    [reason, setReason] = useState(""),
-    [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false);
   return (
     <div className="branch-said">
       <label>
         {who}
         <input
-          value={reviewer}
+          value={words.reviewer}
           maxLength={200}
-          onChange={(event) => setReviewer(event.target.value)}
+          onChange={(event) =>
+            onWords({ ...words, reviewer: event.target.value })
+          }
         />
       </label>
       <label>
         {why}
         <textarea
-          value={reason}
+          value={words.reason}
           maxLength={4000}
-          onChange={(event) => setReason(event.target.value)}
+          onChange={(event) =>
+            onWords({ ...words, reason: event.target.value })
+          }
         />
       </label>
       <SaveButton
@@ -261,7 +274,7 @@ function Said({
         reason={waits}
         onClick={() => {
           setBusy(true);
-          void onSend({ reviewer, reason }).finally(() => setBusy(false));
+          void onSend(words).finally(() => setBusy(false));
         }}
       >
         {does}
@@ -270,19 +283,17 @@ function Said({
   );
 }
 
-/** Somebody looked at it and kept the plan of today. */
+/** Somebody looked at it. */
 function Kept({
   ref,
-  isSame,
   look,
-  waits,
+  writing,
   take,
   onWithdraw,
 }: {
   ref: RefObject<HTMLParagraphElement | null>;
-  isSame: boolean;
   look: Look | undefined;
-  waits: string | undefined;
+  writing: Writing;
   take: React.ReactNode;
   onWithdraw: (said: Words) => Promise<void> | undefined;
 }) {
@@ -290,16 +301,14 @@ function Kept({
   return (
     <>
       <p ref={ref} tabIndex={-1}>
-        {look
-          ? lookedAt(look, isSame)
-          : `Somebody looked at it${isSame ? "." : " and kept the plan of today."}`}
+        {look ? lookedAt(look) : "Somebody looked at it."}
       </p>
       {isAsked ? (
         <Said
           who="Who withdraws it (optional)"
           why="Why, for those who come later (optional)"
           does="Withdraw it"
-          waits={waits}
+          {...writing}
           onSend={(said) => onWithdraw(said) ?? Promise.resolve()}
         />
       ) : (
@@ -313,16 +322,13 @@ function Kept({
     </>
   );
 }
-/** "Robin looked at it on 28 December, 16:20 and kept the plan of today: “We
- * stay with one stall.”" */
-const lookedAt = (
-  { reviewer, created, reason, isTaken }: Look,
-  /** There was nothing to keep. */
-  isSame = false,
-) =>
+/** "Robin looked at it on 28 December, 16:20: “We stay with one stall.”" What
+ * was different then is not kept with it, so it is not said that the plan of
+ * today was kept: perhaps there was nothing to choose. */
+const lookedAt = ({ reviewer, created, reason, isTaken }: Look) =>
   isTaken
     ? `${reviewer || "Somebody"} took that plan${created ? ` ${moment(created)}` : ""}.`
-    : `${reviewer || "Somebody"} looked at it${created ? ` ${moment(created)}` : ""}${isSame ? "" : " and kept the plan of today"}${reason ? `: “${reason}”` : "."}`;
+    : `${reviewer || "Somebody"} looked at it${created ? ` ${moment(created)}` : ""}${reason ? `: “${reason}”` : "."}`;
 const withdrawn = ({
   reviewer,
   reason,

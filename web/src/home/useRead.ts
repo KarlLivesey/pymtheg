@@ -53,3 +53,43 @@ export function useRead<T>(
   return read.of === of ? read : none;
 }
 const none = { value: null, last: null, error: "", began: 0 };
+
+export interface KeptRead<T> extends Read<T> {
+  /** Why it could not be read again: `value` is from before then. */
+  notAgain: string;
+}
+/** With what was read before, where there is nothing newer. */
+export function orBefore<T>(
+  read: Read<T>,
+  before: T | null = null,
+): KeptRead<T> {
+  const value = read.value ?? read.last ?? before,
+    isThere = value !== null;
+  return {
+    ...read,
+    value,
+    error: isThere ? "" : read.error,
+    notAgain: isThere ? read.error : "",
+  };
+}
+/** The answers of a page that is taken down when one leaves it, the last ones
+ * last, and no more than these. */
+const kept = new Map<string, unknown>(),
+  mostKept = 20;
+/** As `useRead`, for a page one comes back to: it does not wait again, but
+ * shows what was read last until the newer answer is there. */
+export function useKeptRead<T>(
+  path: string | null,
+  round: number | string,
+  of = path,
+): KeptRead<T> {
+  const read = useRead<T>(path, round, of),
+    { value } = read;
+  useEffect(() => {
+    if (of === null || value === null) return;
+    kept.delete(of);
+    kept.set(of, value);
+    if (kept.size > mostKept) kept.delete(kept.keys().next().value!);
+  }, [of, value]);
+  return orBefore(read, of === null ? null : ((kept.get(of) as T) ?? null));
+}

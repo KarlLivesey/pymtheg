@@ -54,7 +54,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await overviewRequested;
   await expect(
-    page.getByText("Loading saved architecture…", { exact: true }),
+    page.getByText("Reading the plan…", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "No records yet" }),

@@ -28,7 +28,8 @@ import type { Likely } from "../search/RecordField";
 import { versionName } from "../../../src/shared/project-sentence";
 import type { IsYours, SaidWaits } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
-import { WhileUnread } from "../StudioAway";
+import { useUnreadHere } from "../plan-unread";
+import { Awaited } from "../ui/Awaited";
 import { alikeStates } from "../ui/state";
 import { isFocusFree } from "../free-focus";
 
@@ -162,6 +163,10 @@ export function PlanRecords({
   // On a phone the one way back leads where one came from.
   const phone = usePhone();
   const toMap = phone ? onReturnToMap : undefined;
+  // There the record stands in the place of the list, and says it (Inspector).
+  const unread = useUnreadHere(
+    !(isOpen && phone) && (!!shown || !!listing.error),
+  );
   const leave = toMap ?? onClose;
   useLayoutEffect(() => {
     const list = back.current?.parentElement?.querySelector(".plan-list");
@@ -250,6 +255,7 @@ export function PlanRecords({
         // Another filter begins at its top.
         key={JSON.stringify(filters)}
         listing={listing}
+        unread={unread}
         filters={filters}
         selected={selected}
         search={search}
@@ -271,7 +277,17 @@ export function PlanRecords({
             ?.focus()
         }
       >
-        {!head && <WhileUnread />}
+        {!head && !notKept && (
+          <Awaited
+            what="the plan"
+            rows={8}
+            error={listing.error}
+            onRetry={() => {
+              listing.retry();
+              unread?.again();
+            }}
+          />
+        )}
         {notKept && (
           <Empty title="An earlier version of the plan">
             <p>

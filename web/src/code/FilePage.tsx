@@ -26,6 +26,7 @@ import type { FocusTarget } from "../CodeGraphPanel";
 import { GraphReadError } from "../GraphReadError";
 import { threadOf } from "../questions/SaidRows";
 import { linesSaidOf, useSaidIn } from "../questions/SaidInFile";
+import { Awaited, FromBefore } from "../ui/Awaited";
 import { Button } from "../ui/Button";
 import { StateMark } from "../ui/StateMark";
 import { useFoldedCode, usePhone } from "../useCompactArchitecture";
@@ -69,6 +70,7 @@ export function FilePage({
   planHere,
   about,
   foot,
+  codeFailed,
   readAgain,
   onSelect,
   onGo,
@@ -95,6 +97,9 @@ export function FilePage({
   about: (item: string) => ReactNode;
   /** How the index is, and to read the code again. */
   foot: ReactNode;
+  /** How the code stands could not be read: what says so, and the way to try
+   * again. */
+  codeFailed: { said: ReactNode; again: () => void } | null;
   /** That alone, for where it stands behind what it is about. */
   readAgain: ReactNode;
   onSelect: (id: string | null) => void;
@@ -237,23 +242,21 @@ export function FilePage({
   }, [isRead, isOpen, isAsked, selected]);
   if (file?.text === null)
     return <NotInIndex path={path} onFolder={onFolder} />;
-  const failure = (
-    <GraphReadError
-      error={read.error}
-      label="Read the file again"
-      retry={read.retry}
-    />
-  );
+  const again = () => {
+    read.retry();
+    if (namesRead.error) namesRead.retry();
+    codeFailed?.again();
+  };
   if (!file || file.text === null)
     return (
       <div className="folder-page file-page">
         <div className="folder-main">
-          {failure}
-          {!read.error && (
-            <p role="status" className="muted">
-              Reading the file…
-            </p>
-          )}
+          <Awaited
+            what="the file"
+            rows={6}
+            error={read.error}
+            onRetry={again}
+          />
           <div className="folder-foot">{foot}</div>
         </div>
       </div>
@@ -346,6 +349,11 @@ export function FilePage({
       }}
     >
       <div ref={main} className="folder-main">
+        {read.error ? (
+          <FromBefore what="the file" error={read.error} onRetry={again} />
+        ) : (
+          codeFailed?.said
+        )}
         <FileHead
           file={file}
           names={names}
@@ -357,9 +365,8 @@ export function FilePage({
           onAllPlanned={() => choose(plannedHere)}
           onDraw={onDraw}
         />
-        {failure}
         <GraphReadError
-          error={namesRead.error}
+          error={read.error ? "" : namesRead.error}
           label="Read again what goes with it"
           retry={namesRead.retry}
         />

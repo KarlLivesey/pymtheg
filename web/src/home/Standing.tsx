@@ -13,7 +13,6 @@ import "./standing.css";
 
 export function Standing({
   list,
-  isAwaited,
   waits,
   isYours,
   isPhone,
@@ -22,22 +21,12 @@ export function Standing({
 }: {
   /** None where it could not be read; what waits is known all the same. */
   list: PlanList | null;
-  /** Not all it says is read yet: only its place is there. */
-  isAwaited: boolean;
   waits: Facts["waits"] | undefined;
   isYours: IsYours;
   isPhone: boolean;
   onOpen: (record: string) => void;
   onGroup: (group: string) => void;
 }) {
-  if (isAwaited)
-    return (
-      <div className="standing standing-awaited" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
-    );
   if (!list) return null;
   const { version, roof } = list,
     name = version ? versionName(version) : "";

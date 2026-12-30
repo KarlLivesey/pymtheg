@@ -15,18 +15,6 @@
   display: block;
   text-wrap: balance;
 }
-.standing-awaited {
-  min-height: 300px;
-  align-content: start;
-}
-.standing-awaited span {
-  height: 40px;
-  border-radius: var(--corner);
-  background: var(--line);
-}
-.standing-awaited span:last-child {
-  height: 180px;
-}
 @media (max-width: 700px) {
   .standing {
     gap: var(--space-4);

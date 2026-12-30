@@ -234,15 +234,20 @@ export function CodeGraphView({
   const openProblem = (path: string) =>
     setLevel({ type: "file", path }, "@file");
   const isAway = !!useContext(StudioAway);
+  /** One press asks for all that failed. */
+  const readFailedAgain = () => {
+    graph.current?.focus({ preventScroll: true });
+    if (statusError) retryStatus();
+    if (planError) setPlanTick((tick) => tick + 1);
+  };
   const statusFailure = (
     <GraphReadError
-      error={statusError}
-      label="Retry status"
+      error={
+        statusError && `How the code stands could not be read: ${statusError}`
+      }
+      label="Try again"
       focusTarget={graph}
-      retry={() => {
-        graph.current?.focus();
-        retryStatus();
-      }}
+      retry={readFailedAgain}
     />
   );
   if (!status && isAway)
@@ -448,6 +453,30 @@ export function CodeGraphView({
     />
   );
   const index = !initialStatusPending && indexLine(true);
+  const failing = statusError && (
+    <>
+      {statusFailure}
+      {index}
+    </>
+  );
+  const planFailure = (
+    <GraphReadError
+      error={
+        planError && `What is planned here could not be read: ${planError}`
+      }
+      label="Try again"
+      focusTarget={graph}
+      retry={readFailedAgain}
+    />
+  );
+  /** For a page that says once what could not be read. */
+  const codeFailed =
+    failing || planError
+      ? {
+          said: failing || planFailure,
+          again: readFailedAgain,
+        }
+      : null;
   return (
     <section
       ref={graph}
@@ -465,8 +494,7 @@ export function CodeGraphView({
           isTitled={isList}
         />
       </Slot>
-      {statusFailure}
-      {statusError && index}
+      {!isList && failing}
       <Slot name="views">
         {(level.type === "file" || level.type === "folder") && isDrawn && (
           <Button bar onClick={() => drawIt(false)}>
@@ -526,15 +554,7 @@ export function CodeGraphView({
           }}
         />
       )}
-      <GraphReadError
-        error={planError}
-        label="Retry plan"
-        focusTarget={graph}
-        retry={() => {
-          graph.current?.focus({ preventScroll: true });
-          setPlanTick((tick) => tick + 1);
-        }}
-      />
+      {!isList && planFailure}
       {(level.type === "focus" || level.type === "path") && (
         <div className="code-graph-asked">
           {level.type === "focus" && (
@@ -643,7 +663,8 @@ export function CodeGraphView({
                 onOpen={null}
               />
             )}
-            foot={index}
+            foot={!statusError && index}
+            codeFailed={codeFailed}
             drift={(rest) =>
               plan?.version ? (
                 <PlanDrift
@@ -698,7 +719,8 @@ export function CodeGraphView({
                 onOpen={null}
               />
             )}
-            foot={index}
+            foot={!statusError && index}
+            codeFailed={codeFailed}
             readAgain={indexLine(false)}
             onSelect={(id) => {
               // The line one came for is not that of something else.

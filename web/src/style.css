@@ -2074,7 +2074,7 @@
   }
   .architecture-list,
   .architecture-browser .architecture-detail {
-    position: static;
+    position: relative;
     overflow: auto;
     max-height: none;
     min-width: 0;
@@ -2260,6 +2260,7 @@
 }
 /* Keep expanded guidance and its actions inside the analysis pane, above the footer. */
 .analysis-pane {
+  position: relative;
   overflow: auto;
 }
 .analysis-content {
@@ -2499,6 +2500,7 @@
   display: none;
 }
 .block-editor {
+  position: relative;
   overflow: auto;
   flex: 1;
   min-height: 0;

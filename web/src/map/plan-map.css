@@ -184,6 +184,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(320px, 28%);
 }
 .map-scroll {
+  position: relative;
   overflow: auto;
 }
 .map-about {

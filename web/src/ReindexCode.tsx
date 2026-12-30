@@ -379,8 +379,12 @@ export function ReindexCode({
     }
   }
   const retry =
-    readError && ` Cannot read index progress. Retrying… ${readError}`;
+    readError &&
+    readError !== statusError &&
+    ` Cannot read index progress. Retrying… ${readError}`;
   if (hideIdle && !run && !readError) return null;
+  // It was said already, and nothing more is known.
+  if (!run && readError && readError === statusError) return null;
   if (!running && automatic) {
     if (hideIdle && !syncing && !autoSync.secondRun) return null;
     return (

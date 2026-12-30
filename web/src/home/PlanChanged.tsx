@@ -8,30 +8,24 @@ import { changesSentence } from "../history/change-words";
 import { changesPath } from "../history/usePlanChanges";
 import { moment } from "./moment";
 import type { Period } from "./periods";
-import { useRead } from "./useRead";
+import type { Read } from "./useRead";
 
 const named = 3;
 
+/** What it says, read by Home, which tells what could not be read again. */
+export const changedPath = (period: Period) =>
+  changesPath({
+    since: period.bounds[period.before ? 1 : 0],
+    first: named,
+  });
+
 export function PlanChanged({
   period,
-  round,
-  isDue,
+  read: { value, error },
 }: {
   period: Period;
-  round: number;
-  /** What else is on Home is there. */
-  isDue: boolean;
+  read: Read<PlanChangesRead>;
 }) {
-  const { value, error } = useRead<PlanChangesRead>(
-    isDue
-      ? changesPath({
-          since: period.bounds[period.before ? 1 : 0],
-          first: named,
-        })
-      : null,
-    round,
-    "plan-changes",
-  );
   // Its way there comes with it, or alone where it cannot be read.
   if (!value && !error) return null;
   return (

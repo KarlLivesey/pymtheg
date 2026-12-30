@@ -210,7 +210,7 @@ try {
     .click();
   const audit = page.getByRole("region", { name: "What to do with it" });
   await expect(audit).toContainText(
-    /Sam looked at it .* and kept the plan of today: “Retain the local WAL requirement”/,
+    /Sam looked at it .*: “Retain the local WAL requirement”/,
   );
   await audit.getByRole("button", { name: "Withdraw that…" }).click();
   await why.fill("Reassess provider assumptions");
@@ -288,6 +288,11 @@ try {
   await differs.getByRole("button", { name: "Try again" }).click();
   await expect(differs).toContainText("later.md");
   await expect(differs.getByRole("alert")).toHaveCount(0);
+  await expect(why).toHaveValue("Half a rea");
+  // The words are of the page, not of the form that shows them.
+  await takeIt.check();
+  await expect(why).toHaveCount(0);
+  await keep.check();
   await expect(why).toHaveValue("Half a rea");
   await page
     .getByRole("button", { name: "Keep the plan of today", exact: true })

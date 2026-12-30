@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: MIT
 import "./read-status.css";
 
+/** Whoever pressed a button in it goes on with the page once it is gone. */
+function leaving(node: HTMLElement | null) {
+  const page = node?.closest("main");
+  return () => {
+    if (node?.contains(document.activeElement))
+      page?.focus({ preventScroll: true });
+  };
+}
+
 /** Shared by inline reads and reads that can start far down a page. */
 export function ReadStatus({
   label,
@@ -24,6 +33,7 @@ export function ReadStatus({
 }) {
   return (
     <div
+      ref={leaving}
       className="read-status"
       role={failure ? "alert" : "status"}
       data-placement={placement}
