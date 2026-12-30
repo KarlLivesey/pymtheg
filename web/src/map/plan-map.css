@@ -13,25 +13,51 @@
   grid-template-columns: 10rem minmax(0, 1fr);
   gap: var(--space-6);
 }
-.map-course h2 {
+.map-band {
+  padding-bottom: var(--space-2);
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  font-size: var(--text-group);
+  line-height: 1.3;
+}
+/* A line to a record below it goes behind its words. */
+.map-band > span {
+  position: relative;
+  z-index: 1;
+  padding-right: var(--space-2);
+  background: var(--canvas);
+}
+.map-band small {
+  margin-left: var(--space-1);
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: var(--text-caption);
+  font-weight: 400;
+}
+/* It stands with what is below it. */
+.map-course + .map-band {
+  margin-top: var(--space-4);
+}
+.map-course :is(h2, h3) {
   margin: 0;
   overflow-wrap: anywhere;
   font-family: var(--title);
   font-size: var(--text-lead);
   line-height: 1.3;
 }
-.map-course h2 small {
+.map-course :is(h2, h3) small {
   display: block;
   color: var(--ink-2);
   font-family: var(--sans);
   font-size: var(--text-caption);
   font-weight: 400;
 }
-.map-course h2 a {
+.map-course :is(h2, h3) a {
   color: inherit;
   text-decoration: none;
 }
-.map-course h2 a:is(:hover, :focus-visible) {
+.map-course :is(h2, h3) a:is(:hover, :focus-visible) {
   text-decoration: underline;
 }
 .map-unknown {
@@ -119,7 +145,7 @@
 .map-slate[aria-current] .slate .open {
   stroke: var(--canvas);
 }
-.map-course[data-quiet] h2 {
+.map-course[data-quiet] :is(h2, h3) {
   color: var(--ink-2);
 }
 .map-left {
@@ -160,6 +186,27 @@
 .plan-map[data-large][data-chosen] .map-rest {
   --line-high: 16px;
   --wide: 9px;
+}
+/* The first names of the rest, each after its slate, in one line with them. */
+.map-name {
+  display: inline-flex;
+  flex: 0 1 auto;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  height: 20px;
+  margin-right: var(--space-2);
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.map-name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-name:is(:hover, :focus-visible) {
+  color: var(--ink);
 }
 .map-slate small {
   color: var(--ink-2);
@@ -261,7 +308,10 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
   }
-  .map-course h2 small {
+  .map-course > span:empty {
+    display: none;
+  }
+  .map-course :is(h2, h3) small {
     display: inline;
   }
   /* No line runs here: the slates of a group lie as one piece. */

@@ -3500,10 +3500,16 @@ test("a planning record shows its requirement links to code and their state afte
         saved.question,
       ]);
     const courseOf = (id) =>
-      courses.find(({ slates }) => slates.some((one) => one.id === id)).of;
+      courses.find(({ slates }) => slates.some((one) => one.id === id));
     assert.deepEqual(
-      [courseOf("plan:N1"), courseOf("plan:N10")],
-      ["ungrouped", "loose"],
+      ["plan:N1", "plan:N10"].map((id) => [
+        courseOf(id).of,
+        courseOf(id).isOpen,
+      ]),
+      [
+        ["ungrouped", true],
+        ["loose", undefined],
+      ],
     );
     // The file of a record's code is the one its links are found in now.
     const withCode = listed.find(({ code }) => code);

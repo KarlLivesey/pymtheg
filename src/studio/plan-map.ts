@@ -38,6 +38,9 @@ const tiesAtMost = 60;
 const listed = (names: readonly string[]) =>
   names.map((name) => `'${name}'`).join();
 
+/** Before the record whose parts are in the open version. */
+const inOpen = "open:";
+
 /** The tables the map is laid in. */
 const tables = ["records", "links", "entries", "groups", "once", "tied", "laid"]
   .map((name) => `DROP TABLE IF EXISTS temp.map_${name}`)
@@ -78,7 +81,7 @@ function layRecords(db: Database) {
      CREATE TEMP TABLE map_laid AS
      SELECT r.id, r.title, r.document, r.position, e.place,
        CASE WHEN e.grp <> '' THEN 'group:' || e.grp
-         WHEN g.grp <> '' THEN g.grp
+         WHEN g.grp <> '' THEN IIF(e.item IS NULL, '', '${inOpen}') || g.grp
          WHEN e.item IS NOT NULL THEN 'ungrouped' ELSE 'loose' END AS course,
        COALESCE(s.state, p.state, r.status, '') AS state, r.kind,
        t.id IS NOT NULL AS drift, NULL AS asks,
@@ -191,15 +194,20 @@ function coursesOf(db: Database): Omit<MapCourse, "slates" | "counts">[] {
           ? "group"
           : id === "loose" || id === "ungrouped"
             ? id
-            : "part";
+            : "part",
+        isOpen = of === "group" || of === "ungrouped" || id.startsWith(inOpen),
+        record =
+          of === "part" ? id.slice(isOpen ? inOpen.length : 0) : undefined;
       return {
         id,
         of,
+        ...(isOpen ? { isOpen } : {}),
+        ...(record === undefined ? {} : { record }),
         name:
           of === "group"
             ? id.slice(6)
-            : of === "part"
-              ? String(titleOf.get(id.slice(5))?.title ?? id.slice(5))
+            : record !== undefined
+              ? String(titleOf.get(record.slice(5))?.title ?? record.slice(5))
               : "",
         total: Number(row.n),
         done: Number(row.done),

@@ -328,9 +328,9 @@ few words, and choose **Why “…”?**, its last line.
 In **Plan**, choose **Map**, then **Add module** and give it a short title.
 Saving opens the module with **Add function** ready.
 
-The map lays the plan in rows: the groups of the open version, then each record
-that has parts, then the rest, and the declarations of your design files. Press
-a record to open it beside the map. It turns dark; a solid line leads to what it
+The map lays the plan in rows: what is in the open version, by its groups; then
+what is not in it, by the records they are part of; and the declarations of your
+design files. Press a record to open it beside the map. It turns dark; a solid line leads to what it
 needs, a dashed one to what needs it, a dotted one to what it is connected with
 otherwise. **Whole plan** or Escape leads back, and the arrow keys go from
 record to record. On a phone the record takes the map's place.
