@@ -177,6 +177,36 @@ test("a tab with little room keeps the words of a draft before its photos", asyn
   }
 });
 
+test("what leads on from a few uses counts those that the list shows, and is left out where there is no more", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "pym-words-test-"));
+  try {
+    const outfile = join(temp, "file-words.mjs");
+    await build({
+      entryPoints: [resolve("web/src/code/file-words.ts")],
+      outfile,
+      bundle: true,
+      platform: "node",
+      format: "esm",
+    });
+    const { moreUses } = await import(pathToFileURL(outfile).href);
+    const shown = (...counts) => counts.map((count) => ({ count }));
+    for (const [uses, users, tests, says] of [
+      [shown(1, 1, 1, 1, 1), 9, 2, "Show all 9"],
+      [shown(1, 1, 1, 1, 1), 0, 6, "Show all 6"],
+      [shown(1, 2), 2, 0, "Show the lines of code"],
+      [shown(1), 1, 3, null],
+      [shown(1), 0, 1, null],
+    ])
+      assert.equal(moreUses({ uses, users, tests }, true), says);
+    assert.equal(
+      moreUses({ uses: shown(1), users: 1, tests: 0 }, false),
+      "Show the lines of code",
+    );
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
 test("what changed in a record is told by what each field is, and what has no words is not told", async () => {
   const temp = await mkdtemp(join(tmpdir(), "pym-changed-test-"));
   try {

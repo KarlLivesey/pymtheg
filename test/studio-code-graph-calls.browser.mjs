@@ -16,7 +16,10 @@ const expect = baseExpect.configure({ timeout: 0 }),
     node,
     open,
     panel,
-    inFile,
+    side,
+    chosen,
+    line,
+    ofFile,
     search,
     find,
     more,
@@ -45,22 +48,23 @@ try {
     page.getByRole("navigation", { name: "Graph level" }),
   ).toContainText("Project / service / pricing");
   await open("total.go");
-  const total = inFile.filter({ hasText: "ComputeTotal" });
+  const total = line("func ComputeTotal"),
+    inLine = { position: { x: 40, y: 8 } };
   // Enter remembers the file for Back. Open it again from the panel.
-  await expect(total).toBeVisible();
-  await expect(total).toHaveAttribute("title", /^ComputeTotal\n+Comp\w+ sums/);
+  await expect(total).toContainText("used in main.go");
   await back.click();
   await expect(node("total.go")).toHaveAttribute("aria-current", "true");
   await graph.getByRole("button", { name: "Open the file" }).click();
-  await total.focus();
-  await page.keyboard.press(" ");
-  await expect(panel.locator(".code-graph-source")).toContainText(
-    "func ComputeTotal",
+  await expect(total).toContainText("used in main.go");
+  await total.click(inLine);
+  await expect(side).toContainText("ComputeTotal sums item prices");
+  await expect(side.getByRole("region", { name: "Used by" })).toContainText(
+    "main.go, line 18",
   );
   const users = graph.getByRole("region", { name: "Who uses ComputeTotal" });
   const caller = users.getByRole("button", { name: /^main/ });
-  // Who uses ComputeTotal, and on which line, one click.
-  await panel.getByRole("button", { name: "Who uses this" }).click();
+  // The list of its users has more to say than the one use there is.
+  await more("Who uses it");
   await expect(level).toHaveText("who uses ComputeTotal");
   await expect(users).toContainText("1 call in 1 file.");
   await expect(users).toContainText("No uncertain call names it.");
@@ -70,9 +74,7 @@ try {
   );
   // Back restores the selected declaration. Forward returns to its callers.
   await back.click();
-  await expect(panel.locator(".code-graph-source")).toContainText(
-    "func ComputeTotal",
-  );
+  await expect(chosen.first()).toContainText("func ComputeTotal");
   await expect(level).toHaveText("total.go");
   await forward.click();
   await expect(level).toHaveText("who uses ComputeTotal");
@@ -166,9 +168,7 @@ try {
   const showInFile = panel.getByRole("button", { name: "Show in file" });
   await showInFile.click();
   await expect(level).toHaveText("main.go");
-  await expect(panel.locator(".code-graph-source")).toContainText(
-    "func main()",
-  );
+  await expect(chosen.first()).toContainText("func main()");
   await expect(showInFile).toHaveCount(0);
   await start.getByRole("button", { name: "Clear start" }).click();
   await expect(start).toHaveCount(0);
@@ -178,21 +178,20 @@ try {
   await expect(caller).toHaveAttribute("aria-current", "true");
   await back.click();
   await expect(level).toHaveText("total.go");
-  await total.press("Escape");
-  await expect(
-    graph.getByRole("region", { name: "Level summary" }),
-  ).toBeVisible();
-  await expect(total).toBeFocused();
+  await expect(side).toBeVisible();
+  await graph.getByRole("textbox").press("Escape");
+  await expect(side).toHaveCount(0);
+  await expect(graph.getByRole("textbox")).toBeFocused();
   await graph
     .getByRole("navigation", { name: "Graph level" })
     .getByRole("button", { name: "Project" })
     .click();
   await expect(node("service")).toBeVisible();
   const show = graph.getByRole("button", { name: /^Show ?▾?$/ });
-  const drawIt = graph.getByRole("button", { name: "Draw it" });
   await find("adds tax", /ComputeTotal/);
-  const excerpt = graph.locator(".code-graph-source");
-  await expect(excerpt).toContainText("return sum + taxFor(sum)");
+  await expect(
+    chosen.filter({ hasText: "return sum + taxFor(sum)" }),
+  ).toHaveCount(1);
   const totalFile = join(root, "service/pricing/total.go");
   await writeFile(
     totalFile,
@@ -253,7 +252,7 @@ try {
     await expect(told).toContainText(text);
   await page.unroute("**/api/code-index");
   await graph.getByRole("button", { name: "Read it again" }).press("Enter");
-  await expect(excerpt).toContainText(/return sum\n/);
+  await expect(chosen.filter({ hasText: /return sum$/ })).toHaveCount(1);
   await search("adds tax");
   await expect(
     page.getByRole("search", { name: "Search everything" }),
@@ -279,20 +278,20 @@ try {
   await notRead.first().getByRole("link").press("Enter");
   const problem = graph.getByRole("region", { name: "Indexing problem" });
   await expect(problem).toContainText("Syntax error at line 1");
-  await expect(problem).toBeFocused();
+  await expect(side).toBeFocused();
   await expect(problem).toHaveAccessibleDescription(
     /broken\.ts.*Syntax error at line 1/,
   );
   await problem.getByRole("button", { name: "Next problem" }).press("Enter");
   await expect(problem).toContainText("Syntax error at line 2");
-  await expect(problem.locator(".code-graph-source")).toHaveText(
-    "1// Input\n2export function run( {\n",
+  await expect(graph.locator(".text-fault")).toHaveText(
+    "export function run( {",
   );
   await expect(
     problem.getByRole("button", { name: "Copy location (second.ts:2)" }),
   ).toBeVisible();
-  await expect(problem).toBeFocused();
-  await drawIt.click();
+  await expect(side).toBeFocused();
+  await ofFile("Draw it");
   await show.click();
   await graph
     .getByRole("button", { name: "Open first indexing problem" })
@@ -300,16 +299,17 @@ try {
   await expect(problem).toHaveAccessibleDescription(
     /broken\.ts.*Syntax error at line 1/,
   );
-  await expect(problem).toBeFocused();
+  await expect(side).toBeFocused();
   await back.click();
   await expect(problem).toContainText("Syntax error at line 2");
   await find("broken.ts", /^broken\.ts/);
   await expect(problem).toContainText("Syntax error at line 1");
   await find("bundle.js", /^bundle\.js/);
-  await inFile.filter({ hasText: "The file itself" }).press("Space");
-  await expect(graph).toContainText("This file has functions on very long");
-  await inFile.filter({ hasText: "f0" }).first().press("Space");
-  await graph.getByRole("button", { name: "Who uses this" }).click();
+  await ofFile("Who uses it, and what it uses");
+  await expect(side).toContainText("This file has functions on very long");
+  await find("f0", /^f0bundle/);
+  await expect(side).toContainText("Nothing uses it for certain.");
+  await more("Who uses it");
   await expect(graph).toContainText("1 file has functions on very long");
   console.log(
     "The code graph goes from a declaration to its callers, traces calls, and follows the index and its problems.",

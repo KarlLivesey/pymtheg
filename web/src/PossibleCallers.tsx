@@ -10,12 +10,15 @@ import { usePanelRead } from "./usePanelRead";
 export function PossibleCallers({
   id,
   after,
+  isBelowUses = false,
   onShow,
 }: {
   id: string;
   /** What is read of the declaration: its code is shown first, as one reader
    * answers both. */
   after: object;
+  /** Those that are certain stand above. */
+  isBelowUses?: boolean;
   /** Opens the list of its users. */
   onShow: () => void;
 }) {
@@ -39,9 +42,11 @@ export function PossibleCallers({
       <p>
         {early
           ? "The first index has not finished, so no call was followed yet."
-          : definite
-            ? `${definite} ${calls(definite)} ${definite === 1 ? "leads" : "lead"} here for certain.`
-            : "No call leads here for certain."}
+          : isBelowUses
+            ? ""
+            : definite
+              ? `${definite} ${calls(definite)} ${definite === 1 ? "leads" : "lead"} here for certain.`
+              : "No call leads here for certain."}
         {may > 0 && ` ${may}${atLeast ? " or more" : ""} may: `}
         {reasons.map((reason, i) => (
           <Fragment key={reason.match + reason.of}>

@@ -8,8 +8,8 @@ import type {
   TiedFile,
   TiedName,
 } from "../../../src/shared/code-ties";
-import { Beside } from "./Columns";
-import { counted, goesWith } from "./tie-words";
+import { Beside } from "./Beside";
+import { counted } from "./tie-words";
 
 /** Names of a file that are shown at first. */
 const NAMES = 3;
@@ -23,32 +23,17 @@ export type Link = (
 export function TiedFiles({
   column,
   say,
-  chosen,
   link,
 }: {
   column: Column;
   /** What joins a name with this file. */
   say: (name: TiedName) => string;
-  /** The chosen one in the file. */
-  chosen: string | null;
   link: Link;
 }) {
-  // Of many files those come first in which the chosen one is used.
-  const isNear = ({ names }: TiedFile) =>
-    chosen !== null && names.some((name) => goesWith(name, chosen));
-  const files = column.files.toSorted(
-    (a, b) => Number(isNear(b)) - Number(isNear(a)),
-  );
   return (
     <>
-      {files.map((file) => (
-        <File
-          key={file.path}
-          file={file}
-          say={say}
-          chosen={chosen}
-          link={link}
-        />
+      {column.files.map((file) => (
+        <File key={file.path} file={file} say={say} link={link} />
       ))}
       <More of={column} shown={column.files.length} one="file" />
     </>
@@ -96,23 +81,15 @@ export function Tests({
 function File({
   file: { path, names, total },
   say,
-  chosen,
   link,
 }: {
   file: TiedFile;
   say: (name: TiedName) => string;
-  chosen: string | null;
   link: Link;
 }) {
   const [isWhole, setWhole] = useState(false);
-  const goes = (name: TiedName) =>
-    chosen === null ? undefined : goesWith(name, chosen);
-  // What goes with the chosen one is not left among those that are folded.
   // One alone takes no more room than the words that it is there.
-  const shown =
-    isWhole || total <= NAMES + 1
-      ? names
-      : names.filter((name, at) => at < NAMES || goes(name));
+  const shown = isWhole || total <= NAMES + 1 ? names : names.slice(0, NAMES);
   const cut = path.lastIndexOf("/") + 1;
   return (
     <div className="tie-file">
@@ -124,7 +101,7 @@ function File({
       </h4>
       <ul role="list">
         {shown.map((name) => (
-          <li key={name.id ?? ""} data-goes={said(goes(name))}>
+          <li key={name.id ?? ""}>
             <a {...link(path, name.id)}>{name.name || "the file itself"}</a>
             <small>
               {name.several && "perhaps: "}
@@ -148,6 +125,3 @@ function File({
     </div>
   );
 }
-
-export const said = (goes: boolean | undefined) =>
-  goes === undefined ? undefined : String(goes);

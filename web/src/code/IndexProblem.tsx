@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: MIT
-// Why a file could not be read whole, where in it, and the way to the next.
-import type { RefObject } from "react";
+// Why a file could not be read whole, and the way to the next. Where in it is
+// seen in its text.
 import type { NodeDetail } from "../../../src/studio/code-graph-detail";
-import { CopyLocation, NumberedSource } from "../DeclarationSource";
+import { CopyLocation } from "../DeclarationSource";
 
 export function IndexProblem({
   detail: {
     file,
     status,
     diagnostic,
-    problemSource,
+    problemLine,
     previousProblem,
     nextProblem,
   },
-  section,
   onOpenProblem,
 }: {
   detail: NodeDetail;
-  section: RefObject<HTMLElement | null>;
   onOpenProblem: (path: string) => void;
 }) {
   const to = (path: string | undefined, label: string) =>
@@ -35,30 +33,16 @@ export function IndexProblem({
     <section
       className="code-graph-warning"
       aria-label="Indexing problem"
-      tabIndex={-1}
-      ref={section}
       aria-description={[file, diagnostic].filter(Boolean).join(". ")}
     >
-      <h3>
-        {status === "failed"
-          ? "File indexing failed"
-          : "File partially indexed"}
-      </h3>
+      <h3>{status === "failed" ? "Not read" : "Read in part"}</h3>
       {diagnostic && <p>{diagnostic}</p>}
-      {problemSource && (
-        <>
-          <h4>Indexed source · line {problemSource.line}</h4>
-          <NumberedSource
-            lines={problemSource.lines}
-            firstLine={problemSource.firstLine}
-            highlight={problemSource.line}
-          />
-          <CopyLocation source={{ file, line: problemSource.line }} />
-        </>
+      {problemLine !== undefined && (
+        <CopyLocation source={{ file, line: problemLine }} />
       )}
       <p>
-        Declarations and links may be missing. Fix the problem and re-index the
-        project.
+        What it declares and uses may be missing here. Mend it, then read the
+        code again.
       </p>
       {(previousProblem || nextProblem) && (
         <div className="code-graph-actions">

@@ -12,8 +12,9 @@ import type { Level } from "../code-graph-draw";
 import { GraphReadError } from "../GraphReadError";
 import { follow } from "../Rail";
 import { usePanelRead } from "../usePanelRead";
-import { Beside } from "./Columns";
+import { Beside } from "./Beside";
 import { Libraries } from "./Libraries";
+import { MissingCrate, NotKnown, type OnLine } from "./NotKnown";
 import { More, Tests, TiedFiles, type Link } from "./TiedFiles";
 import { howItUses, notKnownInWords, whereItIsUsed } from "./tie-words";
 
@@ -21,12 +22,19 @@ export function EntryTies({
   type,
   path,
   onGo,
+  onLine,
+  language = null,
   codeChanges,
 }: {
   type: "dir" | "file";
   path: string;
   /** Goes to another folder or file. */
   onGo: (level: Level) => void;
+  /** Goes to a line of the file, whose text is there: each link that is not
+   * known is told with its line, then. */
+  onLine?: OnLine;
+  /** In which it is written, where that is known. */
+  language?: string | null;
   codeChanges: number;
 }) {
   const read = usePanelRead<FolderTies | FileTies>(
@@ -81,12 +89,7 @@ export function EntryTies({
           {"places" in usedBy ? (
             places(usedBy)
           ) : (
-            <TiedFiles
-              column={usedBy}
-              say={howItUses}
-              chosen={null}
-              link={toFile}
-            />
+            <TiedFiles column={usedBy} say={howItUses} link={toFile} />
           )}
           <Tests tests={tests} link={toFile} />
         </section>
@@ -97,15 +100,22 @@ export function EntryTies({
           {"places" in uses ? (
             places(uses)
           ) : (
-            <TiedFiles
-              column={uses}
-              say={whereItIsUsed}
-              chosen={null}
-              link={toFile}
-            />
+            <TiedFiles column={uses} say={whereItIsUsed} link={toFile} />
           )}
-          {notKnown.links > 0 && <Beside title={notKnownInWords(notKnown)} />}
+          {onLine && "hints" in ties ? (
+            <NotKnown
+              {...ties.notKnown}
+              language={language}
+              missing={ties.hints.goImport}
+              onLine={onLine}
+            />
+          ) : (
+            notKnown.links > 0 && <Beside title={notKnownInWords(notKnown)} />
+          )}
           <Libraries {...libraries} />
+          {onLine && "hints" in ties && (
+            <MissingCrate of={ties.hints.rustDependency} onLine={onLine} />
+          )}
         </section>
       )}
     </div>

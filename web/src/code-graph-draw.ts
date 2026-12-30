@@ -14,7 +14,14 @@ import type { PanelNode } from "./CodeGraphPanel";
 
 export type Level =
   | { type: "folder"; dir: string; page?: number; anchor?: string }
-  | { type: "file"; path: string; page?: number; anchor?: string }
+  | {
+      type: "file";
+      path: string;
+      page?: number;
+      anchor?: string;
+      /** The line one comes for. */
+      line?: number;
+    }
   | {
       type: "focus";
       id: string;

@@ -90,19 +90,6 @@ export function byReason(
   return [...all.values()];
 }
 
-/** Whether something beside the file goes with the chosen one in it; undefined
- * where not all that joins them is listed. */
-export function goesWith(
-  { with: joined, withTotal }: Joined,
-  chosen: string,
-): boolean | undefined {
-  if (joined.some(({ id }) => id === chosen)) return true;
-  return joined.length < withTotal ? undefined : false;
-}
-
-export const sentence = (words: string) =>
-  words[0]!.toUpperCase() + words.slice(1);
-
 type Open = { links: number; calls: number };
 /** `3 calls not known`. */
 export function notKnownInWords({ links, calls }: Open): string {
@@ -110,32 +97,15 @@ export function notKnownInWords({ links, calls }: Open): string {
   const all = `${counted(links, "link")} not known`;
   return calls ? `${all}, ${calls.toLocaleString("en")} of them calls` : all;
 }
-/** `Uses 3 files, 3 calls not known`; without any what is known instead. */
-export function usesInWords(
-  n: number,
-  one: string,
-  { open, libraries }: { open: Open; libraries: Open },
-): string {
-  const all = n
-    ? `Uses ${counted(n, one)}`
-    : libraries.links
-      ? intoLibraries(libraries)
-      : `Uses ${one === "file" ? "no other file" : "nothing outside"}, as far as is known`;
-  return open.links ? `${all}, ${notKnownInWords(open)}` : all;
-}
 /** `2 calls into libraries`. */
 export const intoLibraries = ({ links, calls }: Open) =>
   `${calls ? counted(calls, "call") : counted(links, "link")} into libraries`;
 
-/** What the server has in the place of all that is on other pages. */
-const OTHER_PAGES = "@more";
-
-/** How the others in the same list go with the chosen one, by their IDs; and
- * what is to be said of those on other pages. */
+/** How the others in the same list go with the chosen one, by their IDs. */
 export function goingWith(
   edges: readonly { from: string; to: string }[],
   chosen: string | null,
-): { how: (id: string) => string | undefined; elsewhere: string | undefined } {
+): (id: string) => string | undefined {
   const uses = new Set<string>(),
     used = new Set<string>();
   for (const { from, to } of edges) {
@@ -143,21 +113,12 @@ export function goingWith(
     if (to === chosen) uses.add(from);
     if (from === chosen) used.add(to);
   }
-  const said = (id: string, both: string, one: string, other: string) =>
+  return (id) =>
     uses.has(id)
       ? used.has(id)
-        ? both
-        : one
+        ? "both ways"
+        : "uses it"
       : used.has(id)
-        ? other
+        ? "it uses this"
         : undefined;
-  return {
-    how: (id) => said(id, "both ways", "uses it", "it uses this"),
-    elsewhere: said(
-      OTHER_PAGES,
-      "Goes with other pages, too",
-      "Other pages use it, too",
-      "It uses other pages, too",
-    ),
-  };
 }

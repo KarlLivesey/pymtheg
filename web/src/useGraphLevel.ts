@@ -50,7 +50,12 @@ function sameChildren(a: FolderNodes, b: FolderNodes) {
 
 /** Load the current level once an index exists. Retrying a failed read
  * keeps the user's location, selection and open planning forms. */
-export function useGraphLevel(level: Level, codeChanges: number) {
+export function useGraphLevel(
+  level: Level,
+  codeChanges: number,
+  /** The level itself is wanted, and not only how the index is. */
+  isWanted: boolean,
+) {
   const [status, setStatus] = useState<
     (Status & { codeChanges: number }) | null
   >(null);
@@ -118,7 +123,8 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     return () => abort.abort();
   }, [codeChanges, statusTick]);
   useEffect(() => {
-    if (!status?.indexExists || reuseFile || searchCancelled) return;
+    if (!isWanted || !status?.indexExists || reuseFile || searchCancelled)
+      return;
     const abort = new AbortController();
     let rechecking = false;
     const fail = (e: unknown) => {
@@ -232,6 +238,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     levelTick,
     reuseFile,
     searchCancelled,
+    isWanted,
   ]);
 
   function retryStatus() {

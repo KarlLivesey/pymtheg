@@ -215,6 +215,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-2);
+  /* The button is higher than its words, for a finger. */
+  align-items: center;
   margin-top: var(--space-2);
   color: var(--ink-2);
   font-size: var(--text-caption);
