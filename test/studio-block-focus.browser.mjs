@@ -24,22 +24,15 @@ try {
     await browser.newContext({ viewport: { width: 800, height: 1000 } })
   ).newPage();
   page.setDefaultTimeout(0);
-  // A busy browser tells of `toggle` later than the next key: here always.
-  await page.addInitScript(() => {
-    const told = new WeakSet();
+  // A busy browser tells of `toggle` after the next key. Here it never does:
+  // what one opens has to stay open by the press alone.
+  await page.addInitScript(() =>
     window.addEventListener(
       "toggle",
-      (event) => {
-        if (told.has(event)) return;
-        event.stopImmediatePropagation();
-        const late = new Event("toggle"),
-          at = event.target;
-        told.add(late);
-        setTimeout(() => at.dispatchEvent(late), 200);
-      },
+      (event) => event.stopImmediatePropagation(),
       true,
-    );
-  });
+    ),
+  );
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("second");
   await editAs(page, "Steps");
