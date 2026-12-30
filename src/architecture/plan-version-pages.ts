@@ -431,34 +431,39 @@ export async function plannedPartsInVersion(
   });
 }
 
-/** Unplaced records in plan order, from the chosen version's shape. */
+/** Unplaced records in plan order, from the chosen version's shape; of `kinds`
+ * alone where they are given: no other record is read. */
 function* unplacedRecords(
   store: ArchitectureStore,
   plan: PlanReading,
   code: PlanCode,
   version: string,
+  kinds?: ReadonlySet<string>,
 ) {
-  for (const entry of table.versionEntries(store.db, version)) {
-    const record = plan.records.record(entry.item);
+  const wanted =
+    kinds && Array.from(plan.records.ofKinds(kinds), ({ id }) => id);
+  for (const item of table.itemsInVersion(store.db, version, wanted)) {
+    const record = plan.records.record(item);
     if (
       record &&
       !record.parent &&
       !record.location?.path &&
-      !code.linksOf(entry.item).length
+      !code.linksOf(item).length
     )
       yield record;
   }
 }
 
-/** Visit all unplaced rows in one read, judging one page at a time. */
+/** Visit all unplaced rows of some kinds in one read, judging one page at a
+ * time. */
 export async function visitUnplaced(
-  input: CodeLinkOptions & { version: string },
+  input: CodeLinkOptions & { version: string; kinds: ReadonlySet<string> },
   visit: (row: PlannedRow) => void,
 ): Promise<void> {
   await withPlan(input, false, (store, current, code) => {
     const { version, plan } = versionShape(store, current, input.version);
     if (!version) return;
-    const records = unplacedRecords(store, plan, code, version.id);
+    const records = unplacedRecords(store, plan, code, version.id, input.kinds);
     for (const page of chunks(records, 1000)) {
       const rows = inVersionRows(store, plan, code, version.id, page);
       for (const row of rows.items) visit(row);

@@ -20,6 +20,7 @@ import {
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { loadDesignTextForRead } from "../architecture/design-read.js";
+import { codeKinds } from "../architecture/plan-status.js";
 
 /** The level being shown, with the ids of its nodes (as the graph names them). */
 export type PlanLevelRequest =
@@ -85,16 +86,7 @@ const PAGE = 1000,
   PLANNED_LIMIT = 100,
   TO_BUILD_LISTED = 12;
 /** Kinds that are code: a planned item of one is drawn as a node. */
-const CODE_KINDS = new Set([
-  "component",
-  "module",
-  "type",
-  "interface",
-  "function",
-  "method",
-  "field",
-  "constant",
-]);
+const CODE_KINDS: ReadonlySet<string> = new Set([...codeKinds, "component"]);
 
 const empty = (): PlanLevel => ({
   version: null,
@@ -239,7 +231,7 @@ export async function planLevel(
   };
   const drawPlannedIn = async (dir: string) => {
     if (dir) return drawPlaced(dir);
-    await visitUnplaced(asked, (item) => {
+    await visitUnplaced({ ...asked, kinds: CODE_KINDS }, (item) => {
       if (plannedCode(item)) drawHere(item);
     });
   };

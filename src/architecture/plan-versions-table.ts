@@ -327,6 +327,19 @@ export function* versionEntries(
   for (const row of rows.iterate(version) as Iterable<unknown[]>)
     yield entryOf(row[0], row[1], row[2], row[3], row[4], row[5]);
 }
+/** The items of a version in its order; of `items` alone, where given. */
+export function* itemsInVersion(
+  db: Database,
+  version: string,
+  items?: readonly string[],
+): Generator<string> {
+  if (!hasPlanVersionTables(db)) return;
+  const rows = db.prepare(
+    `SELECT item FROM plan_version_entries WHERE version = ?${items ? " AND item IN (SELECT value FROM json_each(?))" : ""} ORDER BY position`,
+  );
+  const asked = items ? [JSON.stringify(items)] : [];
+  for (const { item } of rows.iterate(version, ...asked)) yield String(item);
+}
 /** The versions an item was in, oldest first: one page and the total.
  * `items` are its ID and the IDs it had before (a finished version keeps
  * the ID the record had then). */
