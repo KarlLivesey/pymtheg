@@ -8,7 +8,7 @@ import { contractExpression } from "./expression.js";
 import { formatDuration } from "../language/lexer.js";
 import { CLOCK_EVENT, timeMachine } from "../behaviour/machine-time.js";
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
-import { blocks, nodeKey, wildcard } from "../language/ast.js";
+import { assignedNames, blocks, nodeKey, wildcard } from "../language/ast.js";
 import {
   callable,
   memberType,
@@ -892,11 +892,19 @@ export function lowerBody(
    * be another that holds the same variants).
    */
   const block = (body: Stmt[]): ContractStatement[] => {
+    // What is found out in a block is known in it alone.
+    const outside = [...known],
+      made = lines(body);
+    known.clear();
+    for (const [name, held] of outside) known.set(name, held);
+    return made;
+  };
+  const lines = (body: Stmt[]): ContractStatement[] => {
     const at = body.findIndex((s) => s.kind === "try");
     if (at < 0) return body.map(statement);
     const s = body[at] as Extract<Stmt, { kind: "try" }>;
     const before = body.slice(0, at).map(statement);
-    return [...before, passOn(s.expr, s.name, () => block(body.slice(at + 1)))];
+    return [...before, passOn(s.expr, s.name, () => lines(body.slice(at + 1)))];
   };
   /**
    * A match on the Result `e` that passes its error on as the flow's own
@@ -923,7 +931,9 @@ export function lowerBody(
     ...owner(declared(d.result), tag),
   });
   /** Inside an arm of a match on a local: the arm's tag and payload
-   * binding, so a `propagate` of that local knows which error it holds. */
+   * binding, so a `propagate` of that local knows which error it holds. It
+   * ends as in the check: a block that gives the local another value may not
+   * have run, and a loop may have run it before. */
   const known = new Map<string, { tag: string; binding: string | null }>();
   /** Whether `body` propagates the local `name`. */
   const propagates = (body: Stmt[], name: string): boolean =>
@@ -985,6 +995,14 @@ export function lowerBody(
     };
   };
   const statement = (s: Stmt): ContractStatement => {
+    const within = s.kind === "assign" ? [] : [...assignedNames([s])],
+      forget = () => within.forEach((name) => known.delete(name));
+    if (s.kind === "while" || s.kind === "for" || s.kind === "retry") forget();
+    const made = lowered(s);
+    forget();
+    return made;
+  };
+  const lowered = (s: Stmt): ContractStatement => {
     switch (s.kind) {
       case "parallel": {
         if (s.body.some((b) => b.kind === "branch"))
@@ -1155,9 +1173,8 @@ export function lowerBody(
             const outer = name ? known.get(name) : undefined;
             if (name) known.set(name, { tag: a.tag, binding });
             const body = block(a.body);
-            if (name)
-              if (outer) known.set(name, outer);
-              else known.delete(name);
+            if (name && outer) known.set(name, outer);
+            else if (name) known.delete(name);
             return { tag: a.tag, binding, ...shape, body };
           }),
         };

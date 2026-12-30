@@ -491,6 +491,13 @@ flow falls(start: Result<Signed, Narrow>, rest: Result<Signed, Narrow>) -> Resul
   let mut r = start;
   match r { Ok(v) => { return Ok(v); } Lost => { r = rest; propagate r; } Late => { propagate r; } }
 }
+flow maybe(start: Result<Signed, Narrow>, c: Bool, d: Bool) -> Result<Count, Narrow> {
+  let mut r = start;
+  if c { r = Late; }
+  for i in 0 { r = Late; }
+  if d { r = Lost; } else { for i in 1 { if c { propagate r; } } }
+  propagate r;
+}
 flow append<T>(xs: List<T>, v: T) -> List<T> { return xs + [v]; }
 flow first() -> List<Nat> { call append([], 3) as xs; return xs; }
 type U8 = Nat in 0..255;
@@ -541,6 +548,16 @@ flow cc() -> Unit { call cb(); return unit; }`,
     assert.deepEqual(generated.falls({ tag: "Lost" }, six), six);
     assert.equal(generated.falls({ tag: "Late" }, six).tag, "Late");
     assert.deepEqual(generated.first(), [3n]);
+    // What a branch or a loop would have given it, it has only if that ran.
+    assert.deepEqual(
+      [
+        generated.maybe(six, false, false),
+        generated.maybe(six, false, true).tag,
+        generated.maybe(six, true, false).tag,
+        generated.maybe({ tag: "Lost" }, true, false).tag,
+      ],
+      [six, "Lost", "Late", "Late"],
+    );
     const typed = join(root, "generated.ts");
     await writeFile(typed, source);
     const program = ts.createProgram([typed], {
