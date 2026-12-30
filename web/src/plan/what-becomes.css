@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: MIT */
+.version-form > .what-becomes {
+  display: grid;
+  flex: 1 0 100%;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.what-becomes > label {
+  max-width: 46rem;
+}
+.what-becomes > legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+}
+.what-becomes > p {
+  margin: 0;
+}
+.what-becomes > label:not(.what-becomes-why) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px var(--space-2);
+  align-items: center;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+}
+.what-becomes > label:has(:checked) {
+  border-color: var(--action);
+  background: var(--selection);
+}
+.what-becomes > label > span {
+  grid-column: 2;
+  color: var(--ink-2);
+}
+.what-becomes-why {
+  display: grid;
+  gap: var(--space-1);
+}
+.version-form > .version-refused {
+  flex: 1 0 100%;
+  /* Not under the bar at the foot of a phone. */
+  scroll-margin-bottom: calc(var(--space-6) + var(--bar-below, 0px));
+  color: var(--danger);
+}
+.version-refused p {
+  margin: 0;
+}

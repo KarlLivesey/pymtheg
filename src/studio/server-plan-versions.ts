@@ -19,6 +19,7 @@ import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
   changePlanVersion,
   planVersionStatus,
+  CodeBehind,
   PlanVersionError,
   type PlanVersionChange,
 } from "../architecture/plan-versions-store.js";
@@ -99,6 +100,9 @@ const changeSchema = z.discriminatedUnion("action", [
       next: z
         .object({ id: name, title: text(240), note: text(10000) })
         .strict(),
+      // What becomes of the records that are not done, and why.
+      rest: z.enum(["carry", "drop"]).optional(),
+      reason: text(4000),
       expectedVersion,
       // Every entry as the page showed it: a changed version is kept.
       expectedEntries: z.string().min(1).max(64).optional(),
@@ -126,6 +130,36 @@ export function planVersionStudioError(error: unknown): unknown {
     error.code === "no-plan" ? 404 : conflict ? 409 : 400,
     error.message,
   );
+}
+
+/** Why a version was not finished, for whoever pressed the button. */
+function finishRefused(error: unknown): unknown {
+  if (!(error instanceof PlanVersionError)) return error;
+  if (error instanceof CodeBehind)
+    return new StudioError(
+      409,
+      "Files changed since the code was last read, so it is not known what is built. Read it again, then finish.",
+      { conflict: "code-behind" },
+    );
+  switch (error.code) {
+    case "graph-not-current": {
+      const more = error.items.length > 3 ? " and others" : "";
+      return new StudioError(
+        409,
+        `The code of ${error.items.slice(0, 3).join(", ")}${more} could not be checked, so it cannot be kept as built. Read the code again, or link it anew, then finish.`,
+        { conflict: "code-behind" },
+      );
+    }
+    case "entry-changed":
+    case "version-changed":
+    case "unfinished-items":
+      return new StudioError(
+        409,
+        "The version changed meanwhile, so it was not finished. It is shown as it is now: look at it, then finish.",
+      );
+    default:
+      return error;
+  }
 }
 
 /** The plan-versions routes. With auto-sync watching and nothing pending
@@ -343,6 +377,8 @@ export function planVersionRoutes(
             ...more,
             access: service.architecture,
             source: personInStudio,
+          }).catch((error: unknown) => {
+            throw change.action === "finish" ? finishRefused(error) : error;
           });
         if (!once) return send(await save({}));
         // It goes on when the page is left: its answer is asked for again.

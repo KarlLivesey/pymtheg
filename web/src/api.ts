@@ -254,6 +254,7 @@ const conflictKinds = [
   "document",
   "source-file",
   "request",
+  "code-behind",
 ] as const;
 type ConflictKind = (typeof conflictKinds)[number];
 export class ApiError extends SaidError {
@@ -262,7 +263,8 @@ export class ApiError extends SaidError {
     message: string,
     /** Of a 409: what it is about was changed (`document`: the text of the
      * document that was sent), the design files cannot be loaded, a source
-     * file was changed on disk, or the request cannot be done now. */
+     * file was changed on disk, the request cannot be done now, or
+     * not before the code is read again (`code-behind`). */
     readonly conflictKind?: ConflictKind | undefined,
     /** The file it is about is not there: when the server saw that. */
     readonly goneAt?: number | undefined,

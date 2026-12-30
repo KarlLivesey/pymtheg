@@ -785,7 +785,9 @@ what may have taken its place.
 In **Plan**, **Versions** shows the open version by its groups, what comes next in
 the order it can be built, and under **Before it is finished** what still stands in
 the way: questions for you, code that changed or could not be checked, and reviews
-that are not accepted. **Finish this version** asks for the name of the next one.
+that are not accepted. **Finish this version** asks what
+becomes of the records that are not done (they go on in the next version, or are
+dropped) and for the name of the next one. A finished version is not opened again.
 At the foot of the page are its records (add, drop, carry to the next version or
 leave out), the review gates, and the plan and the code compared; open what you
 need.

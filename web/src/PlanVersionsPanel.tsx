@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
+import {
+  doneAndLeft,
+  finishedWords,
+  goOn,
+  nameAfter,
+  WhatBecomes,
+} from "./plan/WhatBecomes";
 import { howFar, type ProgressCounts } from "../../src/shared/version-progress";
 import { Empty } from "./ui/Empty";
 import type { ViewPart } from "./usePlaces";
@@ -35,10 +42,11 @@ import {
   readNow,
   whileWriting,
 } from "./coalescedRead";
-import { CodeIndexNotice } from "./ReindexCode";
+import { CodeIndexNotice, ReindexCode } from "./ReindexCode";
 import { shownRecordId } from "./display";
 import { useOutsideVersion } from "./plan/useOutsideVersion";
 import { RecordField } from "./search/RecordField";
+import { tellDone } from "./ui/undo";
 import { SaveButton } from "./SaveButton";
 import { Button } from "./ui/Button";
 import { versionName } from "../../src/shared/project-sentence";
@@ -53,6 +61,7 @@ import "./plan/versions.css";
 import { useUnreadHere } from "./plan-unread";
 import { StudioAway, WhileUnread } from "./StudioAway";
 
+const noRefusal = { why: "", isCodeBehind: false };
 const bare = (id: string) => id.replace(/^plan:/, "");
 
 interface Version extends VersionPage {
@@ -141,10 +150,23 @@ export function PlanVersionsPanel({
   const [readError, setReadError] = useState("");
   const unread = useUnreadHere(!!readError);
   const [busy, setBusy] = useState(false);
-  const [nextId, setNextId] = useState("");
+  /** Undefined until someone writes in it. */
+  const [writtenId, setNextId] = useState<string>();
   const [nextTitle, setNextTitle] = useState("");
+  const [becomes, setBecomes] = useState(goOn);
+  /** Why the version could not be finished or started: said at the button. */
+  const [refusal, setRefusal] = useState(noRefusal);
+  const refuse = (why: string, error?: unknown) =>
+    setRefusal({
+      why,
+      isCodeBehind:
+        error instanceof ApiError && error.conflictKind === "code-behind",
+    });
   // Both stand once the versions are read.
+  /** Finished, and the next version is not read yet: the form waits. */
+  const [isEnding, setIsEnding] = useState(false);
   const nextName = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const reviews = useRef<HTMLHeadingElement>(null);
   /** What is done seldom stands behind a button, until it is asked for or
    * something is written in it. */
@@ -152,7 +174,7 @@ export function PlanVersionsPanel({
     [isFinishing, setIsFinishing] = useState(false),
     [leftForm, setLeftForm] = useState(0);
   const isAskedFor = goTo?.at === "form" && goTo.count !== leftForm;
-  const isFormOpen = isFinishing || isAskedFor || !!(nextId || nextTitle);
+  const isFormOpen = isFinishing || isAskedFor || !!(writtenId || nextTitle);
   const [marking, setMarking] = useState<ScopeDraft | null>(null);
   const [adding, setAdding] = useState<{ id: string; name: string } | null>(
     null,
@@ -173,14 +195,21 @@ export function PlanVersionsPanel({
       setIsFinishing(false);
       setLeftForm(goTo?.count ?? 0);
       setOvertaken(
-        [nextId, nextTitle]
+        [writtenId ?? "", nextTitle]
           .map((one) => one.trim())
           .filter(Boolean)
           .join(", "),
       );
     }
-    setNextId("");
+    setNextId(undefined);
     setNextTitle("");
+    setRefusal(noRefusal);
+    if (isEnding) {
+      setIsEnding(false);
+      setBecomes(goOn);
+      setIsFinishing(false);
+      setLeftForm(goTo?.count ?? 0);
+    }
     setMarking(null);
     setAdding(null);
     setAddGroup("");
@@ -256,9 +285,15 @@ export function PlanVersionsPanel({
   // Once saved, `done` clears only the fields of the form that asked, so
   // what was typed elsewhere meanwhile (the version may refresh before the
   // save returns) stays.
-  const change: ChangeVersion = async (data, done = () => {}) => {
+  const change = async (
+    data: Parameters<ChangeVersion>[0],
+    done: Parameters<ChangeVersion>[1] = () => {},
+    /** Says why it was refused, where that is not the top. */
+    refused: (why: string, error?: unknown) => void = setError,
+  ) => {
     setBusy(true);
     setError("");
+    refused("");
     // A change to the open version names the version shown, so a stale
     // page is refused rather than changing a version opened since.
     const shown = status?.version;
@@ -279,7 +314,7 @@ export function PlanVersionsPanel({
         return true;
       } catch (e) {
         // A conflict means the page is stale: the read after reads it again.
-        setError(e instanceof Error ? e.message : String(e));
+        refused(e instanceof Error ? e.message : String(e), e);
         if (e instanceof ApiError && e.status === 409) setSaves((n) => n + 1);
         return false;
       } finally {
@@ -333,7 +368,12 @@ export function PlanVersionsPanel({
   const cameTo = useRef(0);
   useEffect(() => {
     if (!goTo || cameTo.current === goTo.count) return;
-    const part = goTo.at === "form" ? nextName.current : gates.current;
+    const part =
+      goTo.at === "form"
+        ? nextName.current?.value
+          ? form.current
+          : nextName.current
+        : gates.current;
     if (!part || !status) return;
     cameTo.current = goTo.count;
     part.scrollIntoView({ block: "start" });
@@ -374,16 +414,43 @@ export function PlanVersionsPanel({
   }, [overtaken]);
   /** After a new version is begun: its title comes with the next read. */
   const goesToTitle = useRef(false);
+  /** The version just finished, told once the next one is on the screen. */
+  const finished = useRef<{ id: string; text: string } | null>(null);
   useEffect(() => {
-    if (!goesToTitle.current || busy || !title.current) return;
+    const last = finished.current;
+    if (!last || openId === last.id) return;
+    finished.current = null;
+    tellDone({ text: last.text, here: () => false });
+  }, [openId]);
+  useEffect(() => {
+    if (finished.current || !goesToTitle.current || busy || !title.current)
+      return;
     goesToTitle.current = false;
     title.current.focus();
   }, [status, busy]);
   /** Once it stands there: what was pressed is gone by then. */
   const focusOn = (find: () => HTMLElement | null | undefined) =>
     requestAnimationFrame(() => find()?.focus());
+  const openForm = () => {
+    setIsFinishing(true);
+    // At its question once the name is there: a held Enter must not finish.
+    if (nextId) focusOn(() => form.current);
+  };
   const canStart = status && !status.versions.some((x) => x.status === "open");
   const open = v?.status === "open";
+  const nextId =
+    writtenId ??
+    (open && status
+      ? nameAfter(
+          v.id,
+          status.versions.map(({ id }) => id),
+        )
+      : "");
+  const waiting = (roof?.roof?.counts ?? []).reduce(
+    (n, { kind, count, waitsForAnswers }) =>
+      n + (kind === "question" && waitsForAnswers?.some(isYours) ? count : 0),
+    0,
+  );
   const isAway = !!useContext(StudioAway);
   const groupList = useId();
   const outside = useOutsideVersion(open && isAdding ? v.id : "", reads);
@@ -391,6 +458,10 @@ export function PlanVersionsPanel({
   useEffect(() => {
     if (isAdding) addForm.current?.scrollIntoView({ block: "nearest" });
   }, [isAdding, adding, outside.isRead]);
+  const refusedAt = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (refusal.why) refusedAt.current?.scrollIntoView({ block: "nearest" });
+  }, [refusal]);
   const isNone = !!status && !status.versions.length;
   const filtering = status?.toBuildOnly !== toBuildOnly;
   const stale = status?.graph?.staleFiles ?? [];
@@ -425,7 +496,7 @@ export function PlanVersionsPanel({
               </span>
             )}
             {open && !switching && !isFormOpen && (
-              <Button ref={formButton} onClick={() => setIsFinishing(true)}>
+              <Button ref={formButton} onClick={openForm}>
                 Finish this version
               </Button>
             )}
@@ -438,11 +509,7 @@ export function PlanVersionsPanel({
               A version holds the records that are built together, and says how
               far they are.
             </p>
-            <SaveButton
-              ref={formButton}
-              look="primary"
-              onClick={() => setIsFinishing(true)}
-            >
+            <SaveButton ref={formButton} look="primary" onClick={openForm}>
               Start a version
             </SaveButton>
           </Empty>
@@ -457,21 +524,26 @@ export function PlanVersionsPanel({
           </Button>
         </p>
       )}
-      <div ref={codeNotice} className="version-notice">
-        {!isNone && (
-          <CodeIndexNotice
-            reads={reads}
-            staleFiles={stale.length}
-            onIndexed={() => readNow(versions.current, read)}
-          />
-        )}
-      </div>
+      {/* Told once: a refused finish says it at its button. */}
+      {!refusal.isCodeBehind && (
+        <div ref={codeNotice} className="version-notice">
+          {!isNone && (
+            <CodeIndexNotice
+              reads={reads}
+              staleFiles={stale.length}
+              onIndexed={() => readNow(versions.current, read)}
+            />
+          )}
+        </div>
+      )}
       {switching && !readError && (
         <p role="status">Reading version {selected}…</p>
       )}
       {!switching &&
       (((open || isNone) && isFormOpen) || (canStart && !isNone)) ? (
         <form
+          ref={form}
+          tabIndex={-1}
           className="version-form"
           aria-label={open ? "Finish version" : "Start version"}
           onSubmit={(e) => {
@@ -480,33 +552,60 @@ export function PlanVersionsPanel({
               id: nextId.trim(),
               ...(nextTitle.trim() ? { title: nextTitle.trim() } : {}),
             };
+            const { rest, reason } = becomes;
             void change(
-              open
-                ? { action: "finish", next, expectedEntries: v?.entriesDigest }
+              open && v
+                ? {
+                    action: "finish",
+                    next,
+                    expectedEntries: v.entriesDigest,
+                    ...(doneAndLeft(v.progress).left ? { rest } : {}),
+                    ...(rest === "drop" && reason.trim()
+                      ? { reason: reason.trim() }
+                      : {}),
+                  }
                 : { action: "start", ...next },
-              () => {
+              (answer) => {
                 chooseVersion("");
-                setNextId("");
+                if (open && v) {
+                  finished.current = {
+                    id: v.id,
+                    text: finishedWords(
+                      v.id,
+                      (answer as { version: Version }).version.progress,
+                      rest === "drop" ? doneAndLeft(v.progress).left : 0,
+                    ),
+                  };
+                  setIsEnding(true);
+                  goesToTitle.current = true;
+                  return;
+                }
+                setNextId(undefined);
                 setNextTitle("");
+                setBecomes(goOn);
                 setIsFinishing(false);
                 setLeftForm(goTo?.count ?? 0);
                 goesToTitle.current = true;
               },
+              refuse,
             );
           }}
         >
-          {open && (
-            <p>
-              What is still to build goes on in the next version, or is dropped
-              or carried below first.
-            </p>
+          {open && v && (
+            <WhatBecomes
+              progress={v.progress}
+              waiting={waiting}
+              isBuiltKnown={!roof?.builtUnknown}
+              value={becomes}
+              onChange={setBecomes}
+            />
           )}
           <label>
             {open ? "Next version name" : "New version name"}{" "}
             <input
               ref={nextName}
               placeholder={open ? undefined : "for example v1"}
-              autoFocus={isFinishing}
+              autoFocus={isFinishing && !nextId}
               value={nextId}
               required
               maxLength={60}
@@ -522,14 +621,21 @@ export function PlanVersionsPanel({
               onChange={(e) => setNextTitle(e.target.value)}
             />
           </label>{" "}
+          {open && (
+            <p className="muted">
+              This is for good: a finished version is not opened again.
+            </p>
+          )}
           <div className="version-form-end">
             {(open || isNone) && (
               <Button
                 onClick={() => {
                   setIsFinishing(false);
                   setLeftForm(goTo?.count ?? 0);
-                  setNextId("");
+                  setNextId(undefined);
                   setNextTitle("");
+                  setBecomes(goOn);
+                  refuse("");
                   focusOn(() => formButton.current);
                 }}
               >
@@ -539,14 +645,36 @@ export function PlanVersionsPanel({
             <SaveButton
               look="primary"
               type="submit"
-              disabled={busy}
+              disabled={busy || isEnding}
               reason={
                 nextId.trim() ? undefined : "Give the version a name first"
               }
             >
-              {open ? "Finish and start next" : "Start version"}
+              {!open
+                ? "Start version"
+                : nextId.trim()
+                  ? `Finish ${v?.id}, start ${nextId.trim()}`
+                  : `Finish ${v?.id}`}
             </SaveButton>
           </div>
+          {refusal.why && (
+            <div ref={refusedAt} className="version-refused">
+              <p role="alert">{refusal.why}</p>
+              {refusal.isCodeBehind && (
+                <div ref={codeNotice}>
+                  <ReindexCode
+                    isQuiet
+                    saysAge={false}
+                    focusTarget={nextName}
+                    onIndexed={() => {
+                      refuse("");
+                      readNow(versions.current, read);
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </form>
       ) : null}
       {v && !switching ? (
