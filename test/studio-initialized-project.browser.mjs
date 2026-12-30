@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
+import { interceptFirst } from "./browser-intercept.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -24,7 +25,17 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
+  // Before the project is read the page says that alone, and offers nothing.
+  const read = Promise.withResolvers();
+  await interceptFirst(page, "**/api/project", async (route) => {
+    await read.promise;
+    await route.continue();
+  });
   await page.goto(app.url + "&view=editor");
+  await expect(page.getByRole("main")).toHaveText("Reading the designs…");
+  await expect(page.locator(".tools button, .sidebar *")).toHaveCount(0);
+  await expect(page.locator(".project-title")).toHaveText("");
+  read.resolve();
   await expect(page.locator(".project-title")).toHaveText("My next app");
   await expect(page.locator(".project-title")).toBeVisible();
   await expect(page.locator(".workspace-name")).toContainText("0 design files");

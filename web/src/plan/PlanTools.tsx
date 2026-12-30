@@ -54,7 +54,7 @@ export function PlanTools({
 }) {
   const phone = usePhone();
   const { view, query, kind, state, group, owner, conflicts } = filters;
-  const { listing: shown, own, pending, error } = listing;
+  const { listing: shown, own } = listing;
   const total = own ? shown?.head.total : undefined;
   const chosen = [owner, kind, state, group, conflicts].filter(Boolean).length;
   const what = total === 1 ? "record" : "records";
@@ -65,9 +65,7 @@ export function PlanTools({
   const asked = chosen + (query ? 1 : 0);
   const found =
     total === undefined
-      ? pending && !error && !shown
-        ? "Reading the plan…"
-        : ""
+      ? ""
       : view === "next" && total > 0
         ? `${shown!.head.ready} of ${total} can start`
         : total === 0

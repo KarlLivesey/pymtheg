@@ -234,9 +234,9 @@ export function FileExplorer({
     event.preventDefault();
     next.focus();
   }
-  const workspace = project
-    ? (project.workspace?.name ?? basename(project.root))
-    : "Your project";
+  // Its place is kept until something is known of it.
+  if (!project) return <aside className="sidebar" hidden={architectureOpen} />;
+  const workspace = project.workspace?.name ?? basename(project.root);
   // It stands in for the page then.
   const Frame = isScreen ? "main" : "aside";
   return (
@@ -255,8 +255,8 @@ export function FileExplorer({
         <div className="workspace-label">
           <strong title={workspace}>{workspace}</strong>
           <span>
-            {project?.files.length ?? 0} design{" "}
-            {project?.files.length === 1 ? "file" : "files"}
+            {project.files.length} design{" "}
+            {project.files.length === 1 ? "file" : "files"}
           </span>
         </div>
         <IconButton label="New design file" onClick={onNewDesign}>

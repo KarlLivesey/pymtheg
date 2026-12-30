@@ -8,6 +8,7 @@ import type {
   TalkPage,
 } from "../../../src/studio/questions-protocol";
 import { NotRead } from "../home/NotRead";
+import { useUnreadHere } from "../plan-unread";
 import { useRead } from "../home/useRead";
 import { Button } from "../ui/Button";
 import { Empty } from "../ui/Empty";
@@ -55,6 +56,7 @@ export function QuestionsView({
     round,
     selected,
   );
+  const unread = useUnreadHere(!list.value && !!list.error);
   const isAway = !!useContext(StudioAway);
   const phone = usePhone();
   const isEmpty = list.value?.items.length === 0;
@@ -90,7 +92,14 @@ export function QuestionsView({
             onMore={() => setLimit((n) => n + pageSize)}
           />
         ) : (
-          <NotRead error={list.error} rows={6} onRetry={onAgain} />
+          <NotRead
+            error={list.error}
+            rows={6}
+            onRetry={() => {
+              onAgain();
+              unread?.again();
+            }}
+          />
         )}
       </div>
       <div className="questions-one">

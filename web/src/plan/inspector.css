@@ -26,6 +26,9 @@
 .inspector-top > .button {
   margin-left: auto;
 }
+.inspector-top + .read-status {
+  margin-top: var(--space-3);
+}
 .inspector-top ~ [data-field="title"] {
   margin: var(--space-2) 0 var(--space-1);
 }

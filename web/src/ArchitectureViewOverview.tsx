@@ -7,7 +7,8 @@ import type {
   ArchitectureIndex,
   OverviewSummary,
 } from "../../src/architecture/schema";
-import { WhileUnread } from "./StudioAway";
+import { useUnreadHere } from "./plan-unread";
+import { Awaited } from "./ui/Awaited";
 
 /** The list these lead to is another view: the focus goes on in its filter. */
 function focusList() {
@@ -148,28 +149,25 @@ export const NoDocuments = ({
 
 /** Shown while the plan is read, and where that failed or waits. */
 export function ArchitectureViewUnread({
+  what,
   overviewPending,
-  error,
 }: {
+  what: string;
   overviewPending: boolean;
-  error: string;
 }) {
-  const words = (
-    <div className="empty-state">
-      {overviewPending ? (
-        <p role="status">Loading saved architecture…</p>
-      ) : error ? (
-        <p>
-          Architecture could not be loaded. Your saved records have not been
-          replaced.
-        </p>
-      ) : (
-        <>
-          <h2>You have begun something</h2>
-          <p>Go on with it, or discard it: the line above has both.</p>
-        </>
-      )}
-    </div>
+  const unread = useUnreadHere(!overviewPending);
+  if (overviewPending || unread)
+    return (
+      <Awaited
+        what={what}
+        rows={8}
+        error={unread?.why ?? ""}
+        onRetry={() => unread?.again()}
+      />
+    );
+  return (
+    <Empty title="You have begun something">
+      <p>Go on with it, or discard it: the line above has both.</p>
+    </Empty>
   );
-  return overviewPending || error ? <WhileUnread>{words}</WhileUnread> : words;
 }

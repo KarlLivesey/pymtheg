@@ -8,6 +8,9 @@ import type { Away } from "./StudioAway";
 const newAddress =
   "Studio is open under a new address. This tab still holds what was not saved in it. Open the new address in another tab, or start here again without it.";
 
+/** Not said: each page says itself that it is being read. */
+const opening = "opening";
+
 /** Restore the editor only once. On reconnect, subscribe before reading the
  * snapshot so events during the read follow it in stream order. */
 export function useWorkspaceConnection(
@@ -18,7 +21,7 @@ export function useWorkspaceConnection(
   const opened = useRef(false);
   const delay = useRef(1000);
   const [attempt, setAttempt] = useState(0);
-  const [message, setMessage] = useState("Opening workspace…");
+  const [message, setMessage] = useState<string>(opening);
   /** What the browser or Studio said to the last try. */
   const [detail, setDetail] = useState("");
   /** Why it could not open the project, where it answered at all. */
@@ -106,7 +109,7 @@ export function useWorkspaceConnection(
     away,
     connected: !message && !enter,
     // Whatever becomes of this tab's own connection meanwhile.
-    message: enter ? newAddress : message,
+    message: enter ? newAddress : message === opening ? "" : message,
     detail: canRetry && !enter ? detail : "",
     retry: canRetry && !enter ? retry : null,
     enter,

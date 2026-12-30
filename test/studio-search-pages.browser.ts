@@ -103,7 +103,7 @@ try {
     .locator(":is(.architecture-list, .plan-list)")
     .getByRole("alert");
   const retry = alert.getByRole("button", {
-    name: "Try again to load records",
+    name: "Try again",
   });
   await expect(alert).toContainText("Records unavailable.");
   await retry.click();
@@ -115,7 +115,7 @@ try {
   await search.press("ArrowDown");
   await expect(rows.first().getByRole("button")).toBeFocused();
   await page.keyboard.press("End");
-  await expect(alert).toContainText("Couldn’t load more design records.");
+  await expect(alert).toContainText("More of the plan could not be read.");
   await retry.click();
   await expect(rows.last()).toContainText("Design 124");
   await expect(search).toHaveValue("Design");

@@ -47,6 +47,7 @@ import {
   VersionRoof,
 } from "./plan/VersionStanding";
 import "./plan/versions.css";
+import { useUnreadHere } from "./plan-unread";
 import { StudioAway, WhileUnread } from "./StudioAway";
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -132,6 +133,7 @@ export function PlanVersionsPanel({
   const [error, setError] = useState("");
   // A failed read can be retried separately from a failed save.
   const [readError, setReadError] = useState("");
+  const unread = useUnreadHere(!!readError);
   const [busy, setBusy] = useState(false);
   const [nextId, setNextId] = useState("");
   const [nextTitle, setNextTitle] = useState("");
@@ -785,6 +787,7 @@ export function PlanVersionsPanel({
               setReadError("");
               versionSelect.current?.focus();
               readNow(versions.current, read);
+              unread?.again();
             }}
           >
             Retry plan versions

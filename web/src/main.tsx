@@ -48,7 +48,7 @@ import { MapView } from "./map/MapView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { FileExplorer } from "./FileExplorer";
 import { NoDesigns } from "./NoDesigns";
-import { WhileUnread } from "./StudioAway";
+import { Awaited } from "./ui/Awaited";
 import { Home } from "./home/Home";
 import { FormDialogs } from "./FormDialogs";
 import { ProjectSetup } from "./ProjectSetup";
@@ -273,7 +273,7 @@ function App() {
   const root = project?.root;
   const projectName = project
     ? (project.workspace?.name ?? basename(project.root))
-    : "Opening the project";
+    : "";
   const absolute = (name: string) => absolutePath(root, name);
   const relative = (name: string) => relativePath(root, name);
   const { onSnapshotJump, ...navigation } = runNavigation(
@@ -774,7 +774,9 @@ function App() {
     openFile,
   });
   useEffect(() => {
-    document.title = `${placeNames[places.place]} · ${projectName}`;
+    document.title = [placeNames[places.place], projectName]
+      .filter(Boolean)
+      .join(" · ");
   }, [places.place, projectName]);
   const designRows = useMemo(
     () =>
@@ -885,7 +887,7 @@ function App() {
     >
       <Shell
         sheet={
-          phone && editorOpen
+          phone && editorOpen && project
             ? {
                 label: "More",
                 isOpen: sides.over === "actions",
@@ -1067,7 +1069,8 @@ function App() {
           />
         )}
         {importMessage}
-        {connectionMessage && (
+        {/* Where the designs should stand it is said already. */}
+        {connectionMessage && !(editorOpen && !project && away) && (
           <Notice
             role="status"
             actions={
@@ -1224,7 +1227,12 @@ function App() {
         )}
         {editorOpen && (
           <>
-            {phone ? (
+            {!project ? (
+              // What stands there needs the project; its place is kept.
+              <Slot name="filter">
+                <span className="filter-place" />
+              </Slot>
+            ) : phone ? (
               <ActionGroup
                 title="This file"
                 order={4}
@@ -1242,7 +1250,7 @@ function App() {
                 />
               </Slot>
             )}
-            {(file || !project) && (
+            {project && file && (
               <WorkspaceToolbar
                 sides={sides}
                 file={file}
@@ -1333,7 +1341,12 @@ function App() {
             {!project ? (
               // What is written before it is read would have no file to go to.
               <section className="no-designs" aria-label="Design">
-                <WhileUnread />
+                <Awaited
+                  what="the designs"
+                  rows={8}
+                  error=""
+                  onRetry={() => {}}
+                />
               </section>
             ) : hasNoDesign ? (
               <NoDesigns onNew={openNewDesign} />
@@ -1498,7 +1511,7 @@ function App() {
                 }
               />
             )}
-            {(!phone || hasNoDesign) && statusBar}
+            {project && (!phone || hasNoDesign) && statusBar}
           </>
         )}
       </Shell>

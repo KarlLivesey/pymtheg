@@ -9,6 +9,7 @@ import { moment } from "../home/moment";
 import { Button } from "../ui/Button";
 import { Segmented } from "../ui/Segmented";
 import { changesSentence, whyNotKnown } from "./change-words";
+import { useUnreadHere } from "../plan-unread";
 import { ChangeLines } from "./ChangeLines";
 import { ChangeSide } from "./ChangeSide";
 import { usePlanChanges } from "./usePlanChanges";
@@ -64,10 +65,14 @@ export function PlanHistory({
   // Nobody was here before, or nothing changed since: then the last days.
   const isWeekToo = time === "visit" && isEmpty,
     isFirstVisit = time === "visit" && first?.visit === null;
-  const retry = () => setAgain((n) => n + 1);
   const week = periodsOf(today, null).find(({ id }) => id === "week")!,
     lastDays = usePlanChanges(isWeekToo ? from(week) : null, shown),
     listed = isWeekToo ? lastDays : changes;
+  const unread = useUnreadHere(!listed.first && !!listed.error),
+    retry = () => {
+      setAgain((n) => n + 1);
+      unread?.again();
+    };
   // Something newer is read at once, whichever of the two is listed. Who has
   // read on is told of it, and nothing moves.
   const hasReadOn = changes.hasReadOn || lastDays.hasReadOn,

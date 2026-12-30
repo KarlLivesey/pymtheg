@@ -5,7 +5,7 @@ import { expect as baseExpect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { browserEvidence } from "./browser-evidence.ts";
-import { interceptFirst } from "./browser-intercept.ts";
+import { interceptFirst, switchedRoute } from "./browser-intercept.ts";
 import { openCodeGraph } from "./browser-code-graph.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   {
@@ -311,6 +311,55 @@ try {
   await expect(side).toContainText("Nothing uses it for certain.");
   await more("Who uses it");
   await expect(graph).toContainText("1 file has functions on very long");
+  // Nothing of the code can be read: that is said once, with one way to try
+  // again. What was read before stays, and says that it is from before.
+  await graph
+    .getByRole("navigation", { name: "Graph level" })
+    .getByRole("button", { name: "Project" })
+    .click();
+  const row = graph.locator("[data-row]").first();
+  await expect(row).toBeVisible();
+  const unread = await switchedRoute(
+    page,
+    /\/api\/code-(graph|index)/,
+    (route) => route.fulfill({ status: 500, json: { error: "Not now" } }),
+  );
+  unread.on();
+  await page.reload();
+  await expect(graph.getByRole("alert")).toHaveText(
+    /^The code could not be read: Not now/,
+  );
+  const again = graph.getByRole("button", { name: "Try again" });
+  await expect(again).toHaveCount(1);
+  await expect(graph.getByText("Not now")).toHaveCount(1);
+  unread.off();
+  await again.press("Enter");
+  await expect(row).toBeVisible();
+  await expect(again).toHaveCount(0);
+  // With a file open, how the code stands and what is planned there fail: one
+  // press asks for both.
+  await graph
+    .locator("[data-row]")
+    .filter({ hasText: /^\S+\.\w+/ })
+    .first()
+    .press("Enter");
+  await expect(graph.locator(".code-text")).toBeVisible();
+  const both = await switchedRoute(
+    page,
+    /\/api\/code-graph\/(status|plan-level)/,
+    (route) => route.fulfill({ status: 500, json: { error: "Not now" } }),
+  );
+  both.on();
+  const refused = page.waitForResponse("**/api/code-graph/plan-level*");
+  await page.reload();
+  await refused;
+  await expect(again).toHaveCount(1);
+  both.off();
+  const planned = page.waitForResponse("**/api/code-graph/plan-level*");
+  await again.press("Enter");
+  await planned;
+  await expect(again).toHaveCount(0);
+  await expect(graph.getByText("Not now")).toHaveCount(0);
   console.log(
     "The code graph goes from a declaration to its callers, traces calls, and follows the index and its problems.",
   );

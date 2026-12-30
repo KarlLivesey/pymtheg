@@ -62,6 +62,7 @@ import { PlanViews } from "./PlanViews";
 import type { QuestionsWaiting } from "./questions/useQuestionsWaiting";
 import { QuestionsView } from "./questions/QuestionsView";
 import { Slot } from "./Slots";
+import { PlanUnread } from "./plan-unread";
 import { StudioAway } from "./StudioAway";
 import { saidId } from "../../src/shared/said-id";
 import { GoneDocument } from "./documents/GoneDocument";
@@ -203,6 +204,7 @@ export function ArchitectureView({
     overviewPending,
     overviewLoaded,
     overviewUnread,
+    unread,
     revisions,
     revisionSummary,
     activeRevision,
@@ -575,10 +577,10 @@ export function ArchitectureView({
   /** The newest is being read, to be shown in place of what there is. */
   const [renewing, setRenewing] = useState<false | "again" | "back">(false);
   /** Shows the newest version, with what is open open again. */
-  function showNewest(back = false) {
+  function showNewest(back = false, loadFolder = false) {
     const generation = ++reloads.current;
     setRenewing(back ? "back" : "again");
-    void refreshLatest()
+    void refreshLatest(() => showNewest(back, true), loadFolder)
       .then(async (loaded) => {
         if (!loaded) return;
         const { target, index: at } = loaded;
@@ -656,7 +658,7 @@ export function ArchitectureView({
   ]);
   // A repair that brings back the very same design changes no revision.
   const readAgain = useEffectEvent(() => {
-    if (overviewUnread() && !editOpen && !busy) reloadFromStore();
+    if (overviewUnread() && !editOpen && !busy) readPlanAgain();
   });
   useEffect(() => readAgain(), [planningChange.count]);
   // Another screen's ask (a record, or the Overview's tab) is about the
@@ -802,7 +804,7 @@ export function ArchitectureView({
   }, []);
   // One that is gone keeps its address: Back leads to where one came from.
   const shownDocument = openedDocument ?? (view === "documents" ? gone : null);
-  async function showAddress(to: Address, first: boolean) {
+  async function showAddress(to: Address, first: boolean, loadFolder = false) {
     // Going back is a change of mind about a record still waiting to open.
     if (!first && openRecord && !openRecord.action)
       setRecordAsk(openRecord.count);
@@ -829,7 +831,10 @@ export function ArchitectureView({
     const rev = next === "changes" ? undefined : to.rev,
       wanted = rev ?? activeRevision;
     const at =
-      wanted && index && wanted !== index.id ? (await load(rev)).index : index;
+      wanted && index && wanted !== index.id
+        ? (await load(rev, loadFolder, () => showAddress(to, false, true)))
+            .index
+        : index;
     if (!at) return;
     if (to.record) {
       if (detail?.entity.id !== to.record || at !== index)
@@ -949,7 +954,23 @@ export function ArchitectureView({
   );
   /** What was not read yet says so itself. */
   const isAway = !!useContext(StudioAway);
-  const isUnread = overviewPending || !!error || !!draft.restored;
+  const isUnread = overviewPending || !!unread || !!draft.restored;
+  /** How many parts of the page say that the plan could not be read. */
+  const [tellers, setTellers] = useState(0);
+  const [onTell] = useState(
+    () => (change: 1 | -1) => setTellers((n) => n + change),
+  );
+  /** Asks for what could not be read, not for the plan of today in its place. */
+  function readPlanAgain() {
+    setError("");
+    const again = unread?.again ?? (() => load(undefined, true));
+    void Promise.resolve(again()).catch(failed);
+  }
+  /** Opens another line of the plan, on its page wherever one was. */
+  const openLine = (id: string, loadFolder = false): Promise<void> =>
+    load(id, loadFolder, () => openLine(id, true)).then(() =>
+      setView("records"),
+    );
   const newLine = isNew &&
     view === "records" &&
     !editOpen &&
@@ -1055,7 +1076,7 @@ export function ArchitectureView({
       onCancel={leaveEditors}
     />
   );
-  return (
+  const page = (
     <section
       ref={workspace}
       className="architecture-workspace"
@@ -1203,20 +1224,13 @@ export function ArchitectureView({
           onClose={() => finishSelection(false)}
         />
       )}
-      {error && (index || !isAway) && (
+      {error && !(tellers && error === unread?.why) && (index || !isAway) && (
         <Notice
           level="danger"
           role="alert"
           actions={
             <>
-              <Button
-                bar
-                onClick={() => {
-                  setError("");
-                  // The design folder is checked again: a repaired file loads.
-                  void load(undefined, true).catch(failed);
-                }}
-              >
+              <Button bar onClick={readPlanAgain}>
                 Load again
               </Button>
             </>
@@ -1432,9 +1446,9 @@ export function ArchitectureView({
       {/* Without a plan there is no list yet to stand above. */}
       {!index && newLine}
       {!index &&
-        overviewPending &&
+        (overviewPending || error) &&
         (view === "records" || view === "documents") && (
-          // The filters come with the design: their place is kept.
+          // The filters come with the plan: their place is kept.
           <Slot name="filter">
             <span className="filter-place" />
           </Slot>
@@ -1477,8 +1491,8 @@ export function ArchitectureView({
       {!index ? (
         view === "questions" || !offers ? null : isUnread ? (
           <ArchitectureViewUnread
+            what={view === "documents" ? "the documents" : "the plan"}
             overviewPending={overviewPending}
-            error={error}
           />
         ) : view === "versions" ? null : view === "documents" ? (
           <NoDocuments
@@ -1504,15 +1518,7 @@ export function ArchitectureView({
             <BranchReview
               branches={revisionSummary.branches}
               isOnBranch={!!displayedBranch}
-              onOpen={(id) =>
-                void load(id)
-                  // Its page is there, wherever it is opened.
-                  .then(() => setView("records"))
-                  .catch((e: unknown) => {
-                    if (!(e instanceof Error && e.name === "AbortError"))
-                      setError(String(e));
-                  })
-              }
+              onOpen={(id) => void openLine(id).catch(failed)}
             />
           )}
           {view === "records" && displayedBranch && (
@@ -1708,6 +1714,13 @@ export function ArchitectureView({
         </>
       )}
     </section>
+  );
+  return (
+    <PlanUnread
+      value={{ unread: unread && { ...unread, again: readPlanAgain }, onTell }}
+    >
+      {page}
+    </PlanUnread>
   );
 }
 

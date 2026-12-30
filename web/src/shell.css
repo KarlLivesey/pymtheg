@@ -561,6 +561,9 @@
     min-height: 0;
   }
   .architecture-mode .main-workspace {
+    /* What scrolls holds all that is placed in it, words that are only heard
+       too: else they make the page higher than the window. */
+    position: relative;
     overflow: auto;
   }
 }

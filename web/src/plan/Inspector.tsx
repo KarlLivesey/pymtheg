@@ -28,6 +28,7 @@ import { CopyId } from "../CopyId";
 import { recordId, shownRecordId } from "../display";
 import type { RecordInVersion } from "../../../src/shared/plan-list";
 import { useRead } from "../home/useRead";
+import { usePhone } from "../useCompactArchitecture";
 import { useFocusOnRemoval } from "../useFocusOnRemoval";
 import { SaidAbout } from "../questions/SaidAbout";
 import { useWhy, WhyPart } from "../questions/WhyPart";
@@ -72,6 +73,7 @@ import {
   type Edit,
 } from "./edit-drafts";
 import { Tickets } from "./Tickets";
+import { UnreadLine } from "./UnreadLine";
 import { mostTickets, ticketsOf } from "../../../src/shared/ticket-names";
 import {
   useRecordEdit,
@@ -196,6 +198,7 @@ export function Inspector({
   const far = impact.transitive.filter(
     (other) => !near.includes(other) && !led.has(other),
   );
+  const isPhone = usePhone();
   const savingWaits = useSavingWaits();
   const read = useRead<RecordInVersion>(
     "architecture/record-in-version?" +
@@ -551,6 +554,7 @@ export function Inspector({
           </SaveButton>
         )}
       </p>
+      {isPhone && <UnreadLine />}
       <div data-field="title">
         <InPlace label="title" needed most={240} {...field("title")}>
           <h2 ref={heading} tabIndex={-1}>

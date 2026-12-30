@@ -2,7 +2,6 @@
 // The records of the plan, one line each. Only the lines near what is in
 // view are drawn. The arrow keys go from line to line; Enter opens one.
 import {
-  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -21,7 +20,9 @@ import { drifted, shownRecordState, waitsForYou } from "../ui/state";
 import { listLines, type NamedGroup } from "./list-lines";
 import type { IsYours, SaidWaits } from "./slates";
 import { StateMark } from "../ui/StateMark";
+import type { Unread } from "../plan-unread";
 import { ReadStatus } from "../ReadStatus";
+import { FromBefore } from "../ui/Awaited";
 import { proseSummary, TextGist } from "../TextGist";
 import { placed } from "../useScrollMemory";
 import { isStateKept } from "./past-state";
@@ -34,7 +35,6 @@ import {
 } from "./usePlanList";
 import { useRowHeight, useRowsInView } from "./useRowsInView";
 import "./plan-list.css";
-import { StudioAway } from "../StudioAway";
 import { isPhone } from "../useCompactArchitecture";
 
 /** A line, and the record on it: when the plan changes, the record counts. */
@@ -45,6 +45,7 @@ interface Spot {
 
 export function PlanList({
   listing,
+  unread,
   filters,
   selected,
   search,
@@ -64,6 +65,9 @@ export function PlanList({
   children,
 }: {
   listing: PlanListing;
+  /** The plan itself could not be read again; none where that is told in
+   * another place. */
+  unread: Unread | null;
   filters: PlanFilters;
   /** The record that is open. */
   selected: string | undefined;
@@ -96,7 +100,6 @@ export function PlanList({
 }) {
   const list = useRef<HTMLUListElement>(null);
   const { listing: shown, own, error, retry } = listing;
-  const isAway = !!useContext(StudioAway);
   const row = (index: number) => rowAt(shown, index);
   const total = shown?.head.total ?? 0,
     sections = shown?.head.sections;
@@ -353,21 +356,30 @@ export function PlanList({
   }
   return (
     <div className="plan-list" aria-busy={!own && !error}>
-      {error && (shown || !isAway) && (
-        <ReadStatus
-          label={
-            own
-              ? "Couldn’t load more design records."
-              : "Couldn’t load design records."
-          }
-          failure={{
-            reason: error,
-            retry,
-            retryLabel: "Try again to load records",
-            retryWord: "Try again",
-          }}
-        />
-      )}
+      {shown &&
+        (unread || (error && !listing.current) ? (
+          <FromBefore
+            what="the plan"
+            isOther={unread?.isOther ?? false}
+            error={unread?.why ?? error}
+            onRetry={() => {
+              if (error) retry();
+              unread?.again();
+            }}
+          />
+        ) : (
+          error && (
+            <ReadStatus
+              label="More of the plan could not be read."
+              failure={{
+                reason: error,
+                retry,
+                retryLabel: "Try again to read the plan",
+                retryWord: "Try again",
+              }}
+            />
+          )
+        ))}
       {own && shown?.head.unread && (
         <ReadStatus
           label="What the code says of these records is not known."
