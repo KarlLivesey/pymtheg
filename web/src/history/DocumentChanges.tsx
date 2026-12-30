@@ -1,21 +1,28 @@
 // SPDX-License-Identifier: MIT
 // What is different in the documents of two versions of the plan.
 import { useState } from "react";
-import type { differenceSchema } from "../../../src/architecture/schema";
+import type {
+  DocumentChange as Change,
+  PlanCompared,
+} from "../../../src/shared/plan-compared";
 import { useRead, type Read } from "../home/useRead";
 import { few } from "../../../src/shared/project-sentence";
 import { ChangedLines } from "../plan/ChangedLines";
 
-export type Difference = import("zod").infer<typeof differenceSchema>;
-
-/** Compares a version of the plan with another one; none until both are known. */
-export function useDifference(current: string, previous: string) {
-  const [again, setAgain] = useState(0);
-  const read = useRead<Difference>(
-    current && previous
-      ? `architecture/compare?${new URLSearchParams({ current, previous }).toString()}`
-      : null,
-    again,
+/** Compares a version of the plan with another one, by their documents alone,
+ * or with the plan of today, again with every `round`. */
+export function useDifference(
+  current: string,
+  by: { previous: string } | { round: number },
+) {
+  const [again, setAgain] = useState(0),
+    isWithOther = "previous" in by;
+  const read = useRead<PlanCompared>(
+    `plan-changes/compared?${new URLSearchParams({
+      current,
+      ...(isWithOther ? { previous: by.previous, only: "documents" } : {}),
+    }).toString()}`,
+    isWithOther ? again : again + by.round,
   );
   return { ...read, retry: () => setAgain((n) => n + 1) };
 }
@@ -40,36 +47,42 @@ export const DifferenceWaits = ({
 const shown = 3;
 
 export function DocumentChanges({
-  of: { documentChanges = [], removedDocuments },
+  of: { count, first, removed },
   gone,
 }: {
-  of: Difference;
+  of: PlanCompared["documents"];
   /** What is said of a document that is not there any more. */
   gone: string;
 }) {
-  const lines = [
-    ...documentChanges.map((change) => (
-      <DocumentChange
-        key={change.path}
-        change={change}
-        isAlone={documentChanges.length === 1}
-      />
-    )),
-    ...removedDocuments.map((path) => (
-      <p key={path}>
-        <span className="document-path">{path}</span> {gone}
-      </p>
-    )),
-  ];
+  const all = count + removed.count,
+    lines = [
+      ...first.map((change) => (
+        <DocumentChange
+          key={change.path}
+          change={change}
+          isAlone={count === 1}
+        />
+      )),
+      ...removed.first.map((path) => (
+        <p key={path}>
+          <span className="document-path">{path}</span> {gone}
+        </p>
+      )),
+    ];
   return (
     <div className="document-changes">
       {lines.slice(0, shown)}
-      {lines.length > shown && (
+      {all > shown && (
         <details>
           <summary>
-            and {few(lines.length - shown, "more document", "more documents")}
+            and {few(all - shown, "more document", "more documents")}
           </summary>
-          <div className="document-changes">{lines.slice(shown)}</div>
+          <div className="document-changes">
+            {lines.slice(shown)}
+            {all > lines.length && (
+              <p>and {(all - lines.length).toLocaleString("en")} others</p>
+            )}
+          </div>
         </details>
       )}
     </div>
@@ -81,7 +94,7 @@ function DocumentChange({
   change: { path, startLine, before, after, truncated },
   isAlone,
 }: {
-  change: NonNullable<Difference["documentChanges"]>[number];
+  change: Change;
   isAlone: boolean;
 }) {
   const [isOpen, setOpen] = useState(isAlone);

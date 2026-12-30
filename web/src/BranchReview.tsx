@@ -8,7 +8,6 @@ import type {
   branchSchema,
   listedRevisionSchema,
   overviewSchema,
-  ArchitectureEntity,
 } from "../../src/architecture/schema";
 import { BranchDifference } from "./history/BranchDifference";
 import { Button } from "./ui/Button";
@@ -59,8 +58,6 @@ export function BranchReview({
   onShow,
   round,
   onCompared,
-  byId,
-  need,
   revisions,
   activeRevision,
   revisionSummary,
@@ -82,8 +79,6 @@ export function BranchReview({
   round: number;
   /** Which version what is said here was compared with; none while it is read. */
   onCompared: (version: string | undefined) => void;
-  byId: Map<string, ArchitectureEntity>;
-  need: (ids: Iterable<string | undefined>) => void;
   revisions: Revision[];
   activeRevision: string;
   revisionSummary: RevisionSummary;
@@ -149,8 +144,6 @@ export function BranchReview({
             branch={displayedBranch.id}
             round={round}
             onCompared={onCompared}
-            byId={byId}
-            need={need}
           />
           <label>
             Reviewer (optional)

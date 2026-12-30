@@ -704,14 +704,6 @@ export async function architectureReadRoutes({
         url.searchParams.get("revision") ?? "",
       ),
     );
-  if (req.method === "GET" && url.pathname === "/api/architecture/compare")
-    return send(
-      await queries.compareArchitecture(
-        service.architecture,
-        url.searchParams.get("current") ?? "",
-        url.searchParams.get("previous") ?? "",
-      ),
-    );
   return false;
 }
 

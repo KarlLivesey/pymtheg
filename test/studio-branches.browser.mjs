@@ -15,6 +15,7 @@ import {
   saveStoreCheckpoint,
   withdrawStoreBranchReview,
 } from "../dist/architecture/store.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
@@ -40,6 +41,17 @@ try {
     "test",
     [
       { path: "decision.md", text: "## Storage\nChoose journal." },
+      // What Pymtheg keeps itself is no document that somebody wrote.
+      {
+        path: "architecture/plan.json",
+        text: JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: Array.from({ length: 7 }, (_, i) => ({
+            ...newPlanItem(`N${i}`),
+            title: `Note ${i}`,
+          })),
+        }),
+      },
       ...Array.from({ length: 7 }, (_, i) => ({
         path: `notes/${i}.md`,
         text: `## Note ${i}\nKept.`,
@@ -80,7 +92,7 @@ try {
   const differs = page.getByRole("region", { name: "Review this branch" });
   // How much it is first; of many the first few, the others on a press.
   await expect(differs).toContainText(
-    "Seven records are only in this branch, one record is different in it and eight documents are new or different in it.",
+    "Seven records are only in this branch and eight documents are new or different in it.",
   );
   await expect(differs.getByRole("link", { name: /^Note/ })).toHaveCount(5);
   await differs.getByText("and two more", { exact: true }).click();

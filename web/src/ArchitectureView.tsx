@@ -1506,8 +1506,6 @@ export function ArchitectureView({
               }}
               round={planningChange.count}
               onCompared={setComparedWith}
-              byId={byId}
-              need={lookup.need}
               revisions={revisions}
               activeRevision={activeRevision}
               revisionSummary={revisionSummary}

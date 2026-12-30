@@ -37,6 +37,11 @@ import type {
   RecordHistory,
   TakenBack,
 } from "../shared/plan-changes.js";
+import {
+  planCompared,
+  type PlanComparedAsk,
+} from "../architecture/plan-compared.js";
+import type { PlanCompared } from "../shared/plan-compared.js";
 import type { RecordInVersion } from "../shared/plan-list.js";
 import type { MapTies, PlanMap } from "../shared/plan-map.js";
 import {
@@ -92,6 +97,8 @@ export interface PlanAnswers {
   changesOf: RecordHistory;
   /** None where that is no save of the plan. */
   takenBack: TakenBack | undefined;
+  /** None where one of the two is no version of the plan. */
+  compared: PlanCompared | undefined;
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
@@ -116,7 +123,9 @@ export type PlanAsk =
       id: string;
       ask: Parameters<typeof recordHistoryOf>[2];
     }
-  | { what: "takenBack"; save: string };
+  | { what: "takenBack"; save: string }
+  /** Two versions beside each other. */
+  | { what: "compared"; ask: PlanComparedAsk };
 
 /** A plan opened to be read. */
 export interface OpenPlan {
@@ -172,6 +181,8 @@ export function answerPlan(
     if (asked.what === "changesOf")
       return recordHistoryOf(db, asked.id, asked.ask);
     if (asked.what === "takenBack") return takenBack(db, asked.save);
+    if (asked.what === "compared")
+      return planCompared(standing.store, asked.ask);
     // Before anything is judged: that reads the index, which may not be one yet.
     if (asked.what === "folder" && asked.ask.early)
       return storeActiveRevisionId(standing.store) ? unknownPlaces : null;

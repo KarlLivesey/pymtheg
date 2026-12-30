@@ -113,9 +113,12 @@ function InDocuments({
   revision: string;
   before: string;
 }) {
-  const { value, error, retry } = useDifference(revision, before);
+  const { value, error, retry } = useDifference(revision, {
+    previous: before,
+  });
   if (!value) return <DifferenceWaits error={error} retry={retry} />;
-  if (!value.documentChanges?.length && !value.removedDocuments.length)
+  const { documents } = value;
+  if (!documents.count && !documents.removed.count)
     return <p className="history-quiet">Nothing is different in them.</p>;
-  return <DocumentChanges of={value} gone="was taken out." />;
+  return <DocumentChanges of={documents} gone="was taken out." />;
 }
