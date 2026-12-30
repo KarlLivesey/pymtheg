@@ -89,6 +89,7 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
       );
     // The way out is the first control, but not the first one wanted.
     (
+      dialog?.querySelector<HTMLElement>("[data-wanted]") ??
       focusable().find((control) => !control.closest(".modal-head")) ??
       focusable()[0]
     )?.focus();

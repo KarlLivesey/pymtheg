@@ -19,6 +19,7 @@ import {
   functionDesignOf,
   isFunctionKind,
 } from "../../../src/architecture/function-design";
+import type { Likely } from "../search/RecordField";
 import type { SourceSelection } from "../../../src/shared/source-contracts";
 import { object, planEdit, type Detail } from "../ArchitectureViewData";
 import { NotKnown } from "../api";
@@ -141,7 +142,7 @@ export function Inspector({
   began: number;
   /** An answer to a save has come: it is to be read again. */
   onAnswer: () => void;
-  offers: { owners: string[]; groups: string[] };
+  offers: { owners: string[]; groups: string[]; parents: Likely };
   /** The saved versions of the design, the newest first. */
   revisions: readonly SavedVersion[];
   onEdit: (last: Base) => void;
@@ -483,6 +484,12 @@ export function Inspector({
       </button>
     </>
   );
+  // Of what was chosen and refused.
+  const inVain = refused && (
+    <span role="alert" className="in-place-refused">
+      {!refused.isUnknown && notKept(refused)} {refused.reason}
+    </span>
+  );
   // What waits for one's own answer is said once, on top.
   const answers = (stands?.asks ?? []).filter(({ id: one }) =>
       isYours(shownRecordId(one)),
@@ -607,11 +614,7 @@ export function Inspector({
                   ? "as recorded"
                   : !answer && !agreed?.previousDecision && whyThisState}
               </small>
-              {refused && (
-                <span role="alert" className="in-place-refused">
-                  {!refused.isUnknown && notKept(refused)} {refused.reason}
-                </span>
-              )}
+              {refused?.field !== "parent" && inVain}
             </dd>
           </div>
         )}
@@ -646,7 +649,7 @@ export function Inspector({
             </dd>
           </div>
         )}
-        {(parent || parentSeen !== null) && (
+        {(parent || parentSeen !== null || refused?.field === "parent") && (
           <div className="part-of">
             <dt>Part of</dt>
             <dd data-field="parent">
@@ -654,6 +657,8 @@ export function Inspector({
                 <PartOf
                   id={entity.id}
                   parent={parent}
+                  parts={parts}
+                  likely={offers.parents}
                   revision={revision}
                   notNow={notNow}
                   was={parentSeen}
@@ -664,11 +669,16 @@ export function Inspector({
                   }
                   onKeep={(value, before) => keep("parent", value, before)}
                 >
-                  {link(parent)}
+                  {parent ? (
+                    link(parent)
+                  ) : (
+                    <span className="muted">nothing</span>
+                  )}
                 </PartOf>
               ) : (
                 link(parent)
               )}
+              {refused?.field === "parent" && inVain}
             </dd>
           </div>
         )}

@@ -6,6 +6,7 @@ import { HistoryLimitError } from "../architecture/history-space.js";
 import { sqliteFailure } from "../storage/sqlite-errors.js";
 import {
   ArchitectureConflict,
+  PlanRefused,
   DocumentChanged,
   DocumentRemoved,
 } from "../architecture/import-merge.js";
@@ -198,7 +199,9 @@ export function sendError(res: ServerResponse, error: unknown): void {
                 : error instanceof DocumentChanged ||
                     error instanceof DocumentRemoved
                   ? "document"
-                  : "architecture"
+                  : error instanceof PlanRefused
+                    ? "request"
+                    : "architecture"
               : (error instanceof StudioError && error.conflict) || "request",
         }
       : {}),

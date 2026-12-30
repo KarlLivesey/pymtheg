@@ -366,10 +366,14 @@ try {
     onPage.getByRole("button", { name: "Add to this record" }),
   ).toBeFocused();
   await addTo("What it is part of");
+  // It is no part of itself.
+  await partOf.fill("Cart store");
+  await expect(onPage).toContainText("No record is called “Cart store”.");
+  await expect(onPage.getByRole("option", { name: /Cart store/ })).toHaveCount(
+    0,
+  );
   await partOf.fill("accepted writes");
-  await onPage
-    .getByRole("button", { name: /Keep accepted writes \(requirement\)/ })
-    .click();
+  await onPage.getByRole("option", { name: /Keep accepted writes/ }).click();
   await addTo("Where its code will be");
   await onPage.getByLabel("its file or folder").fill("src/cart.ts");
   await onPage.getByLabel("its file or folder").press("Enter");

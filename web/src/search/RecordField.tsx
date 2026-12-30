@@ -19,6 +19,11 @@ import { useFoundList } from "./useFoundList";
 import "./record-field.css";
 
 const retry = "Try again";
+/** Records to begin with, under what they have in common. */
+export type Likely = readonly (readonly [
+  title: string,
+  rows: readonly FoundRow[],
+])[];
 
 export function RecordField({
   label,
@@ -30,8 +35,7 @@ export function RecordField({
 }: {
   /** What it is looked for, for who does not see where the field stands. */
   label: string;
-  /** Those to begin with, under what they have in common. */
-  likely: readonly (readonly [title: string, rows: readonly FoundRow[]])[];
+  likely: Likely;
   /** The records that are not to be chosen, by their IDs. */
   without: readonly string[];
   /** Another number whenever the plan may be another: what was found is asked
@@ -90,7 +94,11 @@ export function RecordField({
     if (words.length) again();
   });
   useEffect(() => askAgain(), [round]);
-  useLayoutEffect(() => input.current?.focus({ preventScroll: true }), []);
+  useLayoutEffect(() => {
+    input.current?.focus({ preventScroll: true });
+    // It can open below the edge; in sight already, nothing moves.
+    input.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   const chosenKey = chosen?.key;
   useEffect(() => {
     chosenRow.current?.scrollIntoView({ block: "nearest" });

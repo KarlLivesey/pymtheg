@@ -106,6 +106,8 @@ interface Declaration extends Omit<FileDeclaration, "doc"> {
 export interface GraphSource {
   path: string;
   text: string;
+  /** Of that text; empty where the file is not in the graph. */
+  hash: string;
   starts: number[];
   complete: boolean;
 }
@@ -121,8 +123,11 @@ export function fileSource(
   cache?: SourceCache,
 ): GraphSource {
   if (cache?.file?.path === path) return cache.file;
-  const text = graphStore.fileSnapshot(store, path)?.text ?? "";
-  const file = { path, text, starts: [0], complete: false };
+  const { text, hash } = graphStore.fileSnapshot(store, path) ?? {
+    text: "",
+    hash: "",
+  };
+  const file = { path, text, hash, starts: [0], complete: false };
   if (cache) cache.file = file;
   return file;
 }

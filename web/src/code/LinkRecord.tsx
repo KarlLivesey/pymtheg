@@ -4,8 +4,7 @@
 import { useRef, useState } from "react";
 import { api } from "../api";
 import { useSavingWaits } from "../SaveButton";
-import type { FoundRow } from "../search/found-rows";
-import { RecordField } from "../search/RecordField";
+import { RecordField, type Likely } from "../search/RecordField";
 import { tellDone } from "../ui/undo";
 
 export function LinkRecord({
@@ -22,7 +21,7 @@ export function LinkRecord({
   /** The records it is linked with already. */
   linked: readonly string[];
   /** Those that it may well be. */
-  likely: readonly (readonly [title: string, rows: readonly FoundRow[]])[];
+  likely: Likely;
   /** Another number whenever the plan may be another. */
   round: string;
   /** The plan is another now. */

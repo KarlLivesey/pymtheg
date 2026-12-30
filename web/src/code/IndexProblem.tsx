@@ -2,6 +2,7 @@
 // Why a file could not be read whole, and the way to the next. Where in it is
 // seen in its text.
 import type { NodeDetail } from "../../../src/studio/code-graph-detail";
+import { OpenInEditor } from "../own-editor";
 import { CopyLocation } from "../DeclarationSource";
 
 export function IndexProblem({
@@ -38,7 +39,10 @@ export function IndexProblem({
       <h3>{status === "failed" ? "Not read" : "Read in part"}</h3>
       {diagnostic && <p>{diagnostic}</p>}
       {problemLine !== undefined && (
-        <CopyLocation source={{ file, line: problemLine }} />
+        <p className="code-graph-actions">
+          <OpenInEditor file={file} line={problemLine} />
+          <CopyLocation source={{ file, line: problemLine }} />
+        </p>
       )}
       <p>
         What it declares and uses may be missing here. Mend it, then read the

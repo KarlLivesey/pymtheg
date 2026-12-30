@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { expect as baseExpect } from "@playwright/test";
 import { openCodeGraph } from "./browser-code-graph.ts";
+import { switchedRoute } from "./browser-intercept.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   {
     app,
@@ -24,7 +25,20 @@ const expect = baseExpect.configure({ timeout: 0 }),
     more,
     withoutClipboard,
   } = await openCodeGraph();
+const firstSave = {};
+firstSave.asked = new Promise((resolve) => (firstSave.heard = resolve));
+firstSave.answered = new Promise((resolve) => (firstSave.answer = resolve));
 try {
+  const saves = await switchedRoute(
+    page,
+    "**/api/preferences",
+    async (route) => {
+      saves.off();
+      firstSave.heard();
+      await firstSave.answered;
+      await route.fallback();
+    },
+  );
   // The browser's own Back goes through the levels.
   const back = { click: () => page.goBack(), press: () => page.goBack() };
   // Choosing one never moves a row: a second click hits the same one.
@@ -61,6 +75,55 @@ try {
   // An open side follows the keys, and the next press.
   await page.keyboard.press("ArrowDown");
   await expect(side.getByRole("heading", { level: 2 })).toHaveText("user0");
+  // One's own editor opens it by an address that one sets once: until then the
+  // menu leads to where that is done, and nothing else speaks of it.
+  const inEditor = side.getByRole("link", { name: "Open in your editor" });
+  await expect(inEditor).toHaveCount(0);
+  await side.getByRole("button", { name: "More to do with it" }).click();
+  await page.getByRole("menuitem", { name: "Open in your editor" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" }),
+    address = settings.getByRole("textbox", { name: "Address of your editor" }),
+    tryIt = settings.getByRole("link", { name: "Try it with busy.ts" });
+  await expect(address).toBeFocused();
+  // Pressed with a refusal to come: what is under the pointer stays there.
+  await address.fill("nonsense");
+  await settings.getByRole("button", { name: "VS Code" }).click();
+  await expect(tryIt).toHaveAttribute("href", /^vscode:.*\/busy\.ts:1$/);
+  const status = settings.getByRole("status");
+  await expect(status).toContainText("Kept");
+  // Another one, and back before that is kept: the last one stays.
+  saves.on();
+  await settings.getByRole("button", { name: "Nova" }).click();
+  await firstSave.asked;
+  await settings.getByRole("button", { name: "VS Code" }).click();
+  await expect(status).toHaveText("");
+  // Closed and opened meanwhile it has that one, and leaving it changes nothing.
+  const shut = settings.getByRole("button", { name: "Close", exact: true }),
+    openSettings = page.getByRole("button", { name: "Settings", exact: true });
+  await shut.click();
+  await openSettings.click();
+  await expect(address).toHaveValue(/^vscode:/);
+  firstSave.answer();
+  await address.focus();
+  await shut.click();
+  await expect(inEditor).toHaveAttribute("href", /^vscode:/);
+  const started = await (await fetch(new URL("/", app.url))).text();
+  assert.match(started, /data-editor="vscode:/);
+  await openSettings.click();
+  await address.fill("javascript:{file}");
+  await expect(tryIt).toHaveCount(0);
+  await address.press("Enter");
+  await expect(settings.getByRole("status")).toContainText("opens no editor");
+  await address.fill("editor://open?at={line}&file={file}");
+  await address.press("Enter");
+  await expect(settings.getByRole("status")).toContainText("Kept");
+  await shut.click();
+  await expect(inEditor).toHaveAttribute(
+    "href",
+    /^editor:\/\/open\?at=\d+&file=\/.*\/busy\.ts$/,
+  );
+  await line("function user1()").click({ position: { x: 40, y: 8 } });
+  await expect(side.getByRole("heading", { level: 2 })).toHaveText("user1");
   // Words that are marked to be copied are no press.
   await page.keyboard.press("Escape");
   await expect(side).toHaveCount(0);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Studio's HTTP architecture API: results and actionable errors.
 import test from "node:test";
+import { editorHref } from "../dist/shared/editor-address.js";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import assert from "node:assert/strict";
@@ -1483,6 +1484,34 @@ test("a planning record shows its requirement links to code and their state afte
       const chosen = await page();
       assert.ok(chosen.includes('data-theme="dark"'), chosen);
       assert.ok(chosen.includes('data-rail="folded"'), chosen);
+      // The address of an editor is free text: none that the page would run is
+      // taken, and it cannot leave the place it has in the page.
+      const editor = "editor://open?file={file}&line={line}&lt=$&$$";
+      for (const address of [
+        "javascript:open('{file}')",
+        'editor://{file}"onload=x',
+        "editor://nowhere",
+        "/usr/bin/editor {file}",
+      ])
+        assert.equal((await choose({ editor: address })).status, 400, address);
+      assert.equal((await choose({ editor })).status, 200);
+      assert.ok(
+        (await page()).includes(
+          `data-editor="${editor.replaceAll("&", "&#38;")}"`,
+        ),
+      );
+      for (const [file, path] of [
+        ["/home/sam/a b/c#.ts", "/home/sam/a%20b/c%23.ts"],
+        ["/home/sam/a\\b/{line}.ts", "/home/sam/a%5Cb/%7Bline%7D.ts"],
+        // The page puts the project's folder before the file's own path.
+        ["C:\\my shop/src/a.ts", "/C:/my%20shop/src/a.ts"],
+      ])
+        assert.equal(
+          editorHref(editor, file, 7),
+          `editor://open?file=${path}&line=7&lt=$&$$`,
+        );
+      await choose({ editor: "" });
+      assert.ok(!(await page()).includes("data-editor"));
       // Settings kept elsewhere and linked here stay a link.
       const settings = join(process.env.PYMTHEG_CONFIG_HOME, "studio.json"),
         elsewhere = join(away, "studio.json");

@@ -23,6 +23,8 @@ import { forView } from "./plan-filters";
 import { NoRecords } from "./NoRecords";
 import { PlanList } from "./PlanList";
 import { PlanTools } from "./PlanTools";
+import { likelyParents } from "./likely-parents";
+import type { Likely } from "../search/RecordField";
 import { versionName } from "../../../src/shared/project-sentence";
 import type { IsYours, SaidWaits } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
@@ -93,7 +95,7 @@ export function PlanRecords({
   /** The open record, given its line. */
   children: (
     row: PlanListRow | undefined,
-    offers: { owners: string[]; groups: string[] },
+    offers: { owners: string[]; groups: string[]; parents: Likely },
   ) => ReactNode;
 }) {
   const filters = forView(asked);
@@ -177,9 +179,12 @@ export function PlanRecords({
       heading?.focus({ preventScroll: true });
     shownBefore.current = selected;
   });
-  let line: PlanListRow | undefined;
-  for (const rows of shown?.pages.values() ?? [])
+  let line: PlanListRow | undefined,
+    parents: Likely = [];
+  for (const rows of shown?.pages.values() ?? []) {
     line ??= rows.find((row) => row.id === selected);
+    if (line && !parents.length) parents = likelyParents(rows, line.id);
+  }
   return (
     <div
       ref={box}
@@ -343,6 +348,7 @@ export function PlanRecords({
       {children(line, {
         owners: offer.owners.map(([name]) => name),
         groups: offer.groups.map(([name]) => name).filter(Boolean),
+        parents,
       })}
     </div>
   );
