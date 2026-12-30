@@ -28,7 +28,7 @@ import {
 } from "./plan-changes-records.js";
 import { usesOf } from "./planning-integrity.js";
 import { personInStudio, savedBy } from "./recent-saves.js";
-import { savedOn } from "./saved-on.js";
+import { planLine, savedOn } from "./saved-on.js";
 import { hasRecordHistory, saveRuns, type SaveRun } from "./save-runs.js";
 
 /** Changes of one record on a page. */
@@ -57,7 +57,8 @@ export interface PlanChangesAsk {
   first?: number | undefined;
 }
 export function planChanges(db: Database, ask: PlanChangesAsk): PlanChanges {
-  const { first, begins, upTo, lost } = toldTime(db, ask.since, ask.upTo),
+  const line = planLine(db),
+    { first, begins, upTo, lost } = toldTime(db, line, ask.since, ask.upTo),
     reader = changesReader(db, begins, upTo),
     isFirstPage = ask.before === undefined && ask.save === undefined;
   return {
@@ -69,7 +70,7 @@ export function planChanges(db: Database, ask: PlanChangesAsk): PlanChanges {
     ...(isFirstPage && ask.since !== undefined
       ? { counts: reader?.counts() ?? noCounts() }
       : {}),
-    ...(lost ? { notKept: { lost, ...keptFrom(db, lost, upTo) } } : {}),
+    ...(lost ? { notKept: { lost, ...keptFrom(db, line, lost, upTo) } } : {}),
     upTo,
   };
 
@@ -99,12 +100,14 @@ export function recordHistoryOf(
     upToVersion?: string | undefined;
   },
 ): RecordHistory {
-  const version = ask.upToVersion;
+  const version = ask.upToVersion,
+    line = planLine(db);
   // What happened on a branch was not kept here.
-  if (version !== undefined && !savedOn(db).isOfCurrent(version))
+  if (version !== undefined && !line.has(version))
     return { steps: [], names: {}, isNotKnown: true };
   const { begins, upTo } = toldTime(
       db,
+      line,
       ask.since,
       version === undefined ? undefined : ordinalOf(db, version),
     ),
@@ -132,15 +135,15 @@ export function takenBack(db: Database, save: string): TakenBack | undefined {
   const active = String(
       db.prepare("SELECT value FROM meta WHERE key = 'active'").get()?.value,
     ),
-    ordinal = ordinalOf(db, save);
+    ordinal = ordinalOf(db, save),
+    line = planLine(db);
   if (ordinal === undefined) return undefined;
   // What was saved after a version the plan did not come from is no way back
   // to it: nothing is known then of what would be different.
   const upTo = lastSave(db);
-  if (!savedOn(db).cameFrom(active, save))
-    return { ...nothingBack(), active, isPartly: true };
+  if (!line.has(save)) return { ...nothingBack(), active, isPartly: true };
   const begins = ordinal + 1,
-    isPartly = begins <= upTo && lastUnknown(db, begins, upTo) >= begins;
+    isPartly = begins <= upTo && lastUnknown(db, line, begins, upTo) >= begins;
   return {
     ...(changesReader(db, begins, upTo)?.takenBack() ?? nothingBack()),
     active,
@@ -192,7 +195,7 @@ function linesBefore(
 ): Pick<PlanChanges, "items" | "next"> {
   const items: PlanChange[] = [],
     saved = savedIn(db),
-    { before: versionBefore } = savedOn(db);
+    versionBefore = savedOn(db);
   let seen = 0;
   for (const row of db
     .prepare(
@@ -250,7 +253,7 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
   const saveOf = db.prepare(
       `SELECT ${saveColumns} ${savesFrom} WHERE c.id = ?`,
     ),
-    { before: versionBefore } = savedOn(db);
+    versionBefore = savedOn(db);
   /** A save, and the version of the plan that it changed. */
   const savedAs = (checkpoint: string) => ({
     save: asSave(saveOf.get(checkpoint)!),

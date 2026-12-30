@@ -61,7 +61,7 @@ export function RecordHistoryFold({
       ) : (
         <p>
           {found.isNotKnown
-            ? "What happened to it on this branch is not known here."
+            ? "What happened to it up to this version is not known here."
             : "No change of it is known."}
         </p>
       )}

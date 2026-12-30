@@ -4414,13 +4414,21 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   };
   assert.deepEqual(goingBack(saves[0]), [1, undefined]);
   assert.deepEqual(goingBack(saves.at(-1)), [0, true]);
-  // Where an import came in between, what is known is counted, and that this
-  // is not all goes along.
+  // Where an import came in between, it lies beside the plan's own line and
+  // takes nothing from it: also what was changed after it is all known.
   moved.db.exec("INSERT INTO meta VALUES ('imported-saves', '[[6,6]]')");
   moved.save([["Newest", "added"]]);
+  parent.run("save7", "save5");
+  moved.db.exec("UPDATE meta SET value = 'save7' WHERE key = 'active'");
+  assert.deepEqual(goingBack(saves[0]), [2, undefined]);
+  // Where the plan came from it, what is known is counted, and that this is not
+  // all goes along.
+  moved.db.exec(
+    "UPDATE checkpoint_parents SET parent = 'save6' WHERE checkpoint = 'save7'",
+  );
   assert.deepEqual(goingBack(saves[0]), [2, true]);
   // To go back is asked with the version that this was told of.
-  assert.equal(takenBack(moved.db, saves[0]).active, saves.at(-2));
+  assert.equal(takenBack(moved.db, saves[0]).active, "save7");
   // More came and went than are counted: nothing is different all the same.
   const many = plan();
   many.save([["Stays", "added"]]);
@@ -4458,7 +4466,17 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
     ["save2", "save2"],
   );
   // Up to a version it tells of nothing later; of a branch it knows nothing.
-  branched.db.exec("INSERT INTO meta VALUES ('active', 'save4')");
+  branched.db.exec(
+    "INSERT INTO meta VALUES ('active', 'save4'); INSERT INTO checkpoint_parents VALUES ('save1', NULL)",
+  );
+  // Once it is known which saves are the plan's own, all of them are known; the
+  // branch is only there to be opened.
+  const known = planChanges(branched.db, {});
+  assert.deepEqual(
+    [told(known), known.notKept],
+    [[["R", "new", 3]], undefined],
+  );
+  assert.deepEqual(savesIn(known), ["save3"]);
   const upTo = (upToVersion) => ofR({ upToVersion });
   assert.deepEqual(
     upTo("save2").steps.map(({ revision }) => revision),
@@ -4551,6 +4569,42 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
     planChanges(mixed.db, { first: 3 }).first.map(({ id }) => id),
     ["A", "C", "B"],
   );
+  // The first save was taken out and came back by an import: it has a later
+  // number than those that were saved on it. What was before them is not known.
+  const cameBack = plan();
+  cameBack.save([["R", "added", { title: "First" }]]);
+  cameBack.save([["R", "changed", { title: "Second" }]]);
+  cameBack.save([["Other", "added"]]);
+  cameBack.db.exec(
+    `INSERT INTO checkpoint_parents VALUES ('save1', NULL), ('save2', 'save1'), ('save3', 'save2');
+    INSERT INTO meta VALUES ('active', 'save3')`,
+  );
+  const firstOf = (upToVersion) => {
+    const { steps, isNotKnown } = recordHistoryOf(cameBack.db, "R", {
+      upToVersion,
+    });
+    return [steps.map(({ revision }) => revision), isNotKnown];
+  };
+  assert.deepEqual(firstOf("save1"), [["save1"], undefined]);
+  cameBack.db.exec(
+    `UPDATE checkpoint_log SET ordinal = 4 WHERE checkpoint = 'save1';
+    DELETE FROM plan_record_history WHERE checkpoint = 'save1';
+    INSERT INTO meta VALUES ('imported-saves', '[[4,4]]')`,
+  );
+  assert.deepEqual(firstOf("save1"), [[], true]);
+  assert.deepEqual(
+    [
+      planChanges(cameBack.db, {}).notKept.lost,
+      told(planChanges(cameBack.db, {})),
+    ],
+    [
+      1,
+      [
+        ["Other", "new", 1],
+        ["R", "changed", 1],
+      ],
+    ],
+  );
   // A plan from before the changes of records were kept, which has none: its
   // saves are told all the same, each with the version it was made on.
   const none = plan();
@@ -4641,6 +4695,17 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   brought.db.exec("INSERT INTO meta VALUES ('imported-saves', '[[1,2]]')");
   assert.deepEqual(planChanges(brought.db, { since: dayOf(1) }).notKept, {
     lost: 2,
+  });
+  // Known is it from the plan's own next save on, though a branch was imported
+  // before that one, with a time of its own.
+  const both = plan();
+  for (const rows of [[], [], [["R1", "added"]]]) both.save(rows);
+  both.db.exec(
+    `INSERT INTO checkpoint_parents VALUES ('save1', NULL), ('save2', 'save1'), ('save3', 'save1');
+    INSERT INTO meta VALUES ('active', 'save3'), ('imported-saves', '[[1,1],[2,2]]')`,
+  );
+  assert.deepEqual(planChanges(both.db, {}).notKept, {
+    ...{ lost: 1, keptFrom: dayOf(3) },
   });
   brought.save([["R1", "added"]]);
   assert.deepEqual(planChanges(brought.db, { since: dayOf(1) }).notKept, {
