@@ -562,3 +562,21 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+.record-history > section {
+  margin-top: var(--space-3);
+}
+.record-history :is(h3, p, ul, ol) {
+  margin: 0;
+}
+.record-history h3 {
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.record-history ul {
+  padding: 0;
+  color: var(--ink);
+  list-style: none;
+}
+.record-history li > span {
+  color: var(--ink-2);
+}

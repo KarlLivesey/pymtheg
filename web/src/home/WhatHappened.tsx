@@ -23,7 +23,6 @@ export function WhatHappened({
   onRecord,
   onQuestion,
   onDays,
-  onHistory,
   onRetry,
 }: {
   read: Read<Happened>;
@@ -34,7 +33,6 @@ export function WhatHappened({
   onQuestion: (id: string) => void;
   /** All that happened in that time. */
   onDays: (days: Address) => void;
-  onHistory: () => void;
   onRetry: () => void;
 }) {
   const days = daysAddress(period.id);
@@ -72,9 +70,6 @@ export function WhatHappened({
           >
             All, day by day
           </a>
-          <button type="button" className="text-link" onClick={onHistory}>
-            Who saved what in the plan
-          </button>
         </p>
       )}
     </section>

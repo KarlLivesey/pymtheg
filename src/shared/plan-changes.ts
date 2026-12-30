@@ -44,6 +44,8 @@ export interface RecordStep extends RecordChange {
 }
 /** What happened to one record. */
 export interface RecordHistory {
+  /** Asked of a version that the plan of today did not come from. */
+  isNotKnown?: true;
   /** What the time did to it; none where it did nothing. */
   change?: RecordChange;
   /** Who wrote it down and when, where it is new in that time. */
@@ -82,7 +84,7 @@ export interface ManyChanges extends Saved {
   count: number;
   /** There are more than were counted. */
   isMore: boolean;
-  titles: string[];
+  first: { id: string; title: string }[];
 }
 /** Saves in a row that changed no record: a document, a version. */
 export interface OtherSaves extends Saved {

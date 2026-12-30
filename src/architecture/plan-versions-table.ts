@@ -348,11 +348,12 @@ export function itemHistory(
   );
   const rows = db
     .prepare(
-      "SELECT e.*, v.id AS vid, v.status AS vstatus FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item IN (SELECT value FROM json_each(?)) ORDER BY v.ordinal LIMIT ? OFFSET ?",
+      "SELECT e.*, v.id AS vid, v.title AS vtitle, v.status AS vstatus FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item IN (SELECT value FROM json_each(?)) ORDER BY v.ordinal LIMIT ? OFFSET ?",
     )
     .all(ids, limit, offset === "newest" ? Math.max(0, total - limit) : offset)
     .map((r) => ({
       version: String(r.vid),
+      title: String(r.vtitle),
       status: String(r.vstatus),
       entry: toEntry(r),
     }));

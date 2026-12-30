@@ -171,9 +171,9 @@ export function Says({ says, now, more }: Said) {
 }
 
 function ManyLine({ change, ...shared }: Shared & { change: ManyChanges }) {
-  const { save, count, isMore, titles } = change;
+  const { save, count, isMore, first } = change;
   const [isOpen, setOpen] = useState(false);
-  const left = count - titles.length;
+  const left = count - first.length;
   return (
     <>
       <button
@@ -192,7 +192,8 @@ function ManyLine({ change, ...shared }: Shared & { change: ManyChanges }) {
         <When change={change} />
         {!isOpen && (
           <span className="history-says">
-            {titles.join(", ")} and {left.toLocaleString("en")} more
+            {first.map(({ title }) => title).join(", ")} and{" "}
+            {left.toLocaleString("en")} more
           </span>
         )}
       </button>

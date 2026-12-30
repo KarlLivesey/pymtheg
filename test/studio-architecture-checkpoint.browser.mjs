@@ -242,6 +242,9 @@ try {
     record.getByRole("heading", { level: 2, name: "Start" }),
   ).toBeVisible();
   await expect(record).not.toContainText("It starts.");
+  // Its own history ends at the version one is in.
+  await record.getByText("History", { exact: true }).click();
+  await expect(record).toContainText("Changed no times since");
   await expect(
     record.getByRole("button", { name: /^(Change|Say) / }),
   ).toHaveCount(0);

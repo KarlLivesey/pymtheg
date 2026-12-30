@@ -1643,6 +1643,9 @@ test("a planning record shows its requirement links to code and their state afte
       );
       assert.deepEqual(since[0].answer, { title: "Hourly", by: "Sam" });
       // Nothing saved since is counted as nothing, and not as not known.
+      // As many lines as are asked for, by the same count.
+      const few = planChanges(planning.db, { since: from, lines: 1 });
+      assert.deepEqual([few.items[0], few.counts], [since[0], counts]);
       const { counts: later } = planChanges(planning.db, {
         since: "9999-01-01T00:00:00.000Z",
       });
@@ -4451,6 +4454,14 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
     [ofR().steps[0].before, ofR({ since: dayOf(4) }).before],
     ["save2", "save2"],
   );
+  // Up to a version it tells of nothing later; of a branch it knows nothing.
+  branched.db.exec("INSERT INTO meta VALUES ('active', 'save4')");
+  const upTo = (upToVersion) => ofR({ upToVersion });
+  assert.deepEqual(
+    upTo("save2").steps.map(({ revision }) => revision),
+    ["save2", "save1"],
+  );
+  assert.deepEqual([upTo("save3").steps, upTo("save3").isNotKnown], [[], true]);
   branched.db.exec("DELETE FROM checkpoint_parents");
   assert.equal(ofR().steps[0].before, undefined);
   // One that is new was written down by who did that, whoever changed it since.

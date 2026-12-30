@@ -61,7 +61,7 @@ export const savedByWords = (by: SavedBy): string =>
     ? ""
     : {
         studio: "in Studio",
-        agent: "an agent",
+        agent: "by an agent",
         command: "on the command line",
         files: "in the files",
       }[by];
@@ -157,5 +157,5 @@ export function changeSaid(
  * who that was is said with it, and not beside "new". */
 const lastBy = (by: SavedBy) => {
   const words = savedByWords(by);
-  return words && `, last ${by === "agent" ? "by " : ""}${words}`;
+  return words && `, last ${words}`;
 };

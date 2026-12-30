@@ -5,27 +5,17 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type {
   RecordChange,
   RecordHistory,
-  RecordStep,
 } from "../../../src/shared/plan-changes";
-import { capital } from "../../../src/shared/project-sentence";
 import { writeAddress } from "../address";
 import { moment } from "../home/moment";
 import { NotRead } from "../home/NotRead";
 import { useRead } from "../home/useRead";
 import { ChangedLines } from "../plan/ChangedLines";
 import { useWhy, WhyPart } from "../questions/WhyPart";
-import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
-import { usePages } from "../ui/usePages";
 import { Says } from "./ChangeLines";
-import { changeSaid, differencesOf, often, savedByWords } from "./change-words";
-
-const pathOf = (ask: Record<string, string | number | undefined>) =>
-  `plan-changes/record?${new URLSearchParams(
-    Object.entries(ask).flatMap(([name, value]) =>
-      value === undefined ? [] : [[name, String(value)]],
-    ),
-  ).toString()}`;
+import { asItWas, PlanThen, recordPath, Steps } from "./RecordSteps";
+import { changeSaid, differencesOf, savedByWords } from "./change-words";
 
 export function ChangeSide({
   id,
@@ -49,7 +39,7 @@ export function ChangeSide({
 }) {
   const [again, setAgain] = useState(0);
   const read = useRead<RecordHistory>(
-      pathOf({ id, since }),
+      recordPath({ id, since }),
       round + again,
       `${id} ${since}`,
     ),
@@ -61,7 +51,9 @@ export function ChangeSide({
     if (back.current?.getClientRects().length) back.current.focus();
   }, [id]);
   const latest = found?.change ?? found?.steps[0],
-    title = latest?.title ?? id;
+    title = latest?.title ?? id,
+    // One change alone stands on top already.
+    isAlone = !!found?.change && found.steps.length === 1;
   return (
     <aside
       className="change-side"
@@ -124,18 +116,20 @@ export function ChangeSide({
               </a>
             )}
             {/* Where there are more, each of them has its own below. */}
-            {isAlone(found) && (
+            {isAlone && (
               <PlanThen step={found.steps[0]!} time={time} active={active} />
             )}
           </p>
-          <Steps
-            key={`${since} ${round}`}
-            id={id}
-            time={time}
-            first={found}
-            you={you}
-            active={active}
-          />
+          {!isAlone && (
+            <Steps
+              key={`${since} ${round}`}
+              id={id}
+              time={time}
+              first={found}
+              you={you}
+              active={active}
+            />
+          )}
         </>
       )}
     </aside>
@@ -148,13 +142,6 @@ const ownPage = ({ id, now }: RecordChange) =>
       ? { view: "plan", show: "questions", question: id }
       : { view: "plan", record: `plan:${id}` },
   );
-/** The record in the plan as a save left it, and the way back to here. */
-const asItWas = (id: string, revision: string, time: string) =>
-  writeAddress({
-    ...{ view: "plan", record: `plan:${id}`, rev: revision },
-    ...{ changed: id, time },
-  });
-
 /** "An agent changed it today, 08:18."; of one that is new, who made it. */
 function doneWords({ change, made }: RecordHistory, latest: RecordChange) {
   const { by, at } = change?.change === "new" && made ? made : latest;
@@ -227,165 +214,6 @@ function Different({
             : "How it is stored is different."}
         </p>
       )}
-    </>
-  );
-}
-
-/** One change alone stands on top already. */
-const isAlone = ({ change, steps }: RecordHistory) =>
-  !!change && steps.length === 1;
-
-/** The plan as a change left it, but where that is the plan of today. */
-function PlanThen({
-  step: { id, change, revision },
-  time,
-  active,
-}: {
-  step: RecordStep;
-  time: string;
-  active: string;
-}) {
-  if (revision === active) return null;
-  return (
-    <a
-      className="text-link"
-      href={
-        change === "gone"
-          ? // It is not there any more: the list is.
-            writeAddress({
-              ...{ view: "plan", show: "list", rev: revision },
-              ...{ changed: id, time },
-            })
-          : asItWas(id, revision, time)
-      }
-    >
-      The plan as it was then
-    </a>
-  );
-}
-
-/** Every change of it, also of before the time. */
-function Steps({
-  id,
-  time,
-  first,
-  you,
-  active,
-}: {
-  id: string;
-  time: string;
-  first: RecordHistory;
-  you: string | null;
-  active: string;
-}) {
-  const { pages, hasMore, isAwaited, error, readOn } = usePages(
-      first,
-      ({ next }) =>
-        next === undefined ? undefined : pathOf({ id, before: next }),
-    ),
-    steps = pages.flatMap((page) => page.steps);
-  if (isAlone(first)) return null;
-  const names = Object.assign({}, ...pages.map((page) => page.names)) as Record<
-    string,
-    string
-  >;
-  return (
-    <section className="change-steps">
-      <h3>
-        {hasMore
-          ? "Every change of it"
-          : steps.at(-1)?.change === "new"
-            ? `Changed ${often(steps.length - 1)} since it was written down`
-            : // What came before the oldest was not kept, or came from another
-              // checkout: they are not all there were.
-              "The changes of it that are known"}
-      </h3>
-      <ol>
-        {steps.map((step) => (
-          <Step
-            key={step.revision}
-            step={step}
-            time={time}
-            names={names}
-            you={you}
-            active={active}
-          />
-        ))}
-      </ol>
-      {hasMore && (
-        <Button aria-disabled={isAwaited} onClick={readOn}>
-          {isAwaited ? "Reading…" : "Show older"}
-        </Button>
-      )}
-      {error && <p role="alert">Not read: {error}</p>}
-    </section>
-  );
-}
-
-function Step({
-  step,
-  time,
-  names,
-  you,
-  active,
-}: {
-  step: RecordStep;
-  time: string;
-  names: Record<string, string>;
-  you: string | null;
-  active: string;
-}) {
-  const who = savedByWords(step.by),
-    isWhole =
-      step.change === "changed" &&
-      !step.answer &&
-      step.was !== undefined &&
-      step.now !== undefined;
-  return (
-    <li>
-      <p className="history-quiet">
-        <time dateTime={step.at}>{capital(moment(step.at))}</time>
-        {who && `, ${who}`}
-      </p>
-      {isWhole ? (
-        // One looks closely here: all of it is said.
-        <AllDifferent change={step} names={names} />
-      ) : (
-        <p>
-          {step.change === "new"
-            ? "Written down. "
-            : step.change === "gone"
-              ? "Taken out. "
-              : ""}
-          <Says {...changeSaid(step, names, you)} />
-        </p>
-      )}
-      <PlanThen step={step} time={time} active={active} />
-    </li>
-  );
-}
-
-/** Every difference in a sentence of its own. */
-function AllDifferent({
-  change,
-  names,
-}: {
-  change: RecordChange;
-  names: Record<string, string>;
-}) {
-  const { told, isMore } = differencesOf(change, names);
-  return (
-    <>
-      {told.map((one, i) => (
-        <p key={i}>
-          {"says" in one ? (
-            <Says says={one.says} {...(one.now ? { now: one.now } : {})} />
-          ) : (
-            `${one.of} has other words now.`
-          )}
-        </p>
-      ))}
-      {(isMore || !told.length) && <p>How it is stored is different.</p>}
     </>
   );
 }

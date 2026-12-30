@@ -11,7 +11,11 @@ export function savedOn(db: Database) {
     )
     .get();
   if (!isRecorded)
-    return { before: () => undefined, cameFrom: () => false } as const;
+    return {
+      before: () => undefined,
+      cameFrom: () => false,
+      isOfCurrent: () => false,
+    } as const;
   // One that was taken out of the history is not there to be shown.
   const parent = db.prepare(
       "SELECT p.parent FROM checkpoint_parents AS p JOIN checkpoint_log AS l ON l.checkpoint = p.parent WHERE p.checkpoint = ?",
@@ -23,6 +27,8 @@ export function savedOn(db: Database) {
         WHERE line.id <> ?2 AND p.parent IS NOT NULL
       ) SELECT 1 FROM line WHERE id = ?2`,
     );
+  const cameFrom = (version: string, save: string) =>
+    !!inLine.get(version, save);
   return {
     /** The version that a save changed; none where that is not known. */
     before: (save: string): string | undefined => {
@@ -30,6 +36,15 @@ export function savedOn(db: Database) {
       return typeof found === "string" ? found : undefined;
     },
     /** Whether a version was saved on this one or on one after it. */
-    cameFrom: (version: string, save: string) => !!inLine.get(version, save),
+    cameFrom,
+    /** Whether the plan of today was. */
+    isOfCurrent: (save: string) =>
+      cameFrom(
+        String(
+          db.prepare("SELECT value FROM meta WHERE key = 'active'").get()
+            ?.value,
+        ),
+        save,
+      ),
   };
 }

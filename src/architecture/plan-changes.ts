@@ -53,6 +53,8 @@ export interface PlanChangesAsk {
   /** The records of this one save, from the line after `after`. */
   save?: number | undefined;
   after?: number | undefined;
+  /** How many lines a page begins with; more where one save has several. */
+  lines?: number | undefined;
 }
 export function planChanges(db: Database, ask: PlanChangesAsk): PlanChanges {
   const { first, begins, upTo, lost } = toldTime(db, ask.since, ask.upTo),
@@ -72,12 +74,13 @@ export function planChanges(db: Database, ask: PlanChangesAsk): PlanChanges {
   /** After what is known the saves of which it is not known what they changed:
    * each of them can be seen all the same. */
   function page(before: number): Told {
-    const known = reader?.page(before) ?? { items: [], names: {} };
+    const known = reader?.page(before, ask.lines) ?? { items: [], names: {} };
     if (known.next !== undefined || (reader && begins <= first)) return known;
     const { items, next } = linesBefore(
       db,
       first,
       reader ? Math.min(before, begins) : before,
+      ask.lines,
     );
     return {
       ...known,
@@ -90,9 +93,20 @@ export function planChanges(db: Database, ask: PlanChangesAsk): PlanChanges {
 export function recordHistoryOf(
   db: Database,
   id: string,
-  ask: Pick<PlanChangesAsk, "since" | "before">,
+  ask: Pick<PlanChangesAsk, "since" | "before"> & {
+    /** Only up to this version of the plan. */
+    upToVersion?: string | undefined;
+  },
 ): RecordHistory {
-  const { begins, upTo } = toldTime(db, ask.since),
+  const version = ask.upToVersion;
+  // What happened on a branch was not kept here.
+  if (version !== undefined && !savedOn(db).isOfCurrent(version))
+    return { steps: [], names: {}, isNotKnown: true };
+  const { begins, upTo } = toldTime(
+      db,
+      ask.since,
+      version === undefined ? undefined : ordinalOf(db, version),
+    ),
     ever = changesReader(db, 1, upTo)?.steps(id, ask.before),
     inTime =
       ask.before === undefined
@@ -104,6 +118,12 @@ export function recordHistoryOf(
     names: { ...ever?.names, ...inTime?.names },
   };
 }
+const ordinalOf = (db: Database, save: string) => {
+  const found = db
+    .prepare("SELECT ordinal FROM checkpoint_log WHERE checkpoint = ?")
+    .get(save);
+  return found && Number(found.ordinal);
+};
 /** What taking the plan back to a save would do; none where that is not one
  * of its saves. */
 export function takenBack(db: Database, save: string): TakenBack | undefined {
@@ -111,16 +131,14 @@ export function takenBack(db: Database, save: string): TakenBack | undefined {
   const active = String(
       db.prepare("SELECT value FROM meta WHERE key = 'active'").get()?.value,
     ),
-    kept = db
-      .prepare("SELECT ordinal FROM checkpoint_log WHERE checkpoint = ?")
-      .get(save);
-  if (!kept) return undefined;
+    ordinal = ordinalOf(db, save);
+  if (ordinal === undefined) return undefined;
   // What was saved after a version the plan did not come from is no way back
   // to it: nothing is known then of what would be different.
   const upTo = lastSave(db);
   if (!savedOn(db).cameFrom(active, save))
     return { ...nothingBack(), active, isPartly: true };
-  const begins = Number(kept.ordinal) + 1,
+  const begins = ordinal + 1,
     isPartly = begins <= upTo && lastUnknown(db, begins, upTo) >= begins;
   return {
     ...(changesReader(db, begins, upTo)?.takenBack() ?? nothingBack()),
@@ -169,6 +187,7 @@ function linesBefore(
   db: Database,
   firstSave: number,
   before: number,
+  most = pageLines,
   changesOf: (save: Save) => PlanChange[] | undefined = () => undefined,
 ): Pick<PlanChanges, "items" | "next"> {
   const items: PlanChange[] = [],
@@ -184,7 +203,7 @@ function linesBefore(
       changes = changesOf(save);
     if (changes) items.push(...changes);
     else addOther(save);
-    if (items.length >= pageLines || ++seen >= pageSaves)
+    if (items.length >= most || ++seen >= pageSaves)
       return { items, next: save.ordinal };
   }
   return { items };
@@ -238,9 +257,9 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
     before: versionBefore(checkpoint),
   });
   return {
-    page(before: number): Told {
+    page(before: number, most?: number): Told {
       let run = runAt(numberBefore(before));
-      const page = linesBefore(db, firstSave, before, (save) => {
+      const page = linesBefore(db, firstSave, before, most, (save) => {
         if (run?.save !== save.id) return undefined;
         const own = run,
           last = records.lastIn(own, eachNamed + 1);
@@ -325,7 +344,9 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
       save: save.ordinal,
       count: Math.min(count, mostCounted),
       isMore: count > mostCounted,
-      titles: last.slice(0, 3).map(({ id }) => records.titleLast(id)),
+      first: last
+        .slice(0, 3)
+        .map(({ id }) => ({ id, title: records.titleLast(id) })),
       ...saved(save),
     };
   }
