@@ -2,6 +2,7 @@
 // MCP design_documents: add or replace one design document, or import a
 // folder or Studio export, through the same paths as Studio's document edit
 // and `pymtheg import-architecture`.
+import { savedOver } from "./saved-by.js";
 import { previewCapacity } from "../architecture/capacity.js";
 import { storeActiveRevisionId } from "../architecture/store.js";
 import { editArchitectureDocument } from "../architecture/edits.js";
@@ -22,8 +23,6 @@ import * as edits from "../architecture/edits.js";
 import { insideProject } from "./inside-project.js";
 import * as agentWorkspace from "./workspace.js";
 import type { AgentWorkspace } from "./workspace.js";
-
-const source = "Saved over MCP (design_documents)";
 
 export function registerDesignDocumentTools(
   server: McpServer,
@@ -154,7 +153,7 @@ export function registerDesignDocumentTools(
                 signal,
                 a.createOnly,
                 beforeRecords,
-                source,
+                savedOver(workspace, "design_documents"),
               ),
             a.revision,
           );
@@ -180,7 +179,7 @@ export function registerDesignDocumentTools(
               signal,
               a.createOnly,
               undefined,
-              source,
+              savedOver(workspace, "design_documents"),
             ),
           )
           .catch((error: unknown) => {

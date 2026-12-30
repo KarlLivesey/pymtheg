@@ -10,7 +10,7 @@ const isChangedSince = (change: PlanChange) =>
 /** At the end of a line of the history: who saved it, and at what time. */
 export const When = ({ change }: { change: PlanChange }) => (
   <small className="history-when">
-    {change.by && !isChangedSince(change) && `${savedByWords(change.by)}, `}
+    {change.by && !isChangedSince(change) && `${savedByWords(change)}, `}
     <time dateTime={change.at}>{clock(new Date(change.at))}</time>
   </small>
 );

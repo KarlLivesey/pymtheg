@@ -144,7 +144,8 @@ const ownPage = ({ id, now }: RecordChange) =>
   );
 /** "An agent changed it today, 08:18."; of one that is new, who made it. */
 function doneWords({ change, made }: RecordHistory, latest: RecordChange) {
-  const { by, at } = change?.change === "new" && made ? made : latest,
+  const saved = change?.change === "new" && made ? made : latest,
+    { by, at, agent = "An agent" } = saved,
     // It was there before under another ID.
     kind = latest.change === "new" && latest.hadId ? "changed" : latest.change;
   const [did, was] = {
@@ -154,9 +155,9 @@ function doneWords({ change, made }: RecordHistory, latest: RecordChange) {
     changed: ["changed it", "changed"],
     back: ["changed it", "changed"],
   }[kind] as [string, string];
-  const where = savedByWords(by);
+  const where = savedByWords(saved);
   return by === "agent"
-    ? `An agent ${did} ${moment(at)}.`
+    ? `${agent} ${did} ${moment(at)}.`
     : `It was ${was}${where && ` ${where}`} ${moment(at)}.`;
 }
 

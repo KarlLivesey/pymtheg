@@ -174,7 +174,7 @@ function Step({
   you: string | null;
   active: string;
 }) {
-  const who = savedByWords(step.by),
+  const who = savedByWords(step),
     isWhole =
       step.change === "changed" &&
       !step.answer &&

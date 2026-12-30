@@ -4450,6 +4450,14 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   branched.db.exec("UPDATE meta SET value = '[]' WHERE key = 'imported-saves'");
   assert.equal(ofR().change.change, "new");
   assert.deepEqual(ofR().made, { at: dayOf(1), by: "agent" });
+  // An agent's program by the name it gave itself; a save that has none, and an
+  // older version, know that it was one.
+  branched.db.exec(
+    "UPDATE checkpoints SET source = 'Saved by some-agent over MCP (plan_versions)' WHERE id = 'save1'",
+  );
+  assert.deepEqual(ofR().made, {
+    ...{ at: dayOf(1), by: "agent", agent: "some-agent" },
+  });
   assert.notEqual(ofR().change.by, "agent");
   // Up to a version, what else is spoken of has the name it had there.
   const renamed = plan();

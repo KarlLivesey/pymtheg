@@ -11,6 +11,7 @@ import type {
   RecordChange,
   RecordHistory,
   RecordStep,
+  Saved,
 } from "../shared/plan-changes.js";
 import { importedSaves } from "./imported-saves.js";
 import { keptFrom, savesFrom, toldTime } from "./plan-changes-known.js";
@@ -20,7 +21,7 @@ import {
   noCounts,
   recordsReader,
 } from "./plan-changes-records.js";
-import { savedBy } from "./recent-saves.js";
+import { agentNamed, savedBy } from "./recent-saves.js";
 import { planLine, savedOn } from "./saved-on.js";
 import { hasRecordHistory, saveRuns, type SaveRun } from "./save-runs.js";
 
@@ -142,10 +143,11 @@ const saveColumns = "l.ordinal, c.id, c.label, c.source, c.created";
 /** When a save was made and by whom, where that was here. */
 function savedIn(db: Database) {
   const imported = importedSaves(db);
-  return ({ ordinal, at, source }: Save) => ({
-    at,
-    by: imported(ordinal) ? null : savedBy(source),
-  });
+  return ({ ordinal, at, source }: Save): Saved => {
+    if (imported(ordinal)) return { at, by: null };
+    const agent = agentNamed(source);
+    return { at, by: savedBy(source), ...(agent ? { agent } : {}) };
+  };
 }
 
 /** A page of lines, from the save before `before` back to `firstSave`:
@@ -186,6 +188,7 @@ function linesBefore(
     if (
       last?.is === "other" &&
       last.by === now.by &&
+      last.agent === now.agent &&
       last.saves.length < otherSaves
     )
       last.saves.push(one);

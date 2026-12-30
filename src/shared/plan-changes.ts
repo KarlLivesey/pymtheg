@@ -18,6 +18,8 @@ export interface Saved {
   at: string;
   /** Who made the last of them. */
   by: SavedBy;
+  /** The agent's program, by the name it gave itself, where it did. */
+  agent?: string;
 }
 export interface RecordChange extends Saved {
   is: "record";

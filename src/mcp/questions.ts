@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** MCP `questions`: people and agents ask each other, answer, and see what
  * waits for whom (architecture/questions-*.ts). */
+import { savedOver } from "./saved-by.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Does } from "../architecture/question-talk.js";
@@ -243,7 +244,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
             : await takeAnswers({
                 root,
                 signal: ctx.mcpReq.signal,
-                source: "Saved over MCP (questions)",
+                source: savedOver(workspace, "questions"),
               }).catch((error: unknown) => {
                 // A checkout that cannot be written to shows them all the same.
                 if (isWrite) throw error;
@@ -256,7 +257,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
         const common = {
           root,
           signal: ctx.mcpReq.signal,
-          source: "Saved over MCP (questions)",
+          source: savedOver(workspace, "questions"),
           ...(isWrite ? {} : { designLoaded: true }),
         };
         const answer = (value: Record<string, unknown>) =>

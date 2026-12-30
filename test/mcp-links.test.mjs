@@ -49,7 +49,11 @@ async function session(run) {
       stderr: "pipe",
       env: { ...process.env },
     });
-    client = new Client({ name: "links-agent", version: "1" });
+    client = new Client({
+      name: "links-agent",
+      title: "Links agent",
+      version: "1",
+    });
     await client.connect(transport);
     const raw = async (name, args) => {
       const r = await client.callTool({ name, arguments: args });
@@ -280,7 +284,10 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       await call("read_architecture", { section: "summary", revision: "" }),
       summary,
     );
-    assert.equal(summary.revisions[0].source, "Saved over MCP (plan_versions)");
+    assert.equal(
+      summary.revisions[0].source,
+      "Saved by Links agent over MCP (plan_versions)",
+    );
     // remove deletes a record nothing depends on, as the CLI does.
     const removed = await call("plan_versions", {
       action: "remove",
