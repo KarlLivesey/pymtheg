@@ -17,6 +17,8 @@ export interface ComparedRecord {
 }
 export interface DocumentChange {
   path: string;
+  /** The version it is compared with has none there. */
+  isNew: boolean;
   /** Where its changed region begins, and that region as it was and is. */
   startLine: number;
   before: string;

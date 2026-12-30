@@ -137,15 +137,24 @@
     grid-area: 1 / 3;
   }
 }
+/* What the list is, where something else than its filters stands above it. */
+.records-there {
+  margin: var(--space-6) var(--space-4) var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.records-there small {
+  font-weight: 400;
+}
 /* In the list's own column: an open record keeps its place beside it. */
 @media (min-width: 1101px) {
-  .architecture-browser.plan-records:has(> .new-line) {
+  .architecture-browser.plan-records:has(> :is(.new-line, .records-there)) {
     grid-template-rows: auto minmax(0, 1fr);
   }
-  .plan-records > .new-line {
+  .plan-records > :is(.new-line, .records-there) {
     grid-area: 1 / 1;
   }
-  .plan-records:has(> .new-line) > .plan-list {
+  .plan-records:has(> :is(.new-line, .records-there)) > .plan-list {
     grid-area: 2 / 1;
   }
 }
@@ -162,11 +171,14 @@
   }
 }
 @media (max-width: 700px) {
-  .plan-records.record-reader > .new-line {
+  .plan-records.record-reader > :is(.new-line, .records-there) {
     display: none;
   }
   .new-line {
     grid-template-columns: 14px minmax(0, 1fr);
+    margin-inline: var(--space-3);
+  }
+  .records-there {
     margin-inline: var(--space-3);
   }
   .new-line-actions {

@@ -63,6 +63,7 @@ export async function planCompared(
       first: different.slice(0, most).map(
         (path): DocumentChange => ({
           path,
+          isNew: !was.has(path),
           ...changedText(text(previous, path), text(current, path)),
         }),
       ),

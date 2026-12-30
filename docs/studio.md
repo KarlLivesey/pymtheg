@@ -971,7 +971,7 @@ The plan's History (in More) lists what changed under its days, and every save:
 each opens the plan as it was then. Importing another history keeps its own
 lines of the plan: the page of each says what is different in it, and there one
 keeps the plan of today or takes that one. Old versions
-whose predecessor was not recorded are listed as of unknown lineage. Imported document sections are surfaced beside
+of which it was not recorded what came before are listed apart. Imported document sections are surfaced beside
 native planning work and retain their declared, unverified status.
 
 The Documents and decisions list starts with authored/imported design documents.

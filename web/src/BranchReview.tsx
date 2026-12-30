@@ -1,105 +1,79 @@
 // SPDX-License-Identifier: MIT
+// Beside the plan of today: the other lines of it that wait for a look, those
+// that were looked at, and the versions of which it is not known where they
+// come from.
 import type {
   branchSchema,
   overviewSchema,
 } from "../../src/architecture/schema";
-import { Button } from "./ui/Button";
+import { capital, few } from "../../src/shared/project-sentence";
+import "./history/branch-page.css";
 
 type Branch = import("zod").infer<typeof branchSchema>;
-type RevisionSummary = Pick<
-  import("zod").infer<typeof overviewSchema>,
-  "branches"
->;
+type Branches = import("zod").infer<typeof overviewSchema>["branches"];
 
-/**
- * The separate branches that wait for a look, and the versions of unknown
- * lineage. The one on display has a page of its own (history/BranchPage.tsx).
- */
 export function BranchReview({
-  onShow,
-  revisionSummary,
-  otherBranches,
-  unknownHistory,
-  displayedBranch,
-  load,
-  setError,
+  branches: { counts, unreviewed, reviewed, unknown },
+  isOnBranch,
+  onOpen,
 }: {
-  /** The version that was read is shown. */
-  onShow: () => void;
-  revisionSummary: RevisionSummary;
-  otherBranches: Branch[];
-  unknownHistory: Branch[];
-  displayedBranch: Branch | undefined;
-  load: (revision?: string) => Promise<unknown>;
-  setError: (message: string) => void;
+  branches: Branches;
+  /** One is on the page of one of them (history/BranchPage.tsx). */
+  isOnBranch: boolean;
+  onOpen: (id: string) => void;
 }) {
-  const failed = (e: unknown) => {
-    if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
-  };
-  const open = (id: string) => void load(id).then(onShow).catch(failed),
-    { counts, reviewed } = revisionSummary.branches;
+  const left = counts.unreviewed - unreviewed.length;
   return (
     <>
-      {!!revisionSummary.branches.counts.unreviewed && !displayedBranch && (
+      {counts.unreviewed > 0 && !isOnBranch && (
         <section
-          className="message notice-message"
-          aria-label="Branches needing review"
+          className="branch-waits"
+          aria-label="Other lines of this plan that wait for a look"
         >
-          <h3>
-            {revisionSummary.branches.counts.unreviewed} separate saved{" "}
-            {revisionSummary.branches.counts.unreviewed === 1
-              ? "branch needs"
-              : "branches need"}{" "}
-            review
-          </h3>
           <p>
-            These versions are outside the current version's recorded history.
-            Importing them did not merge their decisions into the current
-            design.
+            {counts.unreviewed === 1
+              ? "Another line of this plan waits for a look:"
+              : `${capital(few(counts.unreviewed, "", "other lines"))} of this plan wait for a look:`}
           </p>
-          {otherBranches.map((branch) => (
-            <Button bar key={branch.id} onClick={() => open(branch.id)}>
-              Review {branch.label}
-              {branch.lineage === "unknown" ? " (earlier lineage unknown)" : ""}
-            </Button>
-          ))}
+          <Lines of={unreviewed} onOpen={onOpen} />
+          {left > 0 && <p>and {few(left, "more", "more")}</p>}
         </section>
       )}
-      <Branches
-        said={(n) =>
-          `${n} separate ${n === 1 ? "branch was" : "branches were"} looked at`
-        }
+      <Fold
+        said={capital(
+          few(
+            counts.reviewed,
+            "other line of this plan was looked at",
+            "other lines of this plan were looked at",
+          ),
+        )}
         count={counts.reviewed}
         listed={reviewed}
-        onOpen={open}
+        onOpen={onOpen}
       >
-        The current design was kept. One can look again, and withdraw the
-        review.
-      </Branches>
-      <Branches
-        said={(n) =>
-          `${n} earlier ${n === 1 ? "version has" : "versions have"} unknown lineage`
-        }
+        The plan of today was kept. One can look again, and withdraw that.
+      </Fold>
+      <Fold
+        said={`Of ${few(counts.unknown, "earlier version", "earlier versions")} it is not known what came before`}
         count={counts.unknown}
-        listed={unknownHistory}
-        onOpen={open}
+        listed={unknown}
+        onOpen={onOpen}
       >
-        These legacy versions may belong to the same edit history. They are not
-        classified as separate branches.
-      </Branches>
+        They may belong to this plan or to another line of it.
+      </Fold>
     </>
   );
 }
 
-/** Versions beside the current plan's own line that ask for nothing. */
-function Branches({
+/** Versions beside the plan of today that ask for nothing. */
+function Fold({
   said,
   count,
   listed,
   onOpen,
   children,
 }: {
-  said: (count: number) => string;
+  said: string;
   count: number;
   /** The newest of them. */
   listed: readonly Branch[];
@@ -108,17 +82,33 @@ function Branches({
 }) {
   if (!count) return null;
   return (
-    <details>
+    <details className="branch-fold">
       <summary>
-        {said(count)}
+        {said}
         {count > listed.length && ` (the newest ${listed.length} are listed)`}
       </summary>
       <p>{children}</p>
-      {listed.map(({ id, label }) => (
-        <Button key={id} onClick={() => onOpen(id)}>
-          {label}
-        </Button>
-      ))}
+      <div>
+        <Lines of={listed} onOpen={onOpen} />
+      </div>
     </details>
   );
 }
+
+const Lines = ({
+  of,
+  onOpen,
+}: {
+  of: readonly Branch[];
+  onOpen: (id: string) => void;
+}) =>
+  of.map(({ id, label }) => (
+    <button
+      type="button"
+      className="text-link"
+      key={id}
+      onClick={() => onOpen(id)}
+    >
+      “{label}”
+    </button>
+  ));

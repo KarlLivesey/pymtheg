@@ -74,13 +74,17 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  const notice = page.getByRole("region", { name: "Branches needing review" });
-  await expect(notice).toContainText("1 separate saved branch needs review");
+  const notice = page.getByRole("region", {
+    name: "Other lines of this plan that wait for a look",
+  });
+  await expect(notice).toContainText(
+    "Another line of this plan waits for a look:",
+  );
   await page.getByRole("button", { name: "Attention", exact: true }).click();
   await expect(notice).toBeVisible();
   await notice
     .getByRole("button", {
-      name: "Review Remote journal decision",
+      name: "“Remote journal decision”",
       exact: true,
     })
     .click();
@@ -103,6 +107,11 @@ try {
   await differs.getByText("decision.md").click();
   await expect(differs).toContainText("− Choose WAL.");
   await expect(differs).toContainText("+ Choose journal.");
+  await expect(differs).toContainText("decision.md different");
+  // The list below is of what needs attention there, and says so.
+  await expect(
+    page.getByRole("heading", { name: /^What was found there [0-9]/ }),
+  ).toBeVisible();
   // The way down to the two answers; neither is chosen before one does.
   await differs
     .getByRole("button", { name: "Decide what to do with it" })
@@ -169,9 +178,9 @@ try {
   );
   // One that was looked at is still offered.
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByText("1 separate branch was looked at").click();
+  await page.getByText("One other line of this plan was looked at").click();
   await page
-    .getByRole("button", { name: "Remote journal decision", exact: true })
+    .getByRole("button", { name: "“Remote journal decision”", exact: true })
     .click();
   const audit = page.getByRole("region", { name: "What to do with it" });
   await expect(audit).toContainText(

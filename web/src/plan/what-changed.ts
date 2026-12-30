@@ -28,7 +28,14 @@ export interface Version extends Compared {
 }
 export type Difference =
   /** Told in one sentence; `now` is what stands there since. */
-  | { says: string; now?: string; of?: string; was?: string }
+  | {
+      says: string;
+      now?: string;
+      of?: string;
+      was?: string;
+      /** What it is connected with, and whether that came or went. */
+      link?: { is: string; came: boolean };
+    }
   /** Too long for one: the lines that differ. */
   | { of: string; was: string; now: string };
 
@@ -272,13 +279,17 @@ function connections(
   nameOf: (target: string) => string,
 ): Difference[] {
   const says =
-    (end: string) =>
-    ({ kind, target }: PlanItem["links"][number]) => ({
-      says: `It ${verbOf(kind)} “${nameOf(target)}” ${end}.`,
-    });
+    (came: boolean) =>
+    ({ kind, target }: PlanItem["links"][number]) => {
+      const is = `It ${verbOf(kind)} “${nameOf(target)}”`;
+      return {
+        says: `${is} ${came ? "now" : "no more"}.`,
+        link: { is, came },
+      };
+    };
   return [
-    ...old.links.filter((link) => !isIn(item, link)).map(says("no more")),
-    ...item.links.filter((link) => !isIn(old, link)).map(says("now")),
+    ...old.links.filter((link) => !isIn(item, link)).map(says(false)),
+    ...item.links.filter((link) => !isIn(old, link)).map(says(true)),
   ];
 }
 

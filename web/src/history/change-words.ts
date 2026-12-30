@@ -191,7 +191,7 @@ export function besideSaid(
 }
 function inBoth(one: Difference): Said {
   if (!("says" in one)) return { says: `${one.of} has other words there.` };
-  const { of, was, now, says } = one;
+  const { of, was, now, link } = one;
   if (of !== undefined)
     return {
       says: !now
@@ -200,13 +200,12 @@ function inBoth(one: Difference): Said {
       ...(now ? { now } : {}),
     };
   // What it is connected with is there in one of the two.
-  const [, it, end] = /^(.*) (now|no more)\.$/.exec(says) ?? [];
   return {
-    says: !it
+    says: !link
       ? "What is known of it is different there."
-      : end === "now"
-        ? `${it} there, and not here.`
-        : `${it} here, and not there.`,
+      : link.came
+        ? `${link.is} there, and not here.`
+        : `${link.is} here, and not there.`,
   };
 }
 

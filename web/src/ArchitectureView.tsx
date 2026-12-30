@@ -281,8 +281,6 @@ export function ArchitectureView({
   if (ofVersion && ofVersion.id !== indexId) setOfVersion(undefined);
   const conflictCount = summary?.conflictCount ?? 0;
   const selectedRevision = revisions.find((r) => r.id === index?.id);
-  const otherBranches = revisionSummary.branches.unreviewed;
-  const unknownHistory = revisionSummary.branches.unknown;
   const displayedBranch =
     revisionSummary.displayedBranch?.lineage === "recorded"
       ? revisionSummary.displayedBranch
@@ -1489,15 +1487,18 @@ export function ArchitectureView({
               revision; Plan versions has its own and starts under the tabs. */}
           {view !== "versions" && view !== "questions" && (
             <BranchReview
-              onShow={() => {
-                if (view !== "documents") setView("records");
-              }}
-              revisionSummary={revisionSummary}
-              otherBranches={otherBranches}
-              unknownHistory={unknownHistory}
-              displayedBranch={displayedBranch}
-              load={load}
-              setError={setError}
+              branches={revisionSummary.branches}
+              isOnBranch={!!displayedBranch}
+              onOpen={(id) =>
+                void load(id)
+                  .then(() => {
+                    if (view !== "documents") setView("records");
+                  })
+                  .catch((e: unknown) => {
+                    if (!(e instanceof Error && e.name === "AbortError"))
+                      setError(String(e));
+                  })
+              }
             />
           )}
           {view === "records" && displayedBranch && (
@@ -1535,6 +1536,7 @@ export function ArchitectureView({
                 view === "records" && {
                   revision: index.id,
                   past: !atHead,
+                  isOther: !!displayedBranch,
                   filters,
                   onFilter: (change) =>
                     setFilters((old) => ({ ...old, ...change })),

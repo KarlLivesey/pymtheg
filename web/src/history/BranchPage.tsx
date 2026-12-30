@@ -138,6 +138,7 @@ function Different({
           <DocumentChanges
             of={documents}
             gone="is only in the plan of today."
+            saidOf={({ isNew }) => (isNew ? "only there" : "different")}
           />
         </section>
       )}

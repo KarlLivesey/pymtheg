@@ -49,10 +49,13 @@ const shown = 3;
 export function DocumentChanges({
   of: { count, first, removed },
   gone,
+  saidOf = ({ startLine }) => `from line ${startLine}`,
 }: {
   of: PlanCompared["documents"];
   /** What is said of a document that is not there any more. */
   gone: string;
+  /** And beside the path of one that is. */
+  saidOf?: (change: Change) => string;
 }) {
   const all = count + removed.count,
     lines = [
@@ -60,6 +63,7 @@ export function DocumentChanges({
         <DocumentChange
           key={change.path}
           change={change}
+          said={saidOf(change)}
           isAlone={count === 1}
         />
       )),
@@ -91,10 +95,12 @@ export function DocumentChanges({
 
 /** Its lines are worked out once they are looked at. */
 function DocumentChange({
-  change: { path, startLine, before, after, truncated },
+  change: { path, before, after, truncated },
+  said,
   isAlone,
 }: {
   change: Change;
+  said: string;
   isAlone: boolean;
 }) {
   const [isOpen, setOpen] = useState(isAlone);
@@ -104,8 +110,7 @@ function DocumentChange({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>
-        <span className="document-path">{path}</span>{" "}
-        <small>from line {startLine}</small>
+        <span className="document-path">{path}</span> <small>{said}</small>
       </summary>
       {isOpen && (
         <>
