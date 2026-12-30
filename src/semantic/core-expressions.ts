@@ -11,6 +11,7 @@ import {
   containsResource,
   elementsOutside,
   expect,
+  goesInto,
   differenceKey,
   withFloors,
   floorKey,
@@ -31,6 +32,7 @@ import {
   literalType,
   memberType,
   primitive,
+  rangedName,
   resourceCollection,
   resourceResult,
   substitute,
@@ -45,15 +47,14 @@ import { holdsInterface, interfaceMember } from "./core-interfaces.js";
 import { mapCall, methodReceiver } from "./core-maps.js";
 import { setCall } from "./core-sets.js";
 import { stringCall } from "./core-strings.js";
+/** The range that somebody has asked a value of `t` to stay in, if any. */
+const rangeOf = (t: Type) =>
+  t.kind === "primitive" && !t.range?.isSeen ? t.range : undefined;
 /** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
  * to the interface's member m, whose contract holds for every
  * implementation; a receiver of an implementing type calls `Type.m`
  * directly. Undefined when the name is not a method call; null when the
  * receiver has no such operation (reported). */
-/** The range of a ranged Int or Nat alias's value, if `t` is one. */
-/** The range that somebody has asked it to stay in. */
-const rangeOf = (t: Type) =>
-  t.kind === "primitive" && !t.range?.isSeen ? t.range : undefined;
 function methodTarget(
   ctx: CheckContext,
   name: string,
@@ -353,13 +354,23 @@ export function passOn(
   expected: Type,
   span: Span,
   related: Span[],
-  errorsOnly = false,
+  /** Whether it is known to be an error; `false` where it was until it was
+   * given another value. */
+  errorsOnly?: boolean,
 ): void {
   if (actual.kind !== "result" || expected.kind !== "result") {
     expect(ctx, actual, expected, span, related);
     return;
   }
-  if (!errorsOnly) expect(ctx, actual.ok, expected.ok, span, related);
+  if (errorsOnly === false && !goesInto(ctx, actual.ok, expected.ok))
+    add(
+      ctx,
+      "T002",
+      `Expected ${rangedName(expected.ok)}, got ${rangedName(actual.ok)}; it was given another value since it was known to be an error, so its Ok counts again: return the error where it is made`,
+      span,
+      related,
+    );
+  else if (!errorsOnly) expect(ctx, actual.ok, expected.ok, span, related);
   const into = variants(ctx.ir, expected.error);
   for (const [tag, payload] of variants(ctx.ir, actual.error)) {
     if (!into.has(tag))

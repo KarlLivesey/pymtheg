@@ -1125,6 +1125,34 @@ flow small(n: Small) -> Unit { call atMost(n, 7); } flow box(b: Box<Small>) -> U
       "let x = if c { ONE } else { OTHER }; let y: Box<All> = x;",
     ),
   ];
+  // What is said to do about it is what helps.
+  for (const change of ["if c { r = Bad; }", "r = Bad;"])
+    assert.match(
+      check(
+        `${types}flow main(r0: Result<Nat, E>, c: Bool) -> Result<Small, E> { let mut r = r0; match r { Ok(n) => { return Ok(3); } Bad => { ${change} propagate r; } } }`,
+      )
+        .report.diagnostics.map(({ code, message }) => `${code} ${message}`)
+        .join(),
+      /^T002 Expected Small, got Nat; .*return the error where it is made$/,
+    );
+  const advice = (body) =>
+    check(
+      `${types}flow main(a: Box<Low>, b: Box<High>, w: Box<Nat>, c: Bool) -> Unit { ${body} }`,
+    ).report.diagnostics.map(({ message }) => message.split("; ")[1]);
+  assert.deepEqual(
+    [
+      advice("let x = if c { a } else { b }; let y: Box<All> = x;"),
+      advice("let x: Box<All> = if c { a } else { b }; let y: Box<All> = x;"),
+      advice("let x = if c { a } else { w }; let y: Box<All> = x;"),
+      advice("let mut x = if c { a } else { b }; x = w; let y: Box<All> = x;"),
+    ],
+    [
+      ["give x its type where it gets its name: let x: Box<All> = ...;"],
+      [],
+      ["convert what it holds with a typed let and build it anew"],
+      ["convert what it holds with a typed let and build it anew"],
+    ],
+  );
   const says = (source) => {
     const { diagnostics, results } = check(types + source).report,
       errors = diagnostics.filter(({ code }) => /^[TNPOE]/.test(code)),

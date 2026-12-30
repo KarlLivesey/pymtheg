@@ -112,6 +112,8 @@ export function statements(
           t = declared;
         }
         bind(ctx, env, s.name, t, s.span, s.nameSpan);
+        // One that can change may be given another value, outside that range.
+        if (!declared && !s.mutable) ctx.seenBefore.set(nodeKey(s.span), t);
         if (s.mutable)
           env.set(s.name, {
             type: declared ?? widened(t),
@@ -148,6 +150,7 @@ export function statements(
             type: local.type,
             span: local.span,
             mutable: true,
+            ...(local.errorsOnly !== undefined && { errorsOnly: false }),
           });
         }
         // Read before it changes (`n = n - 1` under `n > 0`), then no more.
@@ -485,7 +488,7 @@ export function statements(
           expected,
           s.expr.span,
           [owner.result.span],
-          s.expr.kind === "name" && env.get(s.expr.name)?.errorsOnly,
+          s.expr.kind === "name" ? env.get(s.expr.name)?.errorsOnly : undefined,
         );
         if (s.expr.kind === "name") pending.delete(s.expr.name);
         terminated = true;

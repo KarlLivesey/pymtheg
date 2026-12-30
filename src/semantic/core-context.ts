@@ -25,8 +25,8 @@ import {
   type Type,
 } from "./core-types.js";
 /**
- * A local's type; `errorsOnly` marks a Result known not to be Ok here and
- * `mutable` a `let mut` local that assignment may replace.
+ * A local's type; `errorsOnly` marks a Result known not to be Ok here, or, if
+ * false, one that was until it was given another value; and `mutable` a `let mut` local that assignment may replace.
  */
 export type Env = Map<
   string,
@@ -60,8 +60,9 @@ export interface CheckContext {
   /** Locals assigned in the current floor region: their floors lapse in
    * the enclosing regions too (`lapseFloors`). */
   lapsed: Set<string>;
-  /** Each integer literal's value by its span (`-1` too), so a literal
-   * can be stored in a ranged type it fits. */
+  /** By the place of a `let` without a type, what its value was seen to be
+   * where that ended with the name (`widened`), to say how to keep it. */
+  seenBefore: Map<string, Type>;
   /** How many `branch` blocks enclose the statement being checked: channel
    * statements belong inside one. */
   branchDepth: number;
@@ -560,15 +561,29 @@ export function expect(
           to: String(r.max),
         },
       );
-  } else if (elementsOutside(a, b))
+  } else if (elementsOutside(a, b)) {
+    const name = ctx.ir.info.get(nodeKey(span))?.local,
+      before = name && ctx.seenBefore.get(nodeKey(name.span));
     add(
       ctx,
       "T002",
-      `Expected ${rangedName(b)}, got ${rangedName(a)}; convert each element with a typed let`,
+      `Expected ${rangedName(b)}, got ${rangedName(a)}; ` +
+        (before && !elementsOutside(before, b)
+          ? `give ${name.name} its type where it gets its name: let ${name.name}: ${rangedName(b)} = ...;`
+          : b.kind === "channel"
+            ? "a channel is handed over only with the same range, since either side may send"
+            : b.kind === "nominal" || b.kind === "result"
+              ? "convert what it holds with a typed let and build it anew"
+              : "convert each element with a typed let"),
       span,
       related,
     );
+  }
 }
+/** Whether a value of `a` may stand where one of `b` is asked for. */
+export const goesInto = (ctx: CheckContext, a: Type, b: Type): boolean =>
+  implementsInterface(ctx.ir, a, b) ||
+  (compatible(a, b) && !elementsOutside(a, b));
 /** Whether a container's elements (list, set, map, channel, result or
  * generic arguments) fall outside the ranged elements `b` expects. */
 export function elementsOutside(a: Type, b: Type): boolean {
