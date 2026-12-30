@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { expect as baseExpect } from "@playwright/test";
 import { openCodeGraph } from "./browser-code-graph.ts";
+import { switchedRoute } from "./browser-intercept.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   {
     app,
@@ -24,7 +25,20 @@ const expect = baseExpect.configure({ timeout: 0 }),
     more,
     withoutClipboard,
   } = await openCodeGraph();
+const firstSave = {};
+firstSave.asked = new Promise((resolve) => (firstSave.heard = resolve));
+firstSave.answered = new Promise((resolve) => (firstSave.answer = resolve));
 try {
+  const saves = await switchedRoute(
+    page,
+    "**/api/preferences",
+    async (route) => {
+      saves.off();
+      firstSave.heard();
+      await firstSave.answered;
+      await route.fallback();
+    },
+  );
   // The browser's own Back goes through the levels.
   const back = { click: () => page.goBack(), press: () => page.goBack() };
   // Choosing one never moves a row: a second click hits the same one.
@@ -75,6 +89,18 @@ try {
   await address.fill("nonsense");
   await settings.getByRole("button", { name: "VS Code" }).click();
   await expect(tryIt).toHaveAttribute("href", /^vscode:.*\/busy\.ts:1$/);
+  const status = settings.getByRole("status");
+  await expect(status).toContainText("Kept");
+  // Another one, and back before that is kept: the last one stays.
+  saves.on();
+  await settings.getByRole("button", { name: "Nova" }).click();
+  await firstSave.asked;
+  await settings.getByRole("button", { name: "VS Code" }).click();
+  await expect(status).toHaveText("");
+  firstSave.answer();
+  await expect(status).toContainText("Kept");
+  const started = await (await fetch(new URL("/", app.url))).text();
+  assert.match(started, /data-editor="vscode:/);
   await address.fill("javascript:{file}");
   await expect(tryIt).toHaveCount(0);
   await address.press("Enter");

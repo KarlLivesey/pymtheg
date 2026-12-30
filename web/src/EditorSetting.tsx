@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Which address opens a file in one's own editor.
-import { Fragment, useId, useState, type MouseEvent } from "react";
+import { Fragment, useId, useRef, useState, type MouseEvent } from "react";
 import {
   editorTrouble,
   longestEditorAddress,
 } from "../../src/shared/editor-address";
 import { basename } from "./app-helpers";
-import { editorLink, keepEditorAddress, useEditorAddress } from "./own-editor";
+import {
+  editorLink,
+  keepEditorAddress,
+  lastEditorAddress,
+  useEditorAddress,
+} from "./own-editor";
 import { isComposing } from "./search-keys";
 
 /** Addresses that need not be looked up, each as that editor's own help has
@@ -39,19 +44,26 @@ export function EditorSetting({
   const [text, setText] = useState(kept),
     [said, setSaid] = useState<{ words: string; isTrouble: boolean }>();
   const address = text.trim();
+  /** Only what came of the last thing one did here is said. */
+  const turn = useRef(0);
   const keep = async (address: string) => {
-    if (address === kept) return setSaid(undefined);
+    if (address === lastEditorAddress()) return setSaid(undefined);
+    const mine = ++turn.current;
+    const say = (next: typeof said) => {
+      if (turn.current === mine) setSaid(next);
+    };
     const trouble = address && editorTrouble(address);
     if (trouble) return setSaid({ words: trouble, isTrouble: true });
+    setSaid(undefined);
     try {
       await keepEditorAddress(address);
-      setSaid({
+      say({
         words: address ? "Kept, for every project." : "None is set any more.",
         isTrouble: false,
       });
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
-      setSaid({ words: `Not kept: ${why}`, isTrouble: true });
+      say({ words: `Not kept: ${why}`, isTrouble: true });
     }
   };
   return (
@@ -70,6 +82,7 @@ export function EditorSetting({
         value={text}
         onChange={(event) => {
           setText(event.target.value);
+          turn.current++;
           setSaid(undefined);
         }}
         onBlur={() => void keep(address)}
