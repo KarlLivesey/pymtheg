@@ -4,7 +4,7 @@
 // who uses it. The words begin where the line ends and never make the text
 // wider; where there is no room for them the mark stands alone, and on a phone
 // they have a line of their own above it.
-import { placeOfName, type Named } from "./file-names";
+import type { NameInFile } from "../../../src/shared/code-file";
 import {
   StateEffect,
   StateField,
@@ -44,6 +44,7 @@ export interface Shown {
   /** Draws a mark. */
   slate: (name: string) => Node | null;
 }
+type Named = Pick<NameInFile, "name" | "line" | "named">;
 /** The line one has come to, or what is declared there. */
 export type Here = { line: number } | Named;
 export interface Lines {
@@ -108,18 +109,16 @@ class Beside extends WidgetType {
   }
 }
 
-/** The line, near where a declaration begins, that has its name, and where. */
-function whereNamed(
+/** Marks the name of a declaration where it stands. */
+function markName(
   doc: Text,
-  one: Named,
-): { line: number; from: number } | null {
-  const last = Math.min(one.endLine, one.line + 8, doc.lines);
-  for (let line = one.line; line <= last; line++) {
-    const { text, from } = doc.line(line),
-      at = placeOfName(one, line, text);
-    if (at !== null) return { line, from: from + at };
-  }
-  return null;
+  { name, named }: Named,
+  how: Decoration,
+): Range<Decoration>[] {
+  if (!named || named.line > doc.lines) return [];
+  const { from, to } = doc.line(named.line),
+    at = from + named.column;
+  return at + name.length <= to ? [how.range(at, at + name.length)] : [];
 }
 
 const strong = Decoration.mark({ class: "text-name" });
@@ -127,19 +126,10 @@ function decorated(
   { doc }: EditorState,
   { marks, names, isAbove, slate }: Shown,
 ): DecorationSet {
-  const all: Range<Decoration>[] = [],
-    heads = new Map<number, number>();
-  for (const one of names) {
-    const at = one.line <= doc.lines && whereNamed(doc, one);
-    if (!at) continue;
-    if (at.line !== one.line && !heads.has(one.line))
-      heads.set(one.line, at.line);
-    all.push(strong.range(at.from, at.from + one.name.length));
-  }
+  const all = names.flatMap((one) => markName(doc, one, strong));
   for (const mark of marks) {
-    const line = heads.get(mark.line) ?? mark.line;
-    if (line > doc.lines) continue;
-    const { from, to } = doc.line(line),
+    if (mark.line > doc.lines) continue;
+    const { from, to } = doc.line(mark.line),
       widget = new Beside(mark, isAbove, slate);
     all.push(
       isAbove
@@ -170,15 +160,10 @@ const lineOf = (state: EditorState, line: number, name: string) =>
     : [];
 
 const here = Decoration.mark({ class: "text-here" });
-function hereOf(state: EditorState, at: Here): Range<Decoration>[] {
-  const named = "name" in at ? whereNamed(state.doc, at) : null;
-  return [
-    ...lineOf(state, named?.line ?? at.line, "text-at"),
-    ...(named && "name" in at
-      ? [here.range(named.from, named.from + at.name.length)]
-      : []),
-  ];
-}
+const hereOf = (state: EditorState, at: Here): Range<Decoration>[] => [
+  ...lineOf(state, ("name" in at && at.named?.line) || at.line, "text-at"),
+  ...("name" in at ? markName(state.doc, at, here) : []),
+];
 
 /** The words end at the edge of the window, or are left out. */
 const least = 120;

@@ -33,6 +33,8 @@ export interface NameInFile {
   /** Where in these lines it begins and ends, from 0. */
   column: number;
   endColumn: number;
+  /** Where its name stands, where it does. */
+  named?: { line: number; column: number };
   /** The innermost declaration around it. */
   holder: string | null;
   /** A parameter or a local value: its line is the line of its holder. */

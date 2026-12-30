@@ -7,6 +7,7 @@ import { checkedPath } from "../graph/store-folders.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { isTestPath } from "../graph/test-paths.js";
+import { placeOfName } from "./name-place.js";
 import {
   byPlace,
   fileSource,
@@ -57,7 +58,8 @@ export function namesOfFile(
   cache?: SourceCache,
 ): CodeOfFile {
   const path = checkedPath(asked);
-  const starts = sourceLines(fileSource(store, path, cache));
+  const source = fileSource(store, path, cache),
+    starts = sourceLines(source);
   const users = graphStore.usersOfNames(store, path);
   const around: { id: string; end: number }[] = [];
   const names = graphStore
@@ -71,6 +73,9 @@ export function namesOfFile(
       const line = lineOf(starts, start),
         // Without the line break it may end with.
         endLine = lineOf(starts, Math.max(start, end - 1));
+      const isInner = kind === "parameter" || (scoped && innerKinds.has(kind)),
+        place = isInner ? null : placeOfName(source.text, { start, end, name }),
+        nameLine = place === null ? 0 : lineOf(starts, place);
       return {
         id,
         name,
@@ -80,9 +85,12 @@ export function namesOfFile(
         column: start - starts[line - 1]!,
         endColumn: end - starts[endLine - 1]!,
         holder,
-        ...(kind === "parameter" || (scoped && innerKinds.has(kind))
-          ? { isInner: true as const }
-          : {}),
+        ...(place === null
+          ? {}
+          : {
+              named: { line: nameLine, column: place - starts[nameLine - 1]! },
+            }),
+        ...(isInner ? { isInner: true as const } : {}),
         ...(outside.files || outside.tests ? { users: outside } : {}),
         ...(isHere ? { isUsedHere: true as const } : {}),
       };

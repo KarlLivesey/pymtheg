@@ -245,6 +245,7 @@ try {
     [() => page.keyboard.press("Escape"), null],
     [() => page.keyboard.press("ArrowDown"), null],
     [() => pressOn("first"), "first"],
+    [() => pressOn("second = 2"), "second"],
   ]) {
     let letAgain;
     const heldAgain = new Promise((resolve) => (letAgain = resolve));
@@ -260,9 +261,15 @@ try {
     await does();
     letAgain();
     await expect(both).toContainText("first: used in takes.ts");
-    if (opens) await expect(called).toHaveText(opens);
-    else await expect(side).toHaveCount(0);
+    if (opens) {
+      await expect(called).toHaveText(opens);
+      // That is where one is now: Enter is of it, and no longer of the line.
+      await page.keyboard.press("Enter");
+      await expect(called).toHaveText(opens);
+    } else await expect(side).toHaveCount(0);
   }
+  await pressOn("first");
+  await expect(called).toHaveText("first");
   await page.unroute(names);
   await page.keyboard.press("ArrowDown");
   await expect(called).toHaveText("second");
@@ -277,7 +284,7 @@ try {
   );
   await expect(graph).not.toContainText("The file has changed");
   // The letters of one name are not those of another.
-  const box = line("class Box");
+  const box = line("class Box {");
   await pressOn("#open", box);
   await expect(called).toHaveText("#open");
   await pressOn("open()", box, 1);

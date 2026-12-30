@@ -158,11 +158,12 @@ export function FilePage({
     if (name) choose(name.id);
   };
   // A press before it is known what is declared there holds until it is, or
-  // until something else is done: then it is not where one is any more.
-  const held = at && "held" in at ? at.held : undefined,
-    isHeld = !!held && held.beside === selected;
+  // until something else is chosen, by the press itself as well: from then on
+  // that is where one is.
+  const held = at && "held" in at ? at.held : undefined;
+  if (held && held.beside !== selected) setAt(null);
   const meant =
-    isHeld && held.hash === names?.hash
+    held && held.beside === selected && held.hash === names?.hash
       ? nameAt(all, held.spot)?.id
       : undefined;
   const openMeant = useEffectEvent((id: string) => {
@@ -371,7 +372,7 @@ export function FilePage({
             text={file.text}
             shown={shown}
             chosen={chosen ? { from: chosen.line, to: chosen.endLine } : null}
-            at={held && !isHeld ? null : at}
+            at={at}
             fault={file.fault?.line ?? null}
             said={said}
             start={line ?? lineOf ?? file.fault?.line ?? null}

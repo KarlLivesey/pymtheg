@@ -23,6 +23,7 @@ import {
   readCodeGraph,
 } from "../dist/studio/code-graph-jobs.js";
 import { commandFor, whyNotKnown } from "../dist/shared/not-known-words.js";
+import { placeOfName } from "../dist/studio/name-place.js";
 import { DatabaseSync } from "node:sqlite";
 import { storagePath } from "../dist/storage/local.js";
 import { mergeRun } from "../dist/studio/state.js";
@@ -1503,6 +1504,26 @@ test("the code graph shows a folder's children with their links counted, a file'
       ["go.mod", "module example.com/small\n\ngo 1.22\n"],
       ["a.go", "package small\n\nfunc A() int { return 4 }\n"],
       ["b.go", "package small\n\nfunc B() int { return A() }\n"],
+      [
+        "d.go",
+        "package small\n\ntype T struct{}\n\nfunc (list *T) list() {}\n",
+      ],
+      [
+        "cases.ts",
+        `class Box {
+  @tag("list")
+  list() { return 1; }
+  @part({
+    selector: "wide", // wide
+  })
+  wide() { return 2; }
+  @near near() { return 3; }
+  #open() { return 4; } open() { return this.#open(); }
+  "by-hand"() { return 5; }
+}
+export const first = "second", second = 2;
+`,
+      ],
       ["c.go", "package small\r\n\r\nfunc C() int {\r\n\treturn 1\n}\r\n"],
     ])
       await writeFile(join(fresh, path), text);
@@ -1516,6 +1537,48 @@ test("the code graph shows a folder's children with their links counted, a file'
       [[3, 0, 5, 1]],
     );
     assert.equal((await get("file-text?path=c.go")).now, "same");
+    // A name stands where it is declared, and not where the same word is in
+    // what decorates it, in a text, a comment or another declaration.
+    const placesIn = async (path) =>
+      Object.fromEntries(
+        (await get("file-names?path=" + path)).names.map(({ name, named }) => [
+          name,
+          named && [named.line, named.column],
+        ]),
+      );
+    assert.deepEqual(await placesIn("cases.ts"), {
+      Box: [1, 6],
+      list: [3, 2],
+      wide: [7, 2],
+      near: [8, 8],
+      "#open": [9, 2],
+      open: [9, 24],
+      // The index calls it with its quotes.
+      '"by-hand"': [10, 2],
+      first: [12, 13],
+      second: [12, 31],
+    });
+    assert.deepEqual((await placesIn("d.go")).list, [5, 15]);
+    for (const [text, name, at] of [
+      // A lifetime opens no text, and a letter in quotes is one.
+      ["impl<'a> Show<'a> for Held<'a> {}", "Held", 22],
+      ["unsafe impl<'a, T: 'static> Held<'a, T> {}", "Held", 28],
+      ["#[sep = '('] fn split() {}", "split", 16],
+      [
+        '#[doc = "it\'s split"]\n// split\npub(crate) fn split() {}',
+        "split",
+        45,
+      ],
+      ["@say('split it (') split() {}", "split", 19],
+      ["[split]() {}", "split", 1],
+      ["other() {}", "split", null],
+      ["other() {}", "", null],
+    ])
+      assert.equal(
+        placeOfName(text, { start: 0, end: text.length, name }),
+        at,
+        text,
+      );
     const { names: inA } = await get("file-names?path=a.go");
     assert.deepEqual(inA.find(({ name }) => name === "A").users, {
       first: "b.go",

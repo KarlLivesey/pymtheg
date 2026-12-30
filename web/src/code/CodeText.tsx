@@ -98,7 +98,6 @@ export default function CodeText({
     onPress(
       {
         line: line.number,
-        text: line.text,
         ...(at === null
           ? {}
           : { column: Math.min(Math.max(at - line.from, 0), line.length) }),
