@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What a folder's page shows, read page by page: "80 more" adds rows to those
 // that are there. How many and in which order is kept for the way back.
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type {
   FolderEntry,
   FolderOrder,
@@ -16,7 +16,8 @@ interface Asked {
 }
 const kept = new Map<string, Asked>();
 
-export function useFolderPages(dir: string, round: string) {
+export function useFolderPages(dir: string, round: string, onRead: () => void) {
+  const told = useEffectEvent(onRead);
   const [asked, setAsked] = useState<Asked>(
     () => kept.get(dir) ?? { pages: 1, order: "size" },
   );
@@ -47,6 +48,7 @@ export function useFolderPages(dir: string, round: string) {
         );
         setError("");
         setRead({ page, entries: inOrder([...entries.values()], page) });
+        told();
       })
       .catch((reason: unknown) => {
         if (!request.signal.aborted)
