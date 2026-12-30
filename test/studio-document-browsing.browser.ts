@@ -505,7 +505,7 @@ try {
       "It cuts oak.",
     ],
     "matter-much.md": [
-      "---\r\n# For the site\r\n\r\ntitle: Tool\r\nabout: |\r\n  Not this. Nor\r\n  this.\r\nby:\r\n  name: Robin\r\nsizes: [\r\n  1,\r\n]\r\n- one\r\n...\r\nIt cuts elm.",
+      "---\r\n# For the site\r\n\r\ntitle: Tool\r\nabout: |\r\n  Not this. Nor\r\n  this.\r\nby:\r\n  name: Robin\r\nsizes: [\r\n  1,\r\n]\r\n- one\r\n...\r\n# Saw\r\n\r\nIt cuts elm.",
       "It cuts elm.",
     ],
     "matter-none.md": [
@@ -595,6 +595,8 @@ try {
   await prose.getByText("and 11 more lines").click();
   await expect(prose.locator("pre")).toContainText("name: Robin");
   await expect(prose).toContainText("It cuts elm.");
+  // Its title is there already: no name of the file in its place.
+  await expect(page.locator(".document-name")).toHaveCount(0);
   await page.screenshot({
     path: browserEvidence("product-audit/document-browsing.png"),
     fullPage: true,
