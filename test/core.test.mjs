@@ -839,6 +839,15 @@ flow small(n: Small) -> Unit { call atMost(n, 7); } flow box(b: Box<Small>) -> U
       "established",
       "flow main(r0: Result<Nat, E>, c: Bool, d: Bool) -> Result<Small, E> { let mut r = r0; let mut other = 0; match r { Ok(n) => { return Ok(3); } Bad => { if c { other = 1; if d { propagate r; } } for i in 2 { other = other + 1; if d { propagate r; } } propagate r; } } }",
     ],
+    ...[
+      ["as it was", "propagate r;"],
+      ["after another value", "r = rest; propagate r;"],
+      ["as an error it carries", "propagate other;"],
+    ].map(([name, body]) => [
+      `an Int in the range of a Nat, ${name}`,
+      "established",
+      `type Signed = Int in 3..7; type Asked = No(Signed); type Told = No(All) | Bad; flow main(r0: Result<Signed, E>, rest: Result<Signed, E>, other: Result<Signed, Asked>) -> Result<All, Told> { let mut r = r0; match r { Ok(n) => { return Ok(n); } Bad => { ${body} } } }`,
+    ]),
     [
       "a T handed on",
       "established",
@@ -1168,7 +1177,7 @@ flow small(n: Small) -> Unit { call atMost(n, 7); } flow box(b: Box<Small>) -> U
       )
         .report.diagnostics.map(({ code, message }) => `${code} ${message}`)
         .join(),
-      /^T002 Expected Small, got Nat; .*return the error where it is made$/,
+      /^T002 Expected Small, got Nat\. .*if that value is always an error, return it where it is made$/,
     );
   const advice = (body) =>
     check(

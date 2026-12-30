@@ -491,17 +491,9 @@ export function expect(
   related: Span[] = [],
   natHint = "If the value can go below zero, change Nat to Int in its declaration. For machine state, keep a finite range, for example `state count: Int in 0..3 = 0;`.",
 ): void {
-  // A range inside the expected one fits, an Int range inside a Nat one too.
-  if (
-    a.kind === "primitive" &&
-    b.kind === "primitive" &&
-    a.range &&
-    b.range &&
-    a.range.min >= b.range.min &&
-    a.range.max <= b.range.max
-  )
-    return;
+  if (goesInto(ctx, a, b)) return;
   if (!compatible(a, b) && !implementsInterface(ctx.ir, a, b)) {
+    const { wanted, got } = twoNames(b, a);
     const subtraction =
       typeKey(a) === "Int" && typeKey(b) === "Nat"
         ? ctx.subtractions.get(span)
@@ -509,7 +501,7 @@ export function expect(
     add(
       ctx,
       "T002",
-      `Expected ${typeKey(b)}, got ${typeKey(a)}` +
+      `Expected ${wanted}, got ${got}` +
         (subtraction === "nat"
           ? `. Subtracting from a Nat gives an Int, because the result may be below zero. ${natHint}`
           : subtraction === "int"
@@ -520,7 +512,7 @@ export function expect(
       "error",
       {
         kind: "wrong-type",
-        ...twoNames(b, a),
+        ...{ wanted, got },
         ...(subtraction && { isSubtraction: true }),
       },
     );
@@ -561,7 +553,7 @@ export function expect(
           to: String(r.max),
         },
       );
-  } else if (elementsOutside(a, b)) {
+  } else {
     const name = ctx.ir.info.get(nodeKey(span))?.local,
       before = name && ctx.seenBefore.get(nodeKey(name.span));
     add(
@@ -580,10 +572,15 @@ export function expect(
     );
   }
 }
-/** Whether a value of `a` may stand where one of `b` is asked for. */
+/** Whether a value of `a` may stand where one of `b` is asked for. A range
+ * inside the expected one fits, an Int range inside a Nat one too. */
 export const goesInto = (ctx: CheckContext, a: Type, b: Type): boolean =>
-  implementsInterface(ctx.ir, a, b) ||
-  (compatible(a, b) && !elementsOutside(a, b));
+  a.kind === "error" ||
+  b.kind === "error" ||
+  (a.kind === "primitive" && b.kind === "primitive" && a.range && b.range
+    ? !elementsOutside(a, b)
+    : (compatible(a, b) || implementsInterface(ctx.ir, a, b)) &&
+      !elementsOutside(a, b));
 /** Whether a container's elements (list, set, map, channel, result or
  * generic arguments) fall outside the ranged elements `b` expects. */
 export function elementsOutside(a: Type, b: Type): boolean {

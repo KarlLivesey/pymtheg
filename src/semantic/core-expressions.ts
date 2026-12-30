@@ -9,7 +9,6 @@ import {
   bind,
   calledOn,
   containsResource,
-  elementsOutside,
   expect,
   goesInto,
   differenceKey,
@@ -373,7 +372,7 @@ export function passOn(
     add(
       ctx,
       "T002",
-      `Expected ${rangedName(expected.ok)}, got ${rangedName(actual.ok)}; it was given another value since it was known to be an error, so its Ok counts again: return the error where it is made`,
+      `Expected ${rangedName(expected.ok)}, got ${rangedName(actual.ok)}. It was known to be an error until it was given another value, and now its Ok has to fit as well; if that value is always an error, return it where it is made`,
       span,
       related,
     );
@@ -392,9 +391,7 @@ export function passOn(
       const target = into.get(tag) ?? null;
       if (
         (payload === null) !== (target === null) ||
-        (payload &&
-          target &&
-          (!compatible(payload, target) || elementsOutside(payload, target)))
+        (payload && target && !goesInto(ctx, payload, target))
       )
         add(
           ctx,
