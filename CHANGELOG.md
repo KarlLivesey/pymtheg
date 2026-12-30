@@ -1,5 +1,34 @@
 # Changes
 
+## 0.9.41
+
+In Studio, the plan's history now says what changed, record by record, and leads to the plan as it was. A file in Code opens as its text, with its links to the plan and to other code beside the lines.
+
+Upgrading from 0.9.40 does not change your planning database, and your code is not indexed again.
+
+### Please note
+
+- "Restore this version" is now "Take the plan back". The old button made the earlier plan current at one press. Before asking you to confirm, Studio now says how many records would be different, as far as it knows. If a record that would disappear is still in use, it says why it cannot go back. If the plan has changed since Studio prepared that preview, it asks you to look again. As before, going back is a new save, so you can take that back too (#2979).
+- History can show only the changes that were kept. After an import from another checkout, for example, it says how far back it knows what changed, or that it does not know (#2979).
+
+### What's new
+
+- History counts the records that changed since you were last here, today, or in the last 7 or 30 days. "All" shows changes as far back as History can follow them. Each record has a line that says what changed and when, and where the change was made if that is known, such as in Studio or by an agent. A save that changed many records has one line you can open (#2979).
+- Choose a record to see what is different, any decision behind it and its earlier changes (#2979).
+- "See it as it was before" opens the plan before the record changed. A band at the top says that this is an earlier plan, and "Back to what changed" returns to History with that record chosen (#2979).
+- A file in Code opens as the text Studio last read. Beside a declaration you see the plan records linked to it and where it is used, where these are known (#2980).
+- Choose a line to read about the declaration it belongs to. The up and down arrows move between declarations, Enter opens one and Escape closes it. Press Ctrl+F or ⌘F to search the text (#2980).
+- Under "Used by", choose a use to go to its line. Under "It uses", choose a name to go to its declaration. Back returns to the declaration or line you came from (#2980).
+- If the file has changed or disappeared since Studio indexed it, the page says so (#2980).
+
+### Fixes
+
+- When you compare two catalogues, you see the comparison you asked for last. A slower earlier answer could replace it. Pressing "Show more changes" twice no longer lists the same changes twice, and a save elsewhere no longer mixes two versions of the plan in one list (#2979).
+
+### No longer there
+
+- A file in Code used to open with a list of its declarations, with who uses them and what they use on either side. For the whole file, choose "Who uses it, and what it uses" under More; "Draw it" still draws it. The text has no "Copy excerpt" button: select the lines you want to copy (#2980).
+
 ## 0.9.40
 
 In Studio, a machine now reads as plain sentences, and you can add to it without opening Text. Editing a step leaves the rest of the file as you wrote it. Code now uses the search at the top.
