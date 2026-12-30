@@ -78,6 +78,8 @@ export interface TakenBack {
   back: number;
   /** Those that would be gone, the first of them by name. */
   gone: { count: number; first: { id: string; title: string }[] };
+  /** How many documents that somebody wrote would be others, or gone. */
+  documents: number;
   /** Those that would be gone and cannot, as the open version plans them or
    * code is linked to them: while there are any it is refused. */
   inUse: { id: string; title: string }[];

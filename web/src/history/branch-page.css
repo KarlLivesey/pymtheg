@@ -1,0 +1,147 @@
+/* SPDX-License-Identifier: MIT */
+/* Another line of the plan: what one reads, and at its end what one decides. */
+.branch-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  max-width: 52rem;
+  padding: var(--space-6) var(--space-4) var(--space-8);
+}
+.branch-page :is(p, h2, h3, ul, details) {
+  margin: 0;
+}
+.branch-page h2 {
+  max-width: 21em;
+  font-size: var(--text-display);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.branch-page h3 {
+  margin-bottom: var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.branch-page ul {
+  padding: 0;
+  list-style: none;
+}
+.branch-page details {
+  padding: 0;
+  border: 0;
+}
+/* A long path goes on below itself, not below its arrow. */
+.branch-page .document-changes summary {
+  padding-left: 1.2em;
+  text-indent: -1.2em;
+}
+.branch-answers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  scroll-margin: 8rem 0 9rem;
+}
+.branch-answers fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.branch-answers legend {
+  padding: 0 0 var(--space-2);
+  color: var(--ink-2);
+  font-weight: 700;
+}
+.branch-answer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-control);
+  border-radius: var(--corner);
+  background: var(--surface);
+  color: var(--ink);
+}
+.branch-answer:hover {
+  border-color: var(--action);
+}
+.branch-answer:has(:checked) {
+  border-color: var(--action);
+  background: var(--selection);
+}
+.branch-answer strong,
+.branch-answer small {
+  display: block;
+}
+.branch-answer small {
+  margin-top: var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--text-body);
+  font-weight: 400;
+}
+.branch-said {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  justify-items: start;
+}
+.branch-said label {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  font-weight: 600;
+}
+.branch-said input {
+  max-width: 26rem;
+}
+.branch-said textarea {
+  min-height: 4rem;
+  resize: vertical;
+}
+.branch-answers > .button {
+  justify-self: start;
+}
+.branch-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+/* Elsewhere: that one waits for a look, in the tone of the band over it. */
+.branch-waits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 2px solid var(--lichen-line);
+  background: var(--lichen-bg);
+  color: var(--ink);
+}
+.branch-waits p {
+  margin: 0;
+}
+.branch-fold {
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+}
+.branch-fold p {
+  margin: var(--space-1) 0;
+  color: var(--ink-2);
+}
+.branch-fold > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+@media (max-width: 700px) {
+  .branch-page {
+    padding: var(--space-4) var(--space-3) var(--space-8);
+  }
+  .branch-page h2 {
+    font-size: var(--text-question);
+  }
+  .branch-answers fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -32,6 +32,7 @@ import {
   type ArchitectureDocument,
 } from "./schema.js";
 import { RequestError } from "../shared/request-error.js";
+import { restoredLabel } from "./branches.js";
 import { restoredDesign } from "./restored-design.js";
 import type { ArchitectureAccess } from "./access.js";
 import * as architectureAccess from "./access.js";
@@ -44,6 +45,7 @@ import {
   readStoreIndexAsync,
   readStoreIndexKeptAsync,
   reviewStoreBranch,
+  storeBranchOf,
   saveStoreCheckpoint,
   saveStorePreparedCheckpoint,
   storeActiveRevisionId,
@@ -309,9 +311,9 @@ export async function restoreArchitectureRevision(
     if (owned.aborted)
       throw new RequestError(409, "Architecture restore cancelled");
     const label = storeRevisionsById(store, [id])[0]?.label ?? "";
-    return saveStoreCheckpoint(
+    const saved = await saveStoreCheckpoint(
       store,
-      `Restored ${id.slice(0, 12)} (${label.slice(0, 120)})`,
+      restoredLabel(id, label),
       source,
       prepared.documents,
       prepared.index,
@@ -324,6 +326,17 @@ export async function restoreArchitectureRevision(
       },
       owned,
     );
+    await noteLook(store, id, saved.id);
+    return saved;
+  });
+}
+/** Who takes the plan of another line has looked at it: it waits no more. */
+async function noteLook(store: ArchitectureStore, line: string, head: string) {
+  const branch = storeBranchOf(store, line);
+  if (branch?.lineage !== "recorded" || branch.reviewed) return;
+  await reviewStoreBranch(store, line, head).catch((error: unknown) => {
+    // The plan is taken all the same where another was saved meanwhile.
+    if (!(error instanceof ArchitectureConflict)) throw error;
   });
 }
 export async function nameArchitectureVersion(

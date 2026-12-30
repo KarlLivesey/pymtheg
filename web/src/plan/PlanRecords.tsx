@@ -59,6 +59,7 @@ export function PlanRecords({
   filters: asked,
   onFilter,
   kindCounts,
+  isOther,
   changes,
   selected,
   wentBack,
@@ -75,6 +76,9 @@ export function PlanRecords({
   revision: string;
   /** An earlier version of the plan is open. */
   past: boolean;
+  /** It is of another line of the plan: what is different in it, and what to do
+   * with it, stands above, so the list has a name. */
+  isOther: boolean;
   filters: PlanFilters;
   onFilter: (change: Partial<PlanFilters>) => void;
   kindCounts: Record<string, number>;
@@ -234,6 +238,14 @@ export function PlanRecords({
         }
       />
       {above}
+      {isOther && (
+        <h3 className="records-there">
+          {view === "all" && !narrowed
+            ? "All records there"
+            : "What was found there"}{" "}
+          {own && head && <small>{head.total.toLocaleString("en")}</small>}
+        </h3>
+      )}
       <PlanList
         // Another filter begins at its top.
         key={JSON.stringify(filters)}

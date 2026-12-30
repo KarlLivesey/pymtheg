@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: MIT
+const restored = (id: string) => `Restored ${id.slice(0, 12)} (`;
+/** What a version is called that took the plan to `id`: by this alone it is
+ * known where it came from. */
+export const restoredLabel = (id: string, label: string) =>
+  `${restored(id)}${label.slice(0, 120)})`;
+export const isRestoredFrom = (label: string, id: string) =>
+  label.startsWith(restored(id));
+
 /** Saved parent links describe lineage; they do not prove two versions are compatible. */
 export function branchReview<
   T extends {

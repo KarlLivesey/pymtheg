@@ -20,6 +20,7 @@ import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as imports from "../dist/architecture/imports.js";
+import { switchedRoute } from "./browser-intercept.ts";
 import { openVersion } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-branches-ui-"));
@@ -52,6 +53,10 @@ try {
           })),
         }),
       },
+      {
+        path: "catalogue.json",
+        text: JSON.stringify({ functions: [], types: { Account: {} } }),
+      },
       ...Array.from({ length: 7 }, (_, i) => ({
         path: `notes/${i}.md`,
         text: `## Note ${i}\nKept.`,
@@ -73,38 +78,81 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
+  const unread = await switchedRoute(
+    page,
+    "**/api/plan-changes/compared?**",
+    (route) => route.fulfill({ status: 500, json: { error: "Not now" } }),
+  );
   await page.goto(app.url + "&view=editor");
-  const notice = page.getByRole("region", { name: "Branches needing review" });
-  await expect(notice).toContainText("1 separate saved branch needs review");
+  const notice = page.getByRole("region", {
+    name: "Other lines of this plan that wait for a look",
+  });
+  await expect(notice).toContainText(
+    "Another line of this plan waits for a look:",
+  );
   await page.getByRole("button", { name: "Attention", exact: true }).click();
+  // Its page is there, wherever it is opened, and stays while one looks at its
+  // documents.
+  const place = (name) => page.getByRole("link", { name, exact: true });
+  await place("Documents").click();
   await expect(notice).toBeVisible();
   await notice
     .getByRole("button", {
-      name: "Review Remote journal decision",
+      name: "“Remote journal decision”",
       exact: true,
     })
     .click();
   const band = page.locator(".past-band");
   await expect(band).toContainText(
-    "“Remote journal decision” is a branch of its own, not the plan of today.",
+    "“Remote journal decision” is another line of this plan.",
   );
   // What is different in it is said where one reviews it.
-  const differs = page.getByRole("region", { name: "Review this branch" });
+  const differs = page.getByRole("region", {
+    name: "Another line of this plan",
+  });
+  await expect(differs).toBeVisible();
+  await place("Documents").click();
+  await expect(differs).toHaveCount(0);
+  await expect(band).toContainText("is another line of this plan.");
+  await place("Plan").click();
   // How much it is first; of many the first few, the others on a press.
   await expect(differs).toContainText(
-    "Seven records are only in this branch and eight documents are new or different in it.",
+    "Eight records are only there and nine documents differ.",
   );
   await expect(differs.getByRole("link", { name: /^Note/ })).toHaveCount(5);
-  await differs.getByText("and two more", { exact: true }).click();
+  await differs.getByText("and three more", { exact: true }).click();
+  // Not all are planned: a type leads to itself.
+  await expect(differs.getByRole("link", { name: "Account" })).toHaveAttribute(
+    "href",
+    `#view=plan&record=type:Account&rev=${other.id}`,
+  );
   await expect(differs.getByRole("link", { name: /^Note/ })).toHaveCount(7);
-  await expect(differs).toContainText("and five more documents");
+  await expect(differs).toContainText("and six more documents");
   await differs.getByText("decision.md").click();
   await expect(differs).toContainText("− Choose WAL.");
   await expect(differs).toContainText("+ Choose journal.");
-  // What going there would change is what its review says, once.
-  await page.getByRole("button", { name: "Take the plan there…" }).click();
-  const question = page.getByRole("dialog", { name: /^Take the plan/ });
-  await expect(question).toContainText("is said in its review");
+  await expect(differs).toContainText("decision.md different");
+  // The list below is of what needs attention there, and says so.
+  await expect(
+    page.getByRole("heading", { name: /^What was found there [0-9]/ }),
+  ).toBeVisible();
+  // The way down to the two answers; neither is chosen before one does.
+  await differs
+    .getByRole("button", { name: "Decide what to do with it" })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "What to do with it" }),
+  ).toBeFocused();
+  const keep = page.getByRole("radio", { name: /^Keep the plan of today/ }),
+    takeIt = page.getByRole("radio", { name: /^Take that plan/ });
+  await expect(keep).not.toBeChecked();
+  await expect(takeIt).not.toBeChecked();
+  await takeIt.check();
+  await page.getByRole("button", { name: "Take that plan…" }).click();
+  const question = page.getByRole("dialog", { name: /^Take (the|that) plan/ });
+  await expect(question).toContainText(
+    "Eight records come, and nine documents become as they are there.",
+  );
   await question.getByRole("button", { name: "Leave it as it is" }).click();
   // Of a version that it did come from all is known: the import lies beside it.
   await openVersion(page, base.id);
@@ -113,25 +161,25 @@ try {
   await expect(question).toContainText("No record will be different.");
   await question.getByRole("button", { name: "Leave it as it is" }).click();
   await openVersion(page, other.id);
-  await page.getByLabel("Branch reviewer").fill("Karl");
-  await page
-    .getByLabel("Branch review notes")
-    .fill("Retain the local WAL requirement");
+  await keep.check();
+  await page.getByLabel("Who looked at it (optional)").fill("Sam");
+  const why = page.getByLabel("Why, for those who come later (optional)");
+  await why.fill("Retain the local WAL requirement");
   const reviewedResponse = page.waitForResponse((r) =>
     r.url().endsWith("/api/architecture/review-branch"),
   );
   await page
     .getByRole("button", {
-      name: "I reviewed this branch; keep the current design",
+      name: "Keep the plan of today",
       exact: true,
     })
     .click();
   const response = await reviewedResponse;
   assert.equal(response.status(), 200, await response.text());
   await expect(notice).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: /^I reviewed this branch/ }),
-  ).toHaveCount(0);
+  await expect(keep).toHaveCount(0);
+  // One goes on where it is said by now how it stands.
+  await expect(page.getByText(/^Sam looked at it/)).toBeFocused();
   await app.close();
   app = await startStudio({ path: join(root, "local") });
   await page.goto(app.url + "&view=editor");
@@ -156,27 +204,25 @@ try {
   );
   // One that was looked at is still offered.
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByText("1 separate branch was looked at").click();
+  await page.getByText("One other line of this plan was looked at").click();
   await page
-    .getByRole("button", { name: "Remote journal decision", exact: true })
+    .getByRole("button", { name: "“Remote journal decision”", exact: true })
     .click();
-  await page
-    .locator("summary")
-    .filter({ hasText: "Review history for this branch" })
-    .click();
-  const audit = page.getByRole("region", { name: "Review this branch" });
-  await expect(audit).toContainText("Karl");
-  await expect(audit).toContainText("Compared with Local WAL decision");
-  await expect(audit).toContainText("Retain the local WAL requirement");
-  await page
-    .getByLabel("Branch review notes")
-    .fill("Reassess provider assumptions");
-  await audit
-    .getByRole("button", { name: "Withdraw this review", exact: true })
-    .click();
-  await expect(notice).toBeVisible();
-  await expect(audit).toContainText("Withdrawn review");
-  await expect(audit).toContainText("Reassess provider assumptions");
+  const audit = page.getByRole("region", { name: "What to do with it" });
+  await expect(audit).toContainText(
+    /Sam looked at it .* and kept the plan of today: “Retain the local WAL requirement”/,
+  );
+  await audit.getByRole("button", { name: "Withdraw that…" }).click();
+  await why.fill("Reassess provider assumptions");
+  await audit.getByRole("button", { name: "Withdraw it", exact: true }).click();
+  // It waits for a look again, and what was said is kept.
+  await expect(keep).not.toBeChecked();
+  await expect(audit).toBeFocused();
+  const lookedBefore = audit.getByText("Who looked at it before");
+  await lookedBefore.click();
+  await expect(audit).toContainText(
+    "Somebody withdrew that: “Reassess provider assumptions”",
+  );
   assert.equal(
     (await queries.architectureOverview(app.service.architecture))
       .activeRevision,
@@ -189,29 +235,23 @@ try {
   );
   await page.reload();
   await openVersion(page, other.id);
-  await page
-    .locator("summary")
-    .filter({ hasText: "Review history for this branch" })
-    .click();
+  await lookedBefore.click();
   await page
     .locator("summary")
     .filter({ hasText: "All withdrawal explanations (2)" })
     .click();
-  await expect(
-    page.getByRole("region", { name: "Review this branch" }),
-  ).toContainText("Independent availability concern");
-  await expect(
-    page.getByRole("region", { name: "Review this branch" }),
-  ).toContainText("Reassess provider assumptions");
+  await expect(audit).toContainText("Independent availability concern");
+  await expect(audit).toContainText("Reassess provider assumptions");
   await page.screenshot({
     path: browserEvidence("product-audit/post-eighth/branch-reviewed.png"),
     fullPage: true,
   });
   // Something is saved elsewhere while one reads the review: taking the plan to
   // the branch is refused, as nobody was shown that it would go.
-  await expect(differs).toContainText("Seven records are only in this branch");
-  const goThere = page.getByRole("button", { name: "Take the plan there…" }),
-    take = question.getByRole("button", { name: "Take the plan there" });
+  await expect(differs).toContainText("Eight records are only there");
+  const goThere = page.getByRole("button", { name: "Take that plan…" }),
+    take = question.getByRole("button", { name: "Take that plan" });
+  await takeIt.check();
   await goThere.click();
   await imports.importArchitecture(
     app.service.architecture,
@@ -224,13 +264,52 @@ try {
   await question.getByRole("button", { name: "Leave it as it is" }).click();
   // The review says it by now, and what one has read can be confirmed.
   await expect(differs).toContainText("elsewhere.md");
-  const looked = page.getByRole("button", { name: /^I reviewed this branch/ });
-  await looked.click();
-  await expect(looked).toHaveCount(0);
+  await keep.check();
+  // Where it cannot be read again, what one read and wrote stays, and nothing
+  // is decided until it is.
+  await why.fill("Half a rea");
+  unread.on();
+  await imports.importArchitecture(
+    app.service.architecture,
+    "Saved elsewhere once more",
+    [{ path: "later.md", text: "## Later\nAnother hour." }],
+    new AbortController().signal,
+  );
+  await expect(differs.getByRole("alert")).toContainText(
+    "could not be read again",
+  );
   await expect(differs).toContainText("elsewhere.md");
+  const keepIt = page.getByRole("button", {
+    name: "Keep the plan of today",
+    exact: true,
+  });
+  await expect(keepIt).toHaveAttribute("aria-disabled", "true");
+  unread.off();
+  await differs.getByRole("button", { name: "Try again" }).click();
+  await expect(differs).toContainText("later.md");
+  await expect(differs.getByRole("alert")).toHaveCount(0);
+  await expect(why).toHaveValue("Half a rea");
+  await page
+    .getByRole("button", { name: "Keep the plan of today", exact: true })
+    .click();
+  await expect(keep).toHaveCount(0);
+  await expect(differs).toContainText("elsewhere.md");
+  // Who takes it has looked at it: it does not wait, and says what was done.
+  await audit.getByRole("button", { name: "Withdraw that…" }).click();
+  await audit.getByRole("button", { name: "Withdraw it", exact: true }).click();
+  await takeIt.check();
   await goThere.click();
   await take.click();
   await expect(band).toHaveCount(0);
+  await expect(page.locator("#plan-history-title")).toBeFocused();
+  await place("Documents").click();
+  await place("Plan").click();
+  await expect(
+    page.getByText("One other line of this plan was looked at"),
+  ).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await openVersion(page, other.id);
+  await expect(audit).toContainText(/^Somebody took that plan/);
   console.log(
     "Branch acknowledgement survives restart and export, keeps the local head, and clears only the reviewed tip.",
   );

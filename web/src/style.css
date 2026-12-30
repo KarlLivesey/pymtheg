@@ -2287,40 +2287,6 @@
 .scaffold-export input[type="file"] {
   max-width: 100%;
 }
-.branch-review.message {
-  display: block;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--corner-panel);
-  color: var(--ink);
-  padding: var(--space-6);
-}
-.branch-review > label {
-  display: grid;
-  gap: var(--space-2);
-  max-width: 42rem;
-  margin: var(--space-4) 0;
-  font-weight: 600;
-}
-.branch-review input,
-.branch-review textarea {
-  box-sizing: border-box;
-  width: 100%;
-}
-.branch-review textarea {
-  min-height: 5rem;
-  resize: vertical;
-}
-.branch-review details {
-  margin-top: var(--space-6);
-  border-top: 1px solid var(--line);
-  padding-top: var(--space-4);
-}
-.branch-review article {
-  border-bottom: 1px solid var(--line);
-  padding-bottom: var(--space-4);
-  max-width: 60rem;
-}
 .diff-removed {
   display: block;
   color: var(--danger);

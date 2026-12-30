@@ -601,7 +601,7 @@ test("human import preview lists source changes without committing the architect
       const { active, ...undone } = await takenBack(before, sharedAt);
       assert.notEqual(active, sharedAt);
       assert.deepEqual(undone, {
-        ...{ changed: 0, back: 0, inUse: [] },
+        ...{ changed: 0, back: 0, documents: 0, inUse: [] },
         gone: { count: 0, first: [] },
       });
     } finally {

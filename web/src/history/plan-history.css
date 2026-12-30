@@ -241,9 +241,13 @@
 .take-back {
   border: 1px solid var(--line);
 }
-.take-back ul {
-  margin: 0;
+/* It can stand within a page that has no room between its parts. */
+.modal.take-back > :is(p, ul) {
+  margin: var(--space-3) 0 0;
+}
+.modal.take-back ul {
   padding-left: var(--space-6);
+  list-style: disc;
 }
 .take-back details {
   margin-top: var(--space-2);
@@ -266,24 +270,4 @@
 .document-changes .changed-lines {
   max-height: 24rem;
   overflow: auto;
-}
-.branch-difference {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-}
-.branch-difference :is(p, h3, ul) {
-  margin: 0;
-}
-.branch-difference h3 {
-  color: var(--ink-2);
-  font-size: var(--text-body);
-}
-.branch-difference ul {
-  padding-left: var(--space-6);
-}
-.branch-difference details {
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
