@@ -261,9 +261,10 @@
   color: var(--ink-2);
 }
 /* What it is called, its ID right after it, then how it stands: at a place of
-   its own, but not at the far edge. */
+   its own, right after the longest line one reads easily. */
 .plan-row-name {
-  flex: 0 1 32rem;
+  flex: 1000 1 32rem;
+  max-width: 56rem;
 }
 .plan-row-name > span {
   font-weight: 500;
@@ -278,7 +279,8 @@
   font-size: var(--text-caption);
 }
 .plan-row-trouble {
-  flex: 1 1 0;
+  /* What the text leaves of a wide window. */
+  flex: 1 1 14rem;
   color: var(--lichen);
 }
 .plan-row-trouble.waits,

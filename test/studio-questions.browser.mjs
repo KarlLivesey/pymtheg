@@ -44,8 +44,20 @@ try {
   const { question: store } = await asked("How do I store the baskets?");
   await page.getByRole("button", { name: "Talk", exact: true }).click();
   const list = page.getByRole("navigation", { name: "Talk" });
-  await list.getByRole("button", { name: /Where does a refund go/ }).click();
-  await expect(page).toHaveURL(new RegExp(`question=${refund}$`));
+  // The first that waits is read beside the list, and nobody went there: the
+  // address says it once something is written to it, and Back leads out.
+  const refundRow = list.getByRole("button", {
+      name: /Where does a refund go/,
+    }),
+    read = page.locator(".question-page h2");
+  await expect(read).toHaveText("Where does a refund go?");
+  await expect(refundRow).toHaveAttribute("aria-current", "true");
+  await expect(page).toHaveURL(/show=questions$/);
+  const steps = await page.evaluate(() => history.length),
+    wide = page.viewportSize();
+  await page.setViewportSize({ ...wide, width: 1000 });
+  await expect(read).toHaveCount(0);
+  await page.setViewportSize(wide);
   const words = page.getByRole("textbox", {
     name: /Something else|Your answer/,
   });
@@ -58,6 +70,8 @@ try {
   await isMe("Robin");
   await expect(words).toBeFocused();
   await words.fill("phone support does it");
+  await expect(page).toHaveURL(new RegExp(`question=${refund}$`));
+  assert.equal(await page.evaluate(() => history.length), steps);
   await card.press("ArrowDown");
   await expect(card).toBeFocused();
   const questionAudit = await new AxeBuilder({ page }).analyze();
@@ -230,6 +244,37 @@ try {
   );
   assert.equal(await notes(), undefined);
   await expect(onlyHere).toHaveCount(0);
+  // The one that was shown first is chosen when an answer to it is sent: who
+  // opens another before it is saved stays there, with what they write.
+  const { question: door } = await asked("Which door is it?", {
+      choices: [{ title: "The left one" }, { title: "The right one" }],
+    }),
+    { question: pane } = await asked("Which pane is it?");
+  await page.goto(app.url + "&view=plan&show=questions");
+  await page.reload();
+  await expect(read).toHaveText("Which door is it?");
+  let save;
+  const held = new Promise((resolve) => (save = resolve));
+  await page.route("**/api/questions/answer", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: /^The left one/ }).click();
+  await expect(page).toHaveURL(new RegExp(`question=${door}$`));
+  await list.getByRole("button", { name: /Which pane is it/ }).click();
+  await words.fill("the small one");
+  save();
+  await expect(list.getByRole("region", { name: "Answered" })).toContainText(
+    "Which door is it?",
+  );
+  await expect(read).toHaveText("Which pane is it?");
+  await expect(page).toHaveURL(new RegExp(`question=${pane}$`));
+  await expect(words).toHaveValue("the small one");
+  await page.unroute("**/api/questions/answer");
+  await words.press("ControlOrMeta+Enter");
+  await expect(said).toHaveText("Decided: the small one");
+  await page.goto(`${app.url}&view=plan&show=questions&question=${store}`);
+  await page.reload();
   // Begun as another answer it stays one. What is asked about it is about the
   // words that stood there, and one note that is gone keeps no other.
   const drafts = [];

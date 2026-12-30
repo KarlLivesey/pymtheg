@@ -788,6 +788,8 @@ export function ArchitectureView({
   const returning = useRef(false);
   // Going along the list with a record open is one step, not one for each.
   const following = useRef(false);
+  /** What is read beside the talk's list became the chosen one: no step. */
+  const isBegun = useRef(false);
   const mine =
     ask?.address.view === "documents" ||
     (ask?.address.view === "plan" && ask.address.show !== "map");
@@ -895,8 +897,9 @@ export function ArchitectureView({
     apply: (address, first) => void showAddress(address, first).catch(failed),
     onShown: (address) => {
       const along = following.current;
-      following.current = false;
-      onShown(address, undefined, along ? "done" : undefined);
+      const how = along ? "done" : isBegun.current ? "same" : undefined;
+      following.current = isBegun.current = false;
+      onShown(address, undefined, how);
     },
   });
   // Each part of this place starts at its top.
@@ -1458,6 +1461,11 @@ export function ArchitectureView({
         <QuestionsView
           selected={question}
           onSelect={setQuestion}
+          onBegun={(one) => {
+            isBegun.current = true;
+            setQuestion(one);
+          }}
+          onLeave={(gone) => setQuestion((now) => (now === gone ? "" : now))}
           round={questions.round}
           onAgain={questions.readAgain}
           onAsk={onAsk}

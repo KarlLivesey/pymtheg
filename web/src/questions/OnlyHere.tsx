@@ -10,6 +10,7 @@ import { withMod } from "../ui/keys";
 import {
   dropAnswerDraft,
   keepAnswerDraft,
+  notesOf,
   useAnswerDraft,
 } from "./answer-drafts";
 import { useStaysInSight } from "./in-sight";
@@ -19,9 +20,6 @@ import { useQuestionSave } from "./useQuestionSave";
 import "./only-here.css";
 
 export type Note = NonNullable<QuestionPage["onlyHere"]>[number];
-
-/** What is written in the notes' own field, kept apart from the answer's. */
-const fieldOf = (question: string) => `only here ${question}`;
 
 export function OnlyHere({
   detail,
@@ -46,7 +44,7 @@ export function OnlyHere({
 }) {
   const { question, onlyHere = [], onlyHereTotal = 0 } = detail;
   const id = useId();
-  const draft = useAnswerDraft(fieldOf(question)),
+  const draft = useAnswerDraft(notesOf(question)),
     words = draft?.words ?? "";
   const [isOpen, setOpen] = useState(false),
     [said, setSaid] = useState("");
@@ -88,7 +86,7 @@ export function OnlyHere({
   const write = () => {
     if (words.trim())
       keep(words.trim(), () => {
-        dropAnswerDraft(fieldOf(question), draft);
+        dropAnswerDraft(notesOf(question), draft);
         setSaid("Kept, only here.");
       });
   };
@@ -191,7 +189,7 @@ export function OnlyHere({
             onFocus={staysInSight}
             onChange={(event) => {
               setSaid("");
-              keepAnswerDraft(fieldOf(question), {
+              keepAnswerDraft(notesOf(question), {
                 as: "remark",
                 seen: detail.turnsTotal,
                 words: event.target.value,
