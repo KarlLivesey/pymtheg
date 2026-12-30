@@ -34,6 +34,7 @@ import {
   schemaCurrent,
 } from "./store-schema.js";
 import { storeHooks, storeSettings } from "./store-hooks.js";
+import { withPlainPaths } from "./store-search.js";
 import type { ContextFile } from "./types.js";
 import { count } from "./work.js";
 
@@ -278,6 +279,7 @@ export function openSqliteGraphStore(
       if (!meta) store.graphRowsWritten += rows;
     },
   );
+  withPlainPaths(db);
   const store: SqliteGraphStore = {
     db,
     projectId: "",

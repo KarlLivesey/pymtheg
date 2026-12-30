@@ -164,14 +164,6 @@
   flex: 0 1 15rem;
   min-width: 120px;
 }
-.tools .code-graph-query {
-  flex-wrap: nowrap;
-}
-.tools .code-graph-search {
-  flex: 0 1 420px;
-  min-width: 0;
-  width: auto;
-}
 .tools select {
   width: 8rem;
   max-width: 100%;
@@ -492,9 +484,6 @@
   /* A line of its own, also while it is still empty. */
   .architecture-mode .tools-filter {
     flex: 1 1 100%;
-  }
-  .tools .code-graph-query .search {
-    min-width: 0;
   }
   .tools .design-search {
     flex: 1 1 140px;

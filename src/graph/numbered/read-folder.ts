@@ -22,6 +22,27 @@ export const problemFilesUnder = (store: NumberedStore, dir: string): number =>
     return Number(count.get(values)!.n);
   });
 
+/** The first of them by path, each with what was said of it. */
+export const problemsUnder = (
+  store: NumberedStore,
+  dir: string,
+  limit: number,
+): { path: string; status: "failed" | "partial"; said: string | null }[] =>
+  read(store, (rows) => {
+    const { values, inside } = folderBounds(dir);
+    const some = statement(
+      store,
+      `SELECT f.path,r.status,json_extract(r.diagnostics,'$[0].message') AS said FROM ${rows.result} r CROSS JOIN file f ON f.id=r.id
+       WHERE ${problemStatus} AND ${inside("f.path")} ORDER BY f.path LIMIT :limit`,
+    );
+    some.setAllowUnknownNamedParameters(true);
+    return some.all({ ...values, limit }).map((row) => ({
+      path: textOf(row.path),
+      status: row.status as "failed" | "partial",
+      said: row.said as string | null,
+    }));
+  });
+
 /** What other files use of the declarations that stand at the top of a file,
  * by declaration and by the file it is used from. */
 export interface UsedDeclaration {

@@ -58,6 +58,13 @@ export interface FolderPage {
   hasPlan: boolean;
 }
 
+/** The files below a folder that could not be read whole, by path. */
+export interface NotRead {
+  total: number;
+  /** The first of them, each with what was said of it. */
+  files: { path: string; isFailed: boolean; said: string | null }[];
+}
+
 /** The records with code in a folder or a file, by name. */
 export interface RecordsAt {
   total: number;

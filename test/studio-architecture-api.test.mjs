@@ -2342,15 +2342,8 @@ test("a planning record shows its requirement links to code and their state afte
     assert.equal(codeAttentionHooks.made, madeBefore);
     assert.equal(codeAttentionHooks.keyed, keyedBefore);
     // Link from Studio: find the declaration in the code graph, link the hit.
-    const all = await ok("code-graph/search?text=total");
-    const declarations = await ok(
-      "code-graph/search?scope=declarations&text=total",
-    );
-    assert.ok(all.some((h) => h.node.type === "file" && h.file === "total.ts"));
-    assert.deepEqual(
-      declarations,
-      all.filter((h) => h.node.type === "symbol"),
-    );
+    const declarations = await ok("code-graph/search?text=total");
+    assert.ok(declarations.every((h) => h.node.type === "symbol"));
     const hit = declarations.find((h) => h.name === "total");
     // A name with its path, as the list shows it, in either spelling.
     for (const typed of ["total.total", "total::total", "total total"])
@@ -2360,6 +2353,29 @@ test("a planning record shows its requirement links to code and their state afte
         )?.id,
         hit.node.id,
       );
+    // Its place, as it is copied or with the end of its path, and its ID name
+    // it as well. Where nothing is declared it is the file, and no file has a
+    // line 0.
+    const [{ at }] = await ok(
+      "code-graph/search?scope=selector&text=" + hit.node.id,
+    );
+    const pasted = async (typed) =>
+      (await ok("search?in=code&q=" + encodeURIComponent(typed))).items.map(
+        ({ id, file, exact }) => [id ?? file, exact],
+      );
+    assert.match(at, /^total\.ts:\d+:\d+$/);
+    for (const typed of [at, at.replace(/:\d+$/, ""), hit.node.id])
+      assert.deepEqual(await pasted(typed), [[hit.node.id, true]], typed);
+    assert.deepEqual(await pasted("total.ts:9999"), [["total.ts", true]]);
+    assert.deepEqual(await pasted("total.ts:0"), []);
+    // After a miss, what is called nearly so.
+    assert.deepEqual(
+      (await ok("search?in=code&q=old.total")).items.map((h) => [
+        h.id,
+        h.similar,
+      ]),
+      [[hit.node.id, true]],
+    );
     // The search over everything: the ID, the declaration and its file.
     const found = async (kind, q) => ok(`search?in=${kind}&q=${q}`);
     assert.equal((await found("records", "r1")).items[0].id, "plan:R1");
@@ -3551,11 +3567,6 @@ test("a planning record shows its requirement links to code and their state afte
       notes.map((hit) => hit.file),
       ["locked.ts"],
     );
-    const inFile = (text, path) =>
-      ok(`code-graph/search?scope=this-file&text=${text}&path=${path}`);
-    assert.deepEqual(await inFile("d", "locked.ts"), filtered);
-    assert.deepEqual(await inFile("example", "locked.ts"), notes);
-    assert.deepEqual(await inFile("d", "locked"), []);
     await changePlanVersion({
       root,
       action: "plan",

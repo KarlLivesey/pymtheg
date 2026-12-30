@@ -42,8 +42,16 @@ export interface FoundCode {
   name: string;
   kind: string;
   file: string;
-  /** What was typed is its name with the path to it. */
+  /** What was typed is its name with the path to it, its place or its ID. */
   exact?: true;
+  /** Nothing is called what was typed: this is called nearly so. */
+  similar?: true;
+  /** A file that could not be read whole. */
+  notRead?: true;
+  /** Found at the place that was typed: these come in the order they have. */
+  byPlace?: true;
+  /** Its place, `path:line`, where a place or an ID was typed. */
+  at?: string;
   /** What its note says, when only that matched. */
   text?: string;
 }

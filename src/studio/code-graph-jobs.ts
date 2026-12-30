@@ -18,6 +18,8 @@ export type CodeGraphRequest =
       /** Go on into a folder that is all there is, to where there is a choice. */
       enter: boolean;
     }
+  /** Which files below a folder could not be read whole. */
+  | { op: "not-read"; under: string }
   /** What a folder's page says of its code. */
   | { op: "folder-page"; under: string; offset: number; order: FolderOrder }
   | { op: "file"; path: string; page: number; anchor: string }

@@ -17,14 +17,6 @@ export interface PathFilter {
   path: string;
 }
 
-export function isLocalSearch(
-  scope: string,
-): scope is "this-file" | "this-folder" | "folder-files" {
-  return (
-    scope === "this-file" || scope === "this-folder" || scope === "folder-files"
-  );
-}
-
 export function noPathMatches(filter: PathFilter, text: string) {
   return `No ${filter.scope} match “${text}” in paths containing “${filter.path}”.`;
 }
@@ -52,22 +44,13 @@ export function SearchLimit({
           >
             Filter {group} by path
           </button>
-        ) : isLocalSearch(scope) ? (
-          `Type more of the ${kind}.`
         ) : (
           `Type more of the ${kind} or path.`
         )}
       </p>
     );
   }
-  if (scope === "files" || scope === "folder-files") return null;
-  if (
-    scope === "names" ||
-    scope === "notes" ||
-    isLocalSearch(scope) ||
-    scope === "all" ||
-    scope === "declarations"
-  ) {
+  if (scope !== "selector" && scope !== "suggestions") {
     const names = hits.filter(
       (hit) => hit.node.type === "symbol" && hit.noteExcerpt === undefined,
     );
@@ -82,12 +65,8 @@ export function SearchLimit({
   if (!hits.at(-1)?.moreMatches) return null;
   return (
     <p role="status" className="muted">
-      Showing the first {hits.length} matches.{" "}
-      {scope === "messages"
-        ? "Type more of the message to narrow the list."
-        : hits[0]?.problem
-          ? "Filter by file path to narrow the list."
-          : "Narrow the selector with a qualified name or path:line:column."}
+      Showing the first {hits.length} matches. Narrow the selector with a
+      qualified name or path:line:column.
     </p>
   );
 }

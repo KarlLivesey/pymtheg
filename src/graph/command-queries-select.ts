@@ -26,9 +26,9 @@ export function selectSymbols(
   }
   const named = graphStore.namedSymbols(store, input, limit + 1, under);
   if (named.length) return named.map(located);
-  const pathed = pathSymbols(store, input, limit);
+  const pathed = pathSymbols(store, input, limit, under);
   if (pathed.length) return pathed.map(located);
-  const methods = receiverMethods(store, input, limit);
+  const methods = receiverMethods(store, input, limit, under);
   if (methods.length) return methods.map(located);
   const placed = placedSymbols(store, input, limit, under);
   if (placed.length) return placed.map(located);
@@ -129,6 +129,7 @@ function pathSymbols(
   store: SqliteGraphStore,
   input: string,
   limit: number,
+  under: string | undefined,
 ): GraphSymbol[] {
   if (!input.includes("::")) return [];
   const wanted = pathSegments(input);
@@ -137,6 +138,7 @@ function pathSymbols(
   return graphStore
     .namedSymbolsWith(store, wanted.at(-1)!, wanted.at(-2)!, 10001)
     .filter((s) => {
+      if (!isUnder(s, under)) return false;
       const have = pathSegments(s.identity);
       return (
         have.length >= wanted.length &&
@@ -158,6 +160,7 @@ function receiverMethods(
   store: SqliteGraphStore,
   input: string,
   limit: number,
+  under: string | undefined,
 ): GraphSymbol[] {
   const match = /^([\p{L}_][\p{L}\p{N}_]*)\.([\p{L}_][\p{L}\p{N}_]*)$/u.exec(
     input,
@@ -167,6 +170,7 @@ function receiverMethods(
   return graphStore
     .namedSymbolsWith(store, name, type, 10001)
     .filter((s) => {
+      if (!isUnder(s, under)) return false;
       const identity = s.identity.replace(/\[[^\]]*\]/g, "");
       return (
         identity === `(${type}).${name}` || identity === `(*${type}).${name}`
@@ -174,6 +178,9 @@ function receiverMethods(
     })
     .slice(0, limit + 1);
 }
+
+const isUnder = ({ file }: GraphSymbol, under = "") =>
+  !under || file === under || file.startsWith(under + "/");
 
 function pathSegments(value: string): string[] {
   let text = value;
@@ -200,17 +207,21 @@ export function nearMatches(
   store: SqliteGraphStore,
   { located }: QueryView,
   input: string,
+  /** Only in this file or folder, and only what has that very name. */
+  under?: string,
 ): (GraphSymbol & Located)[] {
   if (!canSuggestSelector(input)) return [];
   const wanted = pathParts(input);
   const name = wanted.at(-1);
   if (!name) return [];
-  const named = graphStore.namedSymbols(store, name, 1000);
+  const named = graphStore.namedSymbols(store, name, 1000, under);
   const tail = named.filter((s) => endsWith(pathParts(s.identity), wanted));
   const suggested = tail.length
     ? tail
     : named.length
       ? named
-      : graphStore.searchSymbols(store, name, 5);
+      : under
+        ? []
+        : graphStore.searchSymbols(store, name, 5);
   return suggested.slice(0, 5).map(located);
 }

@@ -31,13 +31,14 @@ export function searchRoutes(
 ) {
   const inCode = async (
     text: string,
+    under: string,
     signal: AbortSignal,
   ): Promise<FoundInCode> => {
     const updating = indexing() || (await autoSync()).pending;
     const hits = text
       ? await readCodeGraph(
           jobs,
-          { op: "search", text, scope: "everywhere", path: "" },
+          { op: "search", text, scope: "everywhere", path: under },
           signal,
         )
       : await readCodeGraph(jobs, { op: "status", existsOnly: true }, signal);
@@ -49,14 +50,32 @@ export function searchRoutes(
     );
     const found = Array.isArray(hits) ? (hits as SearchHit[]) : [];
     return {
-      items: found.map(({ node, name, kind, file, noteExcerpt, placed }) => ({
-        ...(node.type === "symbol" ? { id: node.id } : {}),
-        name,
-        kind: kind.replace(/, note mentions it$/, ""),
-        file,
-        ...(placed ? { exact: true as const } : {}),
-        ...(noteExcerpt === undefined ? {} : { text: noteExcerpt }),
-      })),
+      items: found.map(
+        ({
+          node,
+          name,
+          kind,
+          file,
+          noteExcerpt,
+          placed,
+          similar,
+          at,
+          notRead,
+          byPlace,
+        }) => ({
+          ...(node.type === "symbol" ? { id: node.id } : {}),
+          name,
+          kind: kind.replace(/, note mentions it$/, ""),
+          file,
+          ...(placed ? { exact: true as const } : {}),
+          ...(similar ? { similar } : {}),
+          ...(notRead ? { notRead } : {}),
+          ...(byPlace ? { byPlace } : {}),
+          // Without the column, as "Copy location" gives it.
+          ...((byPlace || placed) && at ? { at: at.replace(/:\d+$/, "") } : {}),
+          ...(noteExcerpt === undefined ? {} : { text: noteExcerpt }),
+        }),
+      ),
       more: found.some((hit) => hit.moreMatches),
       index: updating ? "updating" : exists ? "current" : "none",
     };
@@ -94,7 +113,11 @@ export function searchRoutes(
       case "designs":
         return send(await searchDeclarations(sources, query, signal));
       case "code": {
-        const found = await inCode(query.trim(), signal);
+        const found = await inCode(
+          query.trim(),
+          url.searchParams.get("under") ?? "",
+          signal,
+        );
         return signal.aborted || send(found);
       }
     }

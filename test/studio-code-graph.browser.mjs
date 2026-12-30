@@ -20,8 +20,8 @@ const expect = baseExpect.configure({ timeout: 0 }),
     panel,
     inFile,
     search,
-    results,
-    scope,
+    find,
+    found,
     more,
     withoutClipboard,
   } = await openCodeGraph();
@@ -103,20 +103,18 @@ try {
     viewport: { width: 390, height: 844 },
   });
   phone.setDefaultTimeout(0);
-  const drawFound = async (words, path) => {
+  const drawFound = async (words, name) => {
     await phone.goto("about:blank");
     await phone.goto(app.url + "&view=code");
+    await search(words, phone);
     await phone
-      .getByRole("combobox", { name: "Search the code graph" })
-      .fill(words);
-    await phone
-      .getByRole("listbox", { name: "Search results" })
-      .getByRole("option", { name: new RegExp(`${words}.*${path}`, "is") })
+      .getByRole("listbox", { name: "Found" })
+      .getByRole("option", { name })
       .first()
       .click();
     await phone.getByRole("button", { name: "Draw it" }).click();
   };
-  await drawFound("validate", "rules");
+  await drawFound("validate", /^validate.*rules/s);
   await expect(phone.locator(".code-graph-edge")).toHaveCount(3);
   const behind = () =>
     phone.getByRole("button", { name: /^validate, / }).evaluate((node) => {
@@ -140,7 +138,7 @@ try {
     });
   assert.equal(await behind(), 0);
   // A field has no box: the declaration that holds it is drawn.
-  await drawFound("items", "cart");
+  await drawFound("items", /^Cart\.items/);
   await expect(phone.getByRole("button", { name: /^Cart, / })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -179,8 +177,7 @@ try {
   await expect(node("sample.ts")).toHaveAttribute("aria-current", "true");
   // A method called through its interface alone: that nobody calls it for
   // certain is not all that is known.
-  await search.fill("Drawer.find");
-  await page.getByRole("option", { name: /Drawer\.find/ }).click();
+  await find("Drawer.find", /^Drawer\.find/);
   const may = panel.getByRole("region", { name: "Calls that may lead here" });
   await expect(may).toContainText(
     "No call leads here for certain. 2 may: calls of Shelf.find, which this answers.",
@@ -230,8 +227,7 @@ try {
   await expect(may).toBeVisible();
   // Several calls of one function are one row, opened to each; tests are told
   // by their number, and by name once asked for.
-  await search.fill("readValue");
-  await results.getByRole("option", { name: /^readValue/ }).click();
+  await find("readValue", /^readValue/);
   await panel.getByRole("button", { name: "Who uses this" }).click();
   const readers = graph.getByRole("region", { name: "Who uses readValue" });
   await expect(readers).toContainText("3 calls in 2 files.");
@@ -268,8 +264,7 @@ try {
   await expect(may).toBeVisible();
   // Beyond the first page and in tests: all can be reached, and Back and a
   // reload come to the same line of the same list.
-  await search.fill("base");
-  await results.getByRole("option", { name: /^base/ }).click();
+  await find("base", /^base/);
   await panel.getByRole("button", { name: "Who uses this" }).click();
   const busy = graph.getByRole("region", { name: "Who uses base" });
   const inTests = busy.getByRole("button", { name: /^checksBase/ });
@@ -311,58 +306,64 @@ try {
   await expect(may).toBeVisible();
   await back.click();
   await expect(node("sample.ts")).toHaveAttribute("aria-current", "true");
-  // Search with the keyboard, keeping focus in the field while choosing.
-  await search.fill("ComputeTotal");
-  await expect(results).toContainText("ComputeTotal");
-  await search.press("ArrowDown");
-  await expect(results.getByRole("option", { selected: true })).toContainText(
-    "ComputeTotal",
-  );
-  await search.press("Enter");
+  // The search by keys alone. It begins where one is in the code, and one key
+  // goes on from there to everything.
+  const everything = page.getByRole("combobox", { name: "Search everything" }),
+    answer = page.getByRole("search", { name: "Search everything" });
+  await page.keyboard.press("/");
+  await everything.fill("ComputeTotal");
+  await expect(found.first()).toContainText("ComputeTotal");
+  await page.keyboard.press("Enter");
   await expect(graph.locator(".code-graph-source")).toContainText(
     "func ComputeTotal",
   );
   await expect(graph.locator(".file-inside [aria-current]")).toContainText(
     "ComputeTotal",
   );
-  await expect(search).toBeFocused();
-  await expect(search).toHaveValue("");
+  await page.keyboard.press("/");
+  await everything.fill("readValue");
+  await expect(answer).toContainText(
+    "Nothing in service/pricing/total.go matches “readValue”.",
+  );
+  await page.keyboard.press("Enter");
+  await expect(found.first()).toContainText("readValue");
+  await page.keyboard.press("Escape");
+  await expect(answer).toHaveCount(0);
   await back.click();
   await expect(node("service")).toBeVisible();
-  await search.fill("NoSuchDeclarationAnywhere");
-  await expect(page.getByText("Nothing matches")).toBeVisible();
-  await search.press("Escape");
-  await expect(search).toHaveValue("");
-  // A file graph and its stored source are distinct choices. Changing
-  // scope keeps the query and replaces the results, even for the same text.
-  await search.fill("total.go");
-  await expect(results).toContainText("File graph");
-  const selectedResult = results.getByRole("option", { selected: true });
-  await search.press("PageDown");
-  await expect(selectedResult).toContainText("File source");
-  await search.press("PageUp");
-  await expect(selectedResult).toContainText("File graph");
-  await scope.selectOption("files");
-  await expect(results.getByRole("option")).toHaveCount(1);
-  await expect(results).toContainText("File graph");
-  await scope.selectOption("names");
-  await expect(results).toContainText("File source");
-  await scope.selectOption("notes");
-  await search.fill("sums item prices");
-  await expect(results).toContainText(
-    "ComputeTotal sums item prices in cents and adds tax.",
+  // While the next answer is awaited, and after it, nothing found for other
+  // words is offered.
+  await node("service").click();
+  await search("sums item prices");
+  await expect(found.first()).toContainText("ComputeTotal");
+  let letGo;
+  const held = new Promise((resolve) => (letGo = resolve));
+  await page.route("**/api/search?in=code&q=nowhere*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await everything.fill("nowhere at all");
+  await expect(answer).toContainText("Still searching in");
+  await expect(found).toHaveCount(0);
+  letGo();
+  await expect(answer).toContainText("Nothing matches “nowhere at all”.");
+  await expect(answer.getByRole("status")).toHaveText(/^Nothing matches/);
+  await expect(answer.locator('[aria-selected="true"]')).toContainText(
+    "New record",
   );
-  await scope.selectOption("selector");
-  await search.fill("old.ComputeTotal");
-  await graph.getByRole("button", { name: "Show suggestions" }).click();
-  await expect(
-    graph.getByRole("listbox", { name: "Suggested declarations" }),
-  ).toContainText("ComputeTotal");
-  await search.press("Enter");
-  await expect(search).toHaveValue("old.ComputeTotal");
-  await search.fill("service/pricing/total.go:4:6");
-  await expect(results).toContainText("ComputeTotal");
-  await search.press("Enter");
+  await page.unroute("**/api/search?in=code&q=nowhere*");
+  await page.keyboard.press("Escape");
+  // By what a note says, by a name that is nearly so, and by a place.
+  await search("sums item prices");
+  await expect(found.first()).toContainText("ComputeTotal");
+  await everything.fill("old.ComputeTotal");
+  await expect(answer).toContainText(
+    "Nothing is called old.ComputeTotal. This comes close:",
+  );
+  await expect(found.first()).toContainText("ComputeTotal");
+  await everything.fill("service/pricing/total.go:4:6");
+  await expect(found.first()).toContainText("service/pricing/total.go:4");
+  await page.keyboard.press("Enter");
   await expect(graph.locator(".code-graph-source")).toContainText(
     "func ComputeTotal",
   );
@@ -394,17 +395,15 @@ try {
   await expect(copied).toHaveValue(
     pricing.split("\n").slice(3).join("\n").trimEnd(),
   );
-  await search.fill(await location.inputValue());
-  await expect(results).toContainText("ComputeTotal");
-  await search.press("Escape");
+  // What was copied finds it again.
+  for (const pasted of [await location.inputValue(), selector]) {
+    await search(pasted);
+    await expect(found.first()).toContainText("ComputeTotal");
+    await page.keyboard.press("Escape");
+  }
   await back.click();
-  await search.fill(selector);
-  await expect(results.getByRole("option")).toContainText("ComputeTotal");
-  await search.press("Escape");
-  await scope.selectOption("all");
   // A field folded into its type on the canvas still has its own source.
-  await search.fill("items");
-  await results.getByRole("option", { name: /Cart\.items field/ }).click();
+  await find("items", /^Cart\.items/);
   await expect(graph.locator(".code-graph-source")).toContainText(
     "items []int",
   );

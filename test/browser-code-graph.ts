@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: MIT
 // What the journeys of the code graph begin with: a project with code in two
 // languages, read and open in Studio at its first folder.
+import type { Page } from "@playwright/test";
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeGraph } from "../dist/graph/commands.js";
 import { startStudio } from "../dist/studio/server.js";
 import { browserExecutable, browserType } from "./browser-launch.ts";
+
+/** Looks for the words in everything, from wherever one is. */
+async function searchAll(page: Page, words: string) {
+  await page.getByRole("button", { name: "Search everything" }).click();
+  await page.getByRole("combobox", { name: "Search everything" }).fill(words);
+  await page
+    .getByRole("group", { name: "Look in" })
+    .getByRole("button", { name: "All", exact: true })
+    .click();
+}
 
 export async function openCodeGraph() {
   const root = await mkdtemp(join(tmpdir(), "pym-code-graph-ui-"));
@@ -95,6 +106,9 @@ export async function openCodeGraph() {
     const graph = page.locator(".stage"),
       panel = page.locator(".code-graph-panel");
     // What is in a folder is a list; inside a planned record it is drawn.
+    const found = page
+      .getByRole("listbox", { name: "Found" })
+      .getByRole("option");
     const node = (id: string) =>
       graph.locator(`[data-row="${id}"], .code-graph-node[data-node="${id}"]`);
     return {
@@ -111,9 +125,13 @@ export async function openCodeGraph() {
       },
       panel,
       inFile: graph.locator(".file-inside [data-row]"),
-      search: page.getByRole("combobox", { name: "Search the code graph" }),
-      results: page.getByRole("listbox", { name: "Search results" }),
-      scope: page.getByRole("combobox", { name: "Search in", exact: true }),
+      found,
+      search: (words: string, on = page) => searchAll(on, words),
+      /** Opens what a search finds by that name. */
+      find: async (words: string, name: RegExp) => {
+        await searchAll(page, words);
+        await found.filter({ hasText: name }).first().click();
+      },
       more: async (name: string) => {
         await panel.getByRole("button", { name: "More to do with it" }).click();
         await panel.getByRole("menuitem", { name }).press("Enter");

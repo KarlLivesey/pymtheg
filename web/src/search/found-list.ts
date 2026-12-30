@@ -33,6 +33,12 @@ const kindOrder: readonly RowKind[] = [
   "commands",
 ];
 
+/** Of two that fit as well: what declares first, then by kind and length. */
+const inKind = (a: FoundRow, b: FoundRow) =>
+  Number(!!a.part) - Number(!!b.part) ||
+  kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) ||
+  a.name.length - b.name.length;
+
 /** The rows that match, the best first, each thing once. */
 export function inOrder(
   rows: Iterable<FoundRow>,
@@ -43,12 +49,16 @@ export function inOrder(
   for (const row of rows) {
     if ((only && row.kind !== only) || found.has(row.key)) continue;
     // A declaration that only its note names is rarely the one meant.
-    const same = row.foundFor === words.join(" ");
-    const rank = row.byNote
-      ? matchRanks.text + 1
-      : row.exact && same
+    const same = row.foundFor === words.join(" "),
+      own = matchRank(words, row) ?? (same ? matchRanks.text : null);
+    const rank =
+      row.exact && same
         ? matchRanks.exact
-        : (matchRank(words, row) ?? (same ? matchRanks.text : null));
+        : row.byPlace && same
+          ? matchRanks.text
+          : own !== null && row.byNote
+            ? matchRanks.text + 1
+            : own;
     if (rank !== null) found.set(row.key, { row, rank });
   }
   // The sort keeps the order given among equals.
@@ -56,9 +66,7 @@ export function inOrder(
     .sort(
       (a, b) =>
         a.rank - b.rank ||
-        Number(!!a.row.part) - Number(!!b.row.part) ||
-        kindOrder.indexOf(a.row.kind) - kindOrder.indexOf(b.row.kind) ||
-        a.row.name.length - b.row.name.length,
+        (a.row.byPlace && b.row.byPlace ? 0 : inKind(a.row, b.row)),
     )
     .map(({ row }) => row)
     .slice(0, listed);
@@ -92,11 +100,16 @@ export function answered(
 ): FoundList {
   const waiting = list.waiting.filter((other) => other !== kind);
   const at = list.rows.findIndex(({ key }) => key === list.chosen);
-  const kept = list.still ? list.rows.slice(0, at + 1) : [];
-  const keys = new Set(kept.map(({ key }) => key));
   // The answer is newer than what was known of its kind: a line of it that
-  // is not there any more goes, a line that stays says what is so now.
+  // is not there any more goes, the chosen one too, a line that stays says
+  // what is so now.
   const now = new Map(rows?.map((row) => [row.key, row]));
+  const isGone = (row: FoundRow) =>
+    !!rows && fromServer(row, kind) && !now.has(row.key);
+  const kept = list.still
+    ? list.rows.slice(0, at + 1).filter((row) => !isGone(row))
+    : [];
+  const keys = new Set(kept.map(({ key }) => key));
   const others = rows
     ? list.rows.filter((row) => !fromServer(row, kind))
     : list.rows;
@@ -112,7 +125,10 @@ export function answered(
   return {
     ...list,
     rows: next,
-    chosen: list.still && at >= 0 ? list.chosen : (next[0]?.key ?? null),
+    chosen:
+      list.still && at >= 0 && !isGone(list.rows[at]!)
+        ? list.chosen
+        : (next[0]?.key ?? null),
     still: list.still || !waiting.length,
     waiting,
   };

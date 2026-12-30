@@ -3119,10 +3119,6 @@
   margin: var(--space-1) 0;
   overflow-wrap: anywhere;
 }
-.code-graph-search {
-  position: relative;
-  width: min(420px, 45%);
-}
 .search-path-filter {
   margin-top: var(--space-2);
   align-items: center;
@@ -3131,63 +3127,9 @@
   flex-shrink: 0;
 }
 .search-path-filter,
-.code-graph-query {
-  display: flex;
-  gap: var(--space-2);
-}
-.code-graph-query {
-  flex-wrap: wrap;
-}
-.code-graph-query .search {
-  flex: 1 1 10rem;
-}
-.code-graph-query select {
-  width: auto;
-  flex-shrink: 0;
-}
-.code-graph-results {
-  position: absolute;
-  z-index: 5;
-  inset: 100% 0 auto 0;
-  margin-top: var(--space-1);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--corner-panel);
-  box-shadow: var(--shadow);
-}
-.code-graph-results > [role="status"] {
-  margin: var(--space-2) var(--space-3);
-}
 .search-note {
   display: block;
   overflow-wrap: anywhere;
-}
-.code-graph-hits {
-  max-height: min(360px, 45vh);
-  overflow: auto;
-  margin: 0;
-  padding: var(--space-1);
-  list-style: none;
-}
-.code-graph-hits li {
-  cursor: pointer;
-  padding: var(--space-2) var(--space-2);
-  border-radius: var(--corner);
-  overflow-wrap: anywhere;
-}
-.code-graph-hits li:hover {
-  background: var(--selection);
-}
-.code-graph-hits [aria-selected="true"] {
-  background: var(--selection);
-  box-shadow: inset 3px 0 var(--action);
-}
-.code-graph-keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  border-top: 1px solid var(--line);
 }
 .code-graph-start {
   padding: var(--space-2) var(--space-3);
@@ -3375,9 +3317,6 @@
 @media (max-width: 700px) {
   .code-graph-view {
     padding: var(--space-4);
-  }
-  .code-graph-search {
-    width: 100%;
   }
 }
 .code-graph-panel {

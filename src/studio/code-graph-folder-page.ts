@@ -3,7 +3,11 @@
 // its comment, the names in it that others use, and who uses it. Files are
 // read as they come, sorted by what they lead to: of one entry at a time its
 // users are held, and the few files that are used most.
-import type { CodeOfFolder, FolderOrder } from "../shared/code-folder.js";
+import type {
+  CodeOfFolder,
+  FolderOrder,
+  NotRead,
+} from "../shared/code-folder.js";
 import { FOLDER_PAGE_SIZE } from "../shared/graph-pages.js";
 import { compareText } from "../shared/order.js";
 import {
@@ -69,6 +73,20 @@ export function codeOfFolder(
         usedByTotal: places.length,
       };
     }),
+  };
+}
+/** At most as many as a folder's page has rows. */
+export function notReadUnder(store: SqliteGraphStore, asked: string): NotRead {
+  const dir = checkedPath(asked);
+  return {
+    total: graphStore.problemFilesUnder(store, dir),
+    files: graphStore
+      .problemsUnder(store, dir, FOLDER_PAGE_SIZE)
+      .map(({ path, status, said }) => ({
+        path,
+        isFailed: status === "failed",
+        said,
+      })),
   };
 }
 type Rollup = ReturnType<typeof graphStore.currentRollup>;

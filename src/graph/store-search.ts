@@ -2,12 +2,10 @@
 // Studio's searches of the graph: declarations by name in tiers, files by
 // path or problem, and declarations by their notes. Each reads one page.
 import type { DatabaseSync } from "node:sqlite";
-import type { ProblemScope } from "../shared/graph-problems.js";
+import { plainText } from "../shared/search-match.js";
 import type { SqliteGraphStore } from "./store-connection.js";
 import { folderRange } from "./store-folders.js";
 import { hasNotes } from "./store-notes.js";
-import { fileSummaryIndex, problemStatus } from "./store-schema.js";
-import { firstDiagnostic } from "./store-view.js";
 
 /** Kinds searched after the others: what a declaration holds, not declares. */
 export const MEMBER_KINDS = [
@@ -166,137 +164,98 @@ export function* nameTiers(
   else yield members;
 }
 
-const problemFilters: Record<ProblemScope, string> = {
-  problems: problemStatus,
-  messages: problemStatus,
-  failed: "status='failed'",
-  partial: "status='partial'",
-};
-
 function literalPattern(text: string) {
   return "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
 }
 
-export interface FileFilter {
-  problems?: ProblemScope;
-  folder?: string;
-}
-
-export interface FileMatch {
-  path: string;
-  status: string;
-  /** A passage of the file's first diagnostic, in a search of problems. */
-  excerpt?: string;
-}
-
-/** Files whose path (or, for messages, first diagnostic) holds the text, in
- * path order. A file with exactly this path is always among them. */
+/** The files whose path holds the text, in path order, all of them or those in
+ * a folder. A file with exactly this path is always among them. */
 export const matchingFiles = (
   store: SqliteGraphStore,
   text: string,
   limit: number,
-  filter: FileFilter = {},
-): FileMatch[] => {
+  folder?: string,
+): { path: string }[] => {
   store.readCheckpoint?.();
-  const summary = fileSummaryIndex(store.db);
   return matchFiles(
     store.db,
-    {
-      files: "graph_files",
-      exact: `graph_files${store.fileStatusIndex}`,
-      messages: (alias) => `graph_files ${alias}${summary}`,
-      message: firstDiagnostic,
-    },
+    "graph_files",
+    `graph_files${store.fileStatusIndex}`,
     text,
     limit,
-    filter,
+    folder,
   );
 };
 
-/** Where a layout keeps what `matchFiles` reads, as SQL. */
-export interface FileTables {
-  /** Every file's `path` and `status`. */
-  files: string;
-  /** The same, for looking up one path. */
-  exact: string;
-  /** The files with their first diagnostic, for looking up one path. */
-  messages: (alias: string) => string;
-  /** That diagnostic's text, as an expression over `messages`. */
-  message: string;
-}
-/** `matchingFiles` over the tables of either layout. */
+/** A path as names are compared, for the searches of a connection. */
+export const withPlainPaths = (db: DatabaseSync) =>
+  db.function("pym_plain", { deterministic: true }, (path) =>
+    typeof path === "string" ? plainText(path) : null,
+  );
+
+/** `matchingFiles` over the tables of either layout: what has every file's
+ * `path`, and the same for looking up one. */
 export function matchFiles(
   db: DatabaseSync,
-  tables: FileTables,
+  files: string,
+  exact: string,
   text: string,
   limit: number,
-  filter: FileFilter,
-): FileMatch[] {
-  return fileRows(db, tables, text, limit, filter).map((row) => ({
-    path: row.path as string,
-    status: row.status as string,
-    ...(typeof row.passage === "string" && {
-      excerpt: searchExcerpt(row.passage, row.matchAt as number),
-    }),
-  }));
-}
-
-function fileRows(
-  db: DatabaseSync,
-  { files, exact, messages, message }: FileTables,
-  text: string,
-  limit: number,
-  { problems, folder }: FileFilter,
-) {
-  if (problems === "messages" && text) {
-    // Walk problem paths first, then read just their summaries. Filter
-    // before the page limit so a later file can still match.
-    return db
-      .prepare(
-        `SELECT p.path,p.status,${passage(message)}
-         FROM (SELECT path,status FROM ${files} WHERE ${problemStatus}) p
-         CROSS JOIN ${messages("d")} ON d.path=p.path
-         WHERE matchAt>0 ORDER BY p.path LIMIT :limit`,
-      )
-      .all({ text, limit });
-  }
+  folder: string | undefined,
+): { path: string }[] {
+  // As names are compared: `cafe` finds `café.ts`. The scan asks only of a
+  // path with a letter outside ASCII for its plain letters.
+  const plain = plainText(text);
   // Look up the exact path by key even when the substring scan stops early.
-  // UNION removes a duplicate. One extra row tells the user to filter.
-  // Apply the same filters to both paths before limiting the scan.
+  // UNION removes a duplicate. Both are kept to the folder before the limit.
   const range = folder ? folderRange(folder) : undefined;
-  const status = problems ? ` ${problemFilters[problems]} AND` : "";
   const within = range ? " path>=:prefix AND path<:end AND" : "";
-  const select = (from: string) =>
-    `SELECT path,status FROM ${from} WHERE${status}${within}`;
+  const select = (from: string) => `SELECT path FROM ${from} WHERE${within}`;
   // LIKE folds ASCII without copying each path to lower case. SQLite
   // stops patterns at NUL, limits them to 50,000 bytes by default and
   // can treat distinct Unicode characters as the replacement character.
-  const pattern = literalPattern(text);
+  const pattern = literalPattern(plain);
   const useLike =
     pattern.length <= 50_000 &&
-    !text.includes("\0") &&
-    /^\p{ASCII}*$/u.test(text);
+    !plain.includes("\0") &&
+    /^\p{ASCII}*$/u.test(plain);
+  const isPlain = "instr(pym_plain(path),:plain)>0";
   const match = useLike
-    ? "path LIKE :pattern ESCAPE '\\'"
-    : "instr(lower(path),lower(:text))>0";
-  const scan = `${select(files)} (:text='' OR ${match})
-                ORDER BY path LIMIT :limit`;
-  const paths = text
-    ? `${select(exact)} path=:text UNION SELECT * FROM (${scan}) ORDER BY path`
-    : scan;
-  // Only problem searches need the first diagnostic. Limit the paths before
-  // looking it up, especially on older stores without the summary index.
-  const query = problems
-    ? `WITH hits AS MATERIALIZED (${paths})
-       SELECT path,status,1 AS matchAt,
-         (SELECT substr(${message},1,${width + 1})
-          FROM ${messages("d")} WHERE d.path=hits.path) AS passage
-       FROM hits ORDER BY path`
-    : paths;
+    ? `(path LIKE :pattern ESCAPE '\\' OR (octet_length(path)<>length(path) AND ${isPlain}))`
+    : isPlain;
   return db
-    .prepare(query)
-    .all({ text, limit, ...range, ...(useLike && { pattern }) });
+    .prepare(
+      `${select(exact)} path=:text
+       UNION SELECT * FROM (${select(files)} ${match} ORDER BY path LIMIT :limit)
+       ORDER BY path`,
+    )
+    .all({ text, limit, plain, ...range, ...(useLike && { pattern }) })
+    .map((row) => ({ path: row.path as string }));
 }
+
+/** The files whose path ends with this one, the shortest first. */
+export const filesEndingWith = (
+  store: SqliteGraphStore,
+  path: string,
+  limit: number,
+): { path: string }[] => {
+  store.readCheckpoint?.();
+  return endingFiles(store.db, "graph_files", path, limit);
+};
+/** `filesEndingWith` over the table of either layout. */
+export const endingFiles = (
+  db: DatabaseSync,
+  files: string,
+  path: string,
+  limit: number,
+) =>
+  db
+    .prepare(
+      `SELECT path FROM ${files} WHERE substr(path,-length(:end))=:end
+       ORDER BY length(path),path LIMIT :limit`,
+    )
+    .all({ end: "/" + path, limit })
+    .map((row) => ({ path: row.path as string }));
 
 // SQLite counts code points from one. Keep the match in view even near
 // the end of a long note, and read one extra character to detect clipping.

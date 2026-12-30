@@ -823,6 +823,16 @@ test("the code graph shows a folder's children with their links counted, a file'
       "deep/only/one.ts": "export const one = 1;\n",
       "deep/only/two.ts":
         "export const two = 2;\nexport function start() {\n  return 1;\n}\nexport function total() {\n  return 1;\n}\n",
+      // One name in many folders, and paths of which one ends as another is.
+      ...Object.fromEntries(
+        ["", ...Array.from({ length: 12 }, (_, i) => `x${i}/`), "z/"].map(
+          (at) => [`many/${at}index.ts`, "export function load() {}\n"],
+        ),
+      ),
+      "many/orders.ts": "export const orders = 1;\n",
+      "many/app/many/orders.ts": "export const orders = 2;\n",
+      "many/café.ts": "export const a = 1;\n",
+      "many/Über.ts": "export const b = 1;\n",
       // A name that every object has.
       "constructor/none.ts": "export {};\n",
       "ui/test/box.test.ts": 'import { box } from "../parts/box";\nbox(3);\n',
@@ -854,20 +864,53 @@ test("the code graph shows a folder's children with their links counted, a file'
     );
     assert.equal(rust.symbols[1].parent, rust.symbols[0].id);
     const folder = await get("folder?dir=service");
-    const inFolder = (path) =>
-      get(`search?scope=this-folder&text=ComputeTotal&path=${path}`);
-    assert.deepEqual(
-      (await inFolder("service")).map((hit) => hit.file),
-      ["service/pricing/total.go"],
-    );
-    assert.deepEqual(await inFolder("pricing"), []);
-    const files = (text) =>
-      get(`search?scope=folder-files&path=service/pricing&text=${text}`);
-    assert.deepEqual(
-      (await files("total.go")).map((hit) => hit.file),
-      ["service/pricing/total.go"],
-    );
-    assert.deepEqual(await files("service/main.go"), []);
+    // The search over everything looks where one is: in a folder, or a file.
+    const search = async (under, q) => {
+      const asks = new URLSearchParams({ in: "code", under, q });
+      const answer = await fetch(new URL("/api/search?" + asks, app.url), {
+        headers: { Authorization: "Bearer " + app.token },
+      });
+      assert.equal(answer.status, 200);
+      return (await answer.json()).items;
+    };
+    const under = async (path, q) =>
+      (await search(path, q)).map(({ file, id }) => [file, !!id]);
+    const priced = "service/pricing/total.go";
+    for (const [path, q, found] of [
+      ["service", "ComputeTotal", [[priced, true]]],
+      [priced, "ComputeTotal", [[priced, true]]],
+      ["pricing", "ComputeTotal", []],
+      ["service/pricing", "total.go", [[priced, false]]],
+      ["service/pricing", "main.go", []],
+      // Where twelve other folders have it as well.
+      ["many/z", "index.load", [["many/z/index.ts", true]]],
+      // After a miss, what has that name there.
+      ["many/z", "old.load", [["many/z/index.ts", true]]],
+      // As it is written, and without its accents.
+      ["", "café.ts", [["many/café.ts", false]]],
+      ["", "cafe.ts", [["many/café.ts", false]]],
+      ["", "Über.ts", [["many/Über.ts", false]]],
+      // A place says itself where it is.
+      ["service/pricing", "service/main.go:9", [["service/main.go", true]]],
+      // The way to the folder is no reason to find all that is in it: this is
+      // the package.
+      ["service/pricing", "pricing", [["service/pricing/cart.go", true]]],
+    ])
+      assert.deepEqual(await under(path, q), found, `${q} in ${path}`);
+    // The whole path is that file and no other; of its end several may be
+    // meant, the shortest first and none for certain.
+    const places = async (q) =>
+      (await search("", q)).map(({ at, exact }) => [at, !!exact]);
+    assert.deepEqual(await places("many/orders.ts:1"), [
+      ["many/orders.ts:1", true],
+    ]);
+    assert.deepEqual((await places("index.ts:1")).slice(0, 3), [
+      ["many/index.ts:1", false],
+      ["many/z/index.ts:1", false],
+      ["many/x0/index.ts:1", false],
+    ]);
+    // The next index is without them.
+    await rm(join(dir, "many"), { recursive: true });
     assert.deepEqual(
       folder.nodes.map((n) => [n.label, n.type, n.files]),
       [
