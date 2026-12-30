@@ -354,11 +354,8 @@
   flex: 1;
   min-width: 0;
 }
-.architecture-detail .part-of-open p {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-4);
-  margin: var(--space-1) 0 0;
+.part-of-open > .text-link {
+  margin-top: var(--space-1);
 }
 .architecture-detail dl.planned-place {
   display: grid;

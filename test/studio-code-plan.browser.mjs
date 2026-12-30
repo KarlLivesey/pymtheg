@@ -784,13 +784,13 @@ try {
   await record
     .getByRole("button", { name: "Change parent", disabled: false })
     .press("Enter");
-  const parentSearch = onPage.getByRole("textbox", {
+  const parentSearch = onPage.getByRole("combobox", {
     name: "What it is part of",
   });
   await expect(parentSearch).toBeFocused();
   await expect(parentSearch).toBeInViewport({ ratio: 1 });
   await parentSearch.fill("Z01");
-  await onPage.getByRole("button", { name: /Z01 Zone 01/ }).click();
+  await onPage.getByRole("option", { name: /Z01.*Zone 01/ }).click();
   await expect(page.getByText(/^Changed the parent of /)).toBeVisible();
   await backToMap.click();
   await expect(record.getByRole("button", { name: "Zone 01" })).toBeVisible();

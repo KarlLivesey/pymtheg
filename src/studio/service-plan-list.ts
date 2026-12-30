@@ -190,6 +190,9 @@ export async function planList(
   const before = current
     ? questionsBefore(store, view, listed.items)
     : new Map<string, string[]>();
+  const parents = current
+    ? parentsOf(db, listed.items)
+    : new Map<string, never>();
   return {
     ...listed,
     revision: view.id,
@@ -199,8 +202,13 @@ export async function planList(
     view: ask.view,
     groups: groupsOf(db),
     items: withGroups(db, listed.items).map((row) => {
-      const waitsForAnswers = before.get(row.id);
-      return waitsForAnswers?.length ? { ...row, waitsForAnswers } : row;
+      const waitsForAnswers = before.get(row.id),
+        parent = parents.get(row.id);
+      return {
+        ...row,
+        ...(waitsForAnswers?.length ? { waitsForAnswers } : {}),
+        ...(parent ? { parent } : {}),
+      };
     }),
     ...(current && failed ? { unread: failed } : {}),
     ...(current && !standing.codeRead ? { noCode: true } : {}),
@@ -431,6 +439,28 @@ function groupAsked(db: Database, name: string | undefined): Reading["group"] {
     has: (id) => !!one?.get(version!, id.replace(/^plan:/, ""), name),
   };
 }
+/** What these records are part of, where that is a record of the plan. */
+function parentsOf(
+  db: Database,
+  rows: readonly PlanListRow[],
+): Map<string, NonNullable<PlanListRow["parent"]>> {
+  const read = db.prepare(
+    `SELECT part.id AS part, whole.id, whole.title, whole.kind
+     FROM json_each(?) AS asked
+     CROSS JOIN plan_records AS part ON part.id = asked.value
+     CROSS JOIN plan_records AS whole ON whole.id = substr(part.parent, 6)
+     WHERE part.parent LIKE 'plan:%'`,
+  );
+  return new Map(
+    read
+      .all(JSON.stringify(rows.map(({ id }) => id.replace(/^plan:/, ""))))
+      .map(({ part, id, title, kind }) => [
+        `plan:${String(part)}`,
+        { id: `plan:${String(id)}`, name: String(title), kind: String(kind) },
+      ]),
+  );
+}
+
 function withGroups(db: Database, rows: PlanListRow[]): PlanListRow[] {
   const version = openVersion(db);
   if (!version) return rows;

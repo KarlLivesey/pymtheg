@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { Likely } from "./search/RecordField";
 import type { OpenCode } from "./CodeLinkActions";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
 import {
@@ -91,7 +92,7 @@ export function ArchitectureViewDetail({
   /** No form is opened until that is answered. */
   isSaving: boolean;
   /** Owners and groups there are. */
-  offers: { owners: string[]; groups: string[] };
+  offers: { owners: string[]; groups: string[]; parents: Likely };
   revisions: ComponentProps<typeof Inspector>["revisions"];
   /** An earlier version of the plan is open. */
   past: boolean;

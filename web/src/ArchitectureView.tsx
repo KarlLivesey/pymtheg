@@ -1729,7 +1729,7 @@ function Browser({
     </PlanRecords>
   ) : (
     <ArchitectureViewBrowser {...shared} {...documents}>
-      {children(undefined, { owners: [], groups: [] })}
+      {children(undefined, { owners: [], groups: [], parents: [] })}
     </ArchitectureViewBrowser>
   );
 }

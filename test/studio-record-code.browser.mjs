@@ -435,9 +435,11 @@ try {
   await expect(page.getByText(/^Changed the kind of R7/)).toBeVisible();
   // Another parent that came while one looked for one is not written over.
   await add("What it is part of");
-  const itsParent = detail.getByRole("textbox", { name: "What it is part of" });
+  const itsParent = detail.getByRole("combobox", {
+    name: "What it is part of",
+  });
   await itsParent.fill("In between");
-  const found = detail.getByRole("button", { name: /R77 In between/ });
+  const found = detail.getByRole("option", { name: /R77.*In between/ });
   await expect(found).toBeVisible();
   const readAgain = page.waitForResponse(/\/api\/architecture\/record\?.*R7/);
   await changePlanVersion({
@@ -454,6 +456,39 @@ try {
     "changed elsewhere since",
   );
   await expect(detail.locator("[data-field=parent]")).toContainText("Start");
+  // What the lines round it are part of comes first, before a letter is typed.
+  await rowOf("In between").click();
+  await expect(
+    detail.getByRole("heading", { name: "In between" }),
+  ).toBeVisible();
+  await add("What it is part of");
+  await expect(
+    detail
+      .getByRole("group", { name: "Others here are part of" })
+      .getByRole("option"),
+  ).toHaveText([/Start/]);
+  await detail.getByRole("combobox").press("Escape");
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [{ item: "R77", parent: "R7" }],
+  });
+  // None of its own parts can be chosen; of one further down, which the page
+  // does not know, it says below the field why not.
+  await rowOf("Start").first().click();
+  await expect(
+    detail.getByRole("heading", { level: 2, name: "Start" }),
+  ).toBeVisible();
+  await add("What it is part of");
+  const whole = detail.getByRole("combobox", { name: "What it is part of" });
+  await whole.fill("R7");
+  await expect(detail.getByRole("option")).toHaveText([/In between/]);
+  await whole.press("Enter");
+  await expect(
+    detail.locator("[data-field=parent]").getByRole("alert"),
+  ).toContainText(
+    "R1 would be part of itself: “In between” (R77) is part of it already, through R7.",
+  );
   // Candidate code is suggested with its reason, and linked only when chosen.
   await createRequirement({ ...options, id: "R5", title: "Start counting" });
   await page.locator(".plan-row").filter({ hasText: "Start counting" }).click();

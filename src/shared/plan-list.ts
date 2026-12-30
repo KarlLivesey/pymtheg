@@ -142,6 +142,8 @@ export interface PlanListRow {
   owner: string;
   /** Its group in the open version; empty for none. */
   group: string;
+  /** What it is part of. */
+  parent?: Pick<PlanListRow, "id" | "name" | "kind">;
   document: string;
   trouble?: RowTrouble;
   /** The open questions it cannot be built before, or its own. */

@@ -131,7 +131,7 @@ export function planningIntegrityRegression(
     (id) => !loopedBefore.includes(id),
   );
   if (looped.length)
-    return `The record ${looped[0]!.slice(5)} would be part of itself through its parent. Choose a parent that is not the record or one of its parts; the saved plan was preserved.`;
+    return `${partOfItself(all.before, all.after, looped)} The saved plan was preserved.`;
   const key = (edge: FrozenEdge) =>
     JSON.stringify([edge.from, edge.kind, edge.to]);
   // A record connected to itself (its parent is checked above): a new one
@@ -194,6 +194,28 @@ function partOfLoops(
           return outside.get(id);
         },
   );
+}
+
+/** Which record would be part of itself, and by what. */
+function partOfItself(
+  before: ArchitectureView,
+  after: ArchitectureView,
+  looped: readonly string[],
+): string {
+  const parentIn = (view: ArchitectureView, id: string) =>
+    view
+      .edgesFrom(id)
+      .filter((edge) => edge.kind === "part-of")
+      .at(-1)?.to;
+  // Of those in the loop the one that was given another parent.
+  const id =
+      looped.find((one) => parentIn(before, one) !== parentIn(after, one)) ??
+      looped[0]!,
+    parent = parentIn(after, id)!,
+    through = parentIn(after, parent);
+  if (parent === id) return `${id.slice(5)} cannot be part of itself.`;
+  const name = after.entity(parent)?.name;
+  return `${id.slice(5)} would be part of itself: ${name ? `“${name}” (${parent.slice(5)})` : parent.slice(5)} is part of it already${through && through !== id ? `, through ${through.slice(5)}` : ""}.`;
 }
 
 /** The records (keys of `parent`) whose chain of parents reaches them
