@@ -14,7 +14,7 @@ import { ChangedLines } from "../plan/ChangedLines";
 import { useWhy, WhyPart } from "../questions/WhyPart";
 import { IconButton } from "../ui/IconButton";
 import { Says } from "./ChangeLines";
-import { asItWas, PlanThen, recordPath, Steps } from "./RecordSteps";
+import { asItWas, hadWords, PlanThen, recordPath, Steps } from "./RecordSteps";
 import { changeSaid, differencesOf, savedByWords } from "./change-words";
 
 export function ChangeSide({
@@ -144,14 +144,16 @@ const ownPage = ({ id, now }: RecordChange) =>
   );
 /** "An agent changed it today, 08:18."; of one that is new, who made it. */
 function doneWords({ change, made }: RecordHistory, latest: RecordChange) {
-  const { by, at } = change?.change === "new" && made ? made : latest;
+  const { by, at } = change?.change === "new" && made ? made : latest,
+    // It was there before under another ID.
+    kind = latest.change === "new" && latest.hadId ? "changed" : latest.change;
   const [did, was] = {
     new: ["wrote it down", "written down"],
     gone: ["took it out", "taken out"],
     passed: ["took it out", "taken out"],
     changed: ["changed it", "changed"],
     back: ["changed it", "changed"],
-  }[latest.change] as [string, string];
+  }[kind] as [string, string];
   const where = savedByWords(by);
   return by === "agent"
     ? `An agent ${did} ${moment(at)}.`
@@ -177,6 +179,7 @@ function Different({
     const said = changeSaid(change, names, you);
     return (
       <p>
+        {change.hadId && `${hadWords(change.hadId)} `}
         <Says {...said} />
       </p>
     );
@@ -184,6 +187,7 @@ function Different({
   const { told, isMore } = differencesOf(change, names);
   return (
     <>
+      {change.hadId && <p>{hadWords(change.hadId)}</p>}
       {told.map((one, i) =>
         one.of === undefined ? (
           <p key={i}>{"says" in one && one.says}</p>
@@ -207,7 +211,7 @@ function Different({
           </section>
         ),
       )}
-      {(isMore || !told.length) && (
+      {(isMore || !(told.length || change.hadId)) && (
         <p className="history-quiet">
           {told.length
             ? "How it is stored is different too."

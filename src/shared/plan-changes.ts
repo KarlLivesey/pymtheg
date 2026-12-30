@@ -35,6 +35,9 @@ export interface RecordChange extends Saved {
   answer?: { title: string; by: string };
   /** Else how often something was said to it, which settled nothing anew. */
   said?: number;
+  /** The ID it had until this change gave it the one it has. What was kept
+   * under that is told with it, but where it is "new": there it is not known. */
+  hadId?: string;
 }
 /** One save's change of a record. */
 export interface RecordStep extends RecordChange {
@@ -117,6 +120,8 @@ export interface NotKept {
 }
 export interface PlanChanges {
   counts?: ChangeCounts;
+  /** The first records of the time, where only those were asked for. */
+  first?: { id: string; title: string }[];
   items: PlanChange[];
   /** What records are called that others are connected with. */
   names: Record<string, string>;

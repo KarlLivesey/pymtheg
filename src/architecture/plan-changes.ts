@@ -53,17 +53,19 @@ export interface PlanChangesAsk {
   /** The records of this one save, from the line after `after`. */
   save?: number | undefined;
   after?: number | undefined;
-  /** How many lines a page begins with; more where one save has several. */
-  lines?: number | undefined;
+  /** No lines: how many there are, and so many of the records by name. */
+  first?: number | undefined;
 }
 export function planChanges(db: Database, ask: PlanChangesAsk): PlanChanges {
   const { first, begins, upTo, lost } = toldTime(db, ask.since, ask.upTo),
     reader = changesReader(db, begins, upTo),
     isFirstPage = ask.before === undefined && ask.save === undefined;
   return {
-    ...(ask.save !== undefined
-      ? (reader?.ofSave(ask.save, ask.after) ?? { items: [], names: {} })
-      : page(ask.before ?? upTo + 1)),
+    ...(ask.first !== undefined
+      ? { first: reader?.first(ask.first) ?? [], items: [], names: {} }
+      : ask.save !== undefined
+        ? (reader?.ofSave(ask.save, ask.after) ?? { items: [], names: {} })
+        : page(ask.before ?? upTo + 1)),
     ...(isFirstPage && ask.since !== undefined
       ? { counts: reader?.counts() ?? noCounts() }
       : {}),
@@ -74,13 +76,12 @@ export function planChanges(db: Database, ask: PlanChangesAsk): PlanChanges {
   /** After what is known the saves of which it is not known what they changed:
    * each of them can be seen all the same. */
   function page(before: number): Told {
-    const known = reader?.page(before, ask.lines) ?? { items: [], names: {} };
+    const known = reader?.page(before) ?? { items: [], names: {} };
     if (known.next !== undefined || (reader && begins <= first)) return known;
     const { items, next } = linesBefore(
       db,
       first,
       reader ? Math.min(before, begins) : before,
-      ask.lines,
     );
     return {
       ...known,
@@ -187,7 +188,6 @@ function linesBefore(
   db: Database,
   firstSave: number,
   before: number,
-  most = pageLines,
   changesOf: (save: Save) => PlanChange[] | undefined = () => undefined,
 ): Pick<PlanChanges, "items" | "next"> {
   const items: PlanChange[] = [],
@@ -203,7 +203,7 @@ function linesBefore(
       changes = changesOf(save);
     if (changes) items.push(...changes);
     else addOther(save);
-    if (items.length >= most || ++seen >= pageSaves)
+    if (items.length >= pageLines || ++seen >= pageSaves)
       return { items, next: save.ordinal };
   }
   return { items };
@@ -239,9 +239,9 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
     imported = importedSaves(db),
     saved = savedIn(db),
     names: Record<string, string> = {};
-  const lines = (save: Save, ids: { id: string }[]) =>
+  const lines = (save: Save, ids: { id: string }[], isAlone = false) =>
     ids.flatMap(({ id }): RecordChange[] => {
-      const change = records.change(id);
+      const change = isAlone ? records.changeAlone(id) : records.change(id);
       if (!change) return [];
       for (const target of change.mentions)
         names[target] ??= records.title(target) ?? "";
@@ -257,9 +257,10 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
     before: versionBefore(checkpoint),
   });
   return {
-    page(before: number, most?: number): Told {
+    first: (limit: number) => records.first(limit),
+    page(before: number): Told {
       let run = runAt(numberBefore(before));
-      const page = linesBefore(db, firstSave, before, most, (save) => {
+      const page = linesBefore(db, firstSave, before, (save) => {
         if (run?.save !== save.id) return undefined;
         const own = run,
           last = records.lastIn(own, eachNamed + 1);
@@ -292,7 +293,7 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
     ofRecord(id: string): Omit<RecordHistory, "steps"> | undefined {
       const ends = records.ends(id);
       if (!ends) return undefined;
-      const [change] = lines(savedAs(ends.last).save, [{ id }]),
+      const [change] = lines(savedAs(ends.last).save, [{ id }], true),
         { save: first, before } = savedAs(ends.first);
       return {
         names,
@@ -306,16 +307,20 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
     steps(id: string, earlierThan = newestSeq): RecordHistory {
       const found = records.steps(id, earlierThan, pageSteps + 1),
         shown = found.slice(0, pageSteps);
-      const steps = shown.map(({ checkpoint, line, mentions }): RecordStep => {
-        const { save, before } = savedAs(checkpoint);
-        for (const target of mentions)
-          names[target] ??= records.title(target) ?? "";
-        return {
-          ...{ is: "record", id, ...line, ...saved(save) },
-          revision: checkpoint,
-          ...(before !== undefined && line.change !== "new" ? { before } : {}),
-        };
-      });
+      const steps = shown.map(
+        ({ id, checkpoint, line, mentions }): RecordStep => {
+          const { save, before } = savedAs(checkpoint);
+          for (const target of mentions)
+            names[target] ??= records.title(target) ?? "";
+          return {
+            ...{ is: "record", id, ...line, ...saved(save) },
+            revision: checkpoint,
+            ...(before !== undefined && line.change !== "new"
+              ? { before }
+              : {}),
+          };
+        },
+      );
       return {
         steps,
         names,

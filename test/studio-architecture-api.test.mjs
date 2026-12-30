@@ -1643,9 +1643,12 @@ test("a planning record shows its requirement links to code and their state afte
       );
       assert.deepEqual(since[0].answer, { title: "Hourly", by: "Sam" });
       // Nothing saved since is counted as nothing, and not as not known.
-      // As many lines as are asked for, by the same count.
-      const few = planChanges(planning.db, { since: from, lines: 1 });
-      assert.deepEqual([few.items[0], few.counts], [since[0], counts]);
+      // Or no lines, the same count and the first by name.
+      const few = planChanges(planning.db, { since: from, first: 1 });
+      assert.deepEqual(
+        [few.items, few.first.map(({ id }) => id), few.counts],
+        [[], [since[0].id], counts],
+      );
       const { counts: later } = planChanges(planning.db, {
         since: "9999-01-01T00:00:00.000Z",
       });
@@ -4469,6 +4472,85 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   assert.equal(ofR().change.change, "new");
   assert.deepEqual(ofR().made, { at: dayOf(1), by: "agent" });
   assert.notEqual(ofR().change.by, "agent");
+  // Up to a version, what else is spoken of has the name it had there.
+  const renamed = plan();
+  renamed.save([["Parent", "added", { title: "Original name" }]]);
+  renamed.save([["Child", "added", { title: "Child", parent: "plan:Parent" }]]);
+  renamed.save([["Parent", "changed", { title: "Future name" }]]);
+  renamed.db.exec(
+    `INSERT INTO checkpoint_parents VALUES ('save2', 'save1'), ('save3', 'save2');
+    INSERT INTO meta VALUES ('active', 'save3');
+    INSERT INTO plan_records VALUES ('Parent', 'requirement', 'Future name')`,
+  );
+  const parentIn = (upToVersion) =>
+    recordHistoryOf(renamed.db, "Child", { upToVersion }).names["plan:Parent"];
+  assert.deepEqual(
+    [parentIn("save2"), parentIn("save3"), parentIn(undefined)],
+    ["Original name", "Future name", "Future name"],
+  );
+  // One that got another ID has the changes from before with it, page by page;
+  // where they cannot be found it says only that it had another one.
+  const numbered = plan(),
+    now = (title, ...previousIds) => ({
+      title,
+      ...(previousIds.length ? { previousIds } : {}),
+    });
+  numbered.save([["R1", "added", now("One")]]);
+  numbered.save([["R1", "changed", now("One again")]]);
+  numbered.save([
+    ["R1", "removed"],
+    ["R2", "added", now("One again", "R1")],
+  ]);
+  // Another one has its first ID by now.
+  numbered.save([["R1", "added", now("Another")]]);
+  numbered.save([
+    ["R2", "removed"],
+    ["R3", "added", now("One again", "R1", "R2")],
+  ]);
+  numbered.save([["R3", "changed", now("One at last", "R1", "R2")]]);
+  numbered.save([["R9", "added", now("Came so", "R8")]]);
+  const stepsOf = (id, before) =>
+    recordHistoryOf(numbered.db, id, { before }).steps.map(
+      ({ id, change, hadId, revision }) =>
+        `${revision} ${id} ${change}${hadId ? ` was ${hadId}` : ""}`,
+    );
+  const all = [
+    "save6 R3 changed",
+    "save5 R3 changed was R2",
+    "save3 R2 changed was R1",
+    "save2 R1 changed",
+    "save1 R1 new",
+  ];
+  assert.deepEqual(stepsOf("R3"), all);
+  const seqOf = (id, checkpoint) =>
+    numbered.db
+      .prepare(
+        "SELECT min(seq) AS n FROM plan_record_history WHERE id = ? AND checkpoint = ?",
+      )
+      .get(id, checkpoint).n;
+  for (const [i, line] of all.entries()) {
+    const [save, id] = line.split(" ");
+    assert.deepEqual(stepsOf("R3", seqOf(id, save)), all.slice(i + 1), line);
+  }
+  assert.deepEqual(stepsOf("R9"), ["save7 R9 new was R8"]);
+  const alone = recordHistoryOf(numbered.db, "R3", { since: dayOf(5) });
+  assert.deepEqual(
+    [alone.change.change, alone.change.hadId, alone.change.was.title],
+    ["changed", "R2", "One again"],
+  );
+  // The first are records, whatever else was saved in between.
+  const mixed = plan();
+  mixed.save([
+    ["A", "added"],
+    ["B", "added"],
+    ["C", "added"],
+  ]);
+  mixed.save([]);
+  mixed.save([["A", "changed", { title: "A now" }]]);
+  assert.deepEqual(
+    planChanges(mixed.db, { first: 3 }).first.map(({ id }) => id),
+    ["A", "C", "B"],
+  );
   // A plan from before the changes of records were kept, which has none: its
   // saves are told all the same, each with the version it was made on.
   const none = plan();

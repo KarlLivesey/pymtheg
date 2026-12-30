@@ -244,7 +244,7 @@ try {
   await expect(record).not.toContainText("It starts.");
   // Its own history ends at the version one is in.
   await record.getByText("History", { exact: true }).click();
-  await expect(record).toContainText("Changed no times since");
+  await expect(record).toContainText("Not changed since");
   await expect(
     record.getByRole("button", { name: /^(Change|Say) / }),
   ).toHaveCount(0);
@@ -296,6 +296,8 @@ try {
   await side.getByRole("button", { name: "Show older" }).dblclick();
   await expect(side).toContainText("since it was written down");
   await expect(side.locator(".change-steps li")).toHaveCount(22);
+  // The button is gone: the focus is on the first of those that came.
+  await expect(side.locator(".change-steps li").nth(20)).toBeFocused();
   await side.getByRole("button", { name: "Close" }).click();
   // Nobody was here before, so these are the last days. Who has read on in them
   // is told that something is newer, and it comes when asked for.

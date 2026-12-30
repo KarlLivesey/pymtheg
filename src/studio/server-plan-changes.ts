@@ -25,7 +25,8 @@ const askedSchema = z
     save: number,
     after: number,
     upTo: number,
-    lines: z.coerce.number().int().min(1).max(40).optional(),
+    /** No lines, but the names of so many records. */
+    first: z.coerce.number().int().min(1).max(40).optional(),
   })
   .strict();
 const never = "9999-01-01T00:00:00.000Z";

@@ -2,7 +2,6 @@
 // What changed in the plan in the last days, in one sentence, with the first
 // few by name. It comes last and Home does not wait for it: nothing stands
 // below it that would move, and nothing is said while it is not known.
-import type { PlanChange } from "../../../src/shared/plan-changes";
 import type { PlanChangesRead } from "../../../src/studio/server-plan-changes";
 import { writeAddress } from "../address";
 import { changesSentence } from "../history/change-words";
@@ -27,7 +26,7 @@ export function PlanChanged({
     isDue
       ? changesPath({
           since: period.bounds[period.before ? 1 : 0],
-          lines: named,
+          first: named,
         })
       : null,
     round,
@@ -53,7 +52,7 @@ export function PlanChanged({
 }
 
 function Said({
-  of: { counts, notKept, items },
+  of: { counts, notKept, first: names = [] },
   time,
 }: {
   of: PlanChangesRead;
@@ -64,7 +63,6 @@ function Said({
   if (!counts) return null;
   const { isMore, ...kinds } = counts,
     all = Object.values(kinds).reduce((sum, n) => sum + n, 0),
-    names = items.flatMap(recordsOf).slice(0, named),
     left = all - names.length;
   return (
     <>
@@ -102,9 +100,3 @@ function Said({
     </>
   );
 }
-const recordsOf = (one: PlanChange): { id: string; title: string }[] =>
-  one.is === "record"
-    ? [{ id: one.id, title: one.title }]
-    : one.is === "many"
-      ? one.first
-      : [];
