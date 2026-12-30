@@ -344,6 +344,18 @@ function addNotes(
   text: string,
   restore: (note: string) => string,
 ): void {
+  // A comment stands above the line. Thousands can be declared in one line of
+  // a minified file: where it begins is looked for once.
+  let from = 0,
+    to = -1;
+  const lineOf = (start: number) => {
+    if (start < from || start > to) {
+      from = text.lastIndexOf("\n", start - 1) + 1;
+      const end = text.indexOf("\n", start);
+      to = end < 0 ? text.length : end;
+    }
+    return from;
+  };
   for (const symbol of symbols) {
     const data = symbol.data as { [key: string]: Json } | undefined;
     if (data?.scoped) continue;
@@ -356,7 +368,7 @@ function addNotes(
       if (doc) symbol.data = { ...data, doc: restore(doc) };
       continue;
     }
-    const found = docBlockAbove(text, symbol.range.start, TS_DOC);
+    const found = docBlockAbove(text, lineOf(symbol.range.start), TS_DOC);
     if (found)
       symbol.data = { ...data, doc: restore(found.doc), docLines: found.lines };
   }
