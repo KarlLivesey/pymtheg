@@ -4,8 +4,14 @@
 // machine whose events interleave; another machine's members are renamed
 // `M.s`, `M.e`, `M.rule`. Expansion (machine-expand.ts) then runs once.
 import { mapScalarCall } from "../shared/scalar-expression.js";
-import type { Expr, Machine, MachineIndex } from "../language/ast.js";
+import {
+  nodeKey,
+  type Expr,
+  type Machine,
+  type MachineIndex,
+} from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
+import { stateEnds } from "../semantic/core-types.js";
 import { formatDuration } from "../language/lexer.js";
 /** The machines `entry` composes with, entry first, in reach order. */
 export function composedParts(ir: ProjectIR, entry: Machine): Machine[] {
@@ -70,7 +76,9 @@ export function composeMachine(ir: ProjectIR, entry: Machine): Machine {
     ...(renamed.some((m) => m.params?.length)
       ? { params: renamed.flatMap((m) => m.params ?? []) }
       : {}),
-    states: renamed.flatMap((m) => m.states),
+    states: renamed.flatMap((m) =>
+      m.states.map((s) => stateEnds(ir.types.get(nodeKey(s.type.span)), s)),
+    ),
     events: renamed.flatMap((m) => m.events),
     invariants: renamed.flatMap((m) => m.invariants),
     ...composedClock(renamed),

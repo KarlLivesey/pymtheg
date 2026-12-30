@@ -281,6 +281,51 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
   assert.equal(settles.completion, "complete");
   assert.match(settles.assumptions[1], /assume progress/);
   assert.deepEqual(settles.witnessOrDerivation.fairEvents, []);
+  // A state is kept within the range of its type as well as its own: each
+  // design leaves the first, 1..8, and not the second, 0..10.
+  for (const [name, state, change, where] of [
+    ["a number", "n: All in 0..10 = 7", "when n == 7 { n = n + 2; }", "n"],
+    [
+      "a number, by an if",
+      "n: All in 0..10 = 7",
+      "when n == 7 { n = (if n > 9 { n } else { n + 1 }) + 1; }",
+      "n",
+    ],
+    [
+      "one of several",
+      "n[2]: All in 0..10 = 7",
+      "when n[0] == 7 { n[0] = n[0] + 2; }",
+      "n[0]",
+    ],
+    [
+      "a field",
+      "s: Two in 0..10 = Two { n: 7, m: 9 }",
+      "when s.n == 7 { s.n = s.n + 2; }",
+      "s.n",
+    ],
+    [
+      "one in a list",
+      "xs: List<All> in 0..10 max 2 = []; state n: All in 0..10 = 7",
+      "when xs.count == 0 { xs = xs + [n + 2]; }",
+      "xs[0]",
+    ],
+  ]) {
+    const { ir, report } = analyseFile("/tmp/kept.pym", () => {}, {
+      buffers: {
+        "/tmp/kept.pym": `type All = Nat in 1..8; type Two = { n: All, m: Nat }; machine M { state ${state}; event e ${change} invariant fine = true; }`,
+      },
+    });
+    assert.deepEqual(report.diagnostics, [], name);
+    const domains = property(await run(ir), "state-domains");
+    assert.equal(domains.outcome, "counterexample", name);
+    assert.match(
+      domains.diagnostics[0].message,
+      RegExp(
+        `assigns 9 to ${RegExp.escape(where)}, outside its declared range 1..8`,
+      ),
+      name,
+    );
+  }
   // Another file may have a resource of the same name, in which it may end as
   // it begins: the one of its own file is left open all the same.
   const lifecycle = (terminal) =>

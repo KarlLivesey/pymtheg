@@ -10,6 +10,7 @@ import {
 } from "../language/ast.js";
 import { formatDuration } from "../language/lexer.js";
 import type { ProjectIR } from "../semantic/core.js";
+import { stateEnds } from "../semantic/core-types.js";
 import {
   comparisons,
   conditionsOf,
@@ -223,10 +224,8 @@ export function machineSentencesOf(ir: ProjectIR) {
         ({ name }) => name === "Duration",
       ),
       end = (value: bigint) => (isTime ? formatDuration(value) : String(value)),
-      range =
-        s.min !== null && s.max !== null
-          ? `${end(s.min)} to ${end(s.max)}`
-          : "";
+      { min, max } = stateEnds(ir.types.get(nodeKey(s.type.span)), s),
+      range = min !== null && max !== null ? `${end(min)} to ${end(max)}` : "";
     if (s.length)
       return [
         "a list of at most ",

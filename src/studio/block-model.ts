@@ -3,6 +3,7 @@ import { evaluateScalar } from "../shared/scalar-expression.js";
 import { hash } from "../shared/identity.js";
 import type { ProjectIR, Type } from "../semantic/core.js";
 import { callable, variants, compatible } from "../semantic/core.js";
+import { stateEnds } from "../semantic/core-types.js";
 import { nodeKey, wildcard, type Expr, type Stmt } from "../language/ast.js";
 import { calledBy } from "../editing/flow-step.js";
 import { leftToChange } from "../editing/machine-line.js";
@@ -622,14 +623,18 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
           d.clock && child(b, `${id}/clock`, "clock", "Time", d.clock.span, "");
         if (clock && d.clock) clock.says = ofMachine.ofClock(d.clock);
         for (const [index, state] of d.states.entries()) {
+          const { min, max } = stateEnds(
+            ir.types.get(nodeKey(state.type.span)),
+            state,
+          );
           const item = child(
             b,
             `${id}/state/${index}`,
             "state-value",
             state.name,
             state.span,
-            state.min !== null && state.max !== null
-              ? `Allowed values: ${state.min} to ${state.max}.`
+            min !== null && max !== null
+              ? `Allowed values: ${min} to ${max}.`
               : "A value kept between events.",
           );
           if (!item) break;

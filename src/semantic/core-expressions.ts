@@ -10,6 +10,7 @@ import {
   calledOn,
   containsResource,
   expect,
+  goesInto,
   differenceKey,
   withFloors,
   floorKey,
@@ -25,15 +26,22 @@ import {
   callable,
   compatible,
   errorType,
-  hasParam,
+  filled,
+  hasUnknown,
+  implementsInterface,
+  isOpen,
+  joined,
+  literalType,
   memberType,
   primitive,
+  rangedName,
   resourceCollection,
   resourceResult,
   substitute,
   typeKey,
   typeName,
   variants,
+  widened,
   type Place,
   type Type,
 } from "./core-types.js";
@@ -41,13 +49,14 @@ import { holdsInterface, interfaceMember } from "./core-interfaces.js";
 import { mapCall, methodReceiver } from "./core-maps.js";
 import { setCall } from "./core-sets.js";
 import { stringCall } from "./core-strings.js";
+/** The range that somebody has asked a value of `t` to stay in, if any. */
+const rangeOf = (t: Type) =>
+  t.kind === "primitive" && !t.range?.isSeen ? t.range : undefined;
 /** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
  * to the interface's member m, whose contract holds for every
  * implementation; a receiver of an implementing type calls `Type.m`
  * directly. Undefined when the name is not a method call; null when the
  * receiver has no such operation (reported). */
-/** The range of a ranged Int or Nat alias's value, if `t` is one. */
-const rangeOf = (t: Type) => (t.kind === "primitive" ? t.range : undefined);
 function methodTarget(
   ctx: CheckContext,
   name: string,
@@ -132,23 +141,32 @@ export function invocation(
           ),
         )
       : t;
+  /** Asked at the end: a T in it was not known in its turn, or not all of it,
+   * as of a list of nothing. */
+  const askedLater: (() => boolean)[] = [];
+  let isLast = false;
+  const isKnown = (name: string) => isThere(inferred.get(name), isLast);
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!,
       p = d.params[i];
     const declared = p ? resolve(ctx, p.type, d) : undefined;
-    const want = declared && instance(declared);
-    const actual = expression(
-      ctx,
-      a.expr,
-      env,
-      owner,
-      want && !hasParam(want) ? want : undefined,
-    );
+    /** What is asked, once each T in it is known. */
+    const asked = () =>
+      declared && !isOpen(declared, d.id, isKnown)
+        ? instance(declared)
+        : undefined;
+    const actual = expression(ctx, a.expr, env, owner, asked());
     if (declared) bindParams(declared, actual, d.id, inferred);
-    const wanted = declared && instance(declared);
     if (p) {
-      if (wanted && !hasParam(wanted))
-        expect(ctx, actual, wanted, a.expr.span, [p.span]);
+      const ask = () => {
+        const wanted = asked();
+        if (wanted) {
+          expect(ctx, actual, wanted, a.expr.span, [p.span]);
+          settle(ctx, a.expr, wanted);
+        }
+        return !!wanted;
+      };
+      if (!ask()) askedLater.push(ask);
       // The resource a borrowed argument lends: itself or a list's elements.
       const lent = (t: Type) =>
         t.kind === "nominal"
@@ -189,6 +207,8 @@ export function invocation(
         );
     }
   }
+  isLast = true;
+  for (const ask of askedLater) ask();
   const open = typeParams.filter((p) => !inferred.has(p));
   if (open.length)
     add(
@@ -208,10 +228,12 @@ export function invocation(
         span,
         [d.span],
       );
-  const result = instance(resolve(ctx, d.result, d));
+  // A T that is not known was reported above.
+  const given = resolve(ctx, d.result, d),
+    result = isOpen(given, d.id, isKnown) ? errorType : instance(given);
   if (typeParams.length)
     ctx.ir.info.set(nodeKey(span), {
-      type: hasParam(result) ? errorType : result,
+      type: result,
       target: d.id,
       local: null,
     });
@@ -242,7 +264,7 @@ export function invocation(
       ),
     );
   }
-  return hasParam(result) ? errorType : result;
+  return result;
 }
 export function variantOrigins(ctx: CheckContext, t: Type | undefined): Span[] {
   if (!t) return [];
@@ -348,13 +370,23 @@ export function passOn(
   expected: Type,
   span: Span,
   related: Span[],
-  errorsOnly = false,
+  /** Whether it is known to be an error; `false` where it was until it was
+   * given another value. */
+  errorsOnly?: boolean,
 ): void {
   if (actual.kind !== "result" || expected.kind !== "result") {
     expect(ctx, actual, expected, span, related);
     return;
   }
-  if (!errorsOnly) expect(ctx, actual.ok, expected.ok, span, related);
+  if (errorsOnly === false && !goesInto(ctx, actual.ok, expected.ok))
+    add(
+      ctx,
+      "T002",
+      `Expected ${rangedName(expected.ok)}, got ${rangedName(actual.ok)}. It was known to be an error until it was given another value, and now its Ok has to fit as well; if that value is always an error, return it where it is made`,
+      span,
+      related,
+    );
+  else if (!errorsOnly) expect(ctx, actual.ok, expected.ok, span, related);
   const into = variants(ctx.ir, expected.error);
   for (const [tag, payload] of variants(ctx.ir, actual.error)) {
     if (!into.has(tag))
@@ -369,7 +401,12 @@ export function passOn(
       const target = into.get(tag) ?? null;
       if (
         (payload === null) !== (target === null) ||
-        (payload && target && !compatible(payload, target))
+        // What an error carries is passed on as it is: it is not made into an
+        // interface on the way.
+        (payload &&
+          target &&
+          (implementsInterface(ctx.ir, payload, target) ||
+            !goesInto(ctx, payload, target)))
       )
         add(
           ctx,
@@ -381,46 +418,21 @@ export function passOn(
     }
   }
 }
-/** The type both branch values fit, or an error type after reporting T002.
- * `at` are the branch values' spans, so a literal branch fits a ranged one. */
+/** The type that holds what each branch gives, or an error type after
+ * reporting T002. */
 function branchType(
   ctx: CheckContext,
   types: Type[],
   span: Span,
-  at: Span[],
+  values: Expr[],
 ): Type {
-  let joined: Type = errorType;
-  for (const t of types)
-    if (joined.kind === "error" || compatible(joined, t)) joined = t;
-    else if (!compatible(t, joined)) {
-      add(ctx, "T002", "Branches have incompatible types", span);
-      return errorType;
-    }
-  const ranged = types.flatMap((t) => rangeOf(t) ?? []);
-  if (joined.kind !== "primitive" || !ranged.length) return joined;
-  // The range holding every other branch's range, and every literal branch.
-  const widest = types.find((t) => {
-    const r = rangeOf(t);
-    return r && ranged.every((o) => o.min >= r.min && o.max <= r.max);
-  });
-  if (!widest) {
-    add(ctx, "T002", "Branches have different ranges", span);
-    return errorType;
-  }
-  const r = rangeOf(widest)!;
-  const fits = types.every((t, i) => {
-    if (rangeOf(t)) return true;
-    const literal = ctx.literals.get(nodeKey(at[i]!));
-    return literal !== undefined && literal >= r.min && literal <= r.max;
-  });
-  // A branch the range may not hold leaves the value unranged.
-  return fits
-    ? widest
-    : primitive(
-        types.some((t) => t.kind === "primitive" && t.name === "Int")
-          ? "Int"
-          : joined.name,
-      );
+  const all = types.reduce<Type | undefined>(
+    (both, t) => both && joined(both, t),
+    errorType,
+  );
+  if (!all) add(ctx, "T002", "Branches have incompatible types", span);
+  else for (const value of values) settle(ctx, value, all);
+  return all ?? errorType;
 }
 /** `channel(4)` for a local stated as `Channel<T>`: a bounded queue whose
  * capacity is a positive whole number, so every state of it is explored. */
@@ -455,6 +467,38 @@ function channelValue(
   );
   return errorType;
 }
+const isThere = (t: Type | undefined, isLast: boolean) =>
+  !!t && (isLast || !hasUnknown(t));
+/** Gives a value of which not all is known, as a list of nothing, the type it
+ * turned out to have, and what it is made of: others read it there. */
+function settle(ctx: CheckContext, e: Expr, wanted: Type): void {
+  const info = ctx.ir.info.get(nodeKey(e.span));
+  if (!info || info.type.kind === "error" || !hasUnknown(info.type)) return;
+  const type = (info.type = filled(info.type, widened(wanted)));
+  switch (e.kind) {
+    case "list":
+      if (type.kind === "list")
+        for (const item of e.items) settle(ctx, item, type.element);
+      break;
+    case "if":
+      for (const value of [e.yes, e.no]) settle(ctx, value, type);
+      break;
+    case "match":
+      for (const { value } of e.arms) settle(ctx, value, type);
+      break;
+    case "binary":
+      for (const side of [e.left, e.right]) settle(ctx, side, type);
+      break;
+    case "record": {
+      const d = type.kind === "nominal" && ctx.ir.symbols.get(type.id);
+      if (!d || d.kind !== "type") break;
+      for (const { name, value } of e.fields) {
+        const field = d.fields?.find((one) => one.name === name);
+        if (field) settle(ctx, value, memberType(ctx.ir, type, field.type));
+      }
+    }
+  }
+}
 export function expression(
   ctx: CheckContext,
   e: Expr,
@@ -467,8 +511,6 @@ export function expression(
     local: Place | null = null;
   switch (e.kind) {
     case "literal":
-      if (typeof e.value === "bigint" && !e.duration)
-        ctx.literals.set(nodeKey(e.span), e.value);
       if (e.duration) {
         t = primitive("Duration");
         break;
@@ -476,15 +518,9 @@ export function expression(
       t =
         e.value === null
           ? primitive("Unit")
-          : primitive(
-              typeof e.value === "boolean"
-                ? "Bool"
-                : typeof e.value === "string"
-                  ? "String"
-                  : e.value >= 0n
-                    ? "Nat"
-                    : "Int",
-            );
+          : typeof e.value === "bigint"
+            ? literalType(e.value)
+            : primitive(typeof e.value === "boolean" ? "Bool" : "String");
       break;
     case "unknown":
       ctx.ir.holes.add(owner.id);
@@ -747,15 +783,21 @@ export function expression(
         );
       const given =
         record?.args ??
-        (base?.kind === "nominal" && base.id === d.id ? base.args : undefined);
+        (base?.kind === "nominal" && base.id === d.id
+          ? base.args?.map(widened)
+          : undefined);
       const inferred = new Map<string, Type>();
+      let isLast = false;
+      const isKnown = (name: string) => isThere(inferred.get(name), isLast);
       const known = () =>
-        given ??
-        params.map(
-          (p): Type =>
-            inferred.get(p) ?? { kind: "param", name: p, owner: d.id },
-        );
-      const seen = new Set<string>();
+        given ?? params.map((p): Type => inferred.get(p) ?? errorType);
+      /** What a field is asked to be, once each T in it is known. */
+      const asked = (raw: Type | undefined) =>
+        raw && (given || !isOpen(raw, d.id, isKnown))
+          ? substitute(raw, d.id, params, known())
+          : undefined;
+      const seen = new Set<string>(),
+        askedLater: (() => boolean)[] = [];
       for (const f of e.fields) {
         if (seen.has(f.name))
           add(ctx, "N001", `Duplicate field ${f.name}`, f.value.span);
@@ -764,22 +806,22 @@ export function expression(
         if (!declared)
           add(ctx, "T005", `Unknown field ${f.name}`, f.value.span, [d.span]);
         const raw = declared ? resolve(ctx, declared.type, d) : undefined;
-        const want = raw && substitute(raw, d.id, params, known());
-        const a = expression(
-          ctx,
-          f.value,
-          env,
-          owner,
-          want && !hasParam(want) ? want : undefined,
-        );
+        const a = expression(ctx, f.value, env, owner, asked(raw));
         if (raw) bindParams(raw, a, d.id, inferred);
-        const wanted = raw && substitute(raw, d.id, params, known());
-        // An uninferred parameter is reported once, below.
-        if (declared && wanted && !hasParam(wanted))
-          expect(ctx, a, wanted, f.value.span, [declared.span]);
+        const ask = () => {
+          const wanted = asked(raw);
+          if (declared && wanted) {
+            expect(ctx, a, wanted, f.value.span, [declared.span]);
+            settle(ctx, f.value, wanted);
+          }
+          return !!wanted;
+        };
+        if (!ask()) askedLater.push(ask);
       }
-      const args = known();
-      const open = params.filter((_, i) => hasParam(args[i]!));
+      // An uninferred parameter is reported once, below.
+      isLast = true;
+      for (const ask of askedLater) ask();
+      const open = given ? [] : params.filter((p) => !inferred.has(p));
       if (open.length)
         add(
           ctx,
@@ -789,11 +831,7 @@ export function expression(
           [d.span],
         );
       t = params.length
-        ? {
-            kind: "nominal",
-            id: d.id,
-            args: args.map((a) => (hasParam(a) ? errorType : a)),
-          }
+        ? { kind: "nominal", id: d.id, args: known() }
         : { kind: "nominal", id: d.id };
       // `..base` supplies every field the literal does not set.
       if (e.base && base) expect(ctx, base, t, e.base.span, [d.span]);
@@ -804,26 +842,33 @@ export function expression(
       break;
     }
     case "list": {
-      const wanted = expected?.kind === "list" ? expected.element : undefined;
+      // Where it is not known of what, as of a list of nothing, its own items
+      // say it.
+      const wanted =
+        expected?.kind === "list" && !hasUnknown(expected.element)
+          ? expected.element
+          : undefined;
       let element = wanted ?? errorType;
       for (const item of e.items) {
-        const it = expression(ctx, item, env, owner, wanted);
-        if (element.kind === "error") element = it;
+        const it = expression(ctx, item, env, owner, wanted),
+          both = wanted ? undefined : joined(element, it);
+        if (both) element = both;
         else expect(ctx, it, element, item.span);
       }
+      for (const item of e.items) settle(ctx, item, element);
       t = { kind: "list", element };
       break;
     }
     case "unary": {
-      if (
+      const a = expression(ctx, e.expr, env, owner);
+      expect(ctx, a, primitive(e.op === "!" ? "Bool" : "Int"), e.expr.span);
+      // A literal below zero is an Int, and so is -0.
+      t =
         e.op === "-" &&
         e.expr.kind === "literal" &&
         typeof e.expr.value === "bigint"
-      )
-        ctx.literals.set(nodeKey(e.span), -e.expr.value);
-      const a = expression(ctx, e.expr, env, owner);
-      expect(ctx, a, primitive(e.op === "!" ? "Bool" : "Int"), e.expr.span);
-      t = primitive(e.op === "!" ? "Bool" : "Int");
+          ? literalType(-e.expr.value, "Int")
+          : primitive(e.op === "!" ? "Bool" : "Int");
       break;
     }
     case "if": {
@@ -842,7 +887,7 @@ export function expression(
           expression(ctx, e.no, env, owner, expected),
         ],
         e.span,
-        [e.yes.span, e.no.span],
+        [e.yes, e.no],
       );
       break;
     }
@@ -872,7 +917,7 @@ export function expression(
         ctx,
         values,
         e.span,
-        e.arms.map((arm) => arm.value.span),
+        e.arms.map((arm) => arm.value),
       );
       break;
     }
@@ -898,11 +943,11 @@ export function expression(
           e.left,
           env,
           owner,
-          b.kind === "list" ? b.element : undefined,
+          b.kind === "list" ? widened(b.element) : undefined,
         );
       } else if (variantName(e.left) && !variantName(e.right)) {
         b = expression(ctx, e.right, env, owner);
-        a = expression(ctx, e.left, env, owner, b);
+        a = expression(ctx, e.left, env, owner, widened(b));
       } else {
         a = expression(ctx, e.left, env, owner);
         b = expression(
@@ -912,7 +957,7 @@ export function expression(
           owner,
           // A joined list's right side (`out + []`) takes the left's type.
           variantName(e.right) || (e.op === "+" && a.kind === "list")
-            ? a
+            ? widened(a)
             : undefined,
         );
       }
@@ -925,12 +970,11 @@ export function expression(
             "Lists that hold owned resources cannot be joined; settle each resource in a loop",
             e.span,
           );
-        if (compatible(a, b)) t = b;
-        else if (compatible(b, a)) t = a;
-        else {
+        const both = joined(a, b);
+        if (!both)
           add(ctx, "T002", "Joined lists have different element types", e.span);
-          t = errorType;
-        }
+        t = both ?? errorType;
+        for (const side of [e.left, e.right]) settle(ctx, side, t);
         break;
       }
       // Strings join with `+` and order by code point.
@@ -962,7 +1006,7 @@ export function expression(
         break;
       }
       if (e.op === "in") {
-        if (b.kind === "list") expect(ctx, a, b.element, e.left.span);
+        if (b.kind === "list") expect(ctx, a, widened(b.element), e.left.span);
         else if (b.kind !== "error")
           add(ctx, "T002", "in needs a List on its right", e.right.span);
         t = primitive("Bool");
@@ -1111,7 +1155,7 @@ export function expression(
       (ctx.ir.measurements.inputSuggestionVisits ?? 0) + scanned;
   }
   ctx.ir.info.set(nodeKey(e.span), {
-    type: t,
+    type: widened(t),
     target,
     local,
     ...(suggestions

@@ -13,13 +13,23 @@ import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
 import type { Finding } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
+export interface ValueRange {
+  min: bigint;
+  max: bigint;
+  /** Of its alias, for messages. */
+  name: string;
+  /** What a value is seen to be: a literal, or two put together (`joined`).
+   * Nobody has asked that anything stays in it, so it ends where the value
+   * gets a name, is a T or is reckoned with (`widened`). */
+  isSeen?: true;
+}
 export type Type =
   | {
       kind: "primitive";
       name: "Int" | "Nat" | "Bool" | "String" | "Unit" | "Duration";
       /** A ranged Int or Nat alias (`type U32 = Nat in 0..4294967295;`):
        * its values, and its name for messages. */
-      range?: { min: bigint; max: bigint; name: string };
+      range?: ValueRange;
     }
   | { kind: "nominal"; id: string; args?: Type[] }
   // A type parameter of a generic declaration, seen inside that declaration.
@@ -43,11 +53,16 @@ export function inIntegerRange(
 export const primitive = (
   name: Extract<Type, { kind: "primitive" }>["name"],
 ): Type => ({ kind: "primitive", name });
-function typeText(t: Type, called: (id: string) => string): string {
-  const text = (one: Type) => typeText(one, called);
+function typeText(
+  t: Type,
+  called: (id: string) => string,
+  primitiveText = (one: Extract<Type, { kind: "primitive" }>): string =>
+    one.name,
+): string {
+  const text = (one: Type) => typeText(one, called, primitiveText);
   switch (t.kind) {
     case "primitive":
-      return t.name;
+      return primitiveText(t);
     case "nominal":
       return t.args?.length
         ? `${called(t.id)}<${t.args.map(text).join(",")}>`
@@ -69,9 +84,26 @@ function typeText(t: Type, called: (id: string) => string): string {
   }
 }
 export const typeKey = (t: Type): string => typeText(t, (id) => id);
+const withoutFile = (id: string) => id.slice(id.search(/[^#:]*$/));
 /** As its text calls it: without the file it is declared in. */
-export const typeName = (t: Type): string =>
-  typeText(t, (id) => id.slice(id.search(/[^#:]*$/)));
+export const typeName = (t: Type): string => typeText(t, withoutFile);
+/** The same, with a ranged alias by its name. */
+export const rangedName = (t: Type): string =>
+  typeText(t, withoutFile, (one) => one.range?.name ?? one.name);
+/** Whether something in it is not known, as what is in a list of nothing. */
+export const hasUnknown = (t: Type): boolean =>
+  t.kind === "error" || partsOf(t).some(hasUnknown);
+/** `t` with what is not known in it as `by` has it. */
+export function filled(t: Type, by: Type): Type {
+  if (t.kind === "error") return by;
+  const others = partsOf(by);
+  return t.kind === by.kind && partsOf(t).length === others.length
+    ? mapParts(t, (part) => filled(part, others.shift()!))
+    : t;
+}
+/** What is not known in the actual one is no mismatch: a list of nothing is a
+ * list of anything. In the expected one it is, as nothing says there what may
+ * go in. */
 export const compatible = (actual: Type, expected: Type): boolean =>
   actual.kind === "error" ||
   expected.kind === "error" ||
@@ -79,7 +111,78 @@ export const compatible = (actual: Type, expected: Type): boolean =>
   (actual.kind === "primitive" &&
     actual.name === "Nat" &&
     expected.kind === "primitive" &&
-    expected.name === "Int");
+    expected.name === "Int") ||
+  (hasUnknown(actual) &&
+    !hasUnknown(expected) &&
+    typeKey(filled(actual, expected)) === typeKey(expected));
+/** The type of a value seen to be from `min` to `max`. */
+const seen = (name: "Int" | "Nat", min: bigint, max: bigint): Type => ({
+  kind: "primitive",
+  name,
+  range: { min, max, name: `${name} in ${min}..${max}`, isSeen: true },
+});
+/** Of a whole number that is written: from itself to itself. */
+export const literalType = (
+  value: bigint,
+  name: "Int" | "Nat" = value >= 0n ? "Nat" : "Int",
+): Type => seen(name, value, value);
+const partsOf = (t: Type): Type[] => {
+  const parts: Type[] = [];
+  mapParts(t, (part) => (parts.push(part), part));
+  return parts;
+};
+/** The same type with each part that it holds put through `each`. */
+function mapParts(t: Type, each: (part: Type) => Type): Type {
+  switch (t.kind) {
+    case "nominal":
+      return t.args?.length ? { ...t, args: t.args.map(each) } : t;
+    case "list":
+    case "set":
+    case "channel":
+      return { ...t, element: each(t.element) };
+    case "map":
+      return { ...t, key: each(t.key), value: each(t.value) };
+    case "result":
+      return { ...t, ok: each(t.ok), error: each(t.error) };
+    default:
+      return t;
+  }
+}
+/** Without the ranges that are only seen; those with a name stay. */
+export const widened = (t: Type): Type =>
+  t.kind === "primitive"
+    ? t.range?.isSeen
+      ? primitive(t.name)
+      : t
+    : mapParts(t, widened);
+/** The type whose values are those of both, put together part by part; none
+ * where they are of different kinds. Any order gives the same. */
+export function joined(a: Type, b: Type): Type | undefined {
+  if (a.kind === "error") return b;
+  if (b.kind === "error") return a;
+  return compatible(a, b) || compatible(b, a) ? together(a, b) : undefined;
+}
+/** Of two that are one but for their ranges, or an Int and a Nat. */
+function together(a: Type, b: Type): Type {
+  if (a.kind === "error") return b;
+  if (b.kind === "error") return a;
+  if (a.kind !== "primitive" || b.kind !== "primitive") {
+    // Of one kind, so the parts of the other come in the same order.
+    const others = partsOf(b);
+    return mapParts(a, (part) => together(part, others.shift()!));
+  }
+  const name = a.name === b.name ? a.name : "Int";
+  if ((name !== "Int" && name !== "Nat") || !a.range || !b.range)
+    return primitive(name);
+  const min = a.range.min < b.range.min ? a.range.min : b.range.min,
+    max = a.range.max > b.range.max ? a.range.max : b.range.max;
+  // The one with a name that holds the other, or from the lowest to the
+  // highest.
+  const range = [a.range, b.range].find(
+    (one) => !one.isSeen && one.min === min && one.max === max,
+  );
+  return range ? { kind: "primitive", name, range } : seen(name, min, max);
+}
 /** Where a value got its name: an input, a local, what comes back of a call. */
 export interface Place {
   name: string;
@@ -125,6 +228,8 @@ export interface ProjectIR {
   symbols: Map<string, Decl>;
   visibleSymbols: Map<string, Map<string, string[]>>;
   info: Map<string, ExprInfo>;
+  /** The places of what is passed on that is known to be an error there. */
+  onlyErrors: Set<string>;
   /** By the place of the word, for one may be read twice. */
   localWords: Map<string, LocalWord>;
   blockResources: Map<string, { bindings: ResourceInScope[]; total: number }>;
@@ -231,7 +336,8 @@ export function substitute(
   }
 }
 /** Records in `out` what `actual` says about the parameters of `owner`
- * that occur in `declared`; the first binding of a parameter wins. */
+ * that occur in `declared`; the first binding of a parameter wins. What is
+ * only seen of a value is not what the others of its T are asked to be. */
 export function bindParams(
   declared: Type,
   actual: Type,
@@ -239,8 +345,12 @@ export function bindParams(
   out: Map<string, Type>,
 ): void {
   if (declared.kind === "param" && declared.owner === owner) {
-    if (!out.has(declared.name) && actual.kind !== "error")
-      out.set(declared.name, actual);
+    const known = out.get(declared.name);
+    if (actual.kind !== "error" && (!known || hasUnknown(known)))
+      out.set(
+        declared.name,
+        known ? filled(known, widened(actual)) : widened(actual),
+      );
   } else if (declared.kind === "list" && actual.kind === "list")
     bindParams(declared.element, actual.element, owner, out);
   else if (declared.kind === "map" && actual.kind === "map") {
@@ -261,13 +371,32 @@ export function bindParams(
       if (b) bindParams(a, b, owner, out);
     });
 }
-export const hasParam = (t: Type): boolean =>
-  t.kind === "param" ||
-  (t.kind === "nominal" && (t.args ?? []).some(hasParam)) ||
-  (t.kind === "list" && hasParam(t.element)) ||
-  (t.kind === "map" && (hasParam(t.key) || hasParam(t.value))) ||
-  (t.kind === "set" && hasParam(t.element)) ||
-  (t.kind === "result" && (hasParam(t.ok) || hasParam(t.error)));
+/** Whether `declared`, as `owner` writes it, names a type parameter of
+ * `owner` that is not known. One of another declaration, or of `owner`
+ * where it calls itself, is a type like any other: it fits itself only. */
+export function isOpen(
+  declared: Type,
+  owner: string,
+  isKnown: (name: string) => boolean,
+): boolean {
+  const open = (t: Type) => isOpen(t, owner, isKnown);
+  switch (declared.kind) {
+    case "param":
+      return declared.owner === owner && !isKnown(declared.name);
+    case "nominal":
+      return (declared.args ?? []).some(open);
+    case "list":
+    case "set":
+    case "channel":
+      return open(declared.element);
+    case "map":
+      return open(declared.key) || open(declared.value);
+    case "result":
+      return open(declared.ok) || open(declared.error);
+    default:
+      return false;
+  }
+}
 /** The type of a field or variant payload `ref` declared by the type of
  * `value`, with the value's type arguments in place of its parameters. */
 export function memberType(ir: ProjectIR, value: Type, ref: TypeRef): Type {
@@ -330,6 +459,21 @@ export function isOutcomeName(
 ): boolean {
   const info = ir.info.get(nodeKey(e.span));
   return !!info && !info.local && variants(ir, info.type).has(e.name);
+}
+/** Between which ends a machine keeps what is in a state: what its text says
+ * after `in`, and within the range of its type, or of each in a list. */
+export function stateEnds<T extends { min: bigint | null; max: bigint | null }>(
+  type: Type | undefined,
+  ends: T,
+): T {
+  const held = type?.kind === "list" ? type.element : type,
+    range = held?.kind === "primitive" ? held.range : undefined;
+  if (!range || ends.min === null || ends.max === null) return ends;
+  return {
+    ...ends,
+    min: ends.min > range.min ? ends.min : range.min,
+    max: ends.max < range.max ? ends.max : range.max,
+  };
 }
 /** What a machine state value may be: Bool, Nat or Int; an enum (a union
  * whose variants carry no data); or a record whose fields are those. */

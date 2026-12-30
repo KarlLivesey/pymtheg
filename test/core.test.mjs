@@ -745,6 +745,501 @@ test("type aliases, generic types, tuples and string operations", () => {
     assert.equal(r.code, code, source);
     assert.deepEqual(codes(r), found, source);
   }
+  // A value is within its type, whichever way it comes there: what two give is
+  // of a type that holds both, and what is asked is what somebody has written.
+  // By design: refused, broken, not settled, or established where all it needs
+  // is shown. A run with 9 would break `small` wherever that is not refused.
+  const types = `type Small = Nat in 3..7; type Big = Nat in 5..9; type Low = Nat in 1..4; type High = Nat in 5..8; type All = Nat in 1..8; type Whole = Int in 1..8; type Box<T> = { n: T }; type Pair<A, B> = { n: A, m: B }; type E = Bad; type Wide = No(Nat); type Narrow = No(Small); type Of = A | B;
+op atMost(a: Nat, b: Nat) -> Unit requires a <= b; op next<T>(x: T) -> T; op both<T>(x: T, y: T) -> T;
+flow small(n: Small) -> Unit { call atMost(n, 7); } flow box(b: Box<Small>) -> Unit { return unit; } flow list(xs: List<Small>) -> Unit { return unit; } flow boxes(xs: List<Box<Small>>) -> Unit { return unit; } flow any(xs: List<Nat>) -> Unit { return unit; }
+`;
+  // Two of a type with a wide and a narrow part, each way round.
+  const eitherWay = (name, says, a, b, body) =>
+    [
+      ["a", "b"],
+      ["b", "a"],
+    ].map(([one, other], i) => [
+      `${name}, ${i ? "the other way round" : "one way"}`,
+      says,
+      `flow main(a: ${a}, b: ${b}, c: Bool, o: Of) -> Unit { ${body.replaceAll("ONE", one).replaceAll("OTHER", other)} }`,
+    ]);
+  const held = [
+    // A T of the caller is a type like any other.
+    [
+      "a T given back as what it need not be",
+      "refused",
+      "flow wrap<U>(u: U) -> Small { call next(u) as n; return n; }",
+    ],
+    [
+      "another of its T",
+      "refused",
+      "flow wrap<U>(x: U, b: Big) -> U { call both(x, b) as n; return n; }",
+    ],
+    [
+      "a wide part beside a T",
+      "refused",
+      "flow take<T>(p: Pair<T, Small>) -> Unit { call small(p.m); } flow wrap<U>(p: Pair<U, Nat>) -> Unit { call take(p); }",
+    ],
+    [
+      "a record of a T and a wide part",
+      "refused",
+      "flow take<T>(p: Pair<T, Small>) -> Unit { call small(p.m); } flow wrap<U>(u: U, n: Nat) -> Unit { call take(Pair { n: u, m: n }); }",
+    ],
+    [
+      "a T in a flow that calls itself with another",
+      "refused",
+      "flow again<T>(x: T, y: T, n: Nat, c: Bool) -> T { if c { call again(x, n, n, false) as z; return z; } return y; }",
+    ],
+    // What was not asked in its turn, as its T was not known, is asked later.
+    [
+      "another record before the one that says what T is",
+      "refused",
+      "type Other = { n: Nat }; flow read<T>(b: Box<T>, rest: T) -> T { return b.n; } flow main(x: Other, y: Small) -> Small { call read(x, y) as n; return n; }",
+    ],
+    [
+      "a number before the one that says what T is",
+      "refused",
+      "flow first<T>(xs: List<T>, rest: T) -> T { return xs[0]; } flow main(x: Nat, y: Small) -> Small { call first(x, y) as n; return n; }",
+    ],
+    [
+      "a field before the one that says what T is",
+      "refused",
+      "type Other = { n: Nat }; type Two<T> = { b: Box<T>, rest: T }; flow main(x: Other, y: Small) -> Small { let two = Two { b: x, rest: y }; return two.b.n; }",
+    ],
+    [
+      "a wide part before the one that says what T is",
+      "refused",
+      "flow read<T>(p: Pair<Small, T>, rest: T) -> Small { return p.n; } flow main(x: Pair<Nat, Small>, y: Small) -> Small { call read(x, y) as n; return n; }",
+    ],
+    [
+      "one that fits, before the one that says what T is",
+      "established",
+      "flow read<T>(b: Box<T>, rest: T) -> T { return b.n; } flow main(x: Box<Small>, y: Small) -> Small { call read(x, y) as n; return n; }",
+    ],
+    // A list of nothing is one of anything, before and after what says of what.
+    [
+      "a list of nothing before the one that says what T is",
+      "established",
+      "flow append<T>(xs: List<T>, v: T) -> List<T> { return xs + [v]; } type Two<T> = { xs: List<List<T>>, v: T }; flow main(y: Small, c: Bool, ys: List<Small>) -> List<Small> { call append([], y) as xs; call append(if c { [] } else { [] }, y) as zs; call both([], ys) as us; call both(ys, []) as vs; let two = Two { xs: [[]], v: y }; let all = [] + xs + zs + us + vs + two.xs[0]; return all; }",
+    ],
+    [
+      "a list of nothing, then one of anything",
+      "refused",
+      "flow main(ys: List<Nat>) -> List<Small> { call both([], ys) as xs; return xs; }",
+    ],
+    [
+      "a list of nothing given something later",
+      "refused",
+      "flow main() -> List<Small> { let mut xs = []; xs = [9]; return xs; }",
+    ],
+    [
+      "an error that carries what has to be made an interface",
+      "refused",
+      "interface Store { op load() -> Nat; } type Disk = { id: Nat }; impl Store for Disk { op load() -> Nat; } type X = No(Disk); type Y = No(Store) | Lost; flow main(r: Result<Nat, X>) -> Result<Nat, Y> { propagate r; }",
+    ],
+    // That only an error is left ends where the name is given another value.
+    ...[
+      ["in one branch", "if c { r = Ok(9); } propagate r;"],
+      ["in a branch of a branch", "if c { if d { r = Ok(9); } } propagate r;"],
+      ["in a loop", "for i in 2 { r = Ok(9); } propagate r;"],
+      [
+        "in the round before",
+        "for i in 2 { if c { propagate r; } r = Ok(9); } return Ok(3);",
+      ],
+      [
+        "in an arm",
+        "match o { Some(v) => { r = Ok(v); } None => { } } propagate r;",
+      ],
+    ].map(([name, body]) => [
+      `an error no more, ${name}`,
+      "refused",
+      `flow main(r0: Result<Nat, E>, o: Option<Nat>, c: Bool, d: Bool) -> Result<Small, E> { let mut r = r0; match r { Ok(n) => { return Ok(3); } Bad => { ${body} } } }`,
+    ]),
+    [
+      "an error still",
+      "established",
+      "flow main(r0: Result<Nat, E>, c: Bool, d: Bool) -> Result<Small, E> { let mut r = r0; let mut other = 0; match r { Ok(n) => { return Ok(3); } Bad => { if c { other = 1; if d { propagate r; } } for i in 2 { other = other + 1; if d { propagate r; } } propagate r; } } }",
+    ],
+    ...[
+      ["as it was", "propagate r;"],
+      ["after another value", "r = rest; propagate r;"],
+      ["as an error it carries", "propagate other;"],
+    ].map(([name, body]) => [
+      `an Int in the range of a Nat, ${name}`,
+      "established",
+      `type Signed = Int in 3..7; type Asked = No(Signed); type Told = No(All) | Bad; flow main(r0: Result<Signed, E>, rest: Result<Signed, E>, other: Result<Signed, Asked>) -> Result<All, Told> { let mut r = r0; match r { Ok(n) => { return Ok(n); } Bad => { ${body} } } }`,
+    ]),
+    [
+      "a T handed on",
+      "established",
+      "flow wrap<U>(x: U, xs: List<U>, b: Small) -> Box<U> { call next(x) as y; call both(x, y) as z; call next([z] + xs) as zs; call next(b) as c; call small(c); let p = Pair { n: z, m: c }; call next(p) as q; call small(q.m); return Box { n: q.n }; }",
+    ],
+    [
+      "a T in a flow that calls itself",
+      "established",
+      "flow again<T>(x: T, xs: List<T>, c: Bool) -> T { if c { call again(x, xs + [x], false) as z; return z; } return x; }",
+    ],
+    [
+      "two joined, beside a T",
+      "refused",
+      "flow wrap<U>(x: U, a: Small, b: High, c: Bool) -> U { call both(x, if c { a } else { b }) as n; return n; }",
+    ],
+    // What an if, a match or a list gives of a wide and a narrow one.
+    ...eitherWay(
+      "a field of an if",
+      "refused",
+      "Box<Nat>",
+      "Box<Small>",
+      "let x = if c { ONE } else { OTHER }; call small(x.n);",
+    ),
+    ...eitherWay(
+      "an if handed over",
+      "refused",
+      "Box<Nat>",
+      "Box<Small>",
+      "call box(if c { ONE } else { OTHER });",
+    ),
+    ...eitherWay(
+      "an if of lists",
+      "refused",
+      "List<Nat>",
+      "List<Small>",
+      "call list(if c { ONE } else { OTHER });",
+    ),
+    ...eitherWay(
+      "a match",
+      "refused",
+      "Box<Nat>",
+      "Box<Small>",
+      "let x = match o { A => ONE, B => OTHER }; call small(x.n);",
+    ),
+    ...eitherWay(
+      "an if of options",
+      "refused",
+      "Option<Nat>",
+      "Option<Small>",
+      "let x = if c { ONE } else { OTHER }; match x { Some(v) => { call small(v); } None => { } }",
+    ),
+    ...eitherWay(
+      "an if of results",
+      "refused",
+      "Result<Nat, E>",
+      "Result<Small, E>",
+      "let x = if c { ONE } else { OTHER }; match x { Ok(v) => { call small(v); } Bad => { } }",
+    ),
+    ...eitherWay(
+      "an if of maps",
+      "refused",
+      "Map<Nat, Nat>",
+      "Map<Nat, Small>",
+      "let x = if c { ONE } else { OTHER }; match x.get(1) { Some(v) => { call small(v); } None => { } }",
+    ),
+    ...eitherWay(
+      "ranges side by side",
+      "refused",
+      "Box<Big>",
+      "Box<Small>",
+      "let x = if c { ONE } else { OTHER }; call small(x.n);",
+    ),
+    ...eitherWay(
+      "too low",
+      "refused",
+      "Box<Low>",
+      "Box<Small>",
+      "call box(if c { ONE } else { OTHER });",
+    ),
+    ...eitherWay(
+      "each of a list",
+      "refused",
+      "Box<Nat>",
+      "Box<Small>",
+      "let xs = [ONE, OTHER]; for x in xs { call small(x.n); }",
+    ),
+    ...eitherWay(
+      "a list handed over",
+      "refused",
+      "Box<Nat>",
+      "Box<Small>",
+      "call boxes([ONE, OTHER]);",
+    ),
+    ...eitherWay(
+      "a number",
+      "refused",
+      "Nat",
+      "Small",
+      "call small(if c { ONE } else { OTHER });",
+    ),
+    ...eitherWay(
+      "two lists put together",
+      "refused",
+      "List<Nat>",
+      "List<Small>",
+      "let xs = ONE + OTHER; call list(xs);",
+    ),
+    ...eitherWay(
+      "two of one T",
+      "refused",
+      "Box<Nat>",
+      "Box<Small>",
+      "call both(ONE, OTHER) as x; call small(x.n);",
+    ),
+    ...eitherWay(
+      "two numbers of one T",
+      "refused",
+      "Nat",
+      "Small",
+      "call both(ONE, OTHER) as x; call small(x);",
+    ),
+    // What is written with a type, or handed over as it is.
+    [
+      "a wide argument",
+      "refused",
+      "flow main(a: Box<Nat>) -> Unit { call box(a); }",
+    ],
+    [
+      "a wide list as an argument",
+      "refused",
+      "flow main(a: List<Nat>) -> Unit { call list(a); }",
+    ],
+    [
+      "a wide one assigned",
+      "refused",
+      "flow main(a: Box<Nat>, b: Box<Small>, c: Bool) -> Unit { let mut x = b; if c { x = a; } call small(x.n); }",
+    ],
+    [
+      "a wide one given back",
+      "refused",
+      "flow main(a: Box<Nat>) -> Box<Small> { return a; }",
+    ],
+    [
+      "a record with ..",
+      "refused",
+      "flow main(b: Box<Small>, a: Nat) -> Unit { let x = Box { n: a, ..b }; call small(x.n); }",
+    ],
+    [
+      "a channel",
+      "refused",
+      "flow main(a: Nat) -> Unit { let ch: Channel<Small> = channel(1); parallel { branch { send ch(a); close ch; } branch { for v in ch { call small(v); } } } }",
+    ],
+    [
+      "a channel that another flow fills",
+      "refused",
+      "flow put(ch: Channel<Nat>, a: Nat) -> Unit { send ch(a); } flow main(a: Nat) -> Unit { let ch: Channel<Small> = channel(1); parallel { branch { call put(ch, a); close ch; } branch { for v in ch { call small(v); } } } }",
+    ],
+    [
+      "an implementation that takes less",
+      "refused",
+      "interface Store { op load(n: Nat) -> Unit; } type Disk = { id: Nat }; impl Store for Disk { op load(x: Small) -> Unit; } flow main(s: Store) -> Unit { call s.load(9); }",
+    ],
+    [
+      "an implementation that gives more",
+      "refused",
+      "interface Store { op load() -> Small; } type Disk = { id: Nat }; impl Store for Disk { op load() -> Nat; } flow main(s: Store) -> Unit { call s.load() as n; call small(n); }",
+    ],
+    [
+      "an implementation that takes more and gives less",
+      "established",
+      "interface Store { op load(n: Small) -> Nat; } type Disk = { id: Nat }; impl Store for Disk { op load(x: Nat) -> Small; }",
+    ],
+    [
+      "a wide error, by ?",
+      "refused",
+      "flow main(r: Result<Nat, Wide>) -> Result<Nat, Narrow> { let n = r?; return Ok(n); }",
+    ],
+    [
+      "a wide error, passed on",
+      "refused",
+      "flow main(r: Result<Nat, Wide>) -> Result<Nat, Narrow> { propagate r; }",
+    ],
+    [
+      "a narrow error, passed on",
+      "established",
+      "flow main(r: Result<Nat, Narrow>) -> Result<Nat, Wide> { propagate r; }",
+    ],
+    // What both hold is known, from the lowest to the highest, part by part.
+    ...eitherWay(
+      "lists within what holds both",
+      "established",
+      "List<Low>",
+      "List<High>",
+      "let xs: List<All> = if c { ONE } else { OTHER }; let ys: List<All> = ONE + OTHER;",
+    ),
+    ...eitherWay(
+      "a part that is the same in both",
+      "established",
+      "Pair<Small, Low>",
+      "Pair<Small, High>",
+      "let x = if c { ONE } else { OTHER }; call small(x.n);",
+    ),
+    ...["if c { a } else { b }", "if c { b } else { a }"].map((x, i) => [
+      `an Int and a Nat of one range, ${i}`,
+      "established",
+      `flow main(a: Whole, b: All, c: Bool) -> All { return ${x}; }`,
+    ]),
+    ...["if c { a } else { b }", "if c { b } else { a }"].map((x, i) => [
+      `numbers within what holds both, ${i}`,
+      "established",
+      `flow main(a: Low, b: High, c: Bool) -> All { return ${x}; }`,
+    ]),
+    // A number that is written is the range from itself to itself.
+    [
+      "a literal inside, put before",
+      "established",
+      "flow main(xs: List<Small>) -> Unit { call list([4] + xs); }",
+    ],
+    [
+      "a literal outside, put before",
+      "refused",
+      "flow main(xs: List<Small>) -> Unit { call list([0] + xs); }",
+    ],
+    [
+      "a literal outside, put before for any",
+      "established",
+      "flow main(xs: List<Small>) -> Unit { call any([0] + xs); let ys = [0] + xs; call any(ys); }",
+    ],
+    [
+      "a literal inside, two lists deep",
+      "established",
+      "flow main(bs: List<List<Small>>) -> List<List<Small>> { return [[3]] + bs; }",
+    ],
+    [
+      "a literal outside, two lists deep",
+      "refused",
+      "flow main(bs: List<List<Small>>) -> List<List<Small>> { return [[9]] + bs; }",
+    ],
+    [
+      "literals inside, by an if",
+      "established",
+      "flow main(b: Small, c: Bool) -> Unit { call small(if c { b } else { 3 }); call small(if c { 7 } else { 3 }); }",
+    ],
+    [
+      "a literal outside, by an if",
+      "refused",
+      "flow main(b: Small, c: Bool) -> Unit { call small(if c { b } else { 9 }); }",
+    ],
+    [
+      "a record of a literal, put before",
+      "refused",
+      "flow main(bs: List<Box<Small>>) -> Unit { call boxes([Box { n: 3 }] + bs); }",
+    ],
+    // Nobody has asked that anything stays in what two gave: once it has a
+    // name, is a T or is reckoned with, it is a plain number.
+    ...eitherWay(
+      "a T, named before",
+      "not settled",
+      "Low",
+      "High",
+      "let x = if c { ONE } else { OTHER }; call next(x) as y; call atMost(y, 8);",
+    ),
+    ...eitherWay(
+      "a T, handed over at once",
+      "not settled",
+      "Low",
+      "High",
+      "call next(if c { ONE } else { OTHER }) as y; call atMost(y, 8);",
+    ),
+    ...eitherWay(
+      "a T, in a record",
+      "not settled",
+      "Box<Low>",
+      "Box<High>",
+      "call next(if c { ONE } else { OTHER }) as y; call atMost(y.n, 8);",
+    ),
+    ...eitherWay(
+      "one more",
+      "established",
+      "Low",
+      "High",
+      "let mut x = if c { ONE } else { OTHER }; x = x + 1; x = 9; let y = (if c { ONE } else { OTHER }) + 1; let z = x << 1;",
+    ),
+    ...eitherWay(
+      "one more than it may be",
+      "broken",
+      "Low",
+      "High",
+      "let x = (if c { ONE } else { OTHER }) + 1; call atMost(x, 8);",
+    ),
+    ...eitherWay(
+      "asked whether it is there",
+      "established",
+      "List<Low>",
+      "List<High>",
+      "let is = 9 in (if c { ONE } else { OTHER }); let same = (if c { ONE } else { OTHER }) == [9];",
+    ),
+    ...eitherWay(
+      "a record with .. of an if",
+      "refused",
+      "Box<Low>",
+      "Box<High>",
+      "let x: Box<All> = Box { n: 9, ..if c { ONE } else { OTHER } };",
+    ),
+    ...eitherWay(
+      "named, then within what holds both",
+      "refused",
+      "Box<Low>",
+      "Box<High>",
+      "let x = if c { ONE } else { OTHER }; let y: Box<All> = x;",
+    ),
+  ];
+  // Each is said once, and a T that stays unknown alone.
+  const once = (args) =>
+    check(
+      `${types}type Other = { n: Nat }; flow read<T>(b: Box<T>, c: Box<T>) -> Unit { return unit; } flow main(x: Other, y: Box<Small>) -> Unit { call read(${args}); }`,
+    ).report.diagnostics.map(({ code }) => code);
+  assert.deepEqual(
+    [once("x, y"), once("y, x"), once("x, x")],
+    [["T002"], ["T002"], ["T001"]],
+  );
+  // What is said to do about it is what helps.
+  for (const change of ["if c { r = Bad; }", "r = Bad;"])
+    assert.match(
+      check(
+        `${types}flow main(r0: Result<Nat, E>, c: Bool) -> Result<Small, E> { let mut r = r0; match r { Ok(n) => { return Ok(3); } Bad => { ${change} propagate r; } } }`,
+      )
+        .report.diagnostics.map(({ code, message }) => `${code} ${message}`)
+        .join(),
+      /^T002 Expected Small, got Nat\. .*if that value is always an error, return it where it is made$/,
+    );
+  const advice = (body) =>
+    check(
+      `${types}flow main(a: Box<Low>, b: Box<High>, w: Box<Nat>, c: Bool) -> Unit { ${body} }`,
+    ).report.diagnostics.map(({ message }) => message.split("; ")[1]);
+  assert.deepEqual(
+    [
+      advice("let x = if c { a } else { b }; let y: Box<All> = x;"),
+      advice("let x: Box<All> = if c { a } else { b }; let y: Box<All> = x;"),
+      advice("let x = if c { a } else { w }; let y: Box<All> = x;"),
+      advice("let mut x = if c { a } else { b }; x = w; let y: Box<All> = x;"),
+    ],
+    [
+      ["give x its type where it gets its name: let x: Box<All> = ...;"],
+      [],
+      ["convert what it holds with a typed let and build it anew"],
+      ["convert what it holds with a typed let and build it anew"],
+    ],
+  );
+  const says = (source) => {
+    const { diagnostics, results } = check(types + source).report,
+      errors = diagnostics.filter(({ code }) => /^[TNPOE]/.test(code)),
+      outcomes = results
+        .filter(({ analysisKind }) => analysisKind === "call-contract")
+        .map(({ outcome }) => outcome);
+    if (errors.length)
+      return errors.every(({ code }) => /^T00[29]$/.test(code))
+        ? "refused"
+        : errors.map(({ code, message }) => `${code} ${message}`).join();
+    if (outcomes.includes("counterexample")) return "broken";
+    return outcomes.every((one) => one === "established")
+      ? "established"
+      : "not settled";
+  };
+  assert.deepEqual(
+    held.flatMap(([name, wanted, source]) => {
+      const said = says(source);
+      return said === wanted ? [] : [`${name}: ${said}, not ${wanted}`];
+    }),
+    [],
+  );
 });
 test("nested resource containers cannot silently lose ownership obligations", () => {
   assert.ok(
