@@ -1,8 +1,10 @@
 # Changes
 
-## 0.9.41
+## 0.9.42
 
 In Studio, the plan's history now says what changed, record by record, and leads to the plan as it was. A file in Code opens as its text, with its links to the plan and to other code beside the lines.
+
+0.9.41 was not published: its last check found the first mistake under Fixes. This release has everything that was meant for it.
 
 Upgrading from 0.9.40 does not change your planning database, and your code is not indexed again.
 
@@ -23,11 +25,17 @@ Upgrading from 0.9.40 does not change your planning database, and your code is n
 
 ### Fixes
 
+- In Steps, a part you had just opened, such as "Add a step at the end", could close again if you were quick to choose something in it (#2982).
+- In Steps, each edit left another hidden copy of the "Insert a block" dialog in the page. They no longer pile up (#2982).
 - When you compare two catalogues, you see the comparison you asked for last. A slower earlier answer could replace it. Pressing "Show more changes" twice no longer lists the same changes twice, and a save elsewhere no longer mixes two versions of the plan in one list (#2979).
 
 ### No longer there
 
 - A file in Code used to open with a list of its declarations, with who uses them and what they use on either side. For the whole file, choose "Who uses it, and what it uses" under More; "Draw it" still draws it. The text has no "Copy excerpt" button: select the lines you want to copy (#2980).
+
+## 0.9.41
+
+Not published. All of it is in 0.9.42.
 
 ## 0.9.40
 
