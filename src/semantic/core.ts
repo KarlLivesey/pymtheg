@@ -84,6 +84,7 @@ export function typecheck(
     symbols: new Map(),
     visibleSymbols: new Map(),
     info: new Map(),
+    onlyErrors: new Set(),
     localWords: new Map(),
     blockResources: new Map(),
     types: new Map(),

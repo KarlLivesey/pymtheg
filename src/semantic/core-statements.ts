@@ -481,14 +481,19 @@ export function statements(
       }
       case "propagate": {
         const actual = expression(ctx, s.expr, env, owner),
-          expected = resolve(ctx, owner.result, owner);
+          expected = resolve(ctx, owner.result, owner),
+          errorsOnly =
+            s.expr.kind === "name"
+              ? env.get(s.expr.name)?.errorsOnly
+              : undefined;
+        if (errorsOnly) ctx.ir.onlyErrors.add(nodeKey(s.expr.span));
         passOn(
           ctx,
           actual,
           expected,
           s.expr.span,
           [owner.result.span],
-          s.expr.kind === "name" ? env.get(s.expr.name)?.errorsOnly : undefined,
+          errorsOnly,
         );
         if (s.expr.kind === "name") pending.delete(s.expr.name);
         terminated = true;

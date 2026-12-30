@@ -228,6 +228,8 @@ export interface ProjectIR {
   symbols: Map<string, Decl>;
   visibleSymbols: Map<string, Map<string, string[]>>;
   info: Map<string, ExprInfo>;
+  /** The places of what is passed on that is known to be an error there. */
+  onlyErrors: Set<string>;
   /** By the place of the word, for one may be read twice. */
   localWords: Map<string, LocalWord>;
   blockResources: Map<string, { bindings: ResourceInScope[]; total: number }>;

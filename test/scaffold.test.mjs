@@ -486,6 +486,13 @@ flow widen(start: Result<Unit, Narrow>) -> Result<Unit, Wide> {
   let mut r = start;
   match r { Ok(v) => { return Ok(unit); } Lost => { r = Late; propagate r; } Late => { propagate r; } }
 }
+type Signed = Int in 3..7; type Count = Nat in 0..10;
+flow falls(start: Result<Signed, Narrow>, rest: Result<Signed, Narrow>) -> Result<Count, Narrow> {
+  let mut r = start;
+  match r { Ok(v) => { return Ok(v); } Lost => { r = rest; propagate r; } Late => { propagate r; } }
+}
+flow append<T>(xs: List<T>, v: T) -> List<T> { return xs + [v]; }
+flow first() -> List<Nat> { call append([], 3) as xs; return xs; }
 type U8 = Nat in 0..255;
 type Positive = Nat in 1..255;
 flow addU8(a: U8, b: U8) -> U8 { return a + b; }
@@ -528,6 +535,12 @@ flow cc() -> Unit { call cb(); return unit; }`,
     // Propagating a value assigned in a match arm passes the new value on,
     // and the generated module type-checks strictly.
     assert.equal(generated.widen({ tag: "Lost" }).tag, "Late");
+    // Also an Ok of another type that fits, where it is not known to be an
+    // error any more.
+    const six = { tag: "Ok", value: 6n };
+    assert.deepEqual(generated.falls({ tag: "Lost" }, six), six);
+    assert.equal(generated.falls({ tag: "Late" }, six).tag, "Late");
+    assert.deepEqual(generated.first(), [3n]);
     const typed = join(root, "generated.ts");
     await writeFile(typed, source);
     const program = ts.createProgram([typed], {

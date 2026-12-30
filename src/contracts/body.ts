@@ -17,6 +17,7 @@ import {
   type ProjectIR,
   type Type,
 } from "../semantic/core.js";
+import { implementsInterface } from "../semantic/core-types.js";
 import { holdsInterface } from "../semantic/core-interfaces.js";
 import { mapBuiltin } from "../semantic/core-maps.js";
 import { setBuiltin } from "../semantic/core-sets.js";
@@ -943,19 +944,27 @@ export function lowerBody(
     if (t?.kind !== "result" || result?.kind !== "result")
       throw new BodyUnsupported("? needs a Result value in a Result flow");
     const variant = resultVariant;
-    const sameOk = typeKey(t.ok) === typeKey(result.ok);
-    const okBinding = name ?? (sameOk ? fresh("passed") : null);
+    // The check has found whether an Ok can come here, and that it fits. One
+    // of another type is known not to come.
+    const isError =
+      ir.onlyErrors.has(nodeKey(e.span)) &&
+      typeKey(t.ok) !== typeKey(result.ok);
+    if (!ok && !isError && implementsInterface(ir, t.ok, result.ok))
+      throw new BodyUnsupported(
+        "Passing a value on as an interface is not emitted in bodies yet",
+      );
+    const okBinding = name ?? (isError ? null : fresh("passed"));
     const okShape = armShape(t, { tag: "Ok", binding: okBinding });
     const okBody: ContractStatement[] = ok
       ? ok()
-      : sameOk
-        ? [{ kind: "return", value: variant("Ok", okBinding) }]
-        : [
+      : isError
+        ? [
             {
               kind: "unreachable",
               reason: "propagate passes on an error, and this value holds one",
             },
-          ];
+          ]
+        : [{ kind: "return", value: variant("Ok", okBinding) }];
     const errors = [...variants(ir, t.error)].map(([tag, payload]) => {
       const binding = payload ? fresh(`${name ?? "passed"}Error`) : null;
       return {
