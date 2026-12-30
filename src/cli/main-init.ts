@@ -132,7 +132,7 @@ export async function initCommand(run: CliRun): Promise<void> {
   const { printLegacyNotice } = await import("../storage/legacy.js");
   printLegacyNotice(initialized.root);
   const shellRoot = "'" + initialized.root.replace(/'/g, "'\\''") + "'";
-  const { cliCommand } = await import("../install/on-path.js");
+  const { cliCommand, thisPymtheg } = await import("../install/on-path.js");
   const cli = cliCommand();
   const mcp = `${cli} mcp`;
   process.stdout.write(
@@ -207,7 +207,9 @@ export async function initCommand(run: CliRun): Promise<void> {
               ? "Nothing imported: review conflicts and newly broken links with init --format json. Resolve conflicts with --resolutions FILE; accept broken links only with --allow-broken-links. The same review is available in Studio Project setup."
               : "",
           // What to do next comes last, after the documents found.
-          `Next: open your coding agent in this folder; ${cli} install (once per machine) gives it Pymtheg's tools.`,
+          // As Studio's "Connect your agent" has it.
+          `Next: ${thisPymtheg()} install, once for all your projects, adds Pymtheg to your coding agents. Then start yours in this folder, or start it again.`,
+          "      It also lets Claude Code use Pymtheg without asking each time; with --no-permissions at the end it does not.",
           `      ${cli} doctor`,
           `      ${cli} studio ${shellRoot}`,
           `      ${process.cwd() === initialized.root ? mcp : `(cd ${shellRoot} && ${mcp})`}`,
