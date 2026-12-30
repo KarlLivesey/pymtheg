@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Which address opens a file in one's own editor.
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import {
   editorTrouble,
   longestEditorAddress,
@@ -8,7 +8,6 @@ import {
 import { basename } from "./app-helpers";
 import { editorLink, keepEditorAddress, useEditorAddress } from "./own-editor";
 import { isComposing } from "./search-keys";
-import { Button } from "./ui/Button";
 
 /** Addresses that need not be looked up, each as that editor's own help has
  * it. Words for the field and no more: nothing is different for one of them. */
@@ -76,29 +75,34 @@ export function EditorSetting({
           void keep(address);
         }}
       />
+      <small
+        role="status"
+        className={said?.isTrouble ? "settings-trouble" : undefined}
+      >
+        {said?.words}
+      </small>
       <small id={id}>
         The address that opens a file there, with <code>{"{file}"}</code> for
         its path and <code>{"{line}"}</code> for the line.
       </small>
-      <div className="editor-addresses">
+      <small>
+        Put in that of{" "}
         {known.map(([name, its]) => (
-          <Button
-            key={name}
-            look="quiet"
-            bar
-            aria-pressed={address === its}
-            onClick={() => {
-              setText(its);
-              void keep(its);
-            }}
-          >
-            {name}
-          </Button>
+          <Fragment key={name}>
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                setText(its);
+                void keep(its);
+              }}
+            >
+              {name}
+            </button>
+            {", "}
+          </Fragment>
         ))}
-        <small>Any other goes too, if your editor has an address.</small>
-      </div>
-      <small role="status" className={said?.isTrouble ? "attention" : ""}>
-        {said?.words}
+        or any other that your editor has.
       </small>
       {root && file && address && !editorTrouble(address) && (
         <a className="text-link" {...editorLink(address, root, file)}>
