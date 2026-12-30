@@ -6,12 +6,7 @@ import {
   longestEditorAddress,
 } from "../../src/shared/editor-address";
 import { basename } from "./app-helpers";
-import {
-  editorLink,
-  keepEditorAddress,
-  lastEditorAddress,
-  useEditorAddress,
-} from "./own-editor";
+import { editorLink, keepEditorAddress, lastEditorAddress } from "./own-editor";
 import { isComposing } from "./search-keys";
 
 /** Addresses that need not be looked up, each as that editor's own help has
@@ -39,13 +34,14 @@ export function EditorSetting({
   /** A file of the project, to try the address with. */
   file: string | undefined;
 }) {
-  const kept = useEditorAddress(),
-    id = useId();
-  const [text, setText] = useState(kept),
+  const id = useId();
+  const [text, setText] = useState(lastEditorAddress),
     [said, setSaid] = useState<{ words: string; isTrouble: boolean }>();
   const address = text.trim();
   /** Only what came of the last thing one did here is said. */
   const turn = useRef(0);
+  /** Written in since it was opened or kept: only then leaving it keeps it. */
+  const isChanged = useRef(false);
   const keep = async (address: string) => {
     if (address === lastEditorAddress()) return setSaid(undefined);
     const mine = ++turn.current;
@@ -55,6 +51,7 @@ export function EditorSetting({
     const trouble = address && editorTrouble(address);
     if (trouble) return setSaid({ words: trouble, isTrouble: true });
     setSaid(undefined);
+    isChanged.current = false;
     try {
       await keepEditorAddress(address);
       say({
@@ -62,6 +59,7 @@ export function EditorSetting({
         isTrouble: false,
       });
     } catch (error) {
+      isChanged.current = true;
       const why = error instanceof Error ? error.message : String(error);
       say({ words: `Not kept: ${why}`, isTrouble: true });
     }
@@ -83,9 +81,12 @@ export function EditorSetting({
         onChange={(event) => {
           setText(event.target.value);
           turn.current++;
+          isChanged.current = true;
           setSaid(undefined);
         }}
-        onBlur={() => void keep(address)}
+        onBlur={() => {
+          if (isChanged.current) void keep(address);
+        }}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || isComposing(event)) return;
           event.preventDefault();

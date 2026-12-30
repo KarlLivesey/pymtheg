@@ -97,10 +97,19 @@ try {
   await firstSave.asked;
   await settings.getByRole("button", { name: "VS Code" }).click();
   await expect(status).toHaveText("");
+  // Closed and opened meanwhile it has that one, and leaving it changes nothing.
+  const shut = settings.getByRole("button", { name: "Close", exact: true }),
+    openSettings = page.getByRole("button", { name: "Settings", exact: true });
+  await shut.click();
+  await openSettings.click();
+  await expect(address).toHaveValue(/^vscode:/);
   firstSave.answer();
-  await expect(status).toContainText("Kept");
+  await address.focus();
+  await shut.click();
+  await expect(inEditor).toHaveAttribute("href", /^vscode:/);
   const started = await (await fetch(new URL("/", app.url))).text();
   assert.match(started, /data-editor="vscode:/);
+  await openSettings.click();
   await address.fill("javascript:{file}");
   await expect(tryIt).toHaveCount(0);
   await address.press("Enter");
@@ -108,7 +117,7 @@ try {
   await address.fill("editor://open?at={line}&file={file}");
   await address.press("Enter");
   await expect(settings.getByRole("status")).toContainText("Kept");
-  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  await shut.click();
   await expect(inEditor).toHaveAttribute(
     "href",
     /^editor:\/\/open\?at=\d+&file=\/.*\/busy\.ts$/,
