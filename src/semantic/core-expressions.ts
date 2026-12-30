@@ -1013,7 +1013,9 @@ export function expression(
       }
       if (e.op === "in") {
         if (b.kind === "list") {
-          expect(ctx, a, widened(b.element), e.left.span);
+          // Of what the lists in it are, the item can say as well.
+          if (!hasUnknown(b.element) || !compatible(b.element, a))
+            expect(ctx, a, widened(b.element), e.left.span);
           settle(ctx, e.left, b.element);
           settle(ctx, e.right, { kind: "list", element: a });
         } else if (b.kind !== "error")

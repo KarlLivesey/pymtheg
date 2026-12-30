@@ -1225,7 +1225,7 @@ flow small(n: Small) -> Unit { call atMost(n, 7); } flow box(b: Box<Small>) -> U
         .filter(({ analysisKind }) => analysisKind === "call-contract")
         .map(({ outcome }) => outcome);
     if (errors.length)
-      return errors.every(({ code }) => /^T00[29]$/.test(code))
+      return errors.every(({ code }) => /^T00[129]$/.test(code))
         ? "refused"
         : errors.map(({ code, message }) => `${code} ${message}`).join();
     if (outcomes.includes("counterexample")) return "broken";
@@ -1239,6 +1239,31 @@ flow small(n: Small) -> Unit { call atMost(n, 7); } flow box(b: Box<Small>) -> U
       return said === wanted ? [] : [`${name}: ${said}, not ${wanted}`];
     }),
     [],
+  );
+  // What it is of is said where a list that changes begins, not at the first
+  // value it gets; in what is looked through, the item may say it.
+  assert.deepEqual(
+    [
+      "for x in xs { out = out + [x]; } for x in xs { out = [x]; }",
+      "out = [s]; return [];",
+      "if xs.count > 0 { out = [1]; } else { out = [-1]; }",
+      "for x in out { return []; }",
+    ].map((steps) =>
+      check(
+        `type Small = Nat in 0..9; flow over(xs: List<Nat>, s: Small) -> List<Nat> { let mut out=[]; ${steps} return out; } rule any(xs: List<Nat>) -> Bool = xs in [[], []];`.replace(
+          "return []; return out;",
+          "return [];",
+        ),
+      ).report.diagnostics.map(
+        ({ code, message }) => `${code} ${message.split("list of").at(-1)}`,
+      ),
+    ),
+    [
+      ["T001 : let mut out: List<…> = [];"],
+      ["T001 : let mut out: List<…> = [];"],
+      ["T001 : let mut out: List<…> = [];"],
+      [],
+    ],
   );
 });
 test("nested resource containers cannot silently lose ownership obligations", () => {

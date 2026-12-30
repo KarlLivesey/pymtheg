@@ -108,6 +108,7 @@ export function typecheck(
     aliasesInProgress: new Set(),
     floors: new Map(),
     seenBefore: new Map(),
+    unsaid: new Set(),
     lapsed: new Set(),
     branchDepth: 0,
   };
