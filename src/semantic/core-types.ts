@@ -350,6 +350,21 @@ export function isOutcomeName(
   const info = ir.info.get(nodeKey(e.span));
   return !!info && !info.local && variants(ir, info.type).has(e.name);
 }
+/** Between which ends a machine keeps what is in a state: what its text says
+ * after `in`, and within the range of its type, or of each in a list. */
+export function stateEnds<T extends { min: bigint | null; max: bigint | null }>(
+  type: Type | undefined,
+  ends: T,
+): T {
+  const held = type?.kind === "list" ? type.element : type,
+    range = held?.kind === "primitive" ? held.range : undefined;
+  if (!range || ends.min === null || ends.max === null) return ends;
+  return {
+    ...ends,
+    min: ends.min > range.min ? ends.min : range.min,
+    max: ends.max < range.max ? ends.max : range.max,
+  };
+}
 /** What a machine state value may be: Bool, Nat or Int; an enum (a union
  * whose variants carry no data); or a record whose fields are those. */
 export type MachineValue =
