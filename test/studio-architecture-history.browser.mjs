@@ -16,7 +16,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import { interceptFirst } from "./browser-intercept.ts";
-import { openHistory, openImport } from "./studio-places.ts";
+import { openImport, openList } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-gui-history-"));
 let app, browser, store;
@@ -117,8 +117,11 @@ try {
   await page
     .getByRole("button", { name: "Import reviewed history", exact: true })
     .click();
-  await openHistory(page);
-  await expect(page.getByLabel("Stored revision")).toHaveValue(second.id);
+  await expect(incoming).toHaveCount(0);
+  assert.equal(
+    (await queries.architectureOverview(app.service.architecture)).index.id,
+    second.id,
+  );
   const more = page.getByRole("button", { name: "More", exact: true });
   await more.click();
   await page.getByRole("menuitem", { name: "History space" }).click();
@@ -150,6 +153,7 @@ try {
   const file = join(root, "download.json");
   await download.saveAs(file);
   assert.deepEqual(JSON.parse(await readFile(file, "utf8")), archive);
+  await openList(page);
   await expect(
     page.getByRole("button", {
       name: "Go on with it",

@@ -89,8 +89,16 @@ export interface OtherSaves extends Saved {
   is: "other";
   /** The newest of them. */
   save: number;
-  count: number;
-  labels: string[];
+  /** All of them, the newest first. */
+  saves: OneSave[];
+}
+export interface OneSave {
+  label: string;
+  at: string;
+  /** The plan as this save left it, and the version that it changed, where that
+   * was recorded. */
+  revision: string;
+  before?: string;
 }
 export type PlanChange = RecordChange | ManyChanges | OtherSaves;
 

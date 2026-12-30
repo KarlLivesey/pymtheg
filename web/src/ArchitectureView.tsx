@@ -35,11 +35,7 @@ import {
   NoDocuments,
   ArchitectureViewOverview,
 } from "./ArchitectureViewOverview";
-import {
-  ArchitectureViewRevisions,
-  useBranchAudit,
-} from "./ArchitectureViewRevisions";
-import { ArchitectureViewChanges } from "./ArchitectureViewChanges";
+import { BranchReview, useBranchAudit } from "./BranchReview";
 import { PlanHistory } from "./history/PlanHistory";
 import { PastBand } from "./history/PastBand";
 import { ArchitectureViewBrowser } from "./ArchitectureViewBrowser";
@@ -168,9 +164,8 @@ export function ArchitectureView({
   const [reviewReason, setReviewReason] = useState("");
   /** The time whose changes are shown, by its address. */
   const [historyTime, setHistoryTime] = useState(
-      ask?.address.show === "history" ? (ask.address.time ?? "") : "",
-    ),
-    [isComparing, setIsComparing] = useState(false);
+    ask?.address.show === "history" ? (ask.address.time ?? "") : "",
+  );
   /** The record whose changes stand beside them. */
   const [changed, setChanged] = useState(
     ask?.address.show === "history" ? (ask.address.changed ?? "") : "",
@@ -206,7 +201,6 @@ export function ArchitectureView({
     overviewUnread,
     revisions,
     revisionSummary,
-    loadOlderRevisions,
     activeRevision,
     activeSince,
     sources,
@@ -219,8 +213,6 @@ export function ArchitectureView({
     hideOpened,
     wanted,
     unclear,
-    baseline,
-    difference,
     impactCount,
     setImpactCount,
     load,
@@ -229,7 +221,6 @@ export function ArchitectureView({
     refreshLatest,
     inspect,
     openDocument,
-    compareWith,
     opening,
     finishSelection,
     cancelSelection,
@@ -288,7 +279,6 @@ export function ArchitectureView({
   const indexId = index?.id;
   const conflictCount = summary?.conflictCount ?? 0;
   const selectedRevision = revisions.find((r) => r.id === index?.id);
-  // Branches come from the store; the picker lists a page of revisions.
   const otherBranches = revisionSummary.branches.unreviewed;
   const unknownHistory = revisionSummary.branches.unknown;
   const displayedBranch =
@@ -475,10 +465,6 @@ export function ArchitectureView({
       setSaved(undefined);
     }
   }
-  const stopComparing = () => {
-    setIsComparing(false);
-    if (index && baseline) compareWith(index.id, "");
-  };
   const atHead = !index || !activeRevision || index.id === activeRevision;
   const isFromHistory = cameByChange && !atHead && view === "records";
   /** What is chosen above is of the plan of today. */
@@ -490,15 +476,11 @@ export function ArchitectureView({
   }
   /** To the line one came from, in the plan of today. */
   function backToChanges() {
-    stopComparing();
     setCameByChange(false);
     closeSelection();
     setView("changes");
     void load().catch(failed);
   }
-  /** Two saved versions beside each other, or the plan as it was. */
-  const isStoredShown =
-    view === "changes" && (isComparing || !!baseline || !atHead);
   // What the documents read stays while the plan moves on, and is never that
   // of another version that was chosen.
   const versionOf = atHead ? "current" : index.id;
@@ -637,6 +619,15 @@ export function ArchitectureView({
       .finally(() => {
         if (generation === reloads.current) setRenewing(false);
       });
+  }
+  /** A terminal and an agent name a version by it. */
+  function copyVersionId() {
+    const { id } = index!;
+    navigator.clipboard.writeText(id).then(
+      () => setNotice("The ID of this version is copied."),
+      () =>
+        setNotice(`It could not be copied. The ID of this version is ${id}`),
+    );
   }
   /** Back from an earlier version. The button for it goes with it. */
   function goToCurrent() {
@@ -801,24 +792,24 @@ export function ArchitectureView({
     setView(next);
     if (next === "records") setFilters(filtersAt(to));
     if (next === "questions") setQuestion(to.question ?? "");
-    setCameByChange(next === "records" && !!to.rev && !!to.changed);
-    if (next === "records" && to.rev && to.changed) {
+    const isPast = next === "records" && !!to.rev && !!(to.changed || to.time);
+    setCameByChange(isPast);
+    if (isPast) {
       setHistoryTime(to.time ?? "");
-      setChanged(to.changed);
+      setChanged(to.changed ?? "");
     }
     if (next === "changes") {
       setHistoryTime(to.time ?? "");
       setChanged(to.changed ?? "");
-      setIsComparing(false);
     }
     if (next === "documents") {
       setQuery(to.q ?? "");
     }
-    const wanted = to.rev ?? activeRevision;
+    // What changed is told of the plan of today.
+    const rev = next === "changes" ? undefined : to.rev,
+      wanted = rev ?? activeRevision;
     const at =
-      wanted && index && wanted !== index.id
-        ? (await load(to.rev)).index
-        : index;
+      wanted && index && wanted !== index.id ? (await load(rev)).index : index;
     if (!at) return;
     if (to.record) {
       if (detail?.entity.id !== to.record || at !== index)
@@ -834,8 +825,6 @@ export function ArchitectureView({
       returning.current = true;
       closeSelection();
     }
-    if (next === "changes" && (to.with ?? "") !== baseline)
-      compareWith(at.id, to.with ?? "");
   }
   const recordDue =
     !!openRecord && !openRecord.action && openRecord.count !== recordAsk;
@@ -871,10 +860,8 @@ export function ArchitectureView({
             at: planning ? "" : (shownDocument?.fragment ?? ""),
           }
         : {}),
-      ...(isFromHistory ? { changed, time: historyTime } : {}),
-      ...(view === "changes"
-        ? { with: baseline, time: historyTime, changed }
-        : {}),
+      ...(isFromHistory ? { changed, time: historyTime || "visit" } : {}),
+      ...(view === "changes" ? { time: historyTime, changed } : {}),
       ...(view === "questions" ? { question } : {}),
       rev:
         index && activeRevision && index.id !== activeRevision ? index.id : "",
@@ -1092,10 +1079,11 @@ export function ArchitectureView({
         setVersionName={setVersionName}
         moreButton={moreButton}
         view={view}
-        setView={(next) => {
-          stopComparing();
-          setView(next);
-        }}
+        setView={(next) =>
+          // What changed is told of the plan of today.
+          next === "changes" && !atHead ? leavePast(next) : setView(next)
+        }
+        onCopyId={copyVersionId}
       />
       {planningActionHelp && (
         <p id="planning-action-help" className="sr-only">
@@ -1112,11 +1100,10 @@ export function ArchitectureView({
         <PastBand
           revision={index.id}
           saved={selectedRevision?.created}
+          branch={displayedBranch?.label}
           isFromHistory={isFromHistory}
           onBack={() => {
-            // A comparison is of the version it was asked for.
-            if (view === "changes") void load().catch(failed);
-            else if (isFromHistory) backToChanges();
+            if (isFromHistory) backToChanges();
             else goToCurrent();
           }}
           onTakenBack={() => {
@@ -1422,7 +1409,6 @@ export function ArchitectureView({
           if (next === "map") return onOpenMap();
           if (isFromHistory)
             return next === "changes" ? undefined : leavePast(next);
-          stopComparing();
           leaveSelection(next);
           setView(next);
         }}
@@ -1499,15 +1485,15 @@ export function ArchitectureView({
               the stored-revision picker to the views that read a stored
               revision; Plan versions has its own and starts under the tabs. */}
           {view !== "versions" && view !== "questions" && (
-            <ArchitectureViewRevisions
-              picker={isStoredShown}
-              showHistory={() => setView("changes")}
-              index={index}
+            <BranchReview
+              onShow={() => {
+                if (view !== "documents") setView("records");
+              }}
+              byId={byId}
+              need={lookup.need}
               revisions={revisions}
               activeRevision={activeRevision}
-              selectedRevision={selectedRevision}
               revisionSummary={revisionSummary}
-              loadOlderRevisions={loadOlderRevisions}
               otherBranches={otherBranches}
               unknownHistory={unknownHistory}
               displayedBranch={displayedBranch}
@@ -1519,32 +1505,18 @@ export function ArchitectureView({
               setBranchAudit={setBranchAudit}
               load={load}
               setError={setError}
-              closeOpened={closeSelection}
             />
           )}
           {view === "versions" || view === "questions" ? null : view ===
             "changes" ? (
-            !isStoredShown ? (
-              <PlanHistory
-                time={historyTime}
-                round={planningChange.count}
-                you={questions.list.value?.readAs ?? null}
-                onTime={setHistoryTime}
-                chosen={changed}
-                onChoose={setChanged}
-                onCompare={() => setIsComparing(true)}
-              />
-            ) : (
-              <ArchitectureViewChanges
-                index={index}
-                revisions={revisions}
-                baseline={baseline}
-                difference={difference}
-                byId={byId}
-                need={lookup.need}
-                compareWith={compareWith}
-              />
-            )
+            <PlanHistory
+              time={historyTime}
+              round={planningChange.count}
+              you={questions.list.value?.readAs ?? null}
+              onTime={setHistoryTime}
+              chosen={changed}
+              onChoose={setChanged}
+            />
           ) : (
             <Browser
               shared={{

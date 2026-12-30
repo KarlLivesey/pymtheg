@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as imports from "../dist/architecture/imports.js";
-import { openChanges, openHistory } from "./studio-places.ts";
+import { openChanges } from "./studio-places.ts";
 import { createRequirement } from "../dist/architecture/code-links.js";
 import {
   answerQuestion,
@@ -79,27 +79,22 @@ try {
     .index;
   assert.notEqual(current.id, original.id);
   assert.equal(current.snapshotHash, original.snapshotHash);
-  await openHistory(page);
-  await expect(page.getByLabel("Stored revision")).toHaveValue(current.id);
-  await expect(page.locator(".architecture-revision-context")).toContainText(
-    "Saved after: Initial baseline",
-  );
-  const options = await page
-    .getByLabel("Stored revision")
-    .locator("option")
-    .allTextContents();
-  assert.ok(options.some((s) => s.includes("Initial baseline")));
-  assert.ok(options.some((s) => s.includes("Ready for API review")));
+  await openChanges(page);
+  // Saves that changed no record: a line by who saved, which opens to each.
+  const baseline = page.getByRole("button", { name: /^Saved: Initial/ });
+  await page.getByRole("button", { name: /^Saved: Ready for/ }).click();
+  await baseline.click();
+  const saves = page.locator(".history-saves").getByRole("listitem");
+  await expect(saves).toHaveText([/Ready for API review/, /Initial baseline/]);
   await page.screenshot({
     path: browserEvidence("product-audit/named-checkpoint.png"),
     fullPage: true,
   });
-  await page
-    .getByLabel("Compare with", { exact: true })
-    .selectOption(original.id);
-  await expect(page.locator(".architecture-changes")).toContainText(
-    "0 records changed",
-  );
+  await saves
+    .first()
+    .getByRole("button", { name: "What it changed in the documents" })
+    .click();
+  await expect(saves.first()).toContainText("Nothing is different in them.");
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page
@@ -125,8 +120,8 @@ try {
   assert.equal(archive.revisions[0].parentId, original.id);
   assert.equal(archive.revisions[1].parentId, null);
   await page.reload();
-  await expect(page.getByLabel("Stored revision")).toHaveValue(current.id);
-  await page.getByLabel("Stored revision").selectOption(original.id);
+  await baseline.click();
+  await saves.getByRole("link", { name: "The plan as it was then" }).click();
   await expect(
     page.getByText(/This is the plan as it was .*, not as it is today/),
   ).toBeVisible();

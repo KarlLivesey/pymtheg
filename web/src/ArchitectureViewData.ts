@@ -9,16 +9,14 @@ import {
   type SetStateAction,
 } from "react";
 import { useChanged } from "./useChanged";
-import { api, ApiError, readUntilAnswered } from "./api";
+import { ApiError, readUntilAnswered } from "./api";
 import { nextMoment } from "./moments";
 import { sayLeaving } from "./useScrollMemory";
 import {
   listedRevisionSchema,
-  revisionPageSchema,
   impactSchema,
   type importSourceSchema,
   overviewSchema,
-  differenceSchema,
   entitySchema,
   planItemSchema,
   edgeSchema,
@@ -133,8 +131,8 @@ export type SelectionTarget =
 type Overview = import("zod").infer<typeof overviewSchema>;
 
 /**
- * Loads the stored architecture overview and the record, document or
- * revision comparison shown from it. Loading an overview replaces every
+ * Loads the stored architecture overview and the record or document shown
+ * from it. Loading an overview replaces every
  * request and view of the previous one.
  */
 export function useArchitectureOverview({
@@ -191,11 +189,7 @@ export function useArchitectureOverview({
       childCount: 0,
     }),
     [detail, setDetail] = useState<Detail | null>(null),
-    [openedDocument, setDocument] = useState<OpenedDocument | null>(null),
-    [baseline, setBaseline] = useState(""),
-    [difference, setDifference] = useState<
-      import("zod").infer<typeof differenceSchema> | null
-    >(null);
+    [openedDocument, setDocument] = useState<OpenedDocument | null>(null);
   const [impactCount, setImpactCount] = useState(30);
   const loading = useRef<AbortController | null>(null);
   /** The overview being read to take the place of the one shown: what someone
@@ -250,12 +244,10 @@ export function useArchitectureOverview({
     !(opening?.target.kind === "document" && opening.target.path === gone.path)
   )
     setGone(null);
-  const comparison = useRef<AbortController | null>(null);
   // Loading an overview replaces every request and view of the previous one.
   function startLoad(keepSelection = false) {
     loading.current?.abort();
     if (!keepSelection || carrying.current) cancelSelection();
-    comparison.current?.abort();
     const request = new AbortController();
     loading.current = request;
     return request;
@@ -263,8 +255,6 @@ export function useArchitectureOverview({
   function clearOverviewView() {
     setDetail(null);
     setDocument(null);
-    setDifference(null);
-    setBaseline("");
     setOverviewPending(true);
   }
   async function fetchOverview(
@@ -406,7 +396,6 @@ export function useArchitectureOverview({
     return () => {
       loading.current?.abort();
       selection.current?.abort();
-      comparison.current?.abort();
     };
   }, [refresh]);
   async function inspect(
@@ -554,25 +543,6 @@ export function useArchitectureOverview({
     if (retry) void openSelection(target, index ?? null, opener);
     else cancelSelection();
   }
-  function compareWith(current: string, previous: string) {
-    setBaseline(previous);
-    comparison.current?.abort();
-    const request = new AbortController();
-    comparison.current = request;
-    setDifference(null);
-    if (!previous) return;
-    void readUntilAnswered(
-      "architecture/compare?current=" + current + "&previous=" + previous,
-      request.signal,
-    )
-      .then((v) => {
-        if (!request.signal.aborted) setDifference(differenceSchema.parse(v));
-      })
-      .catch((e: unknown) => {
-        if (!(e instanceof Error && e.name === "AbortError"))
-          setError(String(e));
-      });
-  }
   /** Says in its place that it is no longer there. */
   function closeGone(path: string, fragment: string) {
     cancelSelection();
@@ -593,24 +563,6 @@ export function useArchitectureOverview({
     underWay.current = null;
     setOpening(null);
   }
-  /** Appends the next page of older revisions to the picker. */
-  async function loadOlderRevisions() {
-    const offset = revisionSummary.revisionNextOffset;
-    if (offset === null) return;
-    const page = revisionPageSchema.parse(
-      await api("architecture/revisions?offset=" + offset + "&limit=100"),
-    );
-    setRevisions((old) => [
-      ...old,
-      ...page.items.filter((r) => !old.some((o) => o.id === r.id)),
-    ]);
-    const next = offset + page.items.length;
-    setRevisionSummary((old) => ({
-      ...old,
-      revisionTotal: page.total,
-      revisionNextOffset: page.items.length && next < page.total ? next : null,
-    }));
-  }
   return {
     index: index ?? null,
     overviewLoaded: index !== undefined,
@@ -620,7 +572,6 @@ export function useArchitectureOverview({
     overviewUnread: () => unread.current !== "",
     revisions,
     revisionSummary,
-    loadOlderRevisions,
     activeRevision,
     activeSince,
     sources,
@@ -638,8 +589,6 @@ export function useArchitectureOverview({
       const { target, several } = said.current ?? {};
       return several && target?.kind === "record" ? target : null;
     },
-    baseline,
-    difference,
     impactCount,
     setImpactCount,
     load,
@@ -648,7 +597,6 @@ export function useArchitectureOverview({
     refreshLatest,
     inspect,
     openDocument,
-    compareWith,
     opening,
     finishSelection,
     cancelSelection,

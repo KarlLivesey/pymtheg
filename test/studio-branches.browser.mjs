@@ -19,7 +19,7 @@ import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as imports from "../dist/architecture/imports.js";
-import { openHistory } from "./studio-places.ts";
+import { openVersion } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-branches-ui-"));
 let a, b, peer, app, browser;
@@ -27,7 +27,7 @@ try {
   for (const path of ["local", "remote", "peer"]) await mkdir(join(root, path));
   a = await openArchitectureStore(join(root, "local"));
   b = await openArchitectureStore(join(root, "remote"));
-  await saveStoreCheckpoint(a, "Base design", "test", [
+  const base = await saveStoreCheckpoint(a, "Base design", "test", [
     { path: "decision.md", text: "## Storage\nChoose a journal." },
   ]);
   await importStoreHistory(b, exportStoreHistory(a));
@@ -66,30 +66,29 @@ try {
       exact: true,
     })
     .click();
-  await expect(page.getByLabel("Stored revision")).toHaveValue(other.id);
-  await expect(page.locator(".architecture-revision-context")).toContainText(
-    "Separate saved branch",
+  const band = page.locator(".past-band");
+  await expect(band).toContainText(
+    "“Remote journal decision” is a branch of its own, not the plan of today.",
   );
-  // The plan did not come from it: nobody knows what going there would change.
+  // What is different in it is said where one reviews it.
+  const differs = page.getByRole("region", { name: "Review this branch" });
+  await expect(differs).toContainText("− Choose WAL.");
+  await expect(differs).toContainText("+ Choose journal.");
+  // What going there would change is what its review says, once.
   await page.getByRole("button", { name: /^Take the plan back/ }).click();
   const question = page.getByRole("dialog", { name: /^Take the plan back to/ });
-  await expect(question).toContainText(
-    "Which records will be different is not known.",
-  );
+  await expect(question).toContainText("is said in its review");
   await question.getByRole("button", { name: "Leave it as it is" }).click();
-  // Nor of a version that it did come from, where the import came since.
-  const shown = page.getByLabel("Stored revision"),
-    base = await shown
-      .locator("option", { hasText: "Base design" })
-      .getAttribute("value");
-  await shown.selectOption(base);
-  await expect(shown).toHaveValue(base);
+  // Of a version that it did come from it is not known, where the import came
+  // since.
+  await openVersion(page, base.id);
+  await expect(band).toContainText("not as it is today");
   await page.getByRole("button", { name: /^Take the plan back/ }).click();
   await expect(question).toContainText(
     "Which records will be different is not known.",
   );
   await question.getByRole("button", { name: "Leave it as it is" }).click();
-  await shown.selectOption(other.id);
+  await openVersion(page, other.id);
   await page.getByLabel("Branch reviewer").fill("Karl");
   await page
     .getByLabel("Branch review notes")
@@ -106,9 +105,9 @@ try {
   const response = await reviewedResponse;
   assert.equal(response.status(), 200, await response.text());
   await expect(notice).toHaveCount(0);
-  await expect(page.locator(".architecture-revision-context")).toContainText(
-    "reviewed; current design retained",
-  );
+  await expect(
+    page.getByRole("button", { name: /^I reviewed this branch/ }),
+  ).toHaveCount(0);
   await app.close();
   app = await startStudio({ path: join(root, "local") });
   await page.goto(app.url + "&view=editor");
@@ -131,8 +130,7 @@ try {
     current.id,
     { reviewer: "Second reviewer", reason: "Independent availability concern" },
   );
-  await openHistory(page);
-  await page.getByLabel("Stored revision").selectOption(other.id);
+  await openVersion(page, other.id);
   await page
     .locator("summary")
     .filter({ hasText: "Review history for this branch" })
@@ -161,8 +159,7 @@ try {
     new AbortController().signal,
   );
   await page.reload();
-  await openHistory(page);
-  await page.getByLabel("Stored revision").selectOption(other.id);
+  await openVersion(page, other.id);
   await page
     .locator("summary")
     .filter({ hasText: "Review history for this branch" })

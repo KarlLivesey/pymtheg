@@ -25,7 +25,6 @@ export function PlanHistory({
   onTime,
   chosen,
   onChoose,
-  onCompare,
 }: {
   /** The time its address names; without one, since one was here. */
   time: string;
@@ -35,7 +34,6 @@ export function PlanHistory({
   onTime: (time: HistoryTime) => void;
   chosen: string;
   onChoose: (id: string) => void;
-  onCompare: () => void;
 }) {
   const [again, setAgain] = useState(0),
     today = useToday(),
@@ -153,11 +151,6 @@ export function PlanHistory({
             <Older changes={listed} />
           </>
         )}
-        <p>
-          <button type="button" className="text-link" onClick={onCompare}>
-            Compare two saved versions of the plan
-          </button>
-        </p>
       </section>
       {chosen && (first || changes.error) && (
         <ChangeSide

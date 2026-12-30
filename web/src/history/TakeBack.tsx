@@ -15,6 +15,8 @@ interface Asked {
   /** The version it goes back to, and when that was saved. */
   revision: string;
   saved: string | undefined;
+  /** The plan did not come from it: its review says what is different. */
+  isBranch: boolean;
   onDone: () => void;
 }
 export function TakeBack(asked: Asked) {
@@ -30,6 +32,7 @@ export function TakeBack(asked: Asked) {
 function Preview({
   revision,
   saved,
+  isBranch,
   onDone,
   onClose,
 }: Asked & { onClose: () => void }) {
@@ -93,7 +96,11 @@ function Preview({
           </h2>
           {found ? (
             <>
-              <p>{backSentence(found)}</p>
+              <p>
+                {isBranch
+                  ? "The plan would be as it is in this branch. What is different there is said in its review, on the page behind this."
+                  : backSentence(found)}
+              </p>
               {found.others > 0 && (
                 <>
                   <p>

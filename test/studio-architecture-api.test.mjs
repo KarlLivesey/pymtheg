@@ -4442,6 +4442,25 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   assert.equal(ofR().change.change, "new");
   assert.deepEqual(ofR().made, { at: dayOf(1), by: "agent" });
   assert.notEqual(ofR().change.by, "agent");
+  // A plan from before the changes of records were kept, which has none: its
+  // saves are told all the same, each with the version it was made on.
+  const none = plan();
+  none.save([]);
+  none.save([]);
+  none.db.exec(
+    "DROP TABLE plan_record_history; INSERT INTO checkpoint_parents VALUES ('save2', 'save1')",
+  );
+  const [line, ...others] = planChanges(none.db, {}).items;
+  assert.deepEqual(
+    [others.length, line.saves.map((one) => [one.label, one.before])],
+    [
+      0,
+      [
+        ["save2", "save1"],
+        ["save1", undefined],
+      ],
+    ],
+  );
   // Every page ends where the first one did, whatever is saved meanwhile.
   const pages = plan();
   for (let i = 0; i < 6; i++)

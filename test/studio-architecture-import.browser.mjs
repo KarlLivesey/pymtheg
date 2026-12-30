@@ -16,7 +16,7 @@ import * as queries from "../dist/studio/service-architecture-queries.js";
 import { architectureDocument } from "../dist/architecture/store-document.js";
 import {
   ofDocument,
-  openHistory,
+  openChanges,
   openImport,
   openList,
 } from "./studio-places.ts";
@@ -370,8 +370,6 @@ try {
     "# Design\n\nStart counting.\n\n## R20 Export totals\n\nWrites them out.\n",
   );
   await page.getByRole("link", { name: "Documents", exact: true }).click();
-  await openHistory(page);
-  await expect(page.getByLabel("Stored revision")).toHaveValue(imported);
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page
     .locator(".architecture-rows .architecture-row")
@@ -510,8 +508,7 @@ try {
     "# Design\n\nStart counting.\n\n## R20 Export totals\n\nText.\n\n## R21 Import totals\n\nText.\n\n## R22 Check totals\n\nText.\n\n## R23 Sum totals\n\nText.\n\n",
   );
   await lookupSent;
-  await openHistory(page);
-  await expect(page.getByLabel("Stored revision")).toHaveValue(await headNow());
+  await openChanges(page);
   await page.getByRole("button", { name: "List", exact: true }).click();
   // It stays there while it is looked up.
   await expect(openRecord).toBeVisible();

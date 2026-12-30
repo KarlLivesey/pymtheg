@@ -248,3 +248,16 @@
 .take-back details {
   margin-top: var(--space-2);
 }
+.history-saves {
+  display: grid;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+}
+.document-changes {
+  display: grid;
+  gap: var(--space-3);
+}
+.document-changes h4 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-body);
+}

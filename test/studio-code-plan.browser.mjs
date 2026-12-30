@@ -13,7 +13,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { createCodeLink } from "../dist/architecture/code-links.js";
 import { interceptFirst } from "./browser-intercept.ts";
-import { openHistory, openMap } from "./studio-places.ts";
+import { openMap, openVersion } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-code-plan-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -411,9 +411,15 @@ try {
     page.getByText(/^Set to proposed\. Shown as built/),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  const revisionSelect = page.getByLabel("Stored revision");
-  await openHistory(page);
-  const builtAt = await revisionSelect.inputValue();
+  const headNow = async () =>
+    (
+      await (
+        await fetch(new URL("/api/plan-versions", app.url), {
+          headers: { authorization: `Bearer ${app.token}` },
+        })
+      ).json()
+    ).revision;
+  const builtAt = await headNow();
   // Drift in the planning view: a hint per item, and the offered change
   // applied only after a confirmation that lists it.
   await changePlanVersion({
@@ -555,9 +561,11 @@ try {
   // stands there, in the list and the record alike; the current one shows it
   // from its linked code.
   const recordStatus = async (revision) => {
-    await openHistory(page);
-    await revisionSelect.selectOption(revision);
-    await page.getByRole("button", { name: "List", exact: true }).click();
+    if (revision) await openVersion(page, revision);
+    else
+      await page
+        .getByRole("button", { name: "Back to the current version" })
+        .click();
     const row = page
       .locator(".plan-row")
       .filter({ hasText: "Compute the total" });
@@ -577,10 +585,6 @@ try {
   assert.match(pastRow, /function/);
   assert.doesNotMatch(pastRow, /proposed|built/);
   assert.deepEqual(pastState, ["", ""]);
-  await openHistory(page);
-  const current = await revisionSelect
-    .locator("option", { hasText: "Current" })
-    .getAttribute("value");
   // The row already knows the code status. Opening it must not briefly
   // show the recorded status while the revision-wide lookup is still pending.
   const lookup = Promise.withResolvers();
@@ -592,7 +596,7 @@ try {
       await route.continue();
     },
   );
-  const [nowRow, notYet, nowBadge] = await recordStatus(current);
+  const [nowRow, notYet, nowBadge] = await recordStatus();
   assert.doesNotMatch(notYet, /as recorded/);
   lookup.resolve();
   await expect(page.locator(".architecture-detail .eyebrow")).toHaveText(

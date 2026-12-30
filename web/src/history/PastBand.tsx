@@ -9,6 +9,7 @@ import { TakeBack } from "./TakeBack";
 export function PastBand({
   revision,
   saved,
+  branch,
   isFromHistory,
   onBack,
   onTakenBack,
@@ -16,6 +17,8 @@ export function PastBand({
   revision: string;
   /** When this one was saved, where that is known. */
   saved: string | undefined;
+  /** Its name, where the plan of today did not come from it. */
+  branch: string | undefined;
   /** One came from a line of what changed: back leads there. */
   isFromHistory: boolean;
   onBack: () => void;
@@ -39,9 +42,11 @@ export function PastBand({
     <div ref={band} className="past-band" role="status">
       <p>
         <strong>
-          {saved
-            ? `This is the plan as it was ${moment(saved)}, not as it is today.`
-            : "This is an earlier version of the plan, not as it is today."}
+          {branch !== undefined
+            ? `“${branch}” is a branch of its own, not the plan of today.`
+            : saved
+              ? `This is the plan as it was ${moment(saved)}, not as it is today.`
+              : "This is an earlier version of the plan, not as it is today."}
         </strong>{" "}
         Nothing can be changed in it.
       </p>
@@ -52,6 +57,7 @@ export function PastBand({
         key={revision}
         revision={revision}
         saved={saved}
+        isBranch={branch !== undefined}
         onDone={onTakenBack}
       />
     </div>

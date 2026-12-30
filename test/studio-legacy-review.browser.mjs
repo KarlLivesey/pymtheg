@@ -17,7 +17,7 @@ import {
 } from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
-import { openHistory } from "./studio-places.ts";
+import { openVersion } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-legacy-review-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let local, peer, app, browser;
@@ -61,8 +61,7 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await openHistory(page);
-  await page.getByLabel("Stored revision").selectOption(other.id);
+  await openVersion(page, other.id);
   await page
     .locator("summary")
     .filter({ hasText: "Review history for this branch" })
