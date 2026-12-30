@@ -28,6 +28,7 @@ import {
   errorType,
   filled,
   hasUnknown,
+  implementsInterface,
   isOpen,
   joined,
   literalType,
@@ -400,7 +401,12 @@ export function passOn(
       const target = into.get(tag) ?? null;
       if (
         (payload === null) !== (target === null) ||
-        (payload && target && !goesInto(ctx, payload, target))
+        // What an error carries is passed on as it is: it is not made into an
+        // interface on the way.
+        (payload &&
+          target &&
+          (implementsInterface(ctx.ir, payload, target) ||
+            !goesInto(ctx, payload, target)))
       )
         add(
           ctx,

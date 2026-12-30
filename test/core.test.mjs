@@ -832,6 +832,11 @@ flow small(n: Small) -> Unit { call atMost(n, 7); } flow box(b: Box<Small>) -> U
       "refused",
       "flow main() -> List<Small> { let mut xs = []; xs = [9]; return xs; }",
     ],
+    [
+      "an error that carries what has to be made an interface",
+      "refused",
+      "interface Store { op load() -> Nat; } type Disk = { id: Nat }; impl Store for Disk { op load() -> Nat; } type X = No(Disk); type Y = No(Store) | Lost; flow main(r: Result<Nat, X>) -> Result<Nat, Y> { propagate r; }",
+    ],
     // That only an error is left ends where the name is given another value.
     ...[
       ["in one branch", "if c { r = Ok(9); } propagate r;"],
