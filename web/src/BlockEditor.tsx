@@ -280,6 +280,14 @@ export function BlockEditor(props: BlockEditorProps) {
   });
   const disclosure = (id: string) => ({
     open: openSections[id] ?? false,
+    // The browser tells of `toggle` a moment after the press. An edit by then
+    // takes the list away, and it would come back closed: so the press says it.
+    onClick: (event: React.MouseEvent<HTMLDetailsElement>) => {
+      const summary = (event.target as Element).closest("summary");
+      if (summary?.parentElement !== event.currentTarget) return;
+      event.preventDefault();
+      setOpenSections((old) => ({ ...old, [id]: !old[id] }));
+    },
     onToggle: (event: React.SyntheticEvent<HTMLDetailsElement>) => {
       const open = event.currentTarget.open;
       setOpenSections((old) =>

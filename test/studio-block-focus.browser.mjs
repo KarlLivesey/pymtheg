@@ -24,6 +24,15 @@ try {
     await browser.newContext({ viewport: { width: 800, height: 1000 } })
   ).newPage();
   page.setDefaultTimeout(0);
+  // A busy browser tells of `toggle` after the next key. Here it never does:
+  // what one opens has to stay open by the press alone.
+  await page.addInitScript(() =>
+    window.addEventListener(
+      "toggle",
+      (event) => event.stopImmediatePropagation(),
+      true,
+    ),
+  );
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("second");
   await editAs(page, "Steps");
@@ -85,6 +94,10 @@ try {
     'flow main() -> Unit {\n unknown "first";\n unknown "third";\n unknown "What should happen here?";\n return unit;\n}\r\nflow later(n: Nat) -> Unit { let kept = n; }\r\n',
     "Every edit is written as the lines around it",
   );
+  await expect(
+    page.locator(".block-picker"),
+    "What an edit draws anew leaves no copy behind",
+  ).toHaveCount(1);
   // One more edit taken back, after one was elsewhere: the text is the one on
   // disk again, also its line ends, of which it has both kinds.
   await add.click();
