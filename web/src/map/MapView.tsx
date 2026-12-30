@@ -153,7 +153,9 @@ export function MapView({
     if (from === undefined) return;
     const slate = view.current?.querySelector<HTMLElement>(slateOf(from));
     (slate ?? view.current)?.focus({ preventScroll: true });
-  }, [position]);
+    // It had taken the map's place, and that begins at its top again.
+    if (narrow) slate?.scrollIntoView({ block: "center" });
+  }, [position, narrow]);
 
   // Without room beside the map the record takes its place once it is read:
   // the focus goes along, and with it the keys that lead back.
