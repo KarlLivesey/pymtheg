@@ -35,7 +35,8 @@ import {
   NoDocuments,
   ArchitectureViewOverview,
 } from "./ArchitectureViewOverview";
-import { BranchReview, useBranchAudit } from "./BranchReview";
+import { BranchReview } from "./BranchReview";
+import { BranchPage } from "./history/BranchPage";
 import { PlanHistory } from "./history/PlanHistory";
 import { PastBand } from "./history/PastBand";
 import { ArchitectureViewBrowser } from "./ArchitectureViewBrowser";
@@ -96,6 +97,7 @@ export function ArchitectureView({
   openRecord,
   onOpenPlanRecord,
   openView,
+  onOtherLine,
   questions,
   onAsk,
   ask,
@@ -128,6 +130,8 @@ export function ArchitectureView({
   openRecord?: RecordRequest | undefined;
   /** A view another screen asked to show, counted per ask. */
   openView?: ViewRequest | undefined;
+  /** Which other line of the plan is shown, by its version; none is "". */
+  onOtherLine: (version: string) => void;
   /** What waits for whoever is here, as all of Studio reads it. */
   questions: QuestionsWaiting;
   onAsk: () => void;
@@ -160,12 +164,8 @@ export function ArchitectureView({
     [versionName, setVersionName] = useState("");
   const [recoveryWarning, setRecoveryWarning] = useState("");
   const [draftBase, setDraftBase] = useState("");
-  /** Which version the review of the branch on display was compared with. */
-  const [comparedWith, setComparedWith] = useState<string>();
   /** Said of the version that is shown: it goes when one leaves it. */
   const [ofVersion, setOfVersion] = useState<{ id: string; said: string }>();
-  const [reviewer, setReviewer] = useState("");
-  const [reviewReason, setReviewReason] = useState("");
   /** The time whose changes are shown, by its address. */
   const [historyTime, setHistoryTime] = useState(
     ask?.address.show === "history" ? (ask.address.time ?? "") : "",
@@ -284,19 +284,20 @@ export function ArchitectureView({
   if (ofVersion && ofVersion.id !== indexId) setOfVersion(undefined);
   const conflictCount = summary?.conflictCount ?? 0;
   const selectedRevision = revisions.find((r) => r.id === index?.id);
-  const otherBranches = revisionSummary.branches.unreviewed;
-  const unknownHistory = revisionSummary.branches.unknown;
   const displayedBranch =
     revisionSummary.displayedBranch?.lineage === "recorded"
       ? revisionSummary.displayedBranch
       : undefined;
-  const displayedBranchId = displayedBranch?.id;
-  const [branchAudit, setBranchAudit] = useBranchAudit(
-    selectedRevision,
-    displayedBranchId,
-    setError,
-  );
   const designDocumentCount = summary?.designDocumentCount ?? 0;
+  /** How often the plan was taken from another version here. */
+  const [taken, setTaken] = useState(0);
+  /** The plan is another version now: that is the last of its changes. */
+  function showWhatWasTaken() {
+    setTaken((n) => n + 1);
+    setChanged("");
+    setHistoryTime("");
+    backToChanges();
+  }
   function closeSelection() {
     cancelSelection();
     // A refresh may still be checking whether to reopen this record.
@@ -663,9 +664,18 @@ export function ArchitectureView({
   const toHead = useEffectEvent(() => {
     if (!atHead) void load().catch(failed);
   });
+  // From the plan to its documents and back one stays in another line of it.
+  const toView = useEffectEvent(() => {
+    if (!openView?.line || openView.line !== index?.id) toHead();
+  });
   useEffect(() => {
-    if (openRecord || openView) toHead();
-  }, [openRecord, openView]);
+    if (openRecord) toHead();
+  }, [openRecord]);
+  useEffect(() => {
+    if (openView) toView();
+  }, [openView]);
+  const otherLine = displayedBranch?.id ?? "";
+  useEffect(() => onOtherLine(otherLine), [onOtherLine, otherLine]);
   // A record another screen asked for: shown once the current records are
   // loaded and no edit is open: going there closes that and keeps its draft.
   const [recordAsk, setRecordAsk] = useState(0);
@@ -1110,22 +1120,13 @@ export function ArchitectureView({
         <PastBand
           revision={index.id}
           saved={selectedRevision?.created}
-          branch={
-            displayedBranch && {
-              label: displayedBranch.label,
-              comparedWith,
-            }
-          }
+          branch={displayedBranch?.label}
           isFromHistory={isFromHistory}
           onBack={() => {
             if (isFromHistory) backToChanges();
             else goToCurrent();
           }}
-          onTakenBack={() => {
-            setChanged("");
-            setHistoryTime("");
-            backToChanges();
-          }}
+          onTakenBack={showWhatWasTaken}
         />
       )}
       {refused && (
@@ -1501,26 +1502,26 @@ export function ArchitectureView({
               revision; Plan versions has its own and starts under the tabs. */}
           {view !== "versions" && view !== "questions" && (
             <BranchReview
-              onShow={() => {
-                if (view !== "documents") setView("records");
-              }}
+              branches={revisionSummary.branches}
+              isOnBranch={!!displayedBranch}
+              onOpen={(id) =>
+                void load(id)
+                  // Its page is there, wherever it is opened.
+                  .then(() => setView("records"))
+                  .catch((e: unknown) => {
+                    if (!(e instanceof Error && e.name === "AbortError"))
+                      setError(String(e));
+                  })
+              }
+            />
+          )}
+          {view === "records" && displayedBranch && (
+            <BranchPage
+              key={displayedBranch.id}
+              branch={displayedBranch}
               round={planningChange.count}
-              comparedWith={comparedWith}
-              onCompared={setComparedWith}
-              revisions={revisions}
-              activeRevision={activeRevision}
-              revisionSummary={revisionSummary}
-              otherBranches={otherBranches}
-              unknownHistory={unknownHistory}
-              displayedBranch={displayedBranch}
-              reviewer={reviewer}
-              setReviewer={setReviewer}
-              reviewReason={reviewReason}
-              setReviewReason={setReviewReason}
-              branchAudit={branchAudit}
-              setBranchAudit={setBranchAudit}
-              load={load}
-              setError={setError}
+              onChanged={() => load(displayedBranch.id)}
+              onTaken={showWhatWasTaken}
             />
           )}
           {view === "versions" || view === "questions" ? null : view ===
@@ -1533,6 +1534,7 @@ export function ArchitectureView({
               onTime={setHistoryTime}
               chosen={changed}
               onChoose={setChanged}
+              taken={taken}
             />
           ) : (
             <Browser
@@ -1549,6 +1551,7 @@ export function ArchitectureView({
                 view === "records" && {
                   revision: index.id,
                   past: !atHead,
+                  isOther: !!displayedBranch,
                   filters,
                   onFilter: (change) =>
                     setFilters((old) => ({ ...old, ...change })),

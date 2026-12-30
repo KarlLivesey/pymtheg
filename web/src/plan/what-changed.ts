@@ -26,9 +26,18 @@ interface Compared {
 export interface Version extends Compared {
   entity: ArchitectureEntity;
 }
+type Side = "was" | "now";
+type Called = (target: string, side: Side) => string;
 export type Difference =
   /** Told in one sentence; `now` is what stands there since. */
-  | { says: string; now?: string; of?: string; was?: string }
+  | {
+      says: string;
+      now?: string;
+      of?: string;
+      was?: string;
+      /** What it is connected with, and whether that came or went. */
+      link?: { is: string; came: boolean };
+    }
   /** Too long for one: the lines that differ. */
   | { of: string; was: string; now: string };
 
@@ -61,8 +70,8 @@ const bookkeeping = [
 export function whatChanged(
   before: Compared,
   after: Compared,
-  /** What another record is called. */
-  nameOf: (target: string) => string,
+  /** What another record is called: it can be another name in each of them. */
+  nameOf: (target: string, side: Side) => string,
 ): {
   told: Difference[];
   /** Whether something else is different that there are no words for. It cannot
@@ -83,7 +92,12 @@ export function whatChanged(
   let isMore: boolean | undefined;
   if (old && item) {
     const called = toldApart([old, item], nameOf),
-      changed = differing(fieldsOf(old, called), fieldsOf(item, called));
+      // Part of the same one it is, whatever that is called.
+      isSame = old.parent === item.parent,
+      changed = differing(
+        fieldsOf(old, (target) => called(target, "was")),
+        fieldsOf(item, (target) => called(target, isSame ? "was" : "now")),
+      );
     told.push(
       ...changed.map(inWords),
       ...evidenceOf(old, item),
@@ -159,17 +173,16 @@ const titleOf = ({ entity }: Compared): Field => ({
 });
 /** What it is connected with by these versions, each by its name, and where
  * another has the same with its ID, or its file. */
-function toldApart(items: PlanItem[], nameOf: (target: string) => string) {
-  const all = new Set(
-      items.flatMap(({ parent, links }) => [
-        ...(parent ? [parent] : []),
-        ...links.map(({ target }) => target),
-      ]),
+function toldApart(items: [PlanItem, PlanItem], nameOf: Called): Called {
+  const all = items.flatMap(({ parent, links }, i) =>
+    [...(parent ? [parent] : []), ...links.map(({ target }) => target)].map(
+      (target) => ({ target, name: nameOf(target, i ? "now" : "was") }),
     ),
-    names = [...all].map(nameOf);
-  return (target: string) => {
-    const name = nameOf(target);
-    if (names.filter((other) => other === name).length < 2) return name;
+  );
+  return (target, side) => {
+    const name = nameOf(target, side);
+    if (!all.some((one) => one.name === name && one.target !== target))
+      return name;
     const apart = target.startsWith("source:")
       ? target.slice("source:".length, target.lastIndexOf("#"))
       : shownRecordId(target);
@@ -269,16 +282,20 @@ const isIn = (
 function connections(
   old: PlanItem,
   item: PlanItem,
-  nameOf: (target: string) => string,
+  nameOf: Called,
 ): Difference[] {
   const says =
-    (end: string) =>
-    ({ kind, target }: PlanItem["links"][number]) => ({
-      says: `It ${verbOf(kind)} “${nameOf(target)}” ${end}.`,
-    });
+    (came: boolean) =>
+    ({ kind, target }: PlanItem["links"][number]) => {
+      const is = `It ${verbOf(kind)} “${nameOf(target, came ? "now" : "was")}”`;
+      return {
+        says: `${is} ${came ? "now" : "no more"}.`,
+        link: { is, came },
+      };
+    };
   return [
-    ...old.links.filter((link) => !isIn(item, link)).map(says("no more")),
-    ...item.links.filter((link) => !isIn(old, link)).map(says("now")),
+    ...old.links.filter((link) => !isIn(item, link)).map(says(false)),
+    ...item.links.filter((link) => !isIn(old, link)).map(says(true)),
   ];
 }
 

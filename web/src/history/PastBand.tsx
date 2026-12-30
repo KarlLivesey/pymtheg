@@ -17,9 +17,9 @@ export function PastBand({
   revision: string;
   /** When this one was saved, where that is known. */
   saved: string | undefined;
-  /** Where the plan of today did not come from it: its name, and which version
-   * its review compared it with. */
-  branch: { label: string; comparedWith: string | undefined } | undefined;
+  /** Where the plan of today did not come from it: its name. What to do with it
+   * is said on its page. */
+  branch: string | undefined;
   /** One came from a line of what changed: back leads there. */
   isFromHistory: boolean;
   onBack: () => void;
@@ -44,23 +44,31 @@ export function PastBand({
       <p>
         <strong>
           {branch !== undefined
-            ? `“${branch.label}” is a branch of its own, not the plan of today.`
+            ? `“${branch}” is another line of this plan.`
             : saved
               ? `This is the plan as it was ${moment(saved)}, not as it is today.`
               : "This is an earlier version of the plan, not as it is today."}
         </strong>{" "}
-        Nothing can be changed in it.
+        {branch !== undefined
+          ? `It came with the history of another checkout${saved ? ` and was last saved ${moment(saved)}` : ""}.`
+          : "Nothing can be changed in it."}
       </p>
       <Button onClick={onBack}>
-        {isFromHistory ? "Back to what changed" : "Back to the current version"}
+        {isFromHistory
+          ? "Back to what changed"
+          : branch !== undefined
+            ? "Back to the plan of today"
+            : "Back to the current version"}
       </Button>
-      <TakeBack
-        key={revision}
-        revision={revision}
-        saved={saved}
-        branch={branch}
-        onDone={onTakenBack}
-      />
+      {branch === undefined && (
+        <TakeBack
+          key={revision}
+          revision={revision}
+          saved={saved}
+          branch={undefined}
+          onDone={onTakenBack}
+        />
+      )}
     </div>
   );
 }

@@ -26,6 +26,7 @@ export function PlanHistory({
   onTime,
   chosen,
   onChoose,
+  taken,
 }: {
   /** The time its address names; without one, since one was here. */
   time: string;
@@ -37,10 +38,14 @@ export function PlanHistory({
   onTime: (time: HistoryTime) => void;
   chosen: string;
   onChoose: (id: string) => void;
+  /** How often the plan was taken from another version: this is what one sees
+   * then. */
+  taken: number;
 }) {
   const [again, setAgain] = useState(0),
     today = useToday(),
-    page = useRef<HTMLDivElement>(null);
+    page = useRef<HTMLDivElement>(null),
+    title = useRef<HTMLHeadingElement>(null);
   const time = isTime(asked) ? asked : "visit";
   const since =
     time === "visit"
@@ -72,8 +77,11 @@ export function PlanHistory({
   const isRead = !!first;
   useEffect(() => {
     if (isRead && document.activeElement === document.body)
-      page.current?.querySelector<HTMLElement>("[aria-current]")?.focus();
-  }, [isRead]);
+      (
+        page.current?.querySelector<HTMLElement>("[aria-current]") ??
+        (taken ? title.current : null)
+      )?.focus();
+  }, [isRead, taken]);
   const close = () => {
     const line = page.current?.querySelector<HTMLElement>("[aria-current]");
     onChoose("");
@@ -84,7 +92,7 @@ export function PlanHistory({
     <div ref={page} className={`history-page ${chosen ? "has-side" : ""}`}>
       <section className="plan-history" aria-labelledby="plan-history-title">
         <header>
-          <h2 id="plan-history-title">
+          <h2 ref={title} id="plan-history-title" tabIndex={-1}>
             {first?.notKept && !isFirstVisit ? (
               <NotKept read={first} said={period?.said} />
             ) : !first || isFirstVisit ? (

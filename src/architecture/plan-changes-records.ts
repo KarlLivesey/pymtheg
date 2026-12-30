@@ -18,7 +18,7 @@ import type { SaveRun } from "./save-runs.js";
 /** So many records are counted, and then it is said that there are more. */
 export const mostCounted = 1000;
 /** A longer record is not sent for its line. */
-const longestSent = 64 * 1024;
+export const longestSent = 64 * 1024;
 export const newestSeq = Number.MAX_SAFE_INTEGER;
 export const noCounts = (): ChangeCounts => ({
   ...{ new: 0, changed: 0, back: 0, gone: 0, passed: 0 },
@@ -341,7 +341,7 @@ const parsed = (body: string | null | undefined): Item | undefined => {
   return object(item) ? item : undefined;
 };
 /** What a record is part of and connected with, by their IDs. */
-const mentions = (...items: (Item | undefined)[]): string[] =>
+export const mentions = (...items: (Item | undefined)[]): string[] =>
   items.flatMap((item) => [
     ...(typeof item?.parent === "string" ? [item.parent] : []),
     ...(Array.isArray(item?.links) ? item.links : []).flatMap(

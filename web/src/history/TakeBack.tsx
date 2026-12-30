@@ -10,23 +10,29 @@ import { moment } from "../home/moment";
 import { useRead } from "../home/useRead";
 import { SaveButton } from "../SaveButton";
 import { Button } from "../ui/Button";
+import { takenSentence } from "./change-words";
 import { Named } from "./Named";
 
 interface Asked {
   /** The version it goes back to, and when that was saved. */
   revision: string;
   saved: string | undefined;
-  /** The plan did not come from it: its review says what is different, and from
-   * which version; none while that is read. */
-  branch: { label: string; comparedWith: string | undefined } | undefined;
+  /** The plan did not come from it: its page says what is different, and from
+   * which version. */
+  branch: { label: string; comparedWith: string } | undefined;
+  /** Why it cannot be asked for now. */
+  waits?: string | undefined;
   onDone: () => void;
 }
+export const backPath = (to: string) =>
+  `plan-changes/back?${new URLSearchParams({ to }).toString()}`;
+
 export function TakeBack(asked: Asked) {
   const [isOpen, setOpen] = useState(false);
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
-        {asked.branch ? "Take the plan there…" : "Take the plan back…"}
+      <Button reason={asked.waits} onClick={() => setOpen(true)}>
+        {asked.branch ? "Take that plan…" : "Take the plan back…"}
       </Button>
       {isOpen && <Preview {...asked} onClose={() => setOpen(false)} />}
     </>
@@ -49,10 +55,7 @@ function Preview({
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
   }, []);
-  const read = useRead<TakenBack>(
-    `plan-changes/back?${new URLSearchParams({ to: revision }).toString()}`,
-    0,
-  );
+  const read = useRead<TakenBack>(backPath(revision), 0);
   const found = read.value,
     close = () => dialog.current?.close();
   const take = ({ active }: TakenBack) => {
@@ -100,18 +103,12 @@ function Preview({
         <>
           <h2 id={title}>
             {review
-              ? `Take the plan to “${review.label}”?`
+              ? `Take that plan, “${review.label}”?`
               : `Take the plan back to ${saved ? moment(saved) : "this version"}?`}
           </h2>
           {found ? (
             <>
-              <p>
-                {review && !review.comparedWith
-                  ? "What is different in this branch is still being read. Close this and look at its review first."
-                  : review
-                    ? "The plan would be as it is in this branch. What is different there is said in its review, on the page behind this."
-                    : backSentence(found)}
-              </p>
+              <p>{review ? takenSentence(found) : backSentence(found)}</p>
               {found.gone.count > 0 && (
                 <>
                   <p>
@@ -123,9 +120,9 @@ function Preview({
                 </>
               )}
               <p>
-                The documents go {review ? "there" : "back"} as well. Versions
-                and what is linked to code stay as they are. It is saved as a
-                change of its own, so you can take that back in the same way.
+                {!review && "The documents go back as well. "}Versions and what
+                is linked to code stay as they are. It is saved as a change of
+                its own, so you can take that back in the same way.
               </p>
             </>
           ) : (
@@ -142,10 +139,10 @@ function Preview({
             </Button>
             <SaveButton
               type="button"
-              disabled={busy || !found || (!!review && !review.comparedWith)}
+              disabled={busy || !found}
               onClick={() => found && take(found)}
             >
-              {review ? "Take the plan there" : "Take the plan back"}
+              {review ? "Take that plan" : "Take the plan back"}
             </SaveButton>
           </div>
         </>
