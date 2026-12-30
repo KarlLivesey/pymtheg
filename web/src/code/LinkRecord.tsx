@@ -13,6 +13,7 @@ export function LinkRecord({
   name,
   linked,
   likely,
+  round,
   onChanged,
 }: {
   /** The declaration, by its ID in the code index, and its name. */
@@ -22,6 +23,8 @@ export function LinkRecord({
   linked: readonly string[];
   /** Those that it may well be. */
   likely: readonly (readonly [title: string, rows: readonly FoundRow[]])[];
+  /** Another number whenever the plan may be another. */
+  round: string;
   /** The plan is another now. */
   onChanged: () => void;
 }) {
@@ -36,12 +39,12 @@ export function LinkRecord({
     setTrouble("");
     requestAnimationFrame(() => opener.current?.focus());
   };
-  async function link(record: string, title: string) {
+  async function link(record: string) {
     if (isBusy || waits) return;
     setBusy(true);
     setTrouble("");
     try {
-      const { status, message, link, target } = (await api(
+      const { status, message, link, target, title } = (await api(
         "architecture/code-links/add",
         { record, selector: id },
       )) as {
@@ -49,6 +52,8 @@ export function LinkRecord({
         message: string;
         link?: string;
         target?: string;
+        /** What the record is called now. */
+        title?: string;
       };
       if (status !== "created") {
         setTrouble(message);
@@ -58,7 +63,7 @@ export function LinkRecord({
       onChanged();
       const at = root.current;
       tellDone({
-        text: `${name} is linked to ${title}`,
+        text: `${name} is linked to ${title ?? record.replace(/^plan:/, "")}`,
         undo: async () => {
           await api("architecture/code-links/remove", {
             link,
@@ -93,7 +98,8 @@ export function LinkRecord({
             label={`What ${name} was built for`}
             likely={likely}
             without={linked}
-            onPick={(record, title) => void link(record, title)}
+            round={round}
+            onPick={(record) => void link(record)}
             onLeave={close}
           />
           {(isBusy || waits || trouble) && (

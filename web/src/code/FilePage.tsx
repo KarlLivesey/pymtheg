@@ -204,8 +204,8 @@ export function FilePage({
     [marks, all, isPhone],
   );
   const likely = useMemo(
-    () => likelyRecords(all, overlay?.planned ?? []),
-    [all, overlay],
+    () => likelyRecords(all, overlay?.planned ?? [], chosen?.kind ?? ""),
+    [all, overlay, chosen?.kind],
   );
   const saidIn = useSaidIn({ file: path }, saidRound);
   const said = useMemo(

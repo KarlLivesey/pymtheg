@@ -49,7 +49,6 @@ export interface Typed {
 export function useFoundList({
   here,
   kind: alone,
-  leavesOut = () => false,
   own,
   start,
   lead,
@@ -59,8 +58,6 @@ export function useFoundList({
   here: string;
   /** The one kind it is a list of, where it is of no other. */
   kind?: SearchedKind;
-  /** What is found and cannot be chosen here. */
-  leavesOut?: (row: FoundRow) => boolean;
   /** What the page can find by itself: its design files and commands. */
   own: readonly FoundRow[];
   /** What is listed before anything is typed. */
@@ -199,9 +196,7 @@ export function useFoundList({
         .then((value) => {
           if (signal.aborted) return;
           const found = value as FoundOf[typeof kind];
-          const rows = rowsOf(kind, found, words, isHere ? here : "").filter(
-            (row) => !leavesOut(row),
-          );
+          const rows = rowsOf(kind, found, words, isHere ? here : "");
           known.current.set(kind, rows);
           if (found.more) more.add(kind);
           if ("index" in found) setIndex(found.index);

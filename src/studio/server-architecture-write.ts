@@ -18,6 +18,7 @@ import {
 } from "../architecture/code-links-edit.js";
 import type { StoredCodeLink } from "../architecture/code-links-types.js";
 import { StudioError } from "./service.js";
+import { namedRecords } from "./service-search.js";
 import { planVersionStudioError } from "./server-plan-versions.js";
 import { z } from "zod";
 import { draftKeySchema } from "../architecture/draft.js";
@@ -127,6 +128,13 @@ export async function architectureWriteRoutes({
             ? {
                 link: result.link.id,
                 target: linkTargetDigest(result.link),
+                // The link is made, whether its name can be read or not.
+                title: await namedRecords(service.architecture, [
+                  result.link.record,
+                ]).then(
+                  ({ items }) => items[0]?.name,
+                  () => undefined,
+                ),
               }
             : {}),
         }),

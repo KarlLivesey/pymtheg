@@ -2511,10 +2511,11 @@ test("a planning record shows its requirement links to code and their state afte
       label: "Plan total",
       item: { ...newPlanItem("F1"), kind: "function", title: "total" },
     });
-    await ok("architecture/code-links/add", {
+    const { title } = await ok("architecture/code-links/add", {
       record: "F1",
       selector: hit.node.id,
     });
+    assert.equal(title, "total");
     const linkedAt = (await ok("architecture")).index.id;
     const shownF1 = async (revision) =>
       (

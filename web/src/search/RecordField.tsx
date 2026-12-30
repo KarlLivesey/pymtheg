@@ -4,6 +4,7 @@
 // those that are likely.
 import {
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -24,6 +25,7 @@ export function RecordField({
   label,
   likely,
   without,
+  round,
   onPick,
   onLeave,
 }: {
@@ -33,50 +35,75 @@ export function RecordField({
   likely: readonly (readonly [title: string, rows: readonly FoundRow[]])[];
   /** The records that are not to be chosen, by their IDs. */
   without: readonly string[];
-  onPick: (id: string, name: string) => void;
+  /** Another number whenever the plan may be another: what was found is asked
+   * for again. */
+  round: string;
+  onPick: (id: string) => void;
   onLeave: () => void;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null),
     chosenRow = useRef<HTMLDivElement>(null);
-  const known = likely.map(
-    ([title, rows]) =>
-      [title, rows.filter(({ key }) => !isWithout(key))] as const,
+  const { typed, list, failed, slow, type, again } = useFoundList({
+    here: "",
+    kind: "records",
+    own: [],
+    start: () => [],
+    lead: (_, __, ___, silent) =>
+      silent.length ? [commandRow(retry, () => {})] : [],
+    // Enter takes only what stands here chosen, never what is still to come.
+    onOpen: () => {},
+  });
+  const { words, waiting } = list;
+  // Those of a design are no records of the plan.
+  const canBe = ({ key, leads }: FoundRow) =>
+    leads ||
+    (key.startsWith("record plan:") &&
+      !without.some((one) => key === `record ${one}`));
+  // One list, for the eye and for the keys, worked out from what is so now.
+  const groups = (words.length ? [["", list.rows] as const] : likely).map(
+    ([title, rows]) => [title, rows.filter(canBe)] as const,
   );
-  function isWithout(key: string) {
-    return without.some((one) => key === `record ${one}`);
-  }
-  const { typed, list, failed, slow, type, again, move, choose, enter } =
-    useFoundList({
-      here: "",
-      kind: "records",
-      // Those of a design are no records of the plan.
-      leavesOut: ({ key }) => !key.startsWith("record plan:") || isWithout(key),
-      own: [],
-      start: () => known.flatMap(([, rows]) => rows),
-      lead: (_, __, ___, silent) =>
-        silent.length ? [commandRow(retry, () => {})] : [],
-      onOpen: (row) =>
-        row.leads ? again() : onPick(row.key.slice("record ".length), row.name),
-    });
-  const { rows, words, waiting } = list;
-  // Of those that are only likely none is chosen until somebody goes to it: the
-  // Enter that opened the field links nothing.
-  const [isAmongLikely, setAmongLikely] = useState(false);
-  const chosen = words.length || isAmongLikely ? list.chosen : null,
-    at = rows.findIndex(({ key }) => key === chosen);
-  const goBy = (steps: number, round?: boolean) => {
-    if (chosen !== null) return move(steps, round);
-    const first = steps > 0 ? rows[0] : rows.at(-1);
-    if (!first) return;
-    setAmongLikely(true);
-    choose(first.key);
+  const rows = groups.flatMap(([, some]) => some);
+  /** The line somebody went to, for these words. While there is none the best
+   * one found is chosen, and of those that are only likely none. */
+  const [wanted, setWanted] = useState<{ key: string; of: string }>();
+  const isBest = ({ key }: FoundRow) => key === list.chosen;
+  const key =
+      wanted?.of === typed.query
+        ? wanted.key
+        : words.length
+          ? (rows.find(isBest) ?? rows[0])?.key
+          : undefined,
+    at = rows.findIndex((row) => row.key === key),
+    chosen = rows[at];
+  const goTo = (row: FoundRow | undefined) =>
+    row && setWanted({ key: row.key, of: typed.query });
+  const goBy = (steps: number, round = false) => {
+    const last = rows.length - 1,
+      to = at < 0 ? (steps > 0 ? 0 : last) : at + steps;
+    goTo(
+      rows[
+        round && at >= 0
+          ? (to + rows.length) % rows.length
+          : Math.min(last, Math.max(0, to))
+      ],
+    );
   };
+  const take = (row: FoundRow | undefined) => {
+    if (row?.leads) again();
+    else if (row) onPick(row.key.slice("record ".length));
+  };
+  const askAgain = useEffectEvent(() => {
+    if (words.length) again();
+  });
+  useEffect(() => askAgain(), [round]);
   useLayoutEffect(() => input.current?.focus({ preventScroll: true }), []);
+  const chosenKey = chosen?.key;
   useEffect(() => {
     chosenRow.current?.scrollIntoView({ block: "nearest" });
-  }, [chosen]);
-  function key(event: KeyboardEvent) {
+  }, [chosenKey]);
+  function press(event: KeyboardEvent) {
     if (isComposing(event) || event.altKey || event.ctrlKey || event.metaKey)
       return;
     const does: Record<string, () => void> = {
@@ -85,7 +112,7 @@ export function RecordField({
       PageDown: () => goBy(pageStep),
       PageUp: () => goBy(-pageStep),
       Enter: () => {
-        if (!event.repeat && (words.length || chosen !== null)) enter();
+        if (!event.repeat) take(chosen);
       },
       Escape: onLeave,
     };
@@ -100,17 +127,12 @@ export function RecordField({
       id={`${id}-${rows.indexOf(row)}`}
       row={row}
       words={words}
-      chosen={row.key === chosen}
-      line={row.key === chosen ? chosenRow : undefined}
+      chosen={row === chosen}
+      line={row === chosen ? chosenRow : undefined}
       onPoint={() => {
-        if (row.key === chosen && list.still) return;
-        setAmongLikely(true);
-        choose(row.key);
+        if (row !== chosen) goTo(row);
       }}
-      onPick={() => {
-        choose(row.key);
-        enter();
-      }}
+      onPick={() => take(row)}
     />
   );
   const said =
@@ -148,11 +170,10 @@ export function RecordField({
           maxLength={maxSearchLength}
           placeholder="Name or ID of a record"
           value={typed.query}
-          onChange={(event) => {
-            setAmongLikely(false);
-            type({ query: event.target.value, only: "records" });
-          }}
-          onKeyDown={key}
+          onChange={(event) =>
+            type({ query: event.target.value, only: "records" })
+          }
+          onKeyDown={press}
         />
         <IconButton label="Leave it as it is" onClick={onLeave}>
           ×
@@ -160,19 +181,18 @@ export function RecordField({
       </div>
       {rows.length > 0 && (
         <div id={id} role="listbox" aria-label="Found">
-          {words.length
-            ? rows.map(line)
-            : known.map(
-                ([title, some]) =>
-                  some.length > 0 && (
-                    <div key={title} role="group" aria-label={title}>
-                      <div className="search-group" aria-hidden="true">
-                        {title}
-                      </div>
-                      {rows.filter((row) => some.includes(row)).map(line)}
-                    </div>
-                  ),
-              )}
+          {groups.map(([title, some]) =>
+            !title ? (
+              some.map(line)
+            ) : some.length ? (
+              <div key={title} role="group" aria-label={title}>
+                <div className="search-group" aria-hidden="true">
+                  {title}
+                </div>
+                {some.map(line)}
+              </div>
+            ) : null,
+          )}
         </div>
       )}
       <p role="status" className="muted">

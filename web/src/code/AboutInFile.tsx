@@ -138,6 +138,7 @@ export function AboutName({
             name={name.name}
             linked={(name.records?.slates ?? []).map(({ id }) => id)}
             likely={likely}
+            round={round}
             onChanged={onLinked}
           />
         </>
