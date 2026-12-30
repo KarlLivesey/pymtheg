@@ -286,6 +286,12 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
   for (const [name, state, change, where] of [
     ["a number", "n: All in 0..10 = 7", "when n == 7 { n = n + 2; }", "n"],
     [
+      "a number, by an if",
+      "n: All in 0..10 = 7",
+      "when n == 7 { n = (if n > 9 { n } else { n + 1 }) + 1; }",
+      "n",
+    ],
+    [
       "one of several",
       "n[2]: All in 0..10 = 7",
       "when n[0] == 7 { n[0] = n[0] + 2; }",

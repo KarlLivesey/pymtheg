@@ -35,6 +35,7 @@ import {
   errorType,
   primitive,
   variants,
+  widened,
   type Type,
   type ResourceInScope,
 } from "./core-types.js";
@@ -112,7 +113,11 @@ export function statements(
         }
         bind(ctx, env, s.name, t, s.span, s.nameSpan);
         if (s.mutable)
-          env.set(s.name, { type: t, span: s.span, mutable: true });
+          env.set(s.name, {
+            type: declared ?? widened(t),
+            span: s.span,
+            mutable: true,
+          });
         break;
       }
       case "assign": {

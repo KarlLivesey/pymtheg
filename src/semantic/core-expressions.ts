@@ -9,6 +9,7 @@ import {
   bind,
   calledOn,
   containsResource,
+  elementsOutside,
   expect,
   differenceKey,
   withFloors,
@@ -26,6 +27,8 @@ import {
   compatible,
   errorType,
   isOpen,
+  joined,
+  literalType,
   memberType,
   primitive,
   resourceCollection,
@@ -34,6 +37,7 @@ import {
   typeKey,
   typeName,
   variants,
+  widened,
   type Place,
   type Type,
 } from "./core-types.js";
@@ -47,7 +51,9 @@ import { stringCall } from "./core-strings.js";
  * directly. Undefined when the name is not a method call; null when the
  * receiver has no such operation (reported). */
 /** The range of a ranged Int or Nat alias's value, if `t` is one. */
-const rangeOf = (t: Type) => (t.kind === "primitive" ? t.range : undefined);
+/** The range that somebody has asked it to stay in. */
+const rangeOf = (t: Type) =>
+  t.kind === "primitive" && !t.range?.isSeen ? t.range : undefined;
 function methodTarget(
   ctx: CheckContext,
   name: string,
@@ -368,7 +374,9 @@ export function passOn(
       const target = into.get(tag) ?? null;
       if (
         (payload === null) !== (target === null) ||
-        (payload && target && !compatible(payload, target))
+        (payload &&
+          target &&
+          (!compatible(payload, target) || elementsOutside(payload, target)))
       )
         add(
           ctx,
@@ -380,46 +388,15 @@ export function passOn(
     }
   }
 }
-/** The type both branch values fit, or an error type after reporting T002.
- * `at` are the branch values' spans, so a literal branch fits a ranged one. */
-function branchType(
-  ctx: CheckContext,
-  types: Type[],
-  span: Span,
-  at: Span[],
-): Type {
-  let joined: Type = errorType;
-  for (const t of types)
-    if (joined.kind === "error" || compatible(joined, t)) joined = t;
-    else if (!compatible(t, joined)) {
-      add(ctx, "T002", "Branches have incompatible types", span);
-      return errorType;
-    }
-  const ranged = types.flatMap((t) => rangeOf(t) ?? []);
-  if (joined.kind !== "primitive" || !ranged.length) return joined;
-  // The range holding every other branch's range, and every literal branch.
-  const widest = types.find((t) => {
-    const r = rangeOf(t);
-    return r && ranged.every((o) => o.min >= r.min && o.max <= r.max);
-  });
-  if (!widest) {
-    add(ctx, "T002", "Branches have different ranges", span);
-    return errorType;
-  }
-  const r = rangeOf(widest)!;
-  const fits = types.every((t, i) => {
-    if (rangeOf(t)) return true;
-    const literal = ctx.literals.get(nodeKey(at[i]!));
-    return literal !== undefined && literal >= r.min && literal <= r.max;
-  });
-  // A branch the range may not hold leaves the value unranged.
-  return fits
-    ? widest
-    : primitive(
-        types.some((t) => t.kind === "primitive" && t.name === "Int")
-          ? "Int"
-          : joined.name,
-      );
+/** The type that holds what each branch gives, or an error type after
+ * reporting T002. */
+function branchType(ctx: CheckContext, types: Type[], span: Span): Type {
+  const all = types.reduce<Type | undefined>(
+    (both, t) => both && joined(both, t),
+    errorType,
+  );
+  if (!all) add(ctx, "T002", "Branches have incompatible types", span);
+  return all ?? errorType;
 }
 /** `channel(4)` for a local stated as `Channel<T>`: a bounded queue whose
  * capacity is a positive whole number, so every state of it is explored. */
@@ -466,8 +443,6 @@ export function expression(
     local: Place | null = null;
   switch (e.kind) {
     case "literal":
-      if (typeof e.value === "bigint" && !e.duration)
-        ctx.literals.set(nodeKey(e.span), e.value);
       if (e.duration) {
         t = primitive("Duration");
         break;
@@ -475,15 +450,9 @@ export function expression(
       t =
         e.value === null
           ? primitive("Unit")
-          : primitive(
-              typeof e.value === "boolean"
-                ? "Bool"
-                : typeof e.value === "string"
-                  ? "String"
-                  : e.value >= 0n
-                    ? "Nat"
-                    : "Int",
-            );
+          : typeof e.value === "bigint"
+            ? literalType(e.value)
+            : primitive(typeof e.value === "boolean" ? "Bool" : "String");
       break;
     case "unknown":
       ctx.ir.holes.add(owner.id);
@@ -746,7 +715,9 @@ export function expression(
         );
       const given =
         record?.args ??
-        (base?.kind === "nominal" && base.id === d.id ? base.args : undefined);
+        (base?.kind === "nominal" && base.id === d.id
+          ? base.args?.map(widened)
+          : undefined);
       const inferred = new Map<string, Type>();
       const known = () =>
         given ?? params.map((p): Type => inferred.get(p) ?? errorType);
@@ -795,23 +766,24 @@ export function expression(
       const wanted = expected?.kind === "list" ? expected.element : undefined;
       let element = wanted ?? errorType;
       for (const item of e.items) {
-        const it = expression(ctx, item, env, owner, wanted);
-        if (element.kind === "error") element = it;
+        const it = expression(ctx, item, env, owner, wanted),
+          both = wanted ? undefined : joined(element, it);
+        if (both) element = both;
         else expect(ctx, it, element, item.span);
       }
       t = { kind: "list", element };
       break;
     }
     case "unary": {
-      if (
+      const a = expression(ctx, e.expr, env, owner);
+      expect(ctx, a, primitive(e.op === "!" ? "Bool" : "Int"), e.expr.span);
+      // A literal below zero is an Int, and so is -0.
+      t =
         e.op === "-" &&
         e.expr.kind === "literal" &&
         typeof e.expr.value === "bigint"
-      )
-        ctx.literals.set(nodeKey(e.span), -e.expr.value);
-      const a = expression(ctx, e.expr, env, owner);
-      expect(ctx, a, primitive(e.op === "!" ? "Bool" : "Int"), e.expr.span);
-      t = primitive(e.op === "!" ? "Bool" : "Int");
+          ? literalType(-e.expr.value, "Int")
+          : primitive(e.op === "!" ? "Bool" : "Int");
       break;
     }
     case "if": {
@@ -830,7 +802,6 @@ export function expression(
           expression(ctx, e.no, env, owner, expected),
         ],
         e.span,
-        [e.yes.span, e.no.span],
       );
       break;
     }
@@ -856,12 +827,7 @@ export function expression(
             e.expr.span,
           );
       }
-      t = branchType(
-        ctx,
-        values,
-        e.span,
-        e.arms.map((arm) => arm.value.span),
-      );
+      t = branchType(ctx, values, e.span);
       break;
     }
     case "binary": {
@@ -886,11 +852,11 @@ export function expression(
           e.left,
           env,
           owner,
-          b.kind === "list" ? b.element : undefined,
+          b.kind === "list" ? widened(b.element) : undefined,
         );
       } else if (variantName(e.left) && !variantName(e.right)) {
         b = expression(ctx, e.right, env, owner);
-        a = expression(ctx, e.left, env, owner, b);
+        a = expression(ctx, e.left, env, owner, widened(b));
       } else {
         a = expression(ctx, e.left, env, owner);
         b = expression(
@@ -900,7 +866,7 @@ export function expression(
           owner,
           // A joined list's right side (`out + []`) takes the left's type.
           variantName(e.right) || (e.op === "+" && a.kind === "list")
-            ? a
+            ? widened(a)
             : undefined,
         );
       }
@@ -913,12 +879,10 @@ export function expression(
             "Lists that hold owned resources cannot be joined; settle each resource in a loop",
             e.span,
           );
-        if (compatible(a, b)) t = b;
-        else if (compatible(b, a)) t = a;
-        else {
+        const both = joined(a, b);
+        if (!both)
           add(ctx, "T002", "Joined lists have different element types", e.span);
-          t = errorType;
-        }
+        t = both ?? errorType;
         break;
       }
       // Strings join with `+` and order by code point.
@@ -950,7 +914,7 @@ export function expression(
         break;
       }
       if (e.op === "in") {
-        if (b.kind === "list") expect(ctx, a, b.element, e.left.span);
+        if (b.kind === "list") expect(ctx, a, widened(b.element), e.left.span);
         else if (b.kind !== "error")
           add(ctx, "T002", "in needs a List on its right", e.right.span);
         t = primitive("Bool");
@@ -1099,7 +1063,7 @@ export function expression(
       (ctx.ir.measurements.inputSuggestionVisits ?? 0) + scanned;
   }
   ctx.ir.info.set(nodeKey(e.span), {
-    type: t,
+    type: widened(t),
     target,
     local,
     ...(suggestions

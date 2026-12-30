@@ -16,7 +16,9 @@ import {
   primitive,
   substitute,
   typeKey,
+  rangedName,
   typeName,
+  widened,
   type Edge,
   type Place,
   type ProjectIR,
@@ -60,7 +62,6 @@ export interface CheckContext {
   lapsed: Set<string>;
   /** Each integer literal's value by its span (`-1` too), so a literal
    * can be stored in a ranged type it fits. */
-  literals: Map<string, bigint>;
   /** How many `branch` blocks enclose the statement being checked: channel
    * statements belong inside one. */
   branchDepth: number;
@@ -523,12 +524,11 @@ export function expect(
       },
     );
   } else if (b.kind === "primitive" && b.range && a.kind === "primitive") {
-    // A ranged type takes its own range, a narrower one, or a literal it
-    // holds; anything else is converted with a typed let.
+    // A ranged type takes its own range or a narrower one, as that of a
+    // literal; anything else is converted with a typed let.
     const r = b.range,
-      within = a.range && a.range.min >= r.min && a.range.max <= r.max,
-      literal = ctx.literals.get(nodeKey(span));
-    if (!within && literal === undefined)
+      isLiteral = a.range?.isSeen && a.range.min === a.range.max;
+    if (!isLiteral)
       add(
         ctx,
         "T002",
@@ -544,17 +544,17 @@ export function expect(
             : { wanted: r.name, got: a.range?.name ?? typeName(a) }),
         },
       );
-    else if (!within && (literal! < r.min || literal! > r.max))
+    else
       add(
         ctx,
         "T002",
-        `${literal} is outside ${r.name}'s range ${r.min}..${r.max}`,
+        `${a.range!.min} is outside ${r.name}'s range ${r.min}..${r.max}`,
         span,
         related,
         "error",
         {
           kind: "out-of-range",
-          value: String(literal),
+          value: String(a.range!.min),
           range: r.name,
           from: String(r.min),
           to: String(r.max),
@@ -564,14 +564,14 @@ export function expect(
     add(
       ctx,
       "T002",
-      `Expected ${rangedKey(b)}, got ${rangedKey(a)}; convert each element with a typed let`,
+      `Expected ${rangedName(b)}, got ${rangedName(a)}; convert each element with a typed let`,
       span,
       related,
     );
 }
 /** Whether a container's elements (list, set, map, channel, result or
  * generic arguments) fall outside the ranged elements `b` expects. */
-function elementsOutside(a: Type, b: Type): boolean {
+export function elementsOutside(a: Type, b: Type): boolean {
   if (b.kind === "primitive")
     return (
       !!b.range &&
@@ -580,10 +580,15 @@ function elementsOutside(a: Type, b: Type): boolean {
     );
   if (
     (a.kind === "list" && b.kind === "list") ||
-    (a.kind === "set" && b.kind === "set") ||
-    (a.kind === "channel" && b.kind === "channel")
+    (a.kind === "set" && b.kind === "set")
   )
     return elementsOutside(a.element, b.element);
+  // Who gets a channel may send as well: what is sent goes the other way.
+  if (a.kind === "channel" && b.kind === "channel")
+    return (
+      elementsOutside(a.element, b.element) ||
+      elementsOutside(b.element, a.element)
+    );
   if (a.kind === "map" && b.kind === "map")
     return elementsOutside(a.key, b.key) || elementsOutside(a.value, b.value);
   if (a.kind === "result" && b.kind === "result")
@@ -591,15 +596,6 @@ function elementsOutside(a: Type, b: Type): boolean {
   if (a.kind === "nominal" && b.kind === "nominal")
     return (b.args ?? []).some((t, i) => elementsOutside(a.args?.[i] ?? t, t));
   return false;
-}
-/** A type as written, with a ranged alias by its name. */
-function rangedKey(t: Type): string {
-  if (t.kind === "primitive" && t.range) return t.range.name;
-  if (t.kind === "list") return `List<${rangedKey(t.element)}>`;
-  if (t.kind === "set") return `Set<${rangedKey(t.element)}>`;
-  if (t.kind === "map")
-    return `Map<${rangedKey(t.key)}, ${rangedKey(t.value)}>`;
-  return typeKey(t);
 }
 /** A value may not be called as an outcome is that can be meant where it
  * stands: nobody could tell which of the two a name is. */
@@ -657,7 +653,7 @@ export function bind(
       [env.get(name)!.span],
     );
   coversNoOutcome(ctx, name, span, word);
-  env.set(name, { type, span });
+  env.set(name, { type: widened(type), span });
   if (word)
     ctx.ir.localWords.set(nodeKey(word), {
       word,

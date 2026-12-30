@@ -105,7 +105,6 @@ export function typecheck(
     subtractions: new WeakMap(),
     aliasesInProgress: new Set(),
     floors: new Map(),
-    literals: new Map(),
     lapsed: new Set(),
     branchDepth: 0,
   };

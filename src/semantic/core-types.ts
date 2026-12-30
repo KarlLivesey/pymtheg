@@ -13,13 +13,23 @@ import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
 import type { Finding } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
+export interface ValueRange {
+  min: bigint;
+  max: bigint;
+  /** Of its alias, for messages. */
+  name: string;
+  /** What a value is seen to be: a literal, or two put together (`joined`).
+   * Nobody has asked that anything stays in it, so it ends where the value
+   * gets a name, is a T or is reckoned with (`widened`). */
+  isSeen?: true;
+}
 export type Type =
   | {
       kind: "primitive";
       name: "Int" | "Nat" | "Bool" | "String" | "Unit" | "Duration";
       /** A ranged Int or Nat alias (`type U32 = Nat in 0..4294967295;`):
        * its values, and its name for messages. */
-      range?: { min: bigint; max: bigint; name: string };
+      range?: ValueRange;
     }
   | { kind: "nominal"; id: string; args?: Type[] }
   // A type parameter of a generic declaration, seen inside that declaration.
@@ -43,11 +53,16 @@ export function inIntegerRange(
 export const primitive = (
   name: Extract<Type, { kind: "primitive" }>["name"],
 ): Type => ({ kind: "primitive", name });
-function typeText(t: Type, called: (id: string) => string): string {
-  const text = (one: Type) => typeText(one, called);
+function typeText(
+  t: Type,
+  called: (id: string) => string,
+  primitiveText = (one: Extract<Type, { kind: "primitive" }>): string =>
+    one.name,
+): string {
+  const text = (one: Type) => typeText(one, called, primitiveText);
   switch (t.kind) {
     case "primitive":
-      return t.name;
+      return primitiveText(t);
     case "nominal":
       return t.args?.length
         ? `${called(t.id)}<${t.args.map(text).join(",")}>`
@@ -69,9 +84,12 @@ function typeText(t: Type, called: (id: string) => string): string {
   }
 }
 export const typeKey = (t: Type): string => typeText(t, (id) => id);
+const withoutFile = (id: string) => id.slice(id.search(/[^#:]*$/));
 /** As its text calls it: without the file it is declared in. */
-export const typeName = (t: Type): string =>
-  typeText(t, (id) => id.slice(id.search(/[^#:]*$/)));
+export const typeName = (t: Type): string => typeText(t, withoutFile);
+/** The same, with a ranged alias by its name. */
+export const rangedName = (t: Type): string =>
+  typeText(t, withoutFile, (one) => one.range?.name ?? one.name);
 export const compatible = (actual: Type, expected: Type): boolean =>
   actual.kind === "error" ||
   expected.kind === "error" ||
@@ -80,6 +98,68 @@ export const compatible = (actual: Type, expected: Type): boolean =>
     actual.name === "Nat" &&
     expected.kind === "primitive" &&
     expected.name === "Int");
+/** The type of a value seen to be from `min` to `max`. */
+const seen = (name: "Int" | "Nat", min: bigint, max: bigint): Type => ({
+  kind: "primitive",
+  name,
+  range: { min, max, name: `${name} in ${min}..${max}`, isSeen: true },
+});
+/** Of a whole number that is written: from itself to itself. */
+export const literalType = (
+  value: bigint,
+  name: "Int" | "Nat" = value >= 0n ? "Nat" : "Int",
+): Type => seen(name, value, value);
+/** The same type with each part that it holds put through `each`. */
+function mapParts(t: Type, each: (part: Type) => Type): Type {
+  switch (t.kind) {
+    case "nominal":
+      return t.args?.length ? { ...t, args: t.args.map(each) } : t;
+    case "list":
+    case "set":
+    case "channel":
+      return { ...t, element: each(t.element) };
+    case "map":
+      return { ...t, key: each(t.key), value: each(t.value) };
+    case "result":
+      return { ...t, ok: each(t.ok), error: each(t.error) };
+    default:
+      return t;
+  }
+}
+/** Without the ranges that are only seen; those with a name stay. */
+export const widened = (t: Type): Type =>
+  t.kind === "primitive"
+    ? t.range?.isSeen
+      ? primitive(t.name)
+      : t
+    : mapParts(t, widened);
+/** The type whose values are those of both, put together part by part; none
+ * where they are of different kinds. Any order gives the same. */
+export function joined(a: Type, b: Type): Type | undefined {
+  if (a.kind === "error") return b;
+  if (b.kind === "error") return a;
+  return compatible(a, b) || compatible(b, a) ? together(a, b) : undefined;
+}
+/** Of two that are one but for their ranges, or an Int and a Nat. */
+function together(a: Type, b: Type): Type {
+  if (a.kind !== "primitive" || b.kind !== "primitive") {
+    // Of one kind, so the parts of the other come in the same order.
+    const others: Type[] = [];
+    mapParts(b, (part) => (others.push(part), part));
+    return mapParts(a, (part) => together(part, others.shift()!));
+  }
+  const name = a.name === b.name ? a.name : "Int";
+  if ((name !== "Int" && name !== "Nat") || !a.range || !b.range)
+    return primitive(name);
+  const min = a.range.min < b.range.min ? a.range.min : b.range.min,
+    max = a.range.max > b.range.max ? a.range.max : b.range.max;
+  // The one with a name that holds the other, or from the lowest to the
+  // highest.
+  const range = [a.range, b.range].find(
+    (one) => !one.isSeen && one.min === min && one.max === max,
+  );
+  return range ? { kind: "primitive", name, range } : seen(name, min, max);
+}
 /** Where a value got its name: an input, a local, what comes back of a call. */
 export interface Place {
   name: string;
@@ -231,7 +311,8 @@ export function substitute(
   }
 }
 /** Records in `out` what `actual` says about the parameters of `owner`
- * that occur in `declared`; the first binding of a parameter wins. */
+ * that occur in `declared`; the first binding of a parameter wins. What is
+ * only seen of a value is not what the others of its T are asked to be. */
 export function bindParams(
   declared: Type,
   actual: Type,
@@ -240,7 +321,7 @@ export function bindParams(
 ): void {
   if (declared.kind === "param" && declared.owner === owner) {
     if (!out.has(declared.name) && actual.kind !== "error")
-      out.set(declared.name, actual);
+      out.set(declared.name, widened(actual));
   } else if (declared.kind === "list" && actual.kind === "list")
     bindParams(declared.element, actual.element, owner, out);
   else if (declared.kind === "map" && actual.kind === "map") {
