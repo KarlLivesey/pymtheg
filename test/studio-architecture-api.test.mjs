@@ -1486,7 +1486,7 @@ test("a planning record shows its requirement links to code and their state afte
       assert.ok(chosen.includes('data-rail="folded"'), chosen);
       // The address of an editor is free text: none that the page would run is
       // taken, and it cannot leave the place it has in the page.
-      const editor = "editor://open?file={file}&line={line}&lt=1";
+      const editor = "editor://open?file={file}&line={line}&lt=$&$$";
       for (const address of [
         "javascript:open('{file}')",
         'editor://{file}"onload=x',
@@ -1508,7 +1508,7 @@ test("a planning record shows its requirement links to code and their state afte
       ])
         assert.equal(
           editorHref(editor, file, 7),
-          `editor://open?file=${path}&line=7&lt=1`,
+          `editor://open?file=${path}&line=7&lt=$&$$`,
         );
       await choose({ editor: "" });
       assert.ok(!(await page()).includes("data-editor"));
