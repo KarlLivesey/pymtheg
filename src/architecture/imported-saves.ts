@@ -8,14 +8,15 @@ import { z } from "zod";
 const key = "imported-saves";
 const rangesSchema = z.array(z.tuple([z.number(), z.number()]));
 
-function ranges(db: Database): z.infer<typeof rangesSchema> {
+/** By the numbers of the log, both ends with them. */
+export function importedRanges(db: Database): z.infer<typeof rangesSchema> {
   const value = db.prepare("SELECT value FROM meta WHERE key = ?").get(key);
   return value ? rangesSchema.parse(JSON.parse(String(value.value))) : [];
 }
 
 /** Whether the save of a log number was imported. */
 export function importedSaves(db: Database): (ordinal: number) => boolean {
-  const all = ranges(db);
+  const all = importedRanges(db);
   return (ordinal) =>
     all.some(([from, to]) => from <= ordinal && ordinal <= to);
 }
@@ -31,5 +32,5 @@ export function noteImported(db: Database, last: number) {
   if (now > last)
     db.prepare(
       "INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-    ).run(key, JSON.stringify([...ranges(db), [last + 1, now]]));
+    ).run(key, JSON.stringify([...importedRanges(db), [last + 1, now]]));
 }

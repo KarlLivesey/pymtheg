@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The changes of the plan under their days: each record leads to its page, and
 // what one save changed at once opens in its place.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type {
   ManyChanges,
   OtherSaves,
@@ -26,6 +26,8 @@ import { changesPath } from "./usePlanChanges";
 interface Shared {
   names: Record<string, string>;
   since: string | undefined;
+  /** The newest save that is told of. */
+  upTo: number;
   you: string | null;
   round: number;
   onRecord: (id: string) => void;
@@ -198,7 +200,7 @@ function ManyLine({ change, ...shared }: Shared & { change: ManyChanges }) {
       </button>
       {isOpen && (
         <SaveLines
-          key={`${shared.since} ${shared.round}`}
+          key={`${shared.since} ${shared.upTo}`}
           {...shared}
           save={save}
         />
@@ -209,8 +211,9 @@ function ManyLine({ change, ...shared }: Shared & { change: ManyChanges }) {
 
 /** The records of one save, a page at a time. */
 function SaveLines({ save, ...shared }: Shared & { save: number }) {
-  const { since } = shared;
-  const first = useRead<PlanChangesRead>(changesPath({ since, save }), 0);
+  const { since, upTo } = shared;
+  const first = useRead<PlanChangesRead>(changesPath({ since, upTo, save }), 0);
+  const isUnderWay = useRef(false);
   const [older, setOlder] = useState<PlanChangesRead[]>([]),
     [error, setError] = useState("");
   const pages = first.value ? [first.value, ...older] : [];
@@ -236,15 +239,19 @@ function SaveLines({ save, ...shared }: Shared & { save: number }) {
       {next !== undefined && (
         <Button
           onClick={() => {
+            // Pressed twice, it comes once.
+            if (isUnderWay.current) return;
+            isUnderWay.current = true;
             setError("");
             readUntilAnswered(
-              changesPath({ since, save, after: next }),
+              changesPath({ since, upTo, save, after: next }),
               new AbortController().signal,
             )
               .then((page) =>
                 setOlder((old) => [...old, page as PlanChangesRead]),
               )
-              .catch((reason: unknown) => setError(String(reason)));
+              .catch((reason: unknown) => setError(String(reason)))
+              .finally(() => (isUnderWay.current = false));
           }}
         >
           Show more

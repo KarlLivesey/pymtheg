@@ -613,6 +613,10 @@ export function findQuestion(now: Reading, id: string): Question {
 /** The first decision that its answers make; the next ones have a number. */
 export const decisionId = (question: string) =>
   `${question.slice(0, 100)}-answer`;
+/** Whether a decision has the ID that an answer to the question gives it. */
+export const isIdOfDecision = (decision: string, question: string) =>
+  decision.startsWith(decisionId(question)) &&
+  /^(-\d+)?$/.test(decision.slice(decisionId(question).length));
 /** The decisions its answers made, the first one first. */
 export function decisionsOf({ plan }: Reading, id: string): string[] {
   const first = decisionId(id),
@@ -621,8 +625,7 @@ export function decisionsOf({ plan }: Reading, id: string): string[] {
     .satisfiersOf(id)
     .filter(
       (one) =>
-        one.startsWith(first) &&
-        /^(-\d+)?$/.test(one.slice(first.length)) &&
+        isIdOfDecision(one, id) &&
         plan.records.progressFacts(one)?.kind === "decision",
     )
     .sort((a, b) => numberOf(a) - numberOf(b));

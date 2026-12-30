@@ -33,6 +33,8 @@ export interface RecordChange extends Saved {
   now?: unknown;
   /** What was settled in that time, where it is a question. */
   answer?: { title: string; by: string };
+  /** Else how often something was said to it, which settled nothing anew. */
+  said?: number;
 }
 /** Many records that one save changed last. */
 export interface ManyChanges extends Saved {
@@ -66,6 +68,10 @@ export interface PlanChanges {
   names: Record<string, string>;
   /** Where the next page begins. */
   next?: number;
-  /** From when a record's changes are kept, where that is within the time. */
-  keptFrom?: string;
+  /** The newest save that is told of: the pages after this one, and what is
+   * opened in it, say it along, so that nothing moves between them. */
+  upTo: number;
+  /** Not all of the time is known: what a save changed was not kept, came from
+   * another checkout or was taken out. From when it is, if from any. */
+  notKept?: { keptFrom?: string };
 }

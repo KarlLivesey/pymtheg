@@ -81,7 +81,7 @@ export interface Said {
 }
 /** What is different, the first of it in words, and how much more there is. */
 export function changeSaid(
-  { id, title, change, times, was, now, answer }: RecordChange,
+  { id, title, change, times, was, now, answer, said }: RecordChange,
   names: Record<string, string>,
   you: string | null,
 ): Said {
@@ -92,12 +92,15 @@ export function changeSaid(
       now: answer.title,
     };
   }
+  if (said && change === "changed")
+    return {
+      says: `${capital(few(said, "thing was", "things were"))} said to it.`,
+    };
   if (change === "back")
     return { says: `Changed ${often(times)}, and as it was again.` };
   if (change === "passed") return { says: "Written down and taken out again." };
   if (change === "new" || change === "gone") {
-    const said = object(now) ? now : object(was) ? was : {},
-      { parent, kind } = said,
+    const { parent, kind } = object(now) ? now : object(was) ? was : {},
       of = typeof parent === "string" ? names[parent] : undefined;
     return {
       says: of

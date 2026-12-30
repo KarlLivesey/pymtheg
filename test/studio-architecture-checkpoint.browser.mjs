@@ -15,6 +15,7 @@ import {
   answerQuestion,
   askQuestion,
 } from "../dist/architecture/questions-change.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import AxeBuilder from "@axe-core/playwright";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-name-version-ui-"));
@@ -193,6 +194,20 @@ try {
     [],
     "What changed in the plan passes the automated accessibility scan",
   );
+  // Many of one save open in their place, and pressed twice the rest come once.
+  await changePlanVersion({
+    root,
+    action: "start",
+    id: "v1",
+    items: Array.from({ length: 45 }, (_, i) => ({
+      ...{ item: `M${i}`, title: `Many ${i}`, kind: "requirement" },
+    })),
+  });
+  await today.getByRole("button", { name: /^45 records at once/ }).click();
+  const inside = today.locator(".history-inside").getByRole("listitem");
+  await expect(inside).toHaveCount(40);
+  await today.getByRole("button", { name: "Show more" }).dblclick();
+  await expect(inside).toHaveCount(45);
   await today.getByRole("link", { name: /Total/ }).click();
   await expect(page).toHaveURL(/record=plan:R2/);
   await page.goBack();
@@ -202,7 +217,7 @@ try {
   await page.route("**/api/plan-changes?since=visit", (route) =>
     route.fulfill({
       json: {
-        ...{ visit: at, items: [], names: {} },
+        ...{ visit: at, items: [], names: {}, upTo: 9 },
         counts: {
           ...{ new: 0, changed: 0, back: 0, gone: 0, passed: 0 },
           isMore: false,

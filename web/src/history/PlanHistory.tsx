@@ -4,7 +4,8 @@
 import { Fragment, useState } from "react";
 import { periodsOf, useToday, type Period } from "../home/periods";
 import { NotRead } from "../home/NotRead";
-import { dayName } from "../home/moment";
+import type { PlanChangesRead } from "../../../src/studio/server-plan-changes";
+import { moment } from "../home/moment";
 import { Button } from "../ui/Button";
 import { Segmented } from "../ui/Segmented";
 import { changesSentence } from "./change-words";
@@ -48,7 +49,8 @@ export function PlanHistory({
     { first } = changes;
   const periods = periodsOf(today, first?.visit ?? null),
     period = periods.find(({ id }) => id === time);
-  const isEmpty = !!first && !changes.items.length && !changes.hasOlder;
+  const isEmpty =
+    !!first && !first.notKept && !changes.items.length && !changes.hasOlder;
   // Nobody was here before, or nothing changed since: then the last days.
   const isWeekToo = time === "visit" && isEmpty,
     isFirstVisit = time === "visit" && first?.visit === null;
@@ -57,12 +59,12 @@ export function PlanHistory({
     <section className="plan-history" aria-labelledby="plan-history-title">
       <header>
         <h2 id="plan-history-title">
-          {!first || isFirstVisit ? (
+          {first?.notKept && !isFirstVisit ? (
+            <NotKept read={first} said={period?.said} />
+          ) : !first || isFirstVisit ? (
             "What changed in the plan"
           ) : first.counts && period ? (
             <Sentence parts={changesSentence(first.counts, period.said)} />
-          ) : first.keptFrom ? (
-            `What changed in the plan since ${dayName(new Date(first.keptFrom), new Date())}`
           ) : (
             "All that changed in the plan"
           )}
@@ -76,10 +78,23 @@ export function PlanHistory({
           value={isFirstVisit ? "week" : time}
           onChange={onTime}
         />
-        {first?.keptFrom && (
+        {first?.notKept && (
           <p className="history-quiet">
-            What changed before {dayName(new Date(first.keptFrom), new Date())}{" "}
-            was not kept for each record.
+            What changed {first.notKept.keptFrom ? "before that" : "in it"} is
+            not known: it came from another checkout, was taken out of the
+            history, or is from before changes were kept.
+          </p>
+        )}
+        {changes.hasNewer && (
+          <p role="status">
+            The plan was changed since.{" "}
+            <button
+              type="button"
+              className="text-link"
+              onClick={changes.showNewer}
+            >
+              Show it
+            </button>
           </p>
         )}
       </header>
@@ -100,6 +115,7 @@ export function PlanHistory({
             items={changes.items}
             names={changes.names}
             since={changes.from}
+            upTo={first.upTo}
             you={you}
             round={round + again}
             onRecord={onRecord}
@@ -141,15 +157,20 @@ function LastDays({
     return <NotRead error={changes.error} rows={8} onRetry={onRetry} />;
   return (
     <>
-      {first.counts && (
-        <h3 className="history-before">
-          <Sentence parts={changesSentence(first.counts, week.said)} />
-        </h3>
-      )}
+      <h3 className="history-before">
+        {first.notKept ? (
+          <NotKept read={first} said={week.said} />
+        ) : (
+          first.counts && (
+            <Sentence parts={changesSentence(first.counts, week.said)} />
+          )
+        )}
+      </h3>
       <ChangeLines
         items={changes.items}
         names={changes.names}
         since={changes.from}
+        upTo={first.upTo}
         you={you}
         round={round}
         onRecord={onRecord}
@@ -157,6 +178,26 @@ function LastDays({
       />
       <Older changes={changes} />
     </>
+  );
+}
+
+/** Known to be nothing and not known are two things: it speaks of the time from
+ * which it is known, or says that nothing is. */
+function NotKept({
+  read: { notKept, counts },
+  said,
+}: {
+  read: PlanChangesRead;
+  /** The time; none is all of it. */
+  said: string | undefined;
+}) {
+  if (!notKept?.keptFrom)
+    return `What changed in the plan${said ? ` ${said}` : ""} is not known`;
+  const known = `since ${moment(notKept.keptFrom)}`;
+  return counts ? (
+    <Sentence parts={changesSentence(counts, known)} />
+  ) : (
+    `What changed in the plan ${known}`
   );
 }
 

@@ -4296,3 +4296,136 @@ test("the overview lists the newest revisions and pages older ones from the stor
       db.close();
     },
   ));
+
+test("what changed in the plan goes by one rule, to one end, and says what is not known", async () => {
+  const { planChanges } = await import("../dist/architecture/plan-changes.js");
+  /** The tables it reads, and a save of `[id, change, words]` for each row. */
+  const plan = () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(`CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE checkpoints(id TEXT, label TEXT, source TEXT, created TEXT);
+      CREATE TABLE checkpoint_log(ordinal INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT);
+      CREATE TABLE plan_records(id TEXT, kind TEXT, title TEXT);
+      CREATE TABLE plan_record_links(source TEXT, kind TEXT, target TEXT);
+      CREATE TABLE plan_record_history(seq INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT, id TEXT, change TEXT, body TEXT)`);
+    let n = 0;
+    const save = (rows) => {
+      const id = `save${++n}`;
+      db.prepare("INSERT INTO checkpoints VALUES (?, ?, '', ?)").run(
+        ...[id, id, dayOf(n)],
+      );
+      db.prepare("INSERT INTO checkpoint_log(checkpoint) VALUES (?)").run(id);
+      for (const [record, change, extra] of rows)
+        db.prepare(
+          "INSERT INTO plan_record_history(checkpoint, id, change, body) VALUES (?, ?, ?, ?)",
+        ).run(
+          ...[id, record, change],
+          change === "removed"
+            ? null
+            : JSON.stringify({ id: record, title: record, ...extra }),
+        );
+    };
+    return { db, save };
+  };
+  const dayOf = (n) => `2026-01-0${n}T00:00:00.000Z`;
+  const ids = (n) => Array.from({ length: n }, (_, i) => `R${i}`),
+    told = ({ items }) =>
+      items.map(({ id, change, times }) => [id, change, times]);
+  // A record that a save only writes into another document did not change: not
+  // in a line, nor among many, nor in the counts.
+  const moved = plan();
+  moved.save(ids(1100).map((id) => [id, "added"]));
+  moved.save([
+    ...ids(1100).map((id) => [id, "removed"]),
+    ...ids(1100).map((id) => [id, "added"]),
+    ["New", "added"],
+  ]);
+  const since = planChanges(moved.db, { since: dayOf(2) });
+  assert.deepEqual(told(since), [["New", "new", 1]]);
+  assert.deepEqual([since.counts.new, since.counts.isMore], [1, false]);
+  moved.save(
+    ids(11).flatMap((id) => [
+      [id, "removed"],
+      [id, "added"],
+    ]),
+  );
+  assert.deepEqual(told(planChanges(moved.db, { since: dayOf(3) })), []);
+  // Taken out and put back the same: that happened, in two saves.
+  moved.save([["New", "removed"]]);
+  moved.save([["New", "added"]]);
+  assert.deepEqual(told(planChanges(moved.db, { since: dayOf(4) })), [
+    ["New", "back", 2],
+  ]);
+  // Every page ends where the first one did, whatever is saved meanwhile.
+  const pages = plan();
+  for (let i = 0; i < 6; i++)
+    pages.save(ids(8).map((id) => [`${id} of ${i}`, "added"]));
+  const first = planChanges(pages.db, {});
+  pages.save([["R0 of 0", "changed", { title: "Another" }]]);
+  const second = planChanges(pages.db, {
+    before: first.next,
+    upTo: first.upTo,
+  });
+  assert.deepEqual([first.items.length, second.items.length], [40, 8]);
+  assert.equal(second.items.at(-1).now.title, "R0 of 0");
+  // What was settled before the time is no decision of it.
+  const by = { name: "Sam", is: "person" },
+    question = (...answers) => ({ kind: "question", asked: { by }, answers }),
+    hourly = { by, at: dayOf(1), words: "Hourly" },
+    choices = [
+      { id: "a", title: "Weekly" },
+      { id: "b", title: "Daily" },
+    ];
+  const asked = plan();
+  asked.save([["Q", "added", question(hourly)]]);
+  asked.save([
+    [
+      "Q",
+      "changed",
+      question(hourly, { by, at: dayOf(2), choices, words: "Or so?" }),
+    ],
+  ]);
+  const [offer] = planChanges(asked.db, { since: dayOf(2) }).items;
+  assert.deepEqual([offer.answer, offer.said], [undefined, 1]);
+  assert.deepEqual(planChanges(asked.db, {}).items[0].answer, {
+    title: "Hourly",
+    by: "Sam",
+  });
+  // Known to be nothing, and not known: saves that were taken out, and those of
+  // another checkout.
+  assert.equal(planChanges(asked.db, { since: dayOf(3) }).notKept, undefined);
+  const pruned = plan();
+  for (const id of ids(5)) pruned.save([[id, "added"]]);
+  for (const table of ["checkpoint_log", "plan_record_history"])
+    pruned.db.exec(
+      `DELETE FROM ${table} WHERE checkpoint IN ('save1','save2','save3','save4')`,
+    );
+  const left = planChanges(pruned.db, { since: dayOf(1) });
+  assert.deepEqual(
+    [left.counts.new, left.notKept],
+    [1, { keptFrom: dayOf(5) }],
+  );
+  assert.equal(planChanges(pruned.db, { since: dayOf(6) }).notKept, undefined);
+  const brought = plan();
+  brought.save([]);
+  brought.save([]);
+  brought.db.exec("INSERT INTO meta VALUES ('imported-saves', '[[1,2]]')");
+  assert.deepEqual(planChanges(brought.db, { since: dayOf(1) }).notKept, {});
+  brought.save([["R1", "added"]]);
+  assert.deepEqual(planChanges(brought.db, { since: dayOf(1) }).notKept, {
+    keptFrom: dayOf(3),
+  });
+  // One's own decision on a question that has no answer yet is one of its own.
+  const own = plan();
+  own.db
+    .exec(`INSERT INTO plan_records VALUES ('Q', 'question', 'Q'), ('D', 'decision', 'D');
+    INSERT INTO plan_record_links VALUES ('plan:D', 'satisfies', 'plan:Q')`);
+  own.save([
+    ["Q", "added", question()],
+    ["D", "added", { kind: "decision" }],
+  ]);
+  assert.deepEqual(told(planChanges(own.db, {})), [
+    ["D", "new", 1],
+    ["Q", "new", 1],
+  ]);
+});

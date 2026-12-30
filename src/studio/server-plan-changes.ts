@@ -22,6 +22,7 @@ const askedSchema = z
     before: number,
     save: number,
     after: number,
+    upTo: number,
   })
   .strict();
 
@@ -44,6 +45,6 @@ export async function planChangesRoute({
     // Nobody was here before: then nothing changed since.
     ...(store && since !== null
       ? planChanges(store.db, { since, ...page })
-      : { items: [], names: {} }),
+      : { items: [], names: {}, upTo: 0 }),
   } satisfies PlanChangesRead);
 }
