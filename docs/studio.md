@@ -361,21 +361,25 @@ Reloading the tab keeps your place on the map and reads the latest design.
 **Code** shows the project's last code index one level at a time, from
 folders and files to the declarations in a file. It begins where there is
 something to choose from: a folder that holds only one other is gone through.
-A folder and a file read in three columns: what uses it, what is in it, and what
-it uses. In a folder each entry says how much of what is planned for it is
-built, and the other folders are named with the files that matter; in a file
-each declaration says the records it was built for. Tests and links into
-libraries are one line each, and in a file a link that is not known says on
-which line and why. Choose something in the middle, or go there with ↑ and ↓:
-what goes with it stands out on both sides, and what is known of it is beside
-it. Enter or a double click goes into a folder or file.
-In a window up to 1100 px wide the middle stands alone with the two sides
-folded below it, and one click or tap goes into a folder or file.
+A folder is a list: each entry with the names others know it by, how much of
+what is planned for it is built, and who uses it. Choose an entry, or go there
+with ↑ and ↓, and what is known of it is beside it. Enter or a double click goes
+into a folder or file; in a window up to 1100 px wide one click or tap does.
+A file is its text. At the line where something is declared stand the record it
+was built for and who uses it. Click a line, and beside the text you see the
+declaration it is in: its records, who uses it with the line, and what it uses. ↑ and ↓
+go from one declaration to the next, Enter opens it and Esc closes it;
+Ctrl/⌘ F searches the text. What you mark with the mouse is only marked. In
+a narrow window what you chose takes the place of the text, with the way back
+above it. **Who uses it, and what it uses** under **More** tells it of the whole file,
+with links whose target is not known, on which line and why. If the file has
+changed since it was read, a line above the text says so.
 The version and how much of it is built are one line, which leads to
 **Versions**. Where code and plan differ, a line above it says so and opens the
 lists.
 **Draw it** shows the same as a graph; with much in it, what you chose with up
-to 24 others, on a phone up to 7. **As a list** goes back.
+to 24 others, on a phone up to 7; there you find it under **More** beside what you
+chose. **As a list** or **As text** goes back.
 When auto-sync is off or unavailable, a line below the graph says that the code
 is as it was when it was last read; choose **Read it again** there. You can
 keep browsing an existing graph, cancel indexing or leave and return to see
@@ -400,23 +404,21 @@ path means that file alone; of a part, its end will do, and where several files
 end so, they are listed, the shortest path first.
 Where files could not be read whole, a line above the entries says how many:
 **Look at them** lists them with what was said of each. Open one, there or from
-the search, to read the full diagnostic. When it has a location, Studio
-shows the reported line and nearby code from the index. Long lines are shortened.
-Use **Copy location** to copy the file path and line number.
+the search, to read the full diagnostic beside the text, where the reported line
+is marked. Use **Copy location** to copy the file path and line number.
 **Previous problem** and **Next problem** move through all problem files in
 project path order.
 Use **Copy selector** under **More** beside a declaration's name to reuse its exact symbol ID
 in the search, a graph command or an MCP request. **Copy location** copies
 the project-relative path and first line of the indexed declaration as
 `path:line`. Several declarations can share a line.
-**Copy excerpt** copies the displayed source without line numbers, up to
-400 lines. If clipboard access is blocked, Studio selects the text for you.
+If clipboard access is blocked, Studio selects the text for you.
 Linking code to a planning record has a search of its own: choose **Filter names
 by path** or **Filter notes by path** there where more match than are shown.
 Tab and Shift+Tab bring the focused node into view without changing the
 zoom or selection. Press Space to select it or Esc to clear the selection.
 Folders show up to 80 entries per page, largest first by declaration count.
-Files show up to 120 declarations per page in source order. Opening a search
+A drawing of a file shows up to 120 declarations per page in source order. Opening a search
 result takes you to its page. Locals and fields stay grouped with their owner.
 Use **Next page** and **Previous page** to browse. With three or more pages,
 enter a page number and press Enter or choose **Go to page**. Links to entries

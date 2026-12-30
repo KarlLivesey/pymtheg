@@ -1343,6 +1343,50 @@ test("the code graph shows a folder's children with their links counted, a file'
       (await get("folder-records?path=ui/parts/box.ts")).items[0].id,
       "plan:R2",
     );
+    // A file's text comes by itself, and with it whether the file is still
+    // that; its declarations with who uses them, what holds them and their
+    // records, of the text with that hash.
+    const boxText = await get("file-text?path=ui/parts/box.ts"),
+      boxNames = await get("file-names?path=ui/parts/box.ts");
+    assert.match(boxText.text, /^export function box/);
+    assert.deepEqual(
+      [boxText.now, boxText.fault, boxNames.hash],
+      ["same", null, boxText.hash],
+    );
+    assert.deepEqual(
+      boxNames.names.map((one) => [
+        one.name,
+        one.line,
+        one.endLine,
+        ...stands(one.records ?? {}),
+      ]),
+      [
+        ["box", 1, 3, "R2 built"],
+        ["go", 4, 4],
+      ],
+    );
+    const { names: inCart } = await get(
+        "file-names?path=service/pricing/cart.go",
+      ),
+      { holder } = inCart.find(({ name }) => name === "items");
+    assert.equal(inCart.find(({ id }) => id === holder).name, "Cart");
+    assert.deepEqual(boxNames.names[0].users, {
+      first: "ui/page.ts",
+      files: 1,
+      tests: 1,
+    });
+    assert.deepEqual(
+      [boxNames.usedBy, boxNames.tests, boxNames.records.total],
+      [["ui/page.ts"], 1, 1],
+    );
+    const ofBox = "folder-records?path=ui/parts/box.ts&id=";
+    assert.equal((await get(ofBox + boxNames.names[0].id)).total, 1);
+    assert.equal((await get(ofBox + boxNames.names[1].id)).total, 0);
+    const boxFile = join(dir, "ui/parts/box.ts");
+    await writeFile(boxFile, boxText.text + "// more\n");
+    assert.equal((await get("file-text?path=ui/parts/box.ts")).now, "changed");
+    await writeFile(boxFile, boxText.text);
+    assert.equal((await get("file-text?path=ui/none.ts")).text, null);
     assert.deepEqual(stands(top.noCode), [
       "R3 planned",
       "R5 unverified drift",

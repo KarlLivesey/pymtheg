@@ -9,7 +9,7 @@ export function IndexProblem({
     file,
     status,
     diagnostic,
-    problemSource,
+    problemLine,
     previousProblem,
     nextProblem,
   },
@@ -37,8 +37,8 @@ export function IndexProblem({
     >
       <h3>{status === "failed" ? "Not read" : "Read in part"}</h3>
       {diagnostic && <p>{diagnostic}</p>}
-      {problemSource && (
-        <CopyLocation source={{ file, line: problemSource.line }} />
+      {problemLine !== undefined && (
+        <CopyLocation source={{ file, line: problemLine }} />
       )}
       <p>
         What it declares and uses may be missing here. Mend it, then read the
