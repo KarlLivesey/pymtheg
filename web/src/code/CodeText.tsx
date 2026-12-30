@@ -111,7 +111,8 @@ export default function CodeText({
           EditorView.domEventHandlers({
             click: (event, view) => void press(event, view),
             // Where the keys are is shown to who uses them.
-            mousedown: () => void parent.current?.toggleAttribute("data-pressed", true),
+            mousedown: () =>
+              void parent.current?.toggleAttribute("data-pressed", true),
             keydown: () => void parent.current?.removeAttribute("data-pressed"),
           }),
           keymap.of([

@@ -149,11 +149,14 @@ export function AboutFile({
   codeChanges,
   onGo,
   onProblem,
+  onLine,
   onOpen,
 }: Shared & {
   path: string;
   saidRound: string;
   onProblem: (path: string) => void;
+  /** Goes to a line of the text. */
+  onLine: (line: number) => void;
 }) {
   const section = useRef<HTMLElement>(null);
   const { last, error, retry } = usePanelRead<NodeDetail>(
@@ -181,6 +184,8 @@ export function AboutFile({
       <EntryTies
         type="file"
         path={path}
+        language={last?.module ?? null}
+        onLine={onLine}
         codeChanges={codeChanges}
         onGo={(level) =>
           onGo(level, "anchor" in level ? (level.anchor ?? null) : null)

@@ -30,7 +30,6 @@ import type { CodeTextActions } from "./CodeText";
 import { FileHead } from "./FileHead";
 import { FolderSide } from "./FolderSide";
 import { marksOf, nameAt, nextName, strongNames } from "./file-names";
-import "./file-columns.css";
 import "./folder-page.css";
 import "./file-page.css";
 
@@ -223,6 +222,7 @@ export function FilePage({
                   codeChanges={codeChanges}
                   onGo={go}
                   onProblem={onProblem}
+                  onLine={(line) => go({ type: "file", path, line }, selected)}
                   onOpen={openRecord}
                 />
               ),

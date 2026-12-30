@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { Beside } from "./Columns";
+import { Beside } from "./Beside";
 import { intoLibraries } from "./tie-words";
 
 /** Names out of libraries that are told. */

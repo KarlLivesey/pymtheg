@@ -90,38 +90,12 @@ export function byReason(
   return [...all.values()];
 }
 
-/** Whether something beside the file goes with the chosen one in it; undefined
- * where not all that joins them is listed. */
-export function goesWith(
-  { with: joined, withTotal }: Joined,
-  chosen: string,
-): boolean | undefined {
-  if (joined.some(({ id }) => id === chosen)) return true;
-  return joined.length < withTotal ? undefined : false;
-}
-
-export const sentence = (words: string) =>
-  words[0]!.toUpperCase() + words.slice(1);
-
 type Open = { links: number; calls: number };
 /** `3 calls not known`. */
 export function notKnownInWords({ links, calls }: Open): string {
   if (calls === links) return `${counted(calls, "call")} not known`;
   const all = `${counted(links, "link")} not known`;
   return calls ? `${all}, ${calls.toLocaleString("en")} of them calls` : all;
-}
-/** `Uses 3 files, 3 calls not known`; without any what is known instead. */
-export function usesInWords(
-  n: number,
-  one: string,
-  { open, libraries }: { open: Open; libraries: Open },
-): string {
-  const all = n
-    ? `Uses ${counted(n, one)}`
-    : libraries.links
-      ? intoLibraries(libraries)
-      : `Uses ${one === "file" ? "no other file" : "nothing outside"}, as far as is known`;
-  return open.links ? `${all}, ${notKnownInWords(open)}` : all;
 }
 /** `2 calls into libraries`. */
 export const intoLibraries = ({ links, calls }: Open) =>

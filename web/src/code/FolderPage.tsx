@@ -10,7 +10,7 @@ import { GraphReadError } from "../GraphReadError";
 import type { IsYours } from "../plan/slates";
 import { Button } from "../ui/Button";
 import { useRowKeys } from "../ui/useRowKeys";
-import { PlannedHere } from "./Columns";
+import { PlannedHere } from "./PlannedHere";
 import { EntryTies } from "./EntryTies";
 import { FolderHead } from "./FolderHead";
 import { FolderRows } from "./FolderRows";
