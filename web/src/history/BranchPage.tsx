@@ -38,16 +38,25 @@ export function BranchPage({
   /** The plan is as it is there. */
   onTaken: () => void;
 }) {
-  const { value, error, retry } = useDifference(branch.id, { round }),
+  const { last, error, retry } = useDifference(branch.id, { round }),
     answers = useRef<HTMLElement>(null);
   return (
     <section className="branch-page" aria-label="Another line of this plan">
-      {!value ? (
+      {!last ? (
         <DifferenceWaits error={error} retry={retry} />
       ) : (
         <>
+          {error && (
+            <p role="alert">
+              What is different could not be read again, and this is from
+              before: {error}{" "}
+              <button type="button" className="text-link" onClick={retry}>
+                Try again
+              </button>
+            </p>
+          )}
           <h2>
-            {besideSentence(value) ?? "It says the same as the plan of today."}
+            {besideSentence(last) ?? "It says the same as the plan of today."}
           </h2>
           <p>
             <button
@@ -61,11 +70,16 @@ export function BranchPage({
               Decide what to do with it
             </button>
           </p>
-          <Different of={value} branch={branch.id} round={round} />
+          <Different of={last} branch={branch.id} round={round} />
           <BranchAnswers
             ref={answers}
             branch={branch}
-            comparedWith={value.previous}
+            comparedWith={last.previous}
+            waits={
+              error
+                ? "What is different has to be read again first."
+                : undefined
+            }
             onChanged={onChanged}
             onTaken={onTaken}
           />

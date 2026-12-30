@@ -20,6 +20,7 @@ import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as imports from "../dist/architecture/imports.js";
+import { switchedRoute } from "./browser-intercept.ts";
 import { openVersion } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-branches-ui-"));
@@ -73,6 +74,11 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
+  const unread = await switchedRoute(
+    page,
+    "**/api/plan-changes/compared?**",
+    (route) => route.fulfill({ status: 500, json: { error: "Not now" } }),
+  );
   await page.goto(app.url + "&view=editor");
   const notice = page.getByRole("region", {
     name: "Other lines of this plan that wait for a look",
@@ -238,6 +244,30 @@ try {
   // The review says it by now, and what one has read can be confirmed.
   await expect(differs).toContainText("elsewhere.md");
   await keep.check();
+  // Where it cannot be read again, what one read and wrote stays, and nothing
+  // is decided until it is.
+  await why.fill("Half a rea");
+  unread.on();
+  await imports.importArchitecture(
+    app.service.architecture,
+    "Saved elsewhere once more",
+    [{ path: "later.md", text: "## Later\nAnother hour." }],
+    new AbortController().signal,
+  );
+  await expect(differs.getByRole("alert")).toContainText(
+    "could not be read again",
+  );
+  await expect(differs).toContainText("elsewhere.md");
+  const keepIt = page.getByRole("button", {
+    name: "Keep the plan of today",
+    exact: true,
+  });
+  await expect(keepIt).toHaveAttribute("aria-disabled", "true");
+  unread.off();
+  await differs.getByRole("button", { name: "Try again" }).click();
+  await expect(differs).toContainText("later.md");
+  await expect(differs.getByRole("alert")).toHaveCount(0);
+  await expect(why).toHaveValue("Half a rea");
   await page
     .getByRole("button", { name: "Keep the plan of today", exact: true })
     .click();

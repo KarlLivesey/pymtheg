@@ -30,6 +30,7 @@ export function BranchAnswers({
   ref,
   branch,
   comparedWith,
+  waits,
   onChanged,
   onTaken,
 }: {
@@ -38,6 +39,8 @@ export function BranchAnswers({
   /** The version of the plan of today that what is different was read of: what
    * one has read is what one confirms. */
   comparedWith: string;
+  /** Why neither can be done now. */
+  waits: string | undefined;
   onChanged: () => Promise<unknown>;
   onTaken: () => void;
 }) {
@@ -74,6 +77,7 @@ export function BranchAnswers({
       revision={branch.id}
       saved={undefined}
       branch={{ label: branch.label, comparedWith }}
+      waits={waits}
       onDone={onTaken}
     />
   );
@@ -88,6 +92,7 @@ export function BranchAnswers({
         <Kept
           key={standing?.id}
           look={standing}
+          waits={waits}
           take={take}
           onWithdraw={(said) =>
             standing && send("architecture/withdraw-review", standing.id, said)
@@ -96,6 +101,7 @@ export function BranchAnswers({
       ) : (
         <Choice
           would={would.value}
+          waits={waits}
           take={take}
           onKeep={(said) => send("architecture/review-branch", branch.id, said)}
         />
@@ -134,11 +140,13 @@ interface Words {
 /** One is chosen before anything is done, and then says what it takes. */
 function Choice({
   would,
+  waits,
   take,
   onKeep,
 }: {
   /** What taking that plan does; none while it is read. */
   would: TakenBack | null;
+  waits: string | undefined;
   take: React.ReactNode;
   onKeep: (said: Words) => Promise<void>;
 }) {
@@ -178,6 +186,7 @@ function Choice({
           who="Who looked at it (optional)"
           why="Why, for those who come later (optional)"
           does="Keep the plan of today"
+          waits={waits}
           onSend={onKeep}
         />
       )}
@@ -190,11 +199,13 @@ function Said({
   who,
   why,
   does,
+  waits,
   onSend,
 }: {
   who: string;
   why: string;
   does: string;
+  waits: string | undefined;
   onSend: (said: Words) => Promise<void>;
 }) {
   const [reviewer, setReviewer] = useState(""),
@@ -221,6 +232,7 @@ function Said({
       <SaveButton
         look="primary"
         disabled={busy}
+        reason={waits}
         onClick={() => {
           setBusy(true);
           void onSend({ reviewer, reason }).finally(() => setBusy(false));
@@ -235,10 +247,12 @@ function Said({
 /** Somebody looked at it and kept the plan of today. */
 function Kept({
   look,
+  waits,
   take,
   onWithdraw,
 }: {
   look: Look | undefined;
+  waits: string | undefined;
   take: React.ReactNode;
   onWithdraw: (said: Words) => Promise<void> | undefined;
 }) {
@@ -255,6 +269,7 @@ function Kept({
           who="Who withdraws it (optional)"
           why="Why, for those who come later (optional)"
           does="Withdraw it"
+          waits={waits}
           onSend={(said) => onWithdraw(said) ?? Promise.resolve()}
         />
       ) : (

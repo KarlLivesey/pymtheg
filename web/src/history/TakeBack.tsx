@@ -20,6 +20,8 @@ interface Asked {
   /** The plan did not come from it: its page says what is different, and from
    * which version. */
   branch: { label: string; comparedWith: string } | undefined;
+  /** Why it cannot be asked for now. */
+  waits?: string | undefined;
   onDone: () => void;
 }
 export const backPath = (to: string) =>
@@ -29,7 +31,7 @@ export function TakeBack(asked: Asked) {
   const [isOpen, setOpen] = useState(false);
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
+      <Button reason={asked.waits} onClick={() => setOpen(true)}>
         {asked.branch ? "Take that plan…" : "Take the plan back…"}
       </Button>
       {isOpen && <Preview {...asked} onClose={() => setOpen(false)} />}
