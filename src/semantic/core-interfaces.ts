@@ -3,8 +3,15 @@
 // whether each implementation's operations conform to the interface contract.
 import type { Callable, CostAnnotation, Decl, Impl } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
-import { add, lookup, resolve, type CheckContext } from "./core-context.js";
 import {
+  add,
+  elementsOutside,
+  lookup,
+  resolve,
+  type CheckContext,
+} from "./core-context.js";
+import {
+  rangedName,
   substitute,
   typeKey,
   type ProjectIR,
@@ -100,24 +107,25 @@ function conform(ctx: CheckContext, m: Callable, required: Callable): void {
   const renamed = theirs.map(
     (name): Type => ({ kind: "param", name, owner: required.id }),
   );
-  const type = (t: Callable["result"], owner: Callable): string =>
-    typeKey(
-      owner === m
-        ? substitute(resolve(ctx, t, owner), m.id, own, renamed)
-        : resolve(ctx, t, owner),
-    );
+  const type = (t: Callable["result"], owner: Callable): Type =>
+    owner === m
+      ? substitute(resolve(ctx, t, owner), m.id, own, renamed)
+      : resolve(ctx, t, owner);
+  /** The same type, and what goes from one to the other is in its range. */
+  const fits = (from: Type, to: Type) =>
+    typeKey(from) === typeKey(to) && !elementsOutside(from, to);
   if (m.params.length !== required.params.length)
     problems.push(`takes ${required.params.length} inputs`);
   else
     required.params.forEach((p, i) => {
       const q = m.params[i]!;
-      if (q.mode !== p.mode || type(q.type, m) !== type(p.type, required))
+      if (q.mode !== p.mode || !fits(type(p.type, required), type(q.type, m)))
         problems.push(
-          `input ${i + 1} must be ${p.mode === "value" ? "" : p.mode + " "}${p.type.name}`,
+          `input ${i + 1} must be ${p.mode === "value" ? "" : p.mode + " "}${rangedName(type(p.type, required))}`,
         );
     });
-  if (type(m.result, m) !== type(required.result, required))
-    problems.push(`must return ${required.result.name}`);
+  if (!fits(type(m.result, m), type(required.result, required)))
+    problems.push(`must return ${rangedName(type(required.result, required))}`);
   for (const effect of m.meta.effects)
     if (!required.meta.effects.includes(effect))
       problems.push(`effect ${effect} is not declared by the interface`);

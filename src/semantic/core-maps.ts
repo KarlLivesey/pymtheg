@@ -9,7 +9,7 @@
 import type { Decl, Expr } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import { add, expect, type CheckContext, type Env } from "./core-context.js";
-import { errorType, type Type } from "./core-types.js";
+import { errorType, widened, type Type } from "./core-types.js";
 import { preludeFile } from "./prelude.js";
 
 export const mapBuiltin = {
@@ -36,7 +36,7 @@ export function methodReceiver(
 ): MethodReceiver | undefined {
   if (e.receiver)
     return {
-      type: type(e.receiver, env),
+      type: widened(type(e.receiver, env)),
       method: e.name.slice(e.name.lastIndexOf(".") + 1),
     };
   const dot = e.name.indexOf(".");

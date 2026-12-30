@@ -8,7 +8,7 @@ import { contractExpression } from "./expression.js";
 import { formatDuration } from "../language/lexer.js";
 import { CLOCK_EVENT, timeMachine } from "../behaviour/machine-time.js";
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
-import { blocks, nodeKey, wildcard } from "../language/ast.js";
+import { assignedNames, blocks, nodeKey, wildcard } from "../language/ast.js";
 import {
   callable,
   memberType,
@@ -17,6 +17,7 @@ import {
   type ProjectIR,
   type Type,
 } from "../semantic/core.js";
+import { implementsInterface } from "../semantic/core-types.js";
 import { holdsInterface } from "../semantic/core-interfaces.js";
 import { mapBuiltin } from "../semantic/core-maps.js";
 import { setBuiltin } from "../semantic/core-sets.js";
@@ -120,6 +121,7 @@ export type ContractExpr =
   | {
       kind: "match";
       value: ContractExpr;
+      changing?: ContractType;
       result?: true;
       arms: {
         tag: string;
@@ -219,6 +221,8 @@ export type ContractStatement =
   | {
       kind: "match";
       value: ContractExpr;
+      /** The declared type of a local that can be given another value. */
+      changing?: ContractType;
       /** The matched value is a Result. */
       result?: true;
       arms: {
@@ -554,8 +558,23 @@ export function lowerBody(
       ? declared(d.variants.find((v) => v.name === name)?.payload)
       : undefined;
   };
-  const bind = (name: string | null, t: Type | null | undefined) => {
-    if (name && t) locals.set(name, t);
+  /** Those that can be given another value, of the names bound last: another
+   * block can use one again for something else. */
+  const mutable = new Set<string>();
+  const bind = (
+    name: string | null,
+    t: Type | null | undefined,
+    canChange = false,
+  ) => {
+    if (!name) return;
+    if (t) locals.set(name, t);
+    if (canChange) mutable.add(name);
+    else mutable.delete(name);
+  };
+  /** Said of what is matched on, where it is such a local. */
+  const changing = (e: Expr): { changing?: ContractType } => {
+    const t = e.kind === "name" && mutable.has(e.name) ? typeOf(e) : undefined;
+    return t ? { changing: type(t) } : {};
   };
   /** The union declaring variant `name` of a value of type `t`. */
   const owner = (t: Type | undefined, name: string) => {
@@ -848,6 +867,7 @@ export function lowerBody(
         return {
           kind: "match",
           value: expr(e.expr),
+          ...changing(e.expr),
           ...(scrutinee?.kind === "result" ? { result: true as const } : {}),
           arms: outcomeArms(scrutinee, e.arms).map((a) => {
             const { unionId, unionArgs, payload } = armShape(scrutinee, a);
@@ -891,11 +911,19 @@ export function lowerBody(
    * be another that holds the same variants).
    */
   const block = (body: Stmt[]): ContractStatement[] => {
+    // What is found out in a block is known in it alone.
+    const outside = [...known],
+      made = lines(body);
+    known.clear();
+    for (const [name, held] of outside) known.set(name, held);
+    return made;
+  };
+  const lines = (body: Stmt[]): ContractStatement[] => {
     const at = body.findIndex((s) => s.kind === "try");
     if (at < 0) return body.map(statement);
     const s = body[at] as Extract<Stmt, { kind: "try" }>;
     const before = body.slice(0, at).map(statement);
-    return [...before, passOn(s.expr, s.name, () => block(body.slice(at + 1)))];
+    return [...before, passOn(s.expr, s.name, () => lines(body.slice(at + 1)))];
   };
   /**
    * A match on the Result `e` that passes its error on as the flow's own
@@ -922,7 +950,9 @@ export function lowerBody(
     ...owner(declared(d.result), tag),
   });
   /** Inside an arm of a match on a local: the arm's tag and payload
-   * binding, so a `propagate` of that local knows which error it holds. */
+   * binding, so a `propagate` of that local knows which error it holds. It
+   * ends as in the check: a block that gives the local another value may not
+   * have run, and a loop may have run it before. */
   const known = new Map<string, { tag: string; binding: string | null }>();
   /** Whether `body` propagates the local `name`. */
   const propagates = (body: Stmt[], name: string): boolean =>
@@ -943,19 +973,27 @@ export function lowerBody(
     if (t?.kind !== "result" || result?.kind !== "result")
       throw new BodyUnsupported("? needs a Result value in a Result flow");
     const variant = resultVariant;
-    const sameOk = typeKey(t.ok) === typeKey(result.ok);
-    const okBinding = name ?? (sameOk ? fresh("passed") : null);
+    // The check has found whether an Ok can come here, and that it fits. One
+    // of another type is known not to come.
+    const isError =
+      ir.onlyErrors.has(nodeKey(e.span)) &&
+      typeKey(t.ok) !== typeKey(result.ok);
+    if (!ok && !isError && implementsInterface(ir, t.ok, result.ok))
+      throw new BodyUnsupported(
+        "Passing a value on as an interface is not emitted in bodies yet",
+      );
+    const okBinding = name ?? (isError ? null : fresh("passed"));
     const okShape = armShape(t, { tag: "Ok", binding: okBinding });
     const okBody: ContractStatement[] = ok
       ? ok()
-      : sameOk
-        ? [{ kind: "return", value: variant("Ok", okBinding) }]
-        : [
+      : isError
+        ? [
             {
               kind: "unreachable",
               reason: "propagate passes on an error, and this value holds one",
             },
-          ];
+          ]
+        : [{ kind: "return", value: variant("Ok", okBinding) }];
     const errors = [...variants(ir, t.error)].map(([tag, payload]) => {
       const binding = payload ? fresh(`${name ?? "passed"}Error`) : null;
       return {
@@ -968,6 +1006,7 @@ export function lowerBody(
     return {
       kind: "match",
       value: expr(e),
+      ...changing(e),
       result: true,
       arms: [
         { tag: "Ok", binding: okBinding, ...okShape, body: okBody },
@@ -976,6 +1015,14 @@ export function lowerBody(
     };
   };
   const statement = (s: Stmt): ContractStatement => {
+    const within = s.kind === "assign" ? [] : [...assignedNames([s])],
+      forget = () => within.forEach((name) => known.delete(name));
+    if (s.kind === "while" || s.kind === "for" || s.kind === "retry") forget();
+    const made = lowered(s);
+    forget();
+    return made;
+  };
+  const lowered = (s: Stmt): ContractStatement => {
     switch (s.kind) {
       case "parallel": {
         if (s.body.some((b) => b.kind === "branch"))
@@ -1051,7 +1098,7 @@ export function lowerBody(
             : undefined,
           `The value converted to ${range?.name ?? ""}`,
         );
-        bind(s.name, t);
+        bind(s.name, t, !!s.mutable);
         return {
           kind: "let",
           name: s.name,
@@ -1134,6 +1181,7 @@ export function lowerBody(
         return {
           kind: "match",
           value: expr(s.expr),
+          ...changing(s.expr),
           ...(t?.kind === "result" ? { result: true as const } : {}),
           arms: outcomeArms(t, s.arms).map((a) => {
             const payload = t ? variants(ir, t).get(a.tag) : undefined;
@@ -1146,9 +1194,8 @@ export function lowerBody(
             const outer = name ? known.get(name) : undefined;
             if (name) known.set(name, { tag: a.tag, binding });
             const body = block(a.body);
-            if (name)
-              if (outer) known.set(name, outer);
-              else known.delete(name);
+            if (name && outer) known.set(name, outer);
+            else if (name) known.delete(name);
             return { tag: a.tag, binding, ...shape, body };
           }),
         };

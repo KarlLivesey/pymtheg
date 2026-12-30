@@ -8,6 +8,7 @@ import type { Expr, Machine } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import {
   machineValue,
+  stateEnds,
   type MachineValue,
   type ProjectIR,
 } from "../semantic/core-types.js";
@@ -72,7 +73,9 @@ export function lowerMachineData(ir: ProjectIR, m: Machine): Machine {
               args: [],
               span: s.type.span,
             },
-            ...(f.value.kind === "number" ? {} : { min: null, max: null }),
+            ...(f.value.kind === "number"
+              ? stateEnds(f.type, { min: s.min, max: s.max })
+              : { min: null, max: null }),
             init: expr(init.get(f.name)!),
           },
           f.value,

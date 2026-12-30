@@ -84,6 +84,7 @@ export function typecheck(
     symbols: new Map(),
     visibleSymbols: new Map(),
     info: new Map(),
+    onlyErrors: new Set(),
     localWords: new Map(),
     blockResources: new Map(),
     types: new Map(),
@@ -105,7 +106,7 @@ export function typecheck(
     subtractions: new WeakMap(),
     aliasesInProgress: new Set(),
     floors: new Map(),
-    literals: new Map(),
+    seenBefore: new Map(),
     lapsed: new Set(),
     branchDepth: 0,
   };

@@ -35,6 +35,7 @@ import {
   errorType,
   primitive,
   variants,
+  widened,
   type Type,
   type ResourceInScope,
 } from "./core-types.js";
@@ -61,6 +62,11 @@ function forgetMatched(e: Expr, pending: Map<string, unknown>): void {
   if (e.kind === "match" && e.expr.kind === "name") pending.delete(e.expr.name);
   for (const child of exprChildren(e)) forgetMatched(child, pending);
 }
+/** Ends that a Result is known to be an error. */
+function mayBeOk(env: Env, name: string): void {
+  const local = env.get(name);
+  if (local?.errorsOnly) env.set(name, { ...local, errorsOnly: false });
+}
 export function statements(
   ctx: CheckContext,
   body: Stmt[],
@@ -85,7 +91,10 @@ export function statements(
     // A loop's next pass reads what its body assigned: no floor of those
     // locals holds anywhere in it.
     if (s.kind === "while" || s.kind === "for" || s.kind === "retry")
-      for (const name of assignedNames(s.body)) lapseFloors(ctx, name);
+      for (const name of assignedNames(s.body)) {
+        lapseFloors(ctx, name);
+        mayBeOk(env, name);
+      }
     switch (s.kind) {
       case "let": {
         const declared = s.type ? resolve(ctx, s.type, owner) : undefined;
@@ -103,8 +112,14 @@ export function statements(
           t = declared;
         }
         bind(ctx, env, s.name, t, s.span, s.nameSpan);
+        // One that can change may be given another value, outside that range.
+        if (!declared && !s.mutable) ctx.seenBefore.set(nodeKey(s.span), t);
         if (s.mutable)
-          env.set(s.name, { type: t, span: s.span, mutable: true });
+          env.set(s.name, {
+            type: declared ?? widened(t),
+            span: s.span,
+            mutable: true,
+          });
         break;
       }
       case "assign": {
@@ -135,6 +150,7 @@ export function statements(
             type: local.type,
             span: local.span,
             mutable: true,
+            ...(local.errorsOnly !== undefined && { errorsOnly: false }),
           });
         }
         // Read before it changes (`n = n - 1` under `n > 0`), then no more.
@@ -465,14 +481,19 @@ export function statements(
       }
       case "propagate": {
         const actual = expression(ctx, s.expr, env, owner),
-          expected = resolve(ctx, owner.result, owner);
+          expected = resolve(ctx, owner.result, owner),
+          errorsOnly =
+            s.expr.kind === "name"
+              ? env.get(s.expr.name)?.errorsOnly
+              : undefined;
+        if (errorsOnly) ctx.ir.onlyErrors.add(nodeKey(s.expr.span));
         passOn(
           ctx,
           actual,
           expected,
           s.expr.span,
           [owner.result.span],
-          s.expr.kind === "name" && env.get(s.expr.name)?.errorsOnly,
+          errorsOnly,
         );
         if (s.expr.kind === "name") pending.delete(s.expr.name);
         terminated = true;
@@ -527,6 +548,8 @@ export function statements(
         break;
     }
     for (const e of expressions(s)) forgetMatched(e, pending);
+    // What a block in it has assigned is another value from here on.
+    for (const name of assignedNames([s])) mayBeOk(env, name);
   }
   for (const [name, v] of pending)
     if (!consumes(name, body))
