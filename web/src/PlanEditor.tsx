@@ -258,7 +258,10 @@ export function PlanEditor({
       item={item}
       byId={byId}
       revision={revision}
-      onChange={setItem}
+      onChange={(change) => {
+        setError("");
+        setItem(change);
+      }}
     />
   );
   const behaviour = (
