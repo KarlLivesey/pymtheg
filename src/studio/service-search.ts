@@ -401,9 +401,9 @@ export async function searchRecords(
   }
   const page = await recordPickerPage(access, {
     query: words.join(" "),
-    ...(notInVersion === undefined
-      ? { scope: "planning" as const, exactFirst: true }
-      : { scope: "planning" as const, notInVersion }),
+    scope: "planning",
+    exactFirst: true,
+    ...(notInVersion === undefined ? {} : { notInVersion }),
     offset: 0,
     limit: foundLimit,
   });
