@@ -779,6 +779,29 @@ flow small(n: Small) -> Unit { call atMost(n, 7); } flow box(b: Box<Small>) -> U
       "refused",
       "flow again<T>(x: T, y: T, n: Nat, c: Bool) -> T { if c { call again(x, n, n, false) as z; return z; } return y; }",
     ],
+    // That only an error is left ends where the name is given another value.
+    ...[
+      ["in one branch", "if c { r = Ok(9); } propagate r;"],
+      ["in a branch of a branch", "if c { if d { r = Ok(9); } } propagate r;"],
+      ["in a loop", "for i in 2 { r = Ok(9); } propagate r;"],
+      [
+        "in the round before",
+        "for i in 2 { if c { propagate r; } r = Ok(9); } return Ok(3);",
+      ],
+      [
+        "in an arm",
+        "match o { Some(v) => { r = Ok(v); } None => { } } propagate r;",
+      ],
+    ].map(([name, body]) => [
+      `an error no more, ${name}`,
+      "refused",
+      `flow main(r0: Result<Nat, E>, o: Option<Nat>, c: Bool, d: Bool) -> Result<Small, E> { let mut r = r0; match r { Ok(n) => { return Ok(3); } Bad => { ${body} } } }`,
+    ]),
+    [
+      "an error still",
+      "established",
+      "flow main(r0: Result<Nat, E>, c: Bool, d: Bool) -> Result<Small, E> { let mut r = r0; let mut other = 0; match r { Ok(n) => { return Ok(3); } Bad => { if c { other = 1; if d { propagate r; } } for i in 2 { other = other + 1; if d { propagate r; } } propagate r; } } }",
+    ],
     [
       "a T handed on",
       "established",
