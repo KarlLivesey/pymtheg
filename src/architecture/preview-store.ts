@@ -14,11 +14,8 @@ import {
 } from "./store-document-lists.js";
 import { blobLayout, chunkManifest } from "./store-blobs.js";
 import { storageVersion } from "./store-open.js";
-import {
-  fileIdentity,
-  refreshStorePlanRowsLocked,
-  type ArchitectureStore,
-} from "./store.js";
+import { fileIdentity } from "../shared/file-identity.js";
+import { refreshStorePlanRowsLocked, type ArchitectureStore } from "./store.js";
 
 /** Bring over the lists of the snapshots loaded, as they are stored. */
 function loadLists(db: Database) {

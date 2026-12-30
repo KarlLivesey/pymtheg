@@ -13,7 +13,8 @@
  * stdout/stderr, so CLI and MCP wrappers only format. */
 import type { GraphSymbol } from "../graph/types.js";
 import type { FrozenEntity } from "./schema.js";
-import { graphView, openGraph } from "./code-links-graph.js";
+import { graphView } from "./code-links-graph.js";
+import { openGraph } from "./stored-graph.js";
 import { plannedItems, type PlannedItem } from "./code-links-planned.js";
 import { resolveAll } from "./code-links-resolve.js";
 import { linkReviewHash } from "./plan-entity.js";

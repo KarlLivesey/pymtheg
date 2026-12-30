@@ -16,16 +16,61 @@ export interface Named {
   has: (id: string) => boolean;
 }
 
+/** What a name takes in a line, a little more than it is, with the slate before
+ * it; and that slate alone. */
+const letter = 7,
+  slate = 13,
+  beside = 20;
+
+/** Beside what goes with the chosen record: of the rest of a course the first
+ * names, as many as one line has room for with a slate for each of the others. */
+export function namesInLine(
+  /** Those before them in the line, which have their names on them. */
+  before: readonly { title: string }[],
+  rest: readonly { title: string }[],
+  width: number,
+): number {
+  let left = width;
+  for (const { title } of before) {
+    const wide = Math.min(300, 50 + title.length * letter) + 4;
+    left = (left < wide ? width : left) - wide;
+  }
+  left -= rest.length * slate;
+  const end = rest.findIndex(
+    ({ title }) => (left -= beside + title.length * letter) < 0,
+  );
+  return end < 0 ? rest.length : end;
+}
+
+/** The design files are counted by themselves: they are read later than the
+ * plan, and nothing of it changes its looks when they come. */
 export function namesOn(
   courses: readonly MapCourse[],
   ties: MapTies | undefined,
 ): Named {
-  const total = courses.reduce((n, course) => n + course.total, 0);
-  if (total <= roomForNames) return { isAll: true, has: () => true };
+  const isOfFiles = ({ of }: MapCourse) => of === "files";
+  const records = namedAmong(
+      courses.filter((course) => !isOfFiles(course)),
+      ties,
+    ),
+    files = namedAmong(courses.filter(isOfFiles), ties);
+  return {
+    isAll: records.isAll,
+    has: (id) => records.ids.has(id) || files.ids.has(id),
+  };
+}
+
+function namedAmong(
+  courses: readonly MapCourse[],
+  ties: MapTies | undefined,
+): { isAll: boolean; ids: ReadonlySet<string> } {
+  const total = courses.reduce((n, course) => n + course.total, 0),
+    slates = courses.flatMap((course) => course.slates);
+  if (total <= roomForNames)
+    return { isAll: true, ids: new Set(slates.map(({ id }) => id)) };
   const some = ties
     ? [ties.id, ...ties.ties.map(({ id }) => id)]
-    : courses
-        .flatMap(({ slates }) => slates)
+    : slates
         .filter(({ ties: n }) => n > 0)
         .toSorted((a, b) => b.ties - a.ties)
         .slice(
@@ -36,6 +81,5 @@ export function namesOn(
           ),
         )
         .map(({ id }) => id);
-  const named = new Set(some);
-  return { isAll: false, has: (id) => named.has(id) };
+  return { isAll: false, ids: new Set(some) };
 }

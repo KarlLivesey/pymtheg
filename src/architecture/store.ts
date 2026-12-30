@@ -31,7 +31,7 @@ import {
 import { localHistoryWriter } from "../storage/writer.js";
 import { checkProjectFiles } from "../project/workspace.js";
 import { openDatabase } from "../storage/local.js";
-import { rmSync, statSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { chmod } from "node:fs/promises";
 import type { DatabaseSync as Database } from "node:sqlite";
 import {
@@ -57,6 +57,7 @@ import {
 import { nativeRecordsOfRows, stateOf, whileCurrent } from "./native-rows.js";
 import { ArchitectureConflict, nativeDocumentsOf } from "./import-merge.js";
 export { nativeDocumentsOf };
+import { fileIdentity } from "../shared/file-identity.js";
 import { hash } from "../shared/identity.js";
 import {
   architectureIndexVersion,
@@ -166,15 +167,6 @@ export interface ArchitectureStore {
   /** The database file it opened (`fileIdentity`), or null when the file
    * was replaced while it was opened. */
   opened?: string | null;
-}
-/** A file's device and inode: which file a path names now, or null. */
-export function fileIdentity(path: string): string | null {
-  try {
-    const s = statSync(path, { bigint: true });
-    return `${s.dev}:${s.ino}`;
-  } catch {
-    return null;
-  }
 }
 function createStore(
   db: Database,

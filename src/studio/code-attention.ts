@@ -8,12 +8,13 @@ import type { ResolvedCodeLink } from "../architecture/code-links-types.js";
 import { planDrift, type PlanDrift } from "../architecture/plan-drift.js";
 import { driftTitles } from "../architecture/drift-titles.js";
 import { codeLinkMark } from "../architecture/code-link-changes.js";
-import { openGraph } from "../architecture/code-links-graph.js";
+import { openGraph } from "../architecture/stored-graph.js";
 import {
   keptAnswerAsync,
   storeStateKey,
 } from "../architecture/plan-status-memo.js";
-import { fileIdentity, type ArchitectureStore } from "../architecture/store.js";
+import type { ArchitectureStore } from "../architecture/store.js";
+import { fileIdentity } from "../shared/file-identity.js";
 import { hasActiveCodeLink } from "../architecture/store-records.js";
 import * as graphStore from "../graph/store.js";
 import { fileStatKey } from "../graph/store-connection.js";

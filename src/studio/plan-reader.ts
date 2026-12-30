@@ -15,7 +15,6 @@ import {
 import {
   closeArchitectureStore,
   closeStoreReadWorkers,
-  fileIdentity,
   openArchitectureStore,
   storeActiveRevisionId,
   storeSnapshotChanged,
@@ -25,6 +24,7 @@ import {
   lookElsewhere,
   type OthersHave,
 } from "../architecture/other-worktrees.js";
+import { fileIdentity } from "../shared/file-identity.js";
 import { hasCodeLinkTable } from "../architecture/store-records.js";
 import {
   planChanges,

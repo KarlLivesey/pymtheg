@@ -23,7 +23,8 @@
  * per record, never the program. */
 import type { FrozenEntity } from "./schema.js";
 import { kindFits, namesCode } from "../shared/plan-code-kinds.js";
-import { graphView, openGraph } from "./code-links-graph.js";
+import { graphView } from "./code-links-graph.js";
+import { openGraph } from "./stored-graph.js";
 import { resolveAll } from "./code-links-resolve.js";
 import {
   planningRecords,

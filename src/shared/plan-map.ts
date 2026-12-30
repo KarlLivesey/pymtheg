@@ -21,11 +21,18 @@ export type CourseOf =
   /** In the open version, and neither of the two. */
   | "ungrouped"
   /** Nothing: with a version open they are not in it. */
-  | "loose";
+  | "loose"
+  /** What the design files declare: no part of the plan. */
+  | "files";
 export interface MapCourse {
   /** The same as long as the plan has it. */
   id: string;
   of: CourseOf;
+  /** Its records are in the open version. A record can have parts in it and
+   * others that are not: they are two courses. */
+  isOpen?: true;
+  /** The record that all are part of. */
+  record?: string;
   name: string;
   total: number;
   done: number;
@@ -35,7 +42,7 @@ export interface MapCourse {
   slates: MapSlate[];
 }
 export interface PlanMap {
-  /** The open version, whose groups come first. */
+  /** The open version: what is in it comes first. */
   version?: { id: string; title: string };
   courses: MapCourse[];
   /** Courses beside these. */
