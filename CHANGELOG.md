@@ -1,5 +1,35 @@
 # Changes
 
+## 0.9.45
+
+Go and TypeScript generated from a design could compare some values wrongly. That is mended, and some code needs to be generated again. In Studio, the map shows what is in the open version, Talk opens on what waits for you, and files in Code have colours.
+
+Upgrading from 0.9.44 does not change your planning database, and your code is not indexed again.
+
+### Please note
+
+In both cases below the generated code could give a wrong answer without a warning. Your design and its check were right.
+
+- **Go, generated with 0.2.0 or later:** generate it again if the design compares lists, records, options, other outcomes, maps or sets with `==` or `!=`, or, from 0.4.0, looks for one of them with `in`. A zero that was calculated inside one of these values, such as `4 - 4`, could differ from a zero that was written out. An empty list that came from joining two empty lists could differ from another empty list. The same could happen with an empty list, map or set that your own Go code passed in as `nil` (#2993).
+- **TypeScript generated with 0.2.10 or later, and Go with 0.4.0 or later:** generate it again if the design has `all(x in xs, ...)` or `any(x in xs, ...)`, and an earlier block of the same flow used the same name, here `x`, for a value of another type. Values that are equal could then count as different, in Go even plain numbers, and TypeScript could put some texts in the wrong order (#2993).
+
+### What's new
+
+- With a version open, the map of the plan has one heading for the records in it and one for those that are not. Choose a record in a plan of more than 72 records, and as many of the others keep their names as fit in each line (#2995).
+- On a wide screen, Talk shows the first question or feedback that waits for you beside its list, or the first in the list if nothing waits for you (#2994).
+- A TypeScript, JavaScript, Rust or Go file in Code has colours for comments, texts and keywords (#2994).
+- A flow that compares a list with `[]`, or gives an empty list a name with `let e = [];`, is now generated in Go, Rust and TypeScript. Before, its whole body could be left as "Not implemented" (#2993).
+
+### Fixes
+
+- Versions, Code and `pymtheg plan status` count a version as Home does: without the records that were dropped or carried to the next version. Agents get this count too, as `stillInVersion` (#2994).
+- Names and notes in the plan's list use more of the space on a wide screen (#2994).
+- "Next, in this order" in Versions still says what holds a record up, and no longer repeats "can begin" beside each of the others (#2994).
+- On a phone, opening History no longer adds a fifth view to the row, where there was no room for it (#2994).
+- The first rows of a folder in Code no longer wait for the plan of its drawing. In a trial with 20,000 records they came after 3.2 to 3.8 seconds instead of 5.6, and after a change of the plan in about 0.75 seconds instead of 2.9 to 4.1 (#2995).
+- Generated TypeScript could fail to compile when a `match` tested a value that had just been set to one outcome, or that an earlier `match` had tested (#2993).
+- Generated Go could fail to compile when `in` looked for one outcome in a list of outcomes (#2993).
+
 ## 0.9.44
 
 In Studio, "Connect agent" shows how to add Pymtheg to the coding agent you use, and which agents are connected. Adding a record to a version uses the same search as the rest of Studio. While a page opens, it says what it is reading.
