@@ -17,11 +17,11 @@ All shipped third-party components are declared under MIT, Apache-2.0, OFL-1.1, 
 
 ## Summary
 
-107 third-party components are shipped: 10 installed npm dependencies (direct and transitive, production only; 0 optional), 87 packages bundled into `dist-web/`, 3 packages of font files copied there, 3 sources of code the build tools write into `dist-web/` themselves, 2 origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes), 1 vendored grammars, and 1 library compiled into the Go reader (`readers/go/`). Dev-only packages are not shipped and are listed separately at the end.
+111 third-party components are shipped: 10 installed npm dependencies (direct and transitive, production only; 0 optional), 91 packages bundled into `dist-web/`, 3 packages of font files copied there, 3 sources of code the build tools write into `dist-web/` themselves, 2 origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes), 1 vendored grammars, and 1 library compiled into the Go reader (`readers/go/`). Dev-only packages are not shipped and are listed separately at the end.
 
 | Licence (as declared) | Components | What it asks of a redistributor |
 |---|---:|---|
-| MIT | 98 | keep the copyright notice and licence text with copies |
+| MIT | 102 | keep the copyright notice and licence text with copies |
 | Apache-2.0 | 3 | keep the licence text and any NOTICE file; mark files you changed; includes a patent licence that ends for anyone who sues over patents in the work |
 | OFL-1.1 | 3 | keep the copyright notice and licence text with copies; do not sell the font by itself or use its reserved names for a changed one |
 | (MIT OR Apache-2.0) AND Unicode-3.0 | 1 | keep the copyright notice and licence text with copies; keep the licence text and any NOTICE file; mark files you changed; includes a patent licence that ends for anyone who sues over patents in the work; keep the copyright and permission notice with copies |
@@ -145,7 +145,11 @@ built bundle's source maps independently, so emitted code from an unlisted origi
 | @codemirror/state | 6.5.2 | bundled in dist-web | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | https://github.com/codemirror/state |
 | @codemirror/view | 6.38.6 | bundled in dist-web | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | https://github.com/codemirror/view |
 | @lezer/common | 1.5.5 | bundled in dist-web | MIT | Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | https://code.haverbeke.berlin/lezer/common |
+| @lezer/go | 1.0.3 | bundled in dist-web | MIT | Copyright (C) 2020 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | https://code.haverbeke.berlin/lezer/go |
 | @lezer/highlight | 1.2.5 | bundled in dist-web | MIT | Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | https://code.haverbeke.berlin/lezer/highlight |
+| @lezer/javascript | 1.5.8 | bundled in dist-web | MIT | Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | https://code.haverbeke.berlin/lezer/javascript |
+| @lezer/lr | 1.4.12 | bundled in dist-web | MIT | Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | https://code.haverbeke.berlin/lezer/lr |
+| @lezer/rust | 1.0.3 | bundled in dist-web | MIT | Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | https://code.haverbeke.berlin/lezer/rust |
 | @marijn/find-cluster-break | 1.0.4 | bundled in dist-web | MIT | Copyright (C) 2024 by Marijn Haverbeke <marijn@haverbeke.berlin> | https://code.haverbeke.berlin/marijn/find-cluster-break |
 | @noble/hashes | 2.5.0 | bundled in dist-web | MIT | Copyright (c) 2022 Paul Miller (https://paulmillr.com) | https://github.com/paulmillr/noble-hashes |
 | @rollup/plugin-commonjs | 28.0.6 | build-tool code in dist-web | MIT | Copyright (c) 2019 RollupJS Plugin Contributors (https://github.com/rollup/plugins/graphs/contributors) | https://github.com/rollup/plugins |

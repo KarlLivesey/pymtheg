@@ -342,8 +342,13 @@ try {
   const underlined = graph.locator(".text-here");
   await expect(underlined).toHaveText("second");
   assert.equal(
-    await underlined.evaluate((one) => one.previousSibling?.textContent),
-    ' = "second", ',
+    await underlined.evaluate((one) => {
+      const before = document.createRange();
+      before.setStart(one.closest(".cm-line"), 0);
+      before.setEndBefore(one);
+      return before.toString();
+    }),
+    'export const first = "second", ',
   );
   await expect(graph).not.toContainText("The file has changed");
   // The letters of one name are not those of another.

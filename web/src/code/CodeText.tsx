@@ -16,6 +16,7 @@ import {
 } from "react";
 import { saidMarks, showSaid, type SaidLine } from "../said-marks";
 import type { Spot } from "./file-names";
+import { showColours, textColours } from "./text-colours";
 import {
   showChosen,
   showFault,
@@ -35,6 +36,7 @@ export interface CodeTextActions {
 
 export default function CodeText({
   name,
+  path,
   text,
   shown,
   chosen,
@@ -51,6 +53,8 @@ export default function CodeText({
   onSaid,
 }: {
   name: string;
+  /** Its colours are those of files with such a name. */
+  path: string;
   text: string;
   /** What stands beside its lines, once that is known. */
   shown: Shown | null;
@@ -118,6 +122,7 @@ export default function CodeText({
           saidMarks((said) => goToSaid(said)),
           lineNumbers(),
           textMarks,
+          textColours,
           search({ top: true }),
           EditorState.readOnly.of(true),
           EditorView.editable.of(false),
@@ -184,6 +189,11 @@ export default function CodeText({
   useEffect(() => {
     view.current?.contentDOM.setAttribute("aria-label", name);
   }, [name]);
+  useEffect(() => {
+    const gone = new AbortController();
+    if (view.current) void showColours(view.current, path, gone.signal);
+    return () => gone.abort();
+  }, [path]);
   useEffect(() => {
     if (shown && view.current) showMarks(view.current, shown);
   }, [shown, text]);
