@@ -29,6 +29,7 @@ import { authoringRoutes } from "./server-authoring.js";
 import { implementationRoutes } from "./server-implementation.js";
 import { planVersionRoutes } from "./server-plan-versions.js";
 import { happenedRoute } from "./server-happened.js";
+import { planChangesRoute } from "./server-plan-changes.js";
 import { questionsRoute } from "./server-questions.js";
 import { architectureReadRoutes } from "./server-architecture-read.js";
 import { architectureWriteRoutes } from "./server-architecture-write.js";
@@ -119,6 +120,7 @@ export async function startStudio(options: {
     implementationRoutes,
     planVersionRoutes(() => graphSyncStatus(sync)),
     happenedRoute,
+    planChangesRoute,
     questionsRoute,
     architectureReadRoutes,
     architectureWriteRoutes,

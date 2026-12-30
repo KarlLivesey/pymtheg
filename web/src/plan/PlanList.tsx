@@ -24,6 +24,7 @@ import { StateMark } from "../ui/StateMark";
 import { ReadStatus } from "../ReadStatus";
 import { proseSummary, TextGist } from "../TextGist";
 import { placed } from "../useScrollMemory";
+import { isStateKept } from "./past-state";
 import { keepPlace, placeLeft, placeShown } from "./list-place";
 import {
   lineOf,
@@ -57,6 +58,7 @@ export function PlanList({
   owned,
   isYours,
   saidWaits,
+  past,
   isFormOpen,
   version,
   children,
@@ -83,6 +85,8 @@ export function PlanList({
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
   saidWaits: SaidWaits;
+  /** An earlier version of the plan is shown. */
+  past: boolean;
   /** One writes above the list. */
   isFormOpen: boolean;
   /** What the open version is called. */
@@ -338,6 +342,7 @@ export function PlanList({
               owned={owned}
               isYours={isYours}
               saidWaits={saidWaits}
+              past={past}
             />
           </button>
         ) : (
@@ -433,8 +438,11 @@ function Line({
   owned,
   isYours,
   saidWaits,
+  past,
 }: {
   record: PlanListRow;
+  /** An earlier version of the plan is shown. */
+  past: boolean;
   /** Some record has an owner: there is a column for them. */
   owned: boolean;
   isYours: IsYours;
@@ -454,6 +462,7 @@ function Line({
     gist,
     waitsForAnswers,
   } = record;
+  const isKnown = !past || isStateKept(status, kind);
   const plain = shownRecordState(id, status, kind);
   const state = waitsForAnswers?.some(isYours)
     ? waitsForYou
@@ -467,7 +476,11 @@ function Line({
   const wrong = conflictOf ? "this ID is there more than once" : trouble?.brief;
   return (
     <>
-      <StateMark state={state}>{""}</StateMark>
+      {isKnown ? (
+        <StateMark state={state}>{""}</StateMark>
+      ) : (
+        <span className="plan-row-unknown" />
+      )}
       <span className="plan-row-name" title={name}>
         <span>{name}</span>
         {called && (
@@ -484,7 +497,7 @@ function Line({
           </small>
         )}
       </span>
-      <span className="plan-row-state">{state.word}</span>
+      <span className="plan-row-state">{isKnown && state.word}</span>
       <span className={`plan-row-trouble ${trouble?.waits ? "waits" : ""}`}>
         {isSaidToYou && (
           <span className="plan-row-said">

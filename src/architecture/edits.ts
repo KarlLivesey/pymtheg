@@ -269,6 +269,9 @@ export async function restoreArchitectureRevision(
   checkpoint: string,
   signal: AbortSignal,
   source: string,
+  /** The current checkpoint as it was shown: where another is saved since,
+   * nothing is done. */
+  expected?: string,
 ) {
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = await architectureAccess.open(architecture, true);
@@ -286,6 +289,11 @@ export async function restoreArchitectureRevision(
     const id = matches[0]!;
     const target = (await readStoreIndexKeptAsync(store, id))!,
       head = (await readStoreIndexKeptAsync(store))!;
+    if (expected !== undefined && head.id !== expected)
+      throw new RequestError(
+        409,
+        "The plan was changed since. Look again at what would be different.",
+      );
     const current = head.documents.map((d) =>
       readStoreDocument(store, head.id, d.path),
     );

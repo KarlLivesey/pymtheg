@@ -52,7 +52,7 @@ export function HowItWorks({
     name: DesignField,
   ) => Pick<
     ComponentProps<typeof InPlace>,
-    "value" | "notNow" | "of" | "onKeep"
+    "value" | "notNow" | "isFixed" | "of" | "onKeep"
   >;
   isWritten: (name: DesignField) => boolean;
   /** Offers what is not said yet; null where nothing can be. */

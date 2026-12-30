@@ -589,7 +589,7 @@ try {
     .click();
   await expect(
     page.getByRole("group", { name: "What is different" }),
-  ).toHaveText("Its title was “Keep orders”, and is “Keep all orders” now.");
+  ).toHaveText("Its title was “Keep orders” and is “Keep all orders” now.");
   // Two revisions of another catalogue keep their stable IDs (symbol):
   // the opened revision compares with the other, a page at a time.
   const report = (path: string, returns: string, extra: object[] = []) => ({

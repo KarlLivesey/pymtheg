@@ -8,6 +8,8 @@ const preloadFonts: Plugin = {
   transformIndexHtml: (_html, { bundle }) =>
     Object.keys(bundle ?? {})
       .filter((file) => /-latin-wght-normal-[^/]*\.woff2$/.test(file))
+      // As the build came to them otherwise: another page for the same source.
+      .sort()
       .map((file) => ({
         tag: "link",
         attrs: {

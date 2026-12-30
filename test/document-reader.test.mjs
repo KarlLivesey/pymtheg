@@ -224,14 +224,14 @@ test("what changed in a record is told by what each field is, and what has no wo
         record({ state: "calm" }),
         record({ state: "calm", status: "accepted" }),
       ),
-      ["Its state was “proposed”, and is “accepted” now."],
+      ["Its state was “proposed” and is “accepted” now."],
     );
     assert.deepEqual(says(record({ state: "calm" }), record({ state: "x" })), [
-      "Its state (its own field) was “calm”, and is “x” now.",
+      "Its state (its own field) was “calm” and is “x” now.",
     ]);
     assert.deepEqual(
       says(record({ parent: "plan:A" }), record({ parent: "plan:B" })),
-      ["What it is part of was “Same name (A)”, and is “Same name (B)” now."],
+      ["What it is part of was “Same name (A)” and is “Same name (B)” now."],
     );
     const needs = (target) =>
       record({ links: [{ kind: "depends-on", target }] });
@@ -248,18 +248,18 @@ test("what changed in a record is told by what each field is, and what has no wo
         record({ x: [{ a: null }] }),
         record({ x: [{ a: null }, null], title: "Keep all" }),
       ),
-      ["Its title was “Keep it”, and is “Keep all” now.", "more"],
+      ["Its title was “Keep it” and is “Keep all” now.", "more"],
     );
     assert.deepEqual(says(record({ x: [] }), record({ x: [{ a: "b" }] })), [
-      "Its x, 1, a: “b” is new.",
+      "Its x, 1, a is “b” now.",
     ]);
     const why = (why) => record({ functionDesign: { why } });
     assert.deepEqual(says(why("Old"), why("New")), [
-      "Why it exists was “Old”, and is “New” now.",
+      "Why it exists was “Old” and is “New” now.",
     ]);
     assert.deepEqual(
       says(record({}), record({ evidence: "", evidenceRevision: "" })),
-      ["Its evidence was “Seen”, and nothing is said there now."],
+      ["Its evidence was “Seen” and is empty now."],
     );
     // Of what an imported design keeps in a form of its own it is never said
     // that this was all.

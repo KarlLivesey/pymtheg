@@ -385,13 +385,18 @@ try {
   // A reason comes back with the state it belongs to.
   await mark(/R2 Total/, "Carry", "needs the totals API");
   const total = items.getByRole("row", { name: /R2 Total/ });
+  // The count can be read again before the save is answered; the way back is
+  // there from the answer on.
+  const plannedAgain = page.getByText("Planned again: R2", { exact: true });
   await total.getByRole("button", { name: "Plan again" }).click();
   await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  await expect(plannedAgain).toBeVisible();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(total).toContainText("carried to next (needs the totals API)");
   // Without a connection it is not lost: it can be tried again.
   await total.getByRole("button", { name: "Plan again" }).click();
   await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  await expect(plannedAgain).toBeVisible();
   const changesPath = "**/api/plan-versions";
   await page.route(changesPath, (route) =>
     route.request().method() === "POST" ? route.abort() : route.continue(),

@@ -27,6 +27,7 @@ export function InPlace({
   offers,
   hint,
   notNow,
+  isFixed = false,
   of,
 }: {
   /** What it is, as one would say it: "title". */
@@ -47,6 +48,8 @@ export function InPlace({
   hint?: string;
   /** Why nothing can be kept here now. What is begun stays as it is. */
   notNow: string | undefined;
+  /** It is never written here: only what is begun already stands open. */
+  isFixed?: boolean;
   /** Whose words these are, among those of the tab. */
   of: string;
 }) {
@@ -66,6 +69,7 @@ export function InPlace({
     closed.current = false;
     beginEdit(of, value);
   };
+  if (isFixed && text === null) return <div>{children ?? value}</div>;
   const isTheirs = refused && (refused.elsewhere || value !== edit.was);
   /** To its place, also where an invitation stands in it again. */
   function goBack() {

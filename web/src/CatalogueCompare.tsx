@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { useRead } from "./home/useRead";
 import { Button } from "./ui/Button";
+import { usePages } from "./ui/usePages";
 
 interface Side {
   id: string;
@@ -49,11 +51,16 @@ export function CatalogueCompare({
 }) {
   const [others, setOthers] = useState<string[]>([]);
   const [other, setOther] = useState("");
-  const [shown, setShown] = useState<{
-    to: string;
-    comparison: Comparison;
-  } | null>(null);
-  const [error, setError] = useState("");
+  /** What was asked for last, of the plan as it was then (`of`): every page of
+   * it is of that one, whatever is saved meanwhile. */
+  const [{ to, of, round }, setAsked] = useState({ to: "", of: "", round: 0 });
+  const pathOf = (offset: number) =>
+    "architecture/catalogue-compare?" +
+    query({ revision: of, from: path, to, offset });
+  const { value: c, error } = useRead<Comparison>(to ? pathOf(0) : null, round);
+  const more = usePages(c, ({ nextOffset }) =>
+    nextOffset === null ? undefined : pathOf(nextOffset),
+  );
   useEffect(() => {
     let live = true;
     api("architecture/catalogue-revisions?" + query({ revision, path }))
@@ -69,36 +76,12 @@ export function CatalogueCompare({
     };
   }, [revision, path]);
   if (!others.length) return null;
-  const read = (to: string, offset: number) =>
-    api(
-      "architecture/catalogue-compare?" +
-        query({ revision, from: path, to, offset }),
-    )
-      .then((value) => {
-        const page = value as Comparison;
-        setError("");
-        setShown((before) =>
-          offset && before?.to === to
-            ? {
-                to,
-                comparison: {
-                  ...page,
-                  items: [...before.comparison.items, ...page.items],
-                },
-              }
-            : { to, comparison: page },
-        );
-      })
-      .catch((e: unknown) =>
-        setError(e instanceof Error ? e.message : String(e)),
-      );
-  const c = shown?.comparison;
   return (
     <section aria-label="Compare catalogue revisions">
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void read(other, 0);
+          setAsked({ to: other, of: revision, round: round + 1 });
         }}
       >
         <label>
@@ -113,41 +96,43 @@ export function CatalogueCompare({
         </label>{" "}
         <Button type="submit">Compare</Button>
       </form>
-      {error && <p role="alert">{error}</p>}
-      {c && shown && (
+      {(error || more.error) && <p role="alert">{error || more.error}</p>}
+      {c && (
         <>
           <p aria-label="Comparison totals">
-            From {path} to {shown.to}: {c.totals.added} added,{" "}
-            {c.totals.removed} removed, {c.totals.changed} changed,{" "}
-            {c.totals.unchanged} unchanged.
+            From {path} to {to}: {c.totals.added} added, {c.totals.removed}{" "}
+            removed, {c.totals.changed} changed, {c.totals.unchanged} unchanged.
           </p>
           <ul aria-label="Catalogue changes">
-            {c.items.map((row) => (
-              <li key={row.stableId}>
-                <code>{row.stableId}</code> {row.kind} {row.change}
-                {row.from && row.to && row.renamed
-                  ? `: renamed ${row.from.name} → ${row.to.name}`
-                  : `: ${(row.to ?? row.from)!.name}`}
-                {row.statusChanged &&
-                  ` · status ${row.from!.status} → ${row.to!.status}`}
-                {row.fields?.length
-                  ? ` · fields ${row.fields.map((f) => f.path).join(", ")}`
-                  : ""}
-                {row.edgesAdded?.length
-                  ? ` · added ${row.edgesAdded.join(", ")}`
-                  : ""}
-                {row.edgesRemoved?.length
-                  ? ` · removed ${row.edgesRemoved.join(", ")}`
-                  : ""}
-                {row.changedIn ? ` · changed in: ${row.changedIn}` : ""}
-              </li>
-            ))}
+            {more.pages
+              .flatMap(({ items }) => items)
+              .map((row) => (
+                <li key={row.stableId}>
+                  <code>{row.stableId}</code> {row.kind} {row.change}
+                  {row.from && row.to && row.renamed
+                    ? `: renamed ${row.from.name} → ${row.to.name}`
+                    : `: ${(row.to ?? row.from)!.name}`}
+                  {row.statusChanged &&
+                    ` · status ${row.from!.status} → ${row.to!.status}`}
+                  {row.fields?.length
+                    ? ` · fields ${row.fields.map((f) => f.path).join(", ")}`
+                    : ""}
+                  {row.edgesAdded?.length
+                    ? ` · added ${row.edgesAdded.join(", ")}`
+                    : ""}
+                  {row.edgesRemoved?.length
+                    ? ` · removed ${row.edgesRemoved.join(", ")}`
+                    : ""}
+                  {row.changedIn ? ` · changed in: ${row.changedIn}` : ""}
+                </li>
+              ))}
           </ul>
-          {c.nextOffset !== null && (
+          {more.hasMore && (
             <button
               type="button"
               className="button secondary"
-              onClick={() => void read(shown.to, c.nextOffset!)}
+              aria-disabled={more.isAwaited}
+              onClick={more.readOn}
             >
               Show more changes
             </button>

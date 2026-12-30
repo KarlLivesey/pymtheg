@@ -551,8 +551,9 @@ try {
     items: offered.items,
   });
   assert.equal(codeChanged.status, 409, await codeChanged.text());
-  // An earlier revision shows the status it stored, in the list and the
-  // record alike; the current one shows it from its linked code.
+  // Of an earlier revision it is not known whether its code was there: no state
+  // stands there, in the list and the record alike; the current one shows it
+  // from its linked code.
   const recordStatus = async (revision) => {
     await openHistory(page);
     await revisionSelect.selectOption(revision);
@@ -567,15 +568,15 @@ try {
     ).toBeVisible();
     return [
       await row.first().innerText(),
-      await detail.locator(".eyebrow").innerText(),
-      await detail.locator(".record-state").innerText(),
+      (await detail.locator(".eyebrow").allInnerTexts()).join(),
+      (await detail.locator(".record-state").allInnerTexts()).join(),
     ];
   };
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  const [pastRow, pastEyebrow, pastBadge] = await recordStatus(builtAt);
-  assert.match(pastRow, /function[^]*\bproposed$/);
-  assert.match(pastEyebrow, /as recorded/);
-  assert.equal(pastBadge, "proposed");
+  const [pastRow, ...pastState] = await recordStatus(builtAt);
+  assert.match(pastRow, /function/);
+  assert.doesNotMatch(pastRow, /proposed|built/);
+  assert.deepEqual(pastState, ["", ""]);
   await openHistory(page);
   const current = await revisionSelect
     .locator("option", { hasText: "Current" })

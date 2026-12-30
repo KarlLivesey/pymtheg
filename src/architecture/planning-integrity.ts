@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { DatabaseSync as Database } from "node:sqlite";
 import type { FrozenEdge, FrozenIndex } from "./schema.js";
 import { asView, type ArchitectureView } from "./view.js";
 import { refusedStatus } from "./plan-status.js";
@@ -34,31 +35,47 @@ export function removedRecords(before: Source, after: Source): string[] {
   const kept = ids(after);
   return [...ids(before)].filter((id) => !kept.has(id));
 }
+/** Which of the `removed` records cannot be deleted, and what uses each. */
+export function usesOf(
+  db: Database,
+  removed: readonly string[],
+): { id: string; isLinked: boolean; inVersion?: string; state?: string }[] {
+  if (!removed.length) return [];
+  // The stored rows themselves: a save asks this, and the code links' own
+  // reads (code-links-store.ts) load the design, which saves.
+  const linked = new Set(
+    codeLinkRows(db)
+      .filter((row) => !row.removed)
+      .map((row) => (JSON.parse(row.body) as { record: string }).record),
+  );
+  const open = openVersion(db);
+  return removed.flatMap((id) => {
+    const entry = open && versionEntry(db, open.id, id.slice(5)),
+      isLinked = linked.has(id),
+      isPlanned = !!entry && liveEntry.has(entry.state);
+    return isLinked || isPlanned
+      ? [
+          {
+            ...{ id, isLinked },
+            ...(isPlanned ? { inVersion: open.id, state: entry.state } : {}),
+          },
+        ]
+      : [];
+  });
+}
 /** Why deleting the `removed` records is refused (`removedRecordsInUse`),
  * or null. */
 export function recordsInUse(
   store: ArchitectureStore,
   removed: readonly string[],
 ): string | null {
-  if (!removed.length) return null;
-  // The stored rows themselves: a save asks this, and the code links' own
-  // reads (code-links-store.ts) load the design, which saves.
-  const linked = new Set(
-    codeLinkRows(store.db)
-      .filter((row) => !row.removed)
-      .map((row) => (JSON.parse(row.body) as { record: string }).record),
+  const used = usesOf(store.db, removed).map(
+    ({ id, isLinked, inVersion, state }) =>
+      `${id.slice(5)} (${[
+        ...(isLinked ? ["a code link"] : []),
+        ...(inVersion ? [`${state} in open version ${inVersion}`] : []),
+      ].join(", ")})`,
   );
-  const open = openVersion(store.db);
-  const used = removed.flatMap((id) => {
-    const entry = open && versionEntry(store.db, open.id, id.slice(5));
-    const reasons = [
-      ...(linked.has(id) ? ["a code link"] : []),
-      ...(entry && liveEntry.has(entry.state)
-        ? [`${entry.state} in open version ${open.id}`]
-        : []),
-    ];
-    return reasons.length ? [`${id.slice(5)} (${reasons.join(", ")})`] : [];
-  });
   if (!used.length) return null;
   return `This edit would delete planning records still in use: ${used.slice(0, 5).join("; ")}${used.length > 5 ? "; …" : ""}. Remove their code links and mark them dropped in the open version first. The saved plan was preserved.`;
 }

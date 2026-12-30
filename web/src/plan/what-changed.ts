@@ -16,15 +16,19 @@ import { shownRecordId } from "../display";
 import { shownState } from "../ui/state";
 import { verbOf } from "./verb-of";
 
-export interface Version {
-  entity: ArchitectureEntity;
+/** As far as it is compared. */
+interface Compared {
+  entity: Pick<ArchitectureEntity, "id" | "kind" | "name" | "document">;
   data: unknown;
   /** What it was connected with there, and whether that was there. */
   edges: ArchitectureEdge[];
 }
+export interface Version extends Compared {
+  entity: ArchitectureEntity;
+}
 export type Difference =
-  /** Told in one sentence. */
-  | { says: string }
+  /** Told in one sentence; `now` is what stands there since. */
+  | { says: string; now?: string; of?: string; was?: string }
   /** Too long for one: the lines that differ. */
   | { of: string; was: string; now: string };
 
@@ -55,8 +59,8 @@ const bookkeeping = [
 ];
 
 export function whatChanged(
-  before: Version,
-  after: Version,
+  before: Compared,
+  after: Compared,
   /** What another record is called. */
   nameOf: (target: string) => string,
 ): {
@@ -148,7 +152,7 @@ function without(
 const keyAt = (key: string, isList: boolean) =>
   isList ? String(Number(key) + 1) : key;
 
-const titleOf = ({ entity }: Version): Field => ({
+const titleOf = ({ entity }: Compared): Field => ({
   at: ["", "title"],
   name: "Its title",
   value: entity.name,
@@ -184,7 +188,7 @@ const evidenceOf = (old: PlanItem, item: PlanItem): Difference[] =>
         },
       ];
 /** What was found there and is not now, or the other way round. */
-function lost(before: Version, after: Version): Difference[] {
+function lost(before: Compared, after: Compared): Difference[] {
   const keyOf = ({ kind, targetName }: ArchitectureEdge) =>
       JSON.stringify([kind, targetName]),
     was = new Map(before.edges.map((edge) => [keyOf(edge), edge.unresolved]));
@@ -196,9 +200,9 @@ function lost(before: Version, after: Version): Difference[] {
     }));
 }
 
-const isDocument = ({ entity, data }: Version) =>
+const isDocument = ({ entity, data }: Compared) =>
   typeof data === "string" && ["document", "heading"].includes(entity.kind);
-const planned = ({ entity, data }: Version) =>
+const planned = ({ entity, data }: Compared) =>
   entity.id.startsWith("plan:")
     ? planItemSchema.safeParse(data).data
     : undefined;
@@ -322,14 +326,15 @@ function differing(was: Field[], now: Field[]): Changed[] {
     return was === now ? [] : [{ at, name, was, now }];
   });
 }
-function inWords({ name: of, was, now }: Changed): Difference {
+function inWords({ at, name: of, was, now }: Changed): Difference {
   if ([was, now].some((text) => text.length > aSentence || /\n/.test(text)))
     return { of, was, now };
   return {
+    ...{ of, was, now },
     says: !was
-      ? `${of}: “${now}” is new.`
+      ? `${at.join() === "detail" ? "It says" : `${of} is`} “${now}” now.`
       : !now
-        ? `${of} was “${was}”, and nothing is said there now.`
-        : `${of} was “${was}”, and is “${now}” now.`,
+        ? `${of} was “${was}” and is empty now.`
+        : `${of} was “${was}” and is “${now}” now.`,
   };
 }

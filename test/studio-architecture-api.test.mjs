@@ -1548,6 +1548,7 @@ test("a planning record shows its requirement links to code and their state afte
       // The plan goes from one document into pages: no old record changed.
       await add(1500, "New");
       assert.deepEqual(await said(), [null, { added: 1500 }, "New 0"]);
+      const from = new Date().toISOString();
       // Each kind of change is named, however many there are of another.
       await changePlanVersion({
         root: away,
@@ -1586,6 +1587,101 @@ test("a planning record shows its requirement links to code and their state afte
       });
       await agent.close();
       assert.deepEqual(await said(), ["agent", { added: 1 }, "By an agent"]);
+      // What a time did to each record, once: also one that was changed back,
+      // and one that came and went.
+      await changePlanVersion({
+        root: away,
+        noSync: true,
+        action: "plan",
+        items: [{ item: "Old0", title: "Old 0", kind: "requirement" }],
+      });
+      // An answer is told by its question, and not again by the decision.
+      const { askQuestion, answerQuestion } = await import(
+        "../dist/architecture/questions-change.js"
+      );
+      const { question } = await askQuestion({
+        root: away,
+        noSync: true,
+        by: { name: "Claude", is: "agent" },
+        ask: { title: "How often?", situation: "" },
+      });
+      await answerQuestion({
+        root: away,
+        noSync: true,
+        question,
+        by: { name: "Sam", is: "person" },
+        reply: { words: "Hourly" },
+      });
+      const { planChanges } = await import(
+        "../dist/architecture/plan-changes.js"
+      );
+      const planning = await openArchitectureStore(away, { readOnly: true });
+      const { items: since, counts } = planChanges(planning.db, {
+        since: from,
+      });
+      assert.deepEqual(counts, {
+        ...{ new: 5, changed: 1, back: 1, gone: 0, passed: 1 },
+        isMore: false,
+      });
+      assert.deepEqual(
+        since.map(({ id, change, times, title }) =>
+          id === "Q2"
+            ? `${title} ${change} ${times}`
+            : `${id} ${change} ${times}`,
+        ),
+        [
+          `${question} new 2`,
+          "Old0 back 2",
+          "Q3 new 1",
+          "Asked passed 2",
+          ...["Next2 new 1", "Next1 new 1", "Next0 new 1", "Old1 changed 1"],
+        ],
+      );
+      assert.deepEqual(
+        [since.at(-1).was.title, since.at(-1).now.title],
+        ["Old 1", "Old1 now"],
+      );
+      assert.deepEqual(since[0].answer, { title: "Hourly", by: "Sam" });
+      // Nothing saved since is counted as nothing, and not as not known.
+      const { counts: later } = planChanges(planning.db, {
+        since: "9999-01-01T00:00:00.000Z",
+      });
+      assert.equal(later.changed, 0);
+      // One record: what the time did to it, the plan before that, and each
+      // of its changes, also from before.
+      const { recordHistoryOf, takenBack } = await import(
+        "../dist/architecture/plan-changes.js"
+      );
+      const old = recordHistoryOf(planning.db, "Old0", { since: from });
+      assert.deepEqual(
+        [old.change.change, old.steps.map(({ change }) => change)],
+        ["back", ["changed", "changed", "new"]],
+      );
+      assert.equal(old.before, old.steps[1].before);
+      assert.equal(old.steps[0].was.title, "Old0 now");
+      // Going back there undoes what others did since as well: here all of it.
+      // It says before it is refused which the open version still plans.
+      const undone = takenBack(planning.db, old.before);
+      assert.deepEqual(
+        [undone.counts.changed, undone.counts.new, undone.others],
+        [1, 6, 7],
+      );
+      assert.ok(undone.inUse.some(({ id }) => id === "Next0"));
+      assert.equal(takenBack(planning.db, "none"), undefined);
+      // Many that one save changed are one line, and read when it is opened.
+      const whole = planChanges(planning.db, {}),
+        many = whole.items.find((one) => one.is === "many");
+      assert.deepEqual([many.count, many.isMore], [1000, true]);
+      const opened = planChanges(planning.db, { save: many.save }),
+        goesOn = planChanges(planning.db, {
+          save: many.save,
+          after: opened.next,
+        });
+      closeArchitectureStore(planning);
+      assert.equal(
+        new Set([...opened.items, ...goesOn.items].map(({ id }) => id)).size,
+        80,
+      );
       const colleague = await mkdtemp(join(tmpdir(), "pym-imported-"));
       await initializeWorkspace(colleague);
       const theirs = await openArchitectureStore(away, { readOnly: true }),
@@ -4221,3 +4317,218 @@ test("the overview lists the newest revisions and pages older ones from the stor
       db.close();
     },
   ));
+
+test("what changed in the plan goes by one rule, to one end, and says what is not known", async () => {
+  const { planChanges } = await import("../dist/architecture/plan-changes.js");
+  /** The tables it reads, and a save of `[id, change, words]` for each row. */
+  const plan = () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(`CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE checkpoints(id TEXT, label TEXT, source TEXT, created TEXT);
+      CREATE TABLE checkpoint_log(ordinal INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT);
+      CREATE TABLE checkpoint_parents(checkpoint TEXT PRIMARY KEY, parent TEXT);
+      CREATE TABLE plan_records(id TEXT, kind TEXT, title TEXT);
+      CREATE TABLE plan_record_links(source TEXT, kind TEXT, target TEXT);
+      CREATE TABLE plan_record_history(seq INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT, id TEXT, change TEXT, body TEXT)`);
+    let n = 0;
+    const save = (rows) => {
+      const id = `save${++n}`;
+      db.prepare("INSERT INTO checkpoints VALUES (?, ?, '', ?)").run(
+        ...[id, id, dayOf(n)],
+      );
+      db.prepare("INSERT INTO checkpoint_log(checkpoint) VALUES (?)").run(id);
+      for (const [record, change, extra] of rows)
+        db.prepare(
+          "INSERT INTO plan_record_history(checkpoint, id, change, body) VALUES (?, ?, ?, ?)",
+        ).run(
+          ...[id, record, change],
+          change === "removed"
+            ? null
+            : JSON.stringify({ id: record, title: record, ...extra }),
+        );
+    };
+    return { db, save };
+  };
+  const dayOf = (n) => `2026-01-0${n}T00:00:00.000Z`;
+  const ids = (n) => Array.from({ length: n }, (_, i) => `R${i}`),
+    told = ({ items }) =>
+      items.map(({ id, change, times }) => [id, change, times]);
+  // A record that a save only writes into another document did not change: not
+  // in a line, nor among many, nor in the counts.
+  const moved = plan();
+  moved.save(ids(1100).map((id) => [id, "added"]));
+  moved.save([
+    ...ids(1100).map((id) => [id, "removed"]),
+    ...ids(1100).map((id) => [id, "added"]),
+    ["New", "added"],
+  ]);
+  const since = planChanges(moved.db, { since: dayOf(2) });
+  assert.deepEqual(told(since), [["New", "new", 1]]);
+  assert.deepEqual([since.counts.new, since.counts.isMore], [1, false]);
+  moved.save(
+    ids(11).flatMap((id) => [
+      [id, "removed"],
+      [id, "added"],
+    ]),
+  );
+  assert.deepEqual(told(planChanges(moved.db, { since: dayOf(3) })), []);
+  // Taken out and put back the same: that happened, in two saves.
+  moved.save([["New", "removed"]]);
+  moved.save([["New", "added"]]);
+  assert.deepEqual(told(planChanges(moved.db, { since: dayOf(4) })), [
+    ["New", "back", 2],
+  ]);
+  // Going back is told of a version the plan came from; of any other one, as a
+  // branch that was imported last, nothing is known, and that is said.
+  moved.save([]);
+  const saves = moved.db
+    .prepare("SELECT checkpoint AS id FROM checkpoint_log ORDER BY ordinal")
+    .all()
+    .map(({ id }) => id);
+  const { recordHistoryOf, takenBack } = await import(
+      "../dist/architecture/plan-changes.js"
+    ),
+    parent = moved.db.prepare("INSERT INTO checkpoint_parents VALUES (?, ?)");
+  saves
+    .slice(0, -1)
+    .forEach((id, i) => parent.run(id, i ? saves[i - 1] : null));
+  parent.run(saves.at(-1), saves[0]);
+  moved.db.prepare("INSERT INTO meta VALUES ('active', ?)").run(saves.at(-2));
+  const goingBack = (save) => {
+    const { counts, isPartly } = takenBack(moved.db, save);
+    return [counts.new + counts.changed + counts.gone, isPartly];
+  };
+  assert.deepEqual(goingBack(saves[0]), [1, undefined]);
+  assert.deepEqual(goingBack(saves.at(-1)), [0, true]);
+  // Where an import came in between, what is known is counted, and that this
+  // is not all goes along.
+  moved.db.exec("INSERT INTO meta VALUES ('imported-saves', '[[6,6]]')");
+  moved.save([["Newest", "added"]]);
+  assert.deepEqual(goingBack(saves[0]), [2, true]);
+  // To go back is asked with the version that this was told of.
+  assert.equal(takenBack(moved.db, saves[0]).active, saves.at(-2));
+  // More came and went than are counted: nothing is different all the same.
+  const many = plan();
+  many.save([["Stays", "added"]]);
+  many.save(ids(1001).map((id) => [id, "added"]));
+  many.save(ids(1001).map((id) => [id, "removed"]));
+  many.db.exec(
+    "INSERT INTO checkpoint_parents VALUES ('save2', 'save1'), ('save3', 'save2'); INSERT INTO meta VALUES ('active', 'save3')",
+  );
+  const { counts } = takenBack(many.db, "save1");
+  assert.deepEqual([counts.passed, counts.new, counts.isMore], [0, 0, false]);
+  // Before a change is the version it was made on, not the branch that was
+  // imported in between; where that was not recorded, none.
+  const branched = plan();
+  branched.save([["R", "added", { title: "Base" }]]);
+  branched.save([["R", "changed", { title: "Local" }]]);
+  branched.save([]);
+  branched.save([["R", "changed", { title: "Local again" }]]);
+  branched.db.exec(
+    `INSERT INTO checkpoint_parents VALUES ('save2', 'save1'), ('save3', 'save1'), ('save4', 'save2');
+    INSERT INTO meta VALUES ('imported-saves', '[[3,3]]');
+    UPDATE checkpoints SET source = 'Saved over MCP (design_documents)' WHERE id = 'save1'`,
+  );
+  const ofR = (ask = {}) => recordHistoryOf(branched.db, "R", ask);
+  assert.equal(ofR().steps[0].was.title, "Local");
+  assert.deepEqual(
+    [ofR().steps[0].before, ofR({ since: dayOf(4) }).before],
+    ["save2", "save2"],
+  );
+  branched.db.exec("DELETE FROM checkpoint_parents");
+  assert.equal(ofR().steps[0].before, undefined);
+  // One that is new was written down by who did that, whoever changed it since.
+  branched.db.exec("UPDATE meta SET value = '[]' WHERE key = 'imported-saves'");
+  assert.equal(ofR().change.change, "new");
+  assert.deepEqual(ofR().made, { at: dayOf(1), by: "agent" });
+  assert.notEqual(ofR().change.by, "agent");
+  // Every page ends where the first one did, whatever is saved meanwhile.
+  const pages = plan();
+  for (let i = 0; i < 6; i++)
+    pages.save(ids(8).map((id) => [`${id} of ${i}`, "added"]));
+  const first = planChanges(pages.db, {});
+  pages.save([["R0 of 0", "changed", { title: "Another" }]]);
+  const second = planChanges(pages.db, {
+    before: first.next,
+    upTo: first.upTo,
+  });
+  assert.deepEqual([first.items.length, second.items.length], [40, 8]);
+  assert.equal(second.items.at(-1).now.title, "R0 of 0");
+  // It has the name of then, though the plan has another one by now.
+  pages.db.exec(
+    "INSERT INTO plan_records VALUES ('R0 of 0', 'requirement', 'Another')",
+  );
+  const goOn = { before: first.next, upTo: first.upTo };
+  assert.equal(planChanges(pages.db, goOn).items.at(-1).title, "R0 of 0");
+  // What an import brings meanwhile takes nothing from the pages before it.
+  pages.save([]);
+  pages.db.exec("INSERT INTO meta VALUES ('imported-saves', '[[8,8]]')");
+  assert.equal(planChanges(pages.db, goOn).items.length, 8);
+  // What is taken out meanwhile is said to be not known on a further page too.
+  for (const table of ["checkpoint_log", "plan_record_history"])
+    pages.db.exec(`DELETE FROM ${table} WHERE checkpoint = 'save1'`);
+  const gone = planChanges(pages.db, goOn);
+  assert.deepEqual([gone.items, gone.notKept.lost], [[], 1]);
+  // What was settled before the time is no decision of it.
+  const by = { name: "Sam", is: "person" },
+    question = (...answers) => ({ kind: "question", asked: { by }, answers }),
+    hourly = { by, at: dayOf(1), words: "Hourly" },
+    choices = [
+      { id: "a", title: "Weekly" },
+      { id: "b", title: "Daily" },
+    ];
+  const asked = plan();
+  asked.save([["Q", "added", question(hourly)]]);
+  asked.save([
+    [
+      "Q",
+      "changed",
+      question(hourly, { by, at: dayOf(2), choices, words: "Or so?" }),
+    ],
+  ]);
+  const [offer] = planChanges(asked.db, { since: dayOf(2) }).items;
+  assert.deepEqual([offer.answer, offer.said], [undefined, 1]);
+  assert.deepEqual(planChanges(asked.db, {}).items[0].answer, {
+    title: "Hourly",
+    by: "Sam",
+  });
+  // Known to be nothing, and not known: saves that were taken out, and those of
+  // another checkout.
+  assert.equal(planChanges(asked.db, { since: dayOf(3) }).notKept, undefined);
+  const pruned = plan();
+  for (const id of ids(5)) pruned.save([[id, "added"]]);
+  for (const table of ["checkpoint_log", "plan_record_history"])
+    pruned.db.exec(
+      `DELETE FROM ${table} WHERE checkpoint IN ('save1','save2','save3','save4')`,
+    );
+  const left = planChanges(pruned.db, { since: dayOf(1) });
+  assert.deepEqual(
+    [left.counts.new, left.notKept],
+    [1, { lost: 4, keptFrom: dayOf(5) }],
+  );
+  assert.equal(planChanges(pruned.db, { since: dayOf(6) }).notKept, undefined);
+  const brought = plan();
+  brought.save([]);
+  brought.save([]);
+  brought.db.exec("INSERT INTO meta VALUES ('imported-saves', '[[1,2]]')");
+  assert.deepEqual(planChanges(brought.db, { since: dayOf(1) }).notKept, {
+    lost: 2,
+  });
+  brought.save([["R1", "added"]]);
+  assert.deepEqual(planChanges(brought.db, { since: dayOf(1) }).notKept, {
+    ...{ lost: 2, keptFrom: dayOf(3) },
+  });
+  // One's own decision on a question that has no answer yet is one of its own.
+  const own = plan();
+  own.db
+    .exec(`INSERT INTO plan_records VALUES ('Q', 'question', 'Q'), ('D', 'decision', 'D');
+    INSERT INTO plan_record_links VALUES ('plan:D', 'satisfies', 'plan:Q')`);
+  own.save([
+    ["Q", "added", question()],
+    ["D", "added", { kind: "decision" }],
+  ]);
+  assert.deepEqual(told(planChanges(own.db, {})), [
+    ["D", "new", 1],
+    ["Q", "new", 1],
+  ]);
+});

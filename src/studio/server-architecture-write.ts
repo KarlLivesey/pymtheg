@@ -326,6 +326,7 @@ export async function architectureWriteRoutes({
           data.revision,
           abortOnClose(res).signal,
           personInStudio,
+          typeof data.expected === "string" ? data.expected : undefined,
         ),
       );
     }

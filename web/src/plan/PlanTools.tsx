@@ -100,30 +100,30 @@ export function PlanTools({
         role="group"
         aria-label="Which records"
       >
-        {views.map(([id, title]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={view === id}
-            disabled={past && !pastViews.includes(id)}
-            title={
-              past && !pastViews.includes(id)
-                ? `What was ${id} in an earlier version of the plan is not kept.`
-                : id === "next"
+        {/* What was next or built then is not kept. */}
+        {views
+          .filter(([id]) => !past || pastViews.includes(id))
+          .map(([id, title]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={view === id}
+              title={
+                id === "next"
                   ? "What can start comes first, in the version’s order; then the rest, each after what it waits for."
                   : undefined
-            }
-            onClick={() =>
-              onFilter({
-                view: id,
-                withoutCheck: false,
-                withoutQuestions: false,
-              })
-            }
-          >
-            {title}
-          </button>
-        ))}
+              }
+              onClick={() =>
+                onFilter({
+                  view: id,
+                  withoutCheck: false,
+                  withoutQuestions: false,
+                })
+              }
+            >
+              {title}
+            </button>
+          ))}
       </div>
       {!phone && field}
       {/* On a phone the text is in it too: one sign beside the four views. */}

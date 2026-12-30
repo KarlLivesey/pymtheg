@@ -40,6 +40,8 @@ import {
   useBranchAudit,
 } from "./ArchitectureViewRevisions";
 import { ArchitectureViewChanges } from "./ArchitectureViewChanges";
+import { PlanHistory } from "./history/PlanHistory";
+import { PastBand } from "./history/PastBand";
 import { ArchitectureViewBrowser } from "./ArchitectureViewBrowser";
 import { planListViews } from "../../src/shared/plan-list";
 import { PlanRecords } from "./plan/PlanRecords";
@@ -164,6 +166,18 @@ export function ArchitectureView({
   const [draftBase, setDraftBase] = useState("");
   const [reviewer, setReviewer] = useState("");
   const [reviewReason, setReviewReason] = useState("");
+  /** The time whose changes are shown, by its address. */
+  const [historyTime, setHistoryTime] = useState(
+      ask?.address.show === "history" ? (ask.address.time ?? "") : "",
+    ),
+    [isComparing, setIsComparing] = useState(false);
+  /** The record whose changes stand beside them. */
+  const [changed, setChanged] = useState(
+    ask?.address.show === "history" ? (ask.address.changed ?? "") : "",
+  );
+  /** An earlier version is shown because one looked at a change of `changed`:
+   * the history stays the chosen place. */
+  const [cameByChange, setCameByChange] = useState(false);
   /** The one that is open in the questions; none is the list. */
   const [question, setQuestion] = useState(
     ask?.address.show === "questions" ? (ask.address.question ?? "") : "",
@@ -461,7 +475,30 @@ export function ArchitectureView({
       setSaved(undefined);
     }
   }
+  const stopComparing = () => {
+    setIsComparing(false);
+    if (index && baseline) compareWith(index.id, "");
+  };
   const atHead = !index || !activeRevision || index.id === activeRevision;
+  const isFromHistory = cameByChange && !atHead && view === "records";
+  /** What is chosen above is of the plan of today. */
+  function leavePast(next: string) {
+    setCameByChange(false);
+    leaveSelection(next);
+    setView(next);
+    goToCurrent();
+  }
+  /** To the line one came from, in the plan of today. */
+  function backToChanges() {
+    stopComparing();
+    setCameByChange(false);
+    closeSelection();
+    setView("changes");
+    void load().catch(failed);
+  }
+  /** Two saved versions beside each other, or the plan as it was. */
+  const isStoredShown =
+    view === "changes" && (isComparing || !!baseline || !atHead);
   // What the documents read stays while the plan moves on, and is never that
   // of another version that was chosen.
   const versionOf = atHead ? "current" : index.id;
@@ -764,6 +801,16 @@ export function ArchitectureView({
     setView(next);
     if (next === "records") setFilters(filtersAt(to));
     if (next === "questions") setQuestion(to.question ?? "");
+    setCameByChange(next === "records" && !!to.rev && !!to.changed);
+    if (next === "records" && to.rev && to.changed) {
+      setHistoryTime(to.time ?? "");
+      setChanged(to.changed);
+    }
+    if (next === "changes") {
+      setHistoryTime(to.time ?? "");
+      setChanged(to.changed ?? "");
+      setIsComparing(false);
+    }
     if (next === "documents") {
       setQuery(to.q ?? "");
     }
@@ -787,8 +834,8 @@ export function ArchitectureView({
       returning.current = true;
       closeSelection();
     }
-    if (next === "changes" && to.with && to.with !== baseline)
-      compareWith(at.id, to.with);
+    if (next === "changes" && (to.with ?? "") !== baseline)
+      compareWith(at.id, to.with ?? "");
   }
   const recordDue =
     !!openRecord && !openRecord.action && openRecord.count !== recordAsk;
@@ -824,7 +871,10 @@ export function ArchitectureView({
             at: planning ? "" : (shownDocument?.fragment ?? ""),
           }
         : {}),
-      ...(view === "changes" ? { with: baseline } : {}),
+      ...(isFromHistory ? { changed, time: historyTime } : {}),
+      ...(view === "changes"
+        ? { with: baseline, time: historyTime, changed }
+        : {}),
       ...(view === "questions" ? { question } : {}),
       rev:
         index && activeRevision && index.id !== activeRevision ? index.id : "",
@@ -1042,35 +1092,39 @@ export function ArchitectureView({
         setVersionName={setVersionName}
         moreButton={moreButton}
         view={view}
-        setView={setView}
+        setView={(next) => {
+          stopComparing();
+          setView(next);
+        }}
       />
       {planningActionHelp && (
         <p id="planning-action-help" className="sr-only">
           {planningActionHelp}
         </p>
       )}
-      {index && index.id !== activeRevision && (
-        <Notice
-          slot="planNotice"
-          level="look"
-          role="status"
-          actions={
-            <Button
-              bar
-              onClick={() => {
-                // A comparison is of the version it was asked for.
-                if (view === "changes") void load().catch(failed);
-                else goToCurrent();
-              }}
-            >
-              Back to the current version
-            </Button>
-          }
-        >
-          {visible
-            ? "This is an earlier version of the plan. Go back to the current one to change something."
-            : "The list and the documents show an earlier version of the plan. This is the current one."}
+      {index && index.id !== activeRevision && !visible && (
+        <Notice slot="planNotice" level="look" role="status">
+          The list and the documents show an earlier version of the plan. This
+          is the current one.
         </Notice>
+      )}
+      {index && index.id !== activeRevision && visible && (
+        <PastBand
+          revision={index.id}
+          saved={selectedRevision?.created}
+          isFromHistory={isFromHistory}
+          onBack={() => {
+            // A comparison is of the version it was asked for.
+            if (view === "changes") void load().catch(failed);
+            else if (isFromHistory) backToChanges();
+            else goToCurrent();
+          }}
+          onTakenBack={() => {
+            setChanged("");
+            setHistoryTime("");
+            backToChanges();
+          }}
+        />
       )}
       {refused && (
         <Notice
@@ -1362,10 +1416,13 @@ export function ArchitectureView({
       )}
       {!isInPlace && documentEditor}
       <PlanViews
-        current={view}
+        current={isFromHistory ? "changes" : view}
         waits={questions.count}
         onChoose={(next) => {
           if (next === "map") return onOpenMap();
+          if (isFromHistory)
+            return next === "changes" ? undefined : leavePast(next);
+          stopComparing();
           leaveSelection(next);
           setView(next);
         }}
@@ -1443,7 +1500,7 @@ export function ArchitectureView({
               revision; Plan versions has its own and starts under the tabs. */}
           {view !== "versions" && view !== "questions" && (
             <ArchitectureViewRevisions
-              picker={view === "changes"}
+              picker={isStoredShown}
               showHistory={() => setView("changes")}
               index={index}
               revisions={revisions}
@@ -1467,15 +1524,27 @@ export function ArchitectureView({
           )}
           {view === "versions" || view === "questions" ? null : view ===
             "changes" ? (
-            <ArchitectureViewChanges
-              index={index}
-              revisions={revisions}
-              baseline={baseline}
-              difference={difference}
-              byId={byId}
-              need={lookup.need}
-              compareWith={compareWith}
-            />
+            !isStoredShown ? (
+              <PlanHistory
+                time={historyTime}
+                round={planningChange.count}
+                you={questions.list.value?.readAs ?? null}
+                onTime={setHistoryTime}
+                chosen={changed}
+                onChoose={setChanged}
+                onCompare={() => setIsComparing(true)}
+              />
+            ) : (
+              <ArchitectureViewChanges
+                index={index}
+                revisions={revisions}
+                baseline={baseline}
+                difference={difference}
+                byId={byId}
+                need={lookup.need}
+                compareWith={compareWith}
+              />
+            )
           ) : (
             <Browser
               shared={{

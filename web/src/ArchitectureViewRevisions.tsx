@@ -183,18 +183,6 @@ export function ArchitectureViewRevisions({
                 </>
               )}
             </div>
-            {index.id !== activeRevision && (
-              <SaveButton
-                type="button"
-                onClick={() =>
-                  void api("architecture/restore", { revision: index.id })
-                    .then(() => load())
-                    .catch(failed)
-                }
-              >
-                Restore this version (saved as a new version; history is kept)
-              </SaveButton>
-            )}
             {revisionSummary.childCount > 1 && (
               <div>
                 Separate branches continue from this version. Import order does

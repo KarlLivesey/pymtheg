@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: MIT
+// What changed in the plan in a time, as Studio's history shows it: a line for
+// each record, by its last change, with what it was before that time and is
+// after it.
+import type { SavedBy } from "./recent-saves.js";
+
+/** What the time did to a record, whatever happened in between. */
+export type ChangeKind =
+  | "new"
+  | "changed"
+  /** Changed, and as it was again. */
+  | "back"
+  | "gone"
+  /** Written down and taken out again. */
+  | "passed";
+
+export interface Saved {
+  at: string;
+  /** Who made the last of them. */
+  by: SavedBy;
+}
+export interface RecordChange extends Saved {
+  is: "record";
+  /** The record's ID in the plan. */
+  id: string;
+  title: string;
+  change: ChangeKind;
+  /** In how many saves. */
+  times: number;
+  /** The record before the time and now, as they were saved. `was` is none
+   * where it was not kept; both are none where they are too long to send. */
+  was?: unknown;
+  now?: unknown;
+  /** What was settled in that time, where it is a question. */
+  answer?: { title: string; by: string };
+  /** Else how often something was said to it, which settled nothing anew. */
+  said?: number;
+}
+/** One save's change of a record. */
+export interface RecordStep extends RecordChange {
+  /** The plan as that save left it, and as it was before. */
+  revision: string;
+  before?: string;
+}
+/** What happened to one record. */
+export interface RecordHistory {
+  /** What the time did to it; none where it did nothing. */
+  change?: RecordChange;
+  /** Who wrote it down and when, where it is new in that time. */
+  made?: Saved;
+  /** The plan as it was before the first change of that time, where it is known
+   * which one that was. */
+  before?: string;
+  /** Every change of it, the newest first. */
+  steps: RecordStep[];
+  names: Record<string, string>;
+  /** Where the next page of them begins. */
+  next?: number;
+}
+/** What going back to an earlier plan would do to its records. */
+export interface TakenBack {
+  /** The current version that this is told of: to go back is asked with it. */
+  active: string;
+  counts: ChangeCounts;
+  /** How many of those that would be different were changed by somebody else
+   * than a person in Studio. */
+  others: number;
+  /** The first of those. */
+  first: { id: string; title: string }[];
+  /** More can be different: not all that changed since is known, or nothing of
+   * it, where the plan did not come from that version. */
+  isPartly?: true;
+  /** Those that would be gone and cannot, as the open version plans them or
+   * code is linked to them: while there are any it is refused. */
+  inUse: { id: string; title: string }[];
+}
+/** Many records that one save changed last. */
+export interface ManyChanges extends Saved {
+  is: "many";
+  /** The save, to ask for its records by. */
+  save: number;
+  count: number;
+  /** There are more than were counted. */
+  isMore: boolean;
+  titles: string[];
+}
+/** Saves in a row that changed no record: a document, a version. */
+export interface OtherSaves extends Saved {
+  is: "other";
+  /** The newest of them. */
+  save: number;
+  count: number;
+  labels: string[];
+}
+export type PlanChange = RecordChange | ManyChanges | OtherSaves;
+
+/** How many records a time changed, each counted once. */
+export type ChangeCounts = Record<ChangeKind, number> & {
+  /** Only so many were looked at. */
+  isMore: boolean;
+};
+export interface NotKept {
+  keptFrom?: string;
+  /** The last save of which it is not known: a later page can know less than the
+   * first one did, where saves were taken out meanwhile. */
+  lost: number;
+}
+export interface PlanChanges {
+  counts?: ChangeCounts;
+  items: PlanChange[];
+  /** What records are called that others are connected with. */
+  names: Record<string, string>;
+  /** Where the next page begins. */
+  next?: number;
+  /** The newest save that is told of: the pages after this one, and what is
+   * opened in it, say it along, so that nothing moves between them. */
+  upTo: number;
+  /** Not all of the time is known: what a save changed was not kept, came from
+   * another checkout or was taken out. From when it is, if from any. */
+  notKept?: NotKept;
+}

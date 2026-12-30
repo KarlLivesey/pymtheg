@@ -82,6 +82,8 @@ export function ArchitectureViewHeader({
   const locked = planning || editing || naming || !!draft.restored;
   /** Words that wait keep one from beginning anything else. */
   const keptFirst = draft.restored ? planningActionHelp : undefined;
+  /** Nothing is added to an earlier version. */
+  const isPast = !!index && index.id !== activeRevision;
   const documentActions: MenuAction[] = [
     {
       label: "Import documents",
@@ -105,7 +107,7 @@ export function ArchitectureViewHeader({
     },
   ];
 
-  const isOfRecords = view !== "documents" && view !== "questions";
+  const isOfRecords = !isPast && view !== "documents" && view !== "questions";
   // Where a phone has nothing else in that row, it is in the menu.
   const hasNew = isOfRecords && !empty && (!phone || view === "records");
   // There and open to a press from the start: nothing moves, and no press is
@@ -128,7 +130,7 @@ export function ArchitectureViewHeader({
               },
             ]
           : []),
-        ...(view === "documents" || (empty && view !== "questions")
+        ...(!isPast && (view === "documents" || (empty && view !== "questions"))
           ? documentActions
               // The bar has room for the one.
               .slice(0, view !== "documents" || phone || noDocuments ? 2 : 1)
@@ -154,20 +156,20 @@ export function ArchitectureViewHeader({
           disabled: !index,
           onSelect: () => setView("changes"),
         },
-        {
-          label: "Name current version",
-          reason: waits && menuReason,
-          disabled:
-            busy ||
-            planning ||
-            editing ||
-            !!draft.restored ||
-            index?.id !== activeRevision,
-          onSelect: () => {
-            setNaming(true);
-            setVersionName("");
-          },
-        },
+        ...(isPast
+          ? []
+          : [
+              {
+                label: "Name current version",
+                reason: waits && menuReason,
+                disabled:
+                  busy || planning || editing || !!draft.restored || !index,
+                onSelect: () => {
+                  setNaming(true);
+                  setVersionName("");
+                },
+              },
+            ]),
         {
           label: "History space",
           disabled: !index,
@@ -191,6 +193,7 @@ export function ArchitectureViewHeader({
     <>
       <Slot name="actions">
         {!phone &&
+          !isPast &&
           view === "documents" &&
           !noDocuments &&
           documentActions.slice(1).map(({ label, disabled, onSelect }) => (

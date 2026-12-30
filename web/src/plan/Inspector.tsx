@@ -62,6 +62,7 @@ import { InPlace } from "./InPlace";
 import { EvidenceAbout, type SavedVersion } from "./EvidenceAbout";
 import { PartOf } from "./PartOf";
 import { placeFields, PlannedPlace } from "./PlannedPlace";
+import { isStateKept } from "./past-state";
 import {
   beginEdit,
   dropEdit,
@@ -291,6 +292,7 @@ export function Inspector({
   const field = (name: EditedField) => ({
     value: valueOf(name, own[name]),
     notNow,
+    isFixed: past,
     of: editOf(entity.id, name),
     onKeep: (value: string, was: string) => keep(name, value, was),
   });
@@ -456,7 +458,7 @@ export function Inspector({
   );
   const link = (target: string, note?: string) => (
     <>
-      {stands?.around[target] && (
+      {!past && stands?.around[target] && (
         <Marked
           state={
             stands.around[target].waitsForAnswers?.some(isYours)
@@ -518,16 +520,18 @@ export function Inspector({
         ) : (
           <span>{entity.kind.replaceAll("-", " ")}</span>
         )}
-        <IconButton
-          className="where-say"
-          label="Say something about it"
-          onClick={onSay}
-        >
-          {footSigns.say}
-        </IconButton>
+        {!past && (
+          <IconButton
+            className="where-say"
+            label="Say something about it"
+            onClick={onSay}
+          >
+            {footSigns.say}
+          </IconButton>
+        )}
         {/* All of it is changed where it stands. Of two with one ID neither
             can be named by it: the form changes one of them. */}
-        {entity.conflictOf && (
+        {entity.conflictOf && !past && (
           <SaveButton
             bar
             aria-label="Edit planning record"
@@ -552,60 +556,63 @@ export function Inspector({
         </InPlace>
       </div>
       <dl className="inspector-facts">
-        <div>
-          <dt className="sr-only">State</dt>
-          <dd>
-            <span className="record-state">
-              <StateMark
-                state={answer ? waitsForYou : drift ? drifted(state) : state}
-              />
-            </span>
-            {editable && !past && (
-              <span data-field="status">
-                <Menu
-                  className="in-place-menu"
-                  label="Change"
-                  ariaLabel="Change status"
-                  title={
-                    savingWaits ??
-                    notNow ??
-                    `Its own status: ${shownState(ownStatus).word}`
-                  }
-                  disabled={!!(savingWaits ?? notNow)}
-                  intro={
-                    setWord === shownWord
-                      ? undefined
-                      : `Set to ${setWord}. Shown as ${shownWord}${whyThisState && `: ${whyThisState}`}.`
-                  }
-                  items={planItemSchema.shape.status.options
-                    .filter(
-                      (word) =>
-                        !codeKinds.has(entity.kind) ||
-                        keptCodeStatuses.has(word),
-                    )
-                    .map((word) => ({
-                      id: word,
-                      label: shownState(word).word,
-                      isChosen: word === ownStatus,
-                      onSelect: () => {
-                        if (word !== ownStatus) keep("status", word, ownStatus);
-                      },
-                    }))}
+        {(!past || isStateKept(entity.status, entity.kind)) && (
+          <div>
+            <dt className="sr-only">State</dt>
+            <dd>
+              <span className="record-state">
+                <StateMark
+                  state={answer ? waitsForYou : drift ? drifted(state) : state}
                 />
               </span>
-            )}
-            <small className="eyebrow">
-              {past
-                ? "as recorded"
-                : !answer && !agreed?.previousDecision && whyThisState}
-            </small>
-            {refused && (
-              <span role="alert" className="in-place-refused">
-                {!refused.isUnknown && notKept(refused)} {refused.reason}
-              </span>
-            )}
-          </dd>
-        </div>
+              {editable && !past && (
+                <span data-field="status">
+                  <Menu
+                    className="in-place-menu"
+                    label="Change"
+                    ariaLabel="Change status"
+                    title={
+                      savingWaits ??
+                      notNow ??
+                      `Its own status: ${shownState(ownStatus).word}`
+                    }
+                    disabled={!!(savingWaits ?? notNow)}
+                    intro={
+                      setWord === shownWord
+                        ? undefined
+                        : `Set to ${setWord}. Shown as ${shownWord}${whyThisState && `: ${whyThisState}`}.`
+                    }
+                    items={planItemSchema.shape.status.options
+                      .filter(
+                        (word) =>
+                          !codeKinds.has(entity.kind) ||
+                          keptCodeStatuses.has(word),
+                      )
+                      .map((word) => ({
+                        id: word,
+                        label: shownState(word).word,
+                        isChosen: word === ownStatus,
+                        onSelect: () => {
+                          if (word !== ownStatus)
+                            keep("status", word, ownStatus);
+                        },
+                      }))}
+                  />
+                </span>
+              )}
+              <small className="eyebrow">
+                {past
+                  ? "as recorded"
+                  : !answer && !agreed?.previousDecision && whyThisState}
+              </small>
+              {refused && (
+                <span role="alert" className="in-place-refused">
+                  {!refused.isUnknown && notKept(refused)} {refused.reason}
+                </span>
+              )}
+            </dd>
+          </div>
+        )}
         {place && (own.group || valueOf("group", "") || written.group) && (
           <div>
             <dt>Group</dt>
@@ -670,7 +677,7 @@ export function Inspector({
           </div>
         )}
       </dl>
-      {setInVain(entity.status, shown) && (
+      {!past && setInVain(entity.status, shown) && (
         <p className="muted">{setInVain(entity.status, shown)}</p>
       )}
       {answer && (
@@ -724,7 +731,8 @@ export function Inspector({
           }
         />
       )}
-      {!answer &&
+      {!past &&
+        !answer &&
         next &&
         stands &&
         !agreed?.previousDecision &&
@@ -796,8 +804,19 @@ export function Inspector({
           add={add}
         />
       )}
-      {code}
-      {(wrong.length > 0 || read.error) && (
+      {!past ? (
+        code
+      ) : isPlaced ? (
+        <section>
+          <h3>Its code was planned in</h3>
+          <PlannedPlace
+            field={field}
+            isWritten={(name) => written[name]}
+            add={add}
+          />
+        </section>
+      ) : null}
+      {!past && (wrong.length > 0 || read.error) && (
         <RecordIssues
           read={{
             issues: wrong,
@@ -1056,7 +1075,7 @@ export function Inspector({
               This ID has more than one definition. Edit one of them to a new ID
               to resolve the duplicate; then either can be deleted.
             </p>
-          ) : native ? (
+          ) : native && !past ? (
             <RemovePlanRecord
               key={`remove ${entity.id}`}
               id={planItemSchema.parse(detail.data).id}
