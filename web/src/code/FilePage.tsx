@@ -47,7 +47,13 @@ import "./file-page.css";
 
 /** All that is planned here, chosen as a row is. */
 const plannedHere = "@planned";
-type At = { line: number } | NameInFile;
+/** A line, where it may not be known yet what is declared: then the press on it
+ * is held, with the text it was made on and what was chosen. */
+interface AtLine {
+  line: number;
+  held?: { spot: Spot; hash: string; beside: string | null };
+}
+type At = AtLine | NameInFile;
 
 const CodeText = lazy(() => import("./CodeText"));
 
@@ -132,26 +138,40 @@ export function FilePage({
   const before = useRef<string | null>(null);
   /** Where one was in the text as the side took its place. */
   const left = useRef<number | null>(null);
-  const choose = (id: string | null) => {
-    left.current = document.scrollingElement?.scrollTop ?? null;
+  const leaveText = () => {
+    if (selected === null)
+      left.current = document.scrollingElement?.scrollTop ?? null;
+  };
+  /** Whatever one does here goes through this: where one has come to is one
+   * thing, and with it goes a press that is held. */
+  const goTo = (at: At | null, id: string | null = selected) => {
+    setAt(at);
+    if (id === selected) return;
+    leaveText();
     onSelect(id);
   };
-  // A press before it is known what is declared there holds until it is. The
-  // last one counts, and none that was followed by something else.
-  const held = useRef<{ spot: Spot; hash: string } | null>(null);
+  const choose = (id: string | null) => goTo(null, id);
+  /** Where one is, without the press. */
+  const stay = () => goTo(at && "held" in at ? { line: at.line } : at);
   const press = (spot: Spot, of?: string) => {
     const name = all.find(({ id }) => id === of) ?? nameAt(all, spot);
-    if (!name) return;
-    setAt(null);
-    choose(name.id);
+    if (name) choose(name.id);
   };
-  const letGo = useEffectEvent(() => {
-    const now = held.current;
-    if (!now || !names) return;
-    held.current = null;
-    if (now.hash === names.hash) press(now.spot);
+  // A press before it is known what is declared there holds until it is, or
+  // until something else is done: then it is not where one is any more.
+  const held = at && "held" in at ? at.held : undefined,
+    isHeld = !!held && held.beside === selected;
+  const meant =
+    isHeld && held.hash === names?.hash
+      ? nameAt(all, held.spot)?.id
+      : undefined;
+  const openMeant = useEffectEvent((id: string) => {
+    leaveText();
+    onSelect(id);
   });
-  useEffect(() => letGo(), [names]);
+  useEffect(() => {
+    if (meant) openMeant(meant);
+  }, [meant]);
   const lineOf = chosen?.line ?? null;
   // One comes to the line of what is chosen: from the search, from another
   // file, or back from there.
@@ -257,7 +277,7 @@ export function FilePage({
                   <PlannedHere
                     overlay={overlay}
                     selected={null}
-                    onSelect={onSelect}
+                    onSelect={choose}
                     onOpen={onParts}
                   />
                 </div>
@@ -294,7 +314,7 @@ export function FilePage({
                     round={round}
                     codeChanges={codeChanges}
                     pathStart={pathStart}
-                    onSelect={onSelect}
+                    onSelect={choose}
                     onGo={go}
                     onList={onList}
                     onPathStart={onPathStart}
@@ -308,6 +328,10 @@ export function FilePage({
     <div
       className="folder-page file-page"
       data-beside={inSide ? "" : undefined}
+      onFocus={({ target }) => {
+        // One has turned to something else.
+        if (!target.closest(".code-text")) stay();
+      }}
     >
       <div ref={main} className="folder-main">
         <FileHead
@@ -347,7 +371,7 @@ export function FilePage({
             text={file.text}
             shown={shown}
             chosen={chosen ? { from: chosen.line, to: chosen.endLine } : null}
-            at={at}
+            at={held && !isHeld ? null : at}
             fault={file.fault?.line ?? null}
             said={said}
             start={line ?? lineOf ?? file.fault?.line ?? null}
@@ -355,30 +379,29 @@ export function FilePage({
             onPress={(spot, of) => {
               before.current = selected;
               if (names) press(spot, of);
-              else {
-                setAt({ line: spot.line });
-                held.current = { spot, hash: file.hash };
-              }
+              else
+                goTo({
+                  line: spot.line,
+                  held: { spot, hash: file.hash, beside: selected },
+                });
             }}
-            onTwice={() => {
-              held.current = null;
-              onSelect(before.current);
-            }}
+            onTwice={() => choose(before.current)}
             onStep={(by) => {
               const next = nextName(all, chosen ?? at ?? { line: 0 }, by);
-              if (!next) return;
-              held.current = null;
-              if (chosen) onSelect(next.id);
-              else setAt(next);
+              if (!next) return stay();
+              if (chosen) choose(next.id);
+              else goTo(next);
               text.current?.show(next.line);
             }}
             onEnter={() => {
               if (at) press(at, "id" in at ? at.id : undefined);
             }}
             onLeave={() => {
-              if (selected === null) return false;
-              setAt(chosen ?? null);
-              onSelect(null);
+              if (selected === null) {
+                stay();
+                return false;
+              }
+              goTo(chosen ?? null, null);
               return true;
             }}
             onSaid={(here) => {
@@ -400,10 +423,7 @@ export function FilePage({
           ref={side}
           name={inSide.name}
           back={basename(path)}
-          onClose={() => {
-            setAt(chosen ?? null);
-            onSelect(null);
-          }}
+          onClose={() => goTo(chosen ?? null, null)}
         >
           {inSide.shows}
         </FolderSide>

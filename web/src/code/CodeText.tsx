@@ -4,7 +4,7 @@
 // all of it. A plain press on a line, or a key, says which line is meant; words
 // that are marked to be copied are no press.
 import { search, searchKeymap } from "@codemirror/search";
-import { EditorState } from "@codemirror/state";
+import { EditorState, Text } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import {
   useEffect,
@@ -176,7 +176,8 @@ export default function CodeText({
         from: 0,
         to: editor.state.doc.length,
         // The line break at the end begins no line.
-        insert: editor.state.toText(text.replace(/\r?\n$/, "")),
+        // Its lines end where the server ends them: a bare CR ends none.
+        insert: Text.of(text.replace(/\r?\n$/, "").split(/\r?\n/)),
       },
     });
     if (isFirst) begin();
@@ -188,17 +189,15 @@ export default function CodeText({
     if (shown && view.current) showMarks(view.current, shown);
   }, [shown, text]);
   const from = chosen?.from,
-    to = chosen?.to,
-    line = at?.line,
-    named = at?.name;
+    to = chosen?.to;
   useEffect(() => {
     if (view.current)
       showChosen(
         view.current,
         from === undefined || to === undefined ? null : { from, to },
-        line === undefined ? null : { line, ...(named ? { name: named } : {}) },
+        at,
       );
-  }, [from, to, line, named, text]);
+  }, [from, to, at, text]);
   useEffect(() => {
     if (view.current) showFault(view.current, fault);
   }, [fault, text]);

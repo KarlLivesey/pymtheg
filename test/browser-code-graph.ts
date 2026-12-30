@@ -77,10 +77,12 @@ export async function openCodeGraph() {
       'import { readValue as get } from "./sample";\n' +
         "export function renamed(readValues: number) { return get() + readValues; }\n",
     );
-    // Two in one line, of which one is used.
+    // Two in one line, of which one is used; what one is called stands in the
+    // other as well. With the line ends of several systems above them.
     await writeFile(
       join(root, "pair.ts"),
-      "export const first = 1, second = 2;\n",
+      '// One\r\n// Two\r\r\n\nexport const first = "second", second = 2;\r\n' +
+        "export class Box { #open() { return 4; } open() { return this.#open(); } }\r\n",
     );
     await writeFile(
       join(root, "takes.ts"),

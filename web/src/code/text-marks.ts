@@ -4,7 +4,7 @@
 // who uses it. The words begin where the line ends and never make the text
 // wider; where there is no room for them the mark stands alone, and on a phone
 // they have a line of their own above it.
-import { placesOf } from "./file-names";
+import { placeOfName, type Named } from "./file-names";
 import {
   StateEffect,
   StateField,
@@ -38,17 +38,14 @@ export interface LineMark {
 export interface Shown {
   marks: readonly LineMark[];
   /** What is declared: its name is stronger, where it stands. */
-  names: readonly { name: string; line: number; endLine: number }[];
+  names: readonly Named[];
   /** The words stand above their line. */
   isAbove: boolean;
   /** Draws a mark. */
   slate: (name: string) => Node | null;
 }
-/** The line one has come to, and what is declared in it. */
-export interface Here {
-  line: number;
-  name?: string;
-}
+/** The line one has come to, or what is declared there. */
+export type Here = { line: number } | Named;
 export interface Lines {
   from: number;
   to: number;
@@ -114,13 +111,13 @@ class Beside extends WidgetType {
 /** The line, near where a declaration begins, that has its name, and where. */
 function whereNamed(
   doc: Text,
-  { name, line, endLine }: Shown["names"][number],
+  one: Named,
 ): { line: number; from: number } | null {
-  const last = Math.min(endLine, line + 8, doc.lines);
-  for (let at = line; at <= last; at++) {
-    const { text, from } = doc.line(at),
-      [found] = placesOf(text, name);
-    if (found !== undefined) return { line: at, from: from + found };
+  const last = Math.min(one.endLine, one.line + 8, doc.lines);
+  for (let line = one.line; line <= last; line++) {
+    const { text, from } = doc.line(line),
+      at = placeOfName(one, line, text);
+    if (at !== null) return { line, from: from + at };
   }
   return null;
 }
@@ -173,14 +170,14 @@ const lineOf = (state: EditorState, line: number, name: string) =>
     : [];
 
 const here = Decoration.mark({ class: "text-here" });
-function hereOf(state: EditorState, { line, name }: Here) {
-  const all: Range<Decoration>[] = lineOf(state, line, "text-at");
-  const at =
-    name && all.length
-      ? whereNamed(state.doc, { name, line, endLine: line })
-      : null;
-  if (name && at) all.push(here.range(at.from, at.from + name.length));
-  return all;
+function hereOf(state: EditorState, at: Here): Range<Decoration>[] {
+  const named = "name" in at ? whereNamed(state.doc, at) : null;
+  return [
+    ...lineOf(state, named?.line ?? at.line, "text-at"),
+    ...(named && "name" in at
+      ? [here.range(named.from, named.from + at.name.length)]
+      : []),
+  ];
 }
 
 /** The words end at the edge of the window, or are left out. */

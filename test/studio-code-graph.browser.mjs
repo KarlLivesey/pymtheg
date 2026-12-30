@@ -196,46 +196,92 @@ try {
   // the last one counts. Of two in a line it is the one that was pressed.
   let letNames;
   const namesHeld = new Promise((resolve) => (letNames = resolve));
-  await page.route(
-    "**/api/code-graph/file-names?path=pair.ts",
-    async (route) => {
-      await namesHeld;
-      await route.continue();
-    },
-  );
+  const names = "**/api/code-graph/file-names?path=pair.ts";
+  await page.route(names, async (route) => {
+    await namesHeld;
+    await route.continue();
+  });
   await page.evaluate(() => {
     location.hash = "#view=code&graph=file&file=pair.ts";
   });
   const both = line("export const first");
   await expect(both).toBeVisible();
-  const pressOn = async (word) => {
-    const { x, y } = await both.evaluate((line, word) => {
-      const letters = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-      for (let at = letters.nextNode(); at; at = letters.nextNode()) {
-        const from = at.data.indexOf(word);
-        if (from < 0) continue;
-        const range = document.createRange();
-        range.setStart(at, from);
-        range.setEnd(at, from + word.length);
-        const box = range.getBoundingClientRect();
-        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      }
-    }, word);
+  /** On the letters of a word, or of its `nth` place in the line. */
+  const pressOn = async (words, at = both, nth = 0) => {
+    const { x, y } = await at.evaluate(
+      (line, [words, nth]) => {
+        const letters = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        let from = -1;
+        for (let i = 0; i <= nth; i++)
+          from = line.textContent.indexOf(words, from + 1);
+        for (let at = letters.nextNode(); at; at = letters.nextNode()) {
+          if (from < at.data.length) {
+            const range = document.createRange();
+            range.setStart(at, from);
+            range.setEnd(at, from + 1);
+            const box = range.getBoundingClientRect();
+            return { x: box.x + box.width - 1, y: box.y + box.height / 2 };
+          }
+          from -= at.data.length;
+        }
+      },
+      [words, nth],
+    );
     await page.mouse.click(x, y);
   };
-  await pressOn("second");
-  await expect(graph.locator(".text-at")).toContainText("second");
-  await expect(side).toHaveCount(0);
-  await pressOn("first");
-  letNames();
   const called = side.getByRole("heading", { level: 2 });
-  await expect(called).toHaveText("first");
+  // Whatever one does after it counts, and not the press: nothing opens later.
+  await pressOn("first");
+  await expect(graph.locator(".text-at")).toContainText("second");
+  await ofFile("Who uses it, and what it uses");
+  await expect(called).toHaveText("pair.ts");
+  letNames();
   await expect(both).toContainText("first: used in takes.ts");
-  await page.unroute("**/api/code-graph/file-names?path=pair.ts");
+  await expect(called).toHaveText("pair.ts");
+  await side.press("Escape");
+  await expect(side).toHaveCount(0);
+  // The keys as well; and of two presses the last one.
+  for (const [does, opens] of [
+    [() => page.keyboard.press("Escape"), null],
+    [() => page.keyboard.press("ArrowDown"), null],
+    [() => pressOn("first"), "first"],
+  ]) {
+    let letAgain;
+    const heldAgain = new Promise((resolve) => (letAgain = resolve));
+    await page.unroute(names);
+    await page.route(names, async (route) => {
+      await heldAgain;
+      await route.continue().catch(() => {});
+    });
+    await page.reload();
+    await expect(both).toBeVisible();
+    await pressOn("second = 2");
+    await expect(graph.locator(".text-at")).toContainText("second");
+    await does();
+    letAgain();
+    await expect(both).toContainText("first: used in takes.ts");
+    if (opens) await expect(called).toHaveText(opens);
+    else await expect(side).toHaveCount(0);
+  }
+  await page.unroute(names);
   await page.keyboard.press("ArrowDown");
   await expect(called).toHaveText("second");
-  await pressOn("first");
-  await expect(called).toHaveText("first");
+  // By the keys alone it is underlined where it is declared, and not where the
+  // other has the same word.
+  await page.keyboard.press("Escape");
+  const underlined = graph.locator(".text-here");
+  await expect(underlined).toHaveText("second");
+  assert.equal(
+    await underlined.evaluate((one) => one.previousSibling?.textContent),
+    ' = "second", ',
+  );
+  await expect(graph).not.toContainText("The file has changed");
+  // The letters of one name are not those of another.
+  const box = line("class Box");
+  await pressOn("#open", box);
+  await expect(called).toHaveText("#open");
+  await pressOn("open()", box, 1);
+  await expect(called).toHaveText("open");
   await page.goBack();
   await expect(called).toHaveText("step120");
   await page.goBack();

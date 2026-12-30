@@ -1503,9 +1503,19 @@ test("the code graph shows a folder's children with their links counted, a file'
       ["go.mod", "module example.com/small\n\ngo 1.22\n"],
       ["a.go", "package small\n\nfunc A() int { return 4 }\n"],
       ["b.go", "package small\n\nfunc B() int { return A() }\n"],
+      ["c.go", "package small\r\n\r\nfunc C() int {\r\n\treturn 1\n}\r\n"],
     ])
       await writeFile(join(fresh, path), text);
     await executeGraph({ command: "index", root: fresh });
+    // Its lines and places are the same with the line ends of Windows.
+    const { names: inC } = await get("file-names?path=c.go");
+    assert.deepEqual(
+      inC
+        .filter(({ name }) => name === "C")
+        .map((one) => [one.line, one.column, one.endLine, one.endColumn]),
+      [[3, 0, 5, 1]],
+    );
+    assert.equal((await get("file-text?path=c.go")).now, "same");
     const { names: inA } = await get("file-names?path=a.go");
     assert.deepEqual(inA.find(({ name }) => name === "A").users, {
       first: "b.go",

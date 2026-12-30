@@ -40,10 +40,10 @@ export function nameAt(
     ),
     begun = there.filter((one) => one.line === line);
   if (column === undefined) return begun[0] ?? there.at(-1);
-  const isNamed = ({ name }: NameInFile) =>
-    placesOf(text, name).some(
-      (at) => at <= column && column <= at + name.length,
-    );
+  const isNamed = (one: NameInFile) => {
+    const at = placeOfName(one, line, text);
+    return at !== null && at <= column && column <= at + one.name.length;
+  };
   const around = there.findLast(
     (one) =>
       (one.line < line || one.column <= column) &&
@@ -57,17 +57,33 @@ export function nameAt(
       : (begun.toSorted((a, b) => away(a) - away(b))[0] ?? around))
   );
 }
-/** Where in a text a name stands by itself; an empty one, as of the key `""`,
- * nowhere. */
-export function placesOf(text: string, name: string): number[] {
-  if (!name) return [];
-  const found: number[] = [];
-  const isLetter = (one: string | undefined) =>
-    !!one && /[\p{L}\p{N}_$]/u.test(one);
-  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1))
-    if (!isLetter(text[at - 1]) && !isLetter(text[at + name.length]))
-      found.push(at);
-  return found;
+/** What is declared, and between which places. */
+export type Named = Pick<
+  NameInFile,
+  "name" | "line" | "endLine" | "column" | "endColumn"
+>;
+/** Where in a line of its text a declaration has its name: the first place
+ * between its beginning and its end where that stands by itself. The same words
+ * before or after it are of something else. An empty name, as of the key `""`,
+ * stands nowhere. */
+export function placeOfName(
+  one: Named,
+  line: number,
+  text: string,
+): number | null {
+  const { name } = one;
+  if (!name || line < one.line || line > one.endLine) return null;
+  const from = line === one.line ? one.column : 0,
+    to = line === one.endLine ? one.endColumn : text.length;
+  const isLetter = (letter: string | undefined) =>
+    !!letter && /[\p{L}\p{N}_$]/u.test(letter);
+  for (
+    let at = text.indexOf(name, from);
+    at >= 0 && at + name.length <= to;
+    at = text.indexOf(name, at + 1)
+  )
+    if (!isLetter(text[at - 1]) && !isLetter(text[at + name.length])) return at;
+  return null;
 }
 
 /** The declaration after this one, or after a line; or the one before. */
