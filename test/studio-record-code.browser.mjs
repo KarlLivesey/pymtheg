@@ -467,7 +467,8 @@ try {
       .getByRole("group", { name: "Others here are part of" })
       .getByRole("option"),
   ).toHaveText([/Start/]);
-  await detail.getByRole("combobox").press("Escape");
+  const whole = detail.getByRole("combobox", { name: "What it is part of" });
+  await whole.press("Escape");
   await changePlanVersion({
     ...options,
     action: "plan",
@@ -480,7 +481,6 @@ try {
     detail.getByRole("heading", { level: 2, name: "Start" }),
   ).toBeVisible();
   await add("What it is part of");
-  const whole = detail.getByRole("combobox", { name: "What it is part of" });
   await whole.fill("R7");
   await expect(detail.getByRole("option")).toHaveText([/In between/]);
   await whole.press("Enter");

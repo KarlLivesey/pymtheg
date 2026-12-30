@@ -558,6 +558,8 @@ try {
     await expect(
       detail.getByRole("heading", { level: 2, name: "Compute the total" }),
     ).toBeVisible();
+    // The lines of the other version stay until those of this one are there.
+    if (!revision) await expect(row.first()).toContainText("its code");
     return [
       await row.first().innerText(),
       (await detail.locator(".eyebrow").allInnerTexts()).join(),
