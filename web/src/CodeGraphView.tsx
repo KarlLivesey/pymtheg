@@ -453,7 +453,7 @@ export function CodeGraphView({
       <Slot name="views">
         {(level.type === "file" || level.type === "folder") && isDrawn && (
           <Button bar onClick={() => drawIt(false)}>
-            As a list
+            {level.type === "file" ? "As text" : "As a list"}
           </Button>
         )}
         {!isList && (

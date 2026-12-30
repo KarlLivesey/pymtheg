@@ -335,10 +335,7 @@ export function CodeGraphPanel({
       )}
       {detail?.node.type === "file" &&
         (detail.status === "failed" || detail.status === "partial") && (
-          <IndexProblem
-            detail={detail}
-            onOpenProblem={onOpenProblem}
-          />
+          <IndexProblem detail={detail} onOpenProblem={onOpenProblem} />
         )}
       {!detail && !error && selected.type !== "group" && (
         <p className="muted">Loading…</p>

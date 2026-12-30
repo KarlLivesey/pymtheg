@@ -41,6 +41,7 @@ export function AboutName({
   onList,
   onPathStart,
   onPath,
+  onDraw,
   onOpen,
 }: Shared & {
   id: string;
@@ -55,6 +56,7 @@ export function AboutName({
   onList: (name: FocusTarget, direction: "in" | "out") => void;
   onPathStart: (name: FocusTarget) => void;
   onPath: (to: string) => void;
+  onDraw: () => void;
 }) {
   const { last, error, retry } = usePanelRead<NodeDetail>(
     `code-graph/detail?id=${encodeURIComponent(id)}`,
@@ -90,6 +92,7 @@ export function AboutName({
           line={name.line}
           start={pathStart}
           onStart={onPathStart}
+          onDraw={onDraw}
         />
       </div>
       {last?.note && <p className="code-graph-note">{last.note}</p>}
@@ -113,6 +116,7 @@ export function AboutName({
         <PossibleCallers
           id={id}
           after={last}
+          isBelowUses
           onShow={() => onList(target, "in")}
         />
       )}
@@ -171,10 +175,7 @@ export function AboutFile({
       {last?.leftOut && <p className="muted">This file has {last.leftOut}.</p>}
       <GraphReadError error={error} label="Read it again" retry={retry} />
       {(last?.status === "failed" || last?.status === "partial") && (
-        <IndexProblem
-          detail={last}
-          onOpenProblem={onProblem}
-        />
+        <IndexProblem detail={last} onOpenProblem={onProblem} />
       )}
       <SaidOfFile file={path} round={saidRound} />
       <BuiltFor path={path} round={round} onOpen={onOpen} />

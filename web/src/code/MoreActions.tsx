@@ -10,12 +10,15 @@ export function MoreActions({
   line,
   start,
   onStart,
+  onDraw,
 }: {
   target: FocusTarget;
   line: number | null;
   /** Where the call path begins that one looks for. */
   start: FocusTarget | null;
   onStart: (node: FocusTarget) => void;
+  /** To a drawing of it with what goes with it. */
+  onDraw?: () => void;
 }) {
   const [copied, setCopied] = useState<{ what: string; refused?: string }>();
   // A browser may refuse the clipboard: the text is there to be copied then.
@@ -46,6 +49,7 @@ export function MoreActions({
           ...(line === null
             ? []
             : [copy("location", `${target.file}:${line}`)]),
+          ...(onDraw ? [{ label: "Draw it", onSelect: onDraw }] : []),
           {
             label: start ? "Start here instead" : "Start a call path here",
             onSelect: () => onStart(target),

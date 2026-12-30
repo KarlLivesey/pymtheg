@@ -124,7 +124,16 @@ export async function openCodeGraph() {
         await page.keyboard.press("Enter");
       },
       panel,
-      inFile: graph.locator(".file-inside [data-row]"),
+      /** What is told beside the text of a file. */
+      side: graph.locator(".file-page > aside"),
+      /** The text of the lines of what is chosen in it. */
+      chosen: graph.locator(".text-chosen"),
+      line: (words: string | RegExp) =>
+        graph.locator(".cm-line").filter({ hasText: words }).first(),
+      ofFile: async (name: string) => {
+        await graph.getByRole("button", { name: "More of this file" }).click();
+        await page.getByRole("menuitem", { name }).press("Enter");
+      },
       found,
       search: (words: string, on = page) => searchAll(on, words),
       /** Opens what a search finds by that name. */
@@ -133,8 +142,8 @@ export async function openCodeGraph() {
         await found.filter({ hasText: name }).first().click();
       },
       more: async (name: string) => {
-        await panel.getByRole("button", { name: "More to do with it" }).click();
-        await panel.getByRole("menuitem", { name }).press("Enter");
+        await graph.getByRole("button", { name: "More to do with it" }).click();
+        await graph.getByRole("menuitem", { name }).press("Enter");
       },
       /** Clipboard access is optional: a copy is offered to be taken by hand. */
       withoutClipboard: () =>

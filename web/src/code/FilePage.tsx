@@ -161,6 +161,7 @@ export function FilePage({
   // as it does to what one asked for; and back to the text it goes with it.
   const isAsked = selected === FILE_ITSELF,
     isOpen = selected !== null,
+    isRead = !!file,
     wasOpen = useRef(isOpen);
   useLayoutEffect(() => {
     const isAlone = !main.current?.offsetParent;
@@ -171,7 +172,7 @@ export function FilePage({
         document.scrollingElement.scrollTop = left.current;
     }
     wasOpen.current = isOpen;
-  }, [isOpen, isAsked, selected]);
+  }, [isRead, isOpen, isAsked, selected]);
   if (file?.text === null)
     return <NotInIndex path={path} onFolder={onFolder} />;
   const failure = (
@@ -249,6 +250,7 @@ export function FilePage({
                   onList={onList}
                   onPathStart={onPathStart}
                   onPath={onPath}
+                  onDraw={onDraw}
                   onOpen={openRecord}
                 />
               ),

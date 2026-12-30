@@ -43,7 +43,13 @@ export function UsesShort({
         retry={retry}
       />
     );
-  if (!last?.uses.length) return null;
+  if (!last?.uses.length)
+    return last && isIn ? (
+      <section aria-label="Used by">
+        <h3>Used by</h3>
+        <p className="muted">Nothing uses it for certain.</p>
+      </section>
+    ) : null;
   const { uses, users, tests } = last,
     isWhole = users + (isIn ? tests : 0) <= uses.length,
     // Each with its line of code already.

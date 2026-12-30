@@ -119,7 +119,8 @@ export function FileHead({
                 ]
               : []),
             { label: "Who uses it, and what it uses", onSelect: onItself },
-            { label: "Draw it", onSelect: onDraw },
+            // On a phone what is chosen is drawn, from its own side.
+            ...(isPhone ? [] : [{ label: "Draw it", onSelect: onDraw }]),
           ]}
         />
       </div>

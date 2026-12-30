@@ -53,28 +53,18 @@ try {
   await expect(
     graph.getByRole("region", { name: "Why", exact: true }),
   ).toContainText("Nothing says why.");
-  await expect(graph.locator(".file-inside [aria-current]")).toContainText(
-    "total",
-  );
-  await expect(graph.getByRole("region", { name: "Source" })).toContainText(
-    "return start(1);",
-  );
-  await expect(graph.getByRole("link", remark)).toBeVisible();
-  await expect(graph.locator(".said-flag")).toHaveCount(1);
-  // The flag scrolls with its line, where the code is longer than its room.
-  const fromItsNumber = await graph
-    .locator(".code-graph-source:has(.said-flag)")
-    .evaluate((code) => {
-      code.style.maxHeight = "12px";
-      const flag = code.querySelector(".said-flag"),
-        top = (one) => one.getBoundingClientRect().top,
-        away = () => Math.round(top(flag) - top(flag.parentElement)),
-        before = away();
-      code.scrollTop = 12;
-      return { scrolled: code.scrollTop, moved: away() - before };
-    });
-  expect(fromItsNumber).toEqual({ scrolled: 12, moved: 0 });
-  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  const side = graph.locator(".file-page > aside"),
+    chosen = graph.locator(".text-chosen");
+  await expect(side.getByRole("heading", { level: 2 })).toHaveText("total");
+  await expect(chosen.filter({ hasText: "return start(1);" })).toHaveCount(1);
+  // A flag at the line leads to what was said of it, and Back to the line.
+  const flag = graph.locator(".said-signs .cm-gutterElement:has(svg)");
+  await expect(flag).toHaveCount(1);
+  await flag.click();
+  await expect(page.locator(".question-page")).toContainText(remark.name);
+  await page.goBack();
+  await expect(side.getByRole("heading", { level: 2 })).toHaveText("total");
+  await page.goBack();
   await expect(linked).toBeVisible();
   const { link: started } = await createCodeLink({
     ...options,
@@ -364,13 +354,8 @@ try {
     candidate.getByRole("button", { name: "Copy location (app.ts:1)" }),
   ).toHaveAttribute("title", "app.ts:1");
   await candidate.getByRole("button", { name: /Open in code graph/ }).click();
-  await expect(graph.locator(".file-inside [aria-current]")).toHaveAttribute(
-    "data-row",
-    selector,
-  );
-  await expect(graph.getByRole("region", { name: "Source" })).toContainText(
-    "return n + 1;",
-  );
+  await expect(page).toHaveURL(new RegExp(selector));
+  await expect(chosen.filter({ hasText: "return n + 1;" })).toHaveCount(1);
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(linked).toContainText("None is linked yet.");
   await suggested.getByRole("button", { name: "Link start" }).click();

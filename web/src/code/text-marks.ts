@@ -85,6 +85,8 @@ class Beside extends WidgetType {
       ["used", used],
     ] as const) {
       if (!words) continue;
+      // Between two words for who hears them.
+      all.append(" ");
       const one = all.appendChild(document.createElement("span"));
       one.className = `text-mark-${name}`;
       one.textContent = words;
