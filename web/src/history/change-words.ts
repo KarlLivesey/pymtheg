@@ -61,7 +61,7 @@ export const savedByWords = (by: SavedBy): string =>
         files: "in the files",
       }[by];
 
-const often = (n: number) =>
+export const often = (n: number) =>
   n === 1 ? "once" : n === 2 ? "twice" : few(n, "time", "times");
 const version = (id: string, name: string, data: unknown) => ({
   entity: {
@@ -73,6 +73,16 @@ const version = (id: string, name: string, data: unknown) => ({
   data,
   edges: [],
 });
+/** All that is different in it, by the names its own page uses. */
+export const differencesOf = (
+  { id, title, was, now }: Pick<RecordChange, "id" | "title" | "was" | "now">,
+  names: Record<string, string>,
+) =>
+  whatChanged(
+    version(id, title, was),
+    version(id, title, now),
+    (target) => names[target] || target.replace(/^plan:/, ""),
+  );
 export interface Said {
   says: string;
   /** What of it stands there since, or was decided: the part one looks for. */
@@ -122,13 +132,7 @@ export function changeSaid(
           : "How it was before was not kept.",
       ...(changed ? { more: changed } : {}),
     };
-  const nameOf = (target: string) =>
-    names[target] || target.replace(/^plan:/, "");
-  const { told, isMore } = whatChanged(
-      version(id, title, was),
-      version(id, title, now),
-      nameOf,
-    ),
+  const { told, isMore } = differencesOf({ id, title, was, now }, names),
     [first] = told,
     left = told.length + (isMore ? 1 : 0) - 1;
   const more = [
@@ -139,7 +143,7 @@ export function changeSaid(
     ...(!first
       ? { says: "How it is stored is different." }
       : "says" in first
-        ? first
+        ? { says: first.says, ...(first.now ? { now: first.now } : {}) }
         : { says: `${first.of} has other words now.` }),
     ...(more.length ? { more: more.join(" ") } : {}),
   };

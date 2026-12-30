@@ -241,6 +241,7 @@ export function PlanRecords({
         wentBack={wentBack}
         isYours={isYours}
         saidWaits={saidWaits}
+        past={past}
         isFormOpen={!offers}
         version={head?.sectionsOf ? versionName(head.sectionsOf) : ""}
         owned={offer.owners.some(([name]) => name !== "unassigned")}

@@ -28,7 +28,7 @@ export interface Version extends Compared {
 }
 export type Difference =
   /** Told in one sentence; `now` is what stands there since. */
-  | { says: string; now?: string }
+  | { says: string; now?: string; of?: string; was?: string }
   /** Too long for one: the lines that differ. */
   | { of: string; was: string; now: string };
 
@@ -330,7 +330,7 @@ function inWords({ at, name: of, was, now }: Changed): Difference {
   if ([was, now].some((text) => text.length > aSentence || /\n/.test(text)))
     return { of, was, now };
   return {
-    ...(now ? { now } : {}),
+    ...{ of, was, now },
     says: !was
       ? `${at.join() === "detail" ? "It says" : `${of} is`} “${now}” now.`
       : !now

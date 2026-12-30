@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What changed in the plan since one was here, or in another time: one
 // sentence for all of it, then a line for each record, under its day.
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { periodsOf, useToday, type Period } from "../home/periods";
 import { NotRead } from "../home/NotRead";
 import type { PlanChangesRead } from "../../../src/studio/server-plan-changes";
@@ -10,6 +10,7 @@ import { Button } from "../ui/Button";
 import { Segmented } from "../ui/Segmented";
 import { changesSentence } from "./change-words";
 import { ChangeLines } from "./ChangeLines";
+import { ChangeSide } from "./ChangeSide";
 import { usePlanChanges } from "./usePlanChanges";
 import "./plan-history.css";
 
@@ -22,8 +23,8 @@ export function PlanHistory({
   round,
   you,
   onTime,
-  onRecord,
-  onQuestion,
+  chosen,
+  onChoose,
   onCompare,
 }: {
   /** The time its address names; without one, since one was here. */
@@ -32,12 +33,13 @@ export function PlanHistory({
   /** Whose answers are "you". */
   you: string | null;
   onTime: (time: HistoryTime) => void;
-  onRecord: (id: string) => void;
-  onQuestion: (id: string) => void;
+  chosen: string;
+  onChoose: (id: string) => void;
   onCompare: () => void;
 }) {
   const [again, setAgain] = useState(0),
-    today = useToday();
+    today = useToday(),
+    page = useRef<HTMLDivElement>(null);
   const time = isTime(asked) ? asked : "visit";
   const since =
     time === "visit"
@@ -55,102 +57,127 @@ export function PlanHistory({
   const isWeekToo = time === "visit" && isEmpty,
     isFirstVisit = time === "visit" && first?.visit === null;
   const retry = () => setAgain((n) => n + 1);
+  const week = periodsOf(today, null).find(({ id }) => id === "week")!;
+  // Back from the plan as it was: at the line one went from.
+  const isRead = !!first;
+  useEffect(() => {
+    if (isRead && document.activeElement === document.body)
+      page.current?.querySelector<HTMLElement>("[aria-current]")?.focus();
+  }, [isRead]);
+  const close = () => {
+    const line = page.current?.querySelector<HTMLElement>("[aria-current]");
+    onChoose("");
+    // It can be drawn only once nothing lies over it.
+    requestAnimationFrame(() => line?.focus());
+  };
   return (
-    <section className="plan-history" aria-labelledby="plan-history-title">
-      <header>
-        <h2 id="plan-history-title">
-          {first?.notKept && !isFirstVisit ? (
-            <NotKept read={first} said={period?.said} />
-          ) : !first || isFirstVisit ? (
-            "What changed in the plan"
-          ) : first.counts && period ? (
-            <Sentence parts={changesSentence(first.counts, period.said)} />
-          ) : (
-            "All that changed in the plan"
+    <div ref={page} className={`history-page ${chosen ? "has-side" : ""}`}>
+      <section className="plan-history" aria-labelledby="plan-history-title">
+        <header>
+          <h2 id="plan-history-title">
+            {first?.notKept && !isFirstVisit ? (
+              <NotKept read={first} said={period?.said} />
+            ) : !first || isFirstVisit ? (
+              "What changed in the plan"
+            ) : first.counts && period ? (
+              <Sentence parts={changesSentence(first.counts, period.said)} />
+            ) : (
+              "All that changed in the plan"
+            )}
+          </h2>
+          <Segmented
+            label="In which time"
+            options={[
+              ...periods.map(({ id, name }) => [id, name] as const),
+              ["all", "All"] as const,
+            ]}
+            value={isFirstVisit ? "week" : time}
+            onChange={onTime}
+          />
+          {first?.notKept && (
+            <p className="history-quiet">
+              What changed {first.notKept.keptFrom ? "before that" : "in it"} is
+              not known: it came from another checkout, was taken out of the
+              history, or is from before changes were kept.
+            </p>
           )}
-        </h2>
-        <Segmented
-          label="In which time"
-          options={[
-            ...periods.map(({ id, name }) => [id, name] as const),
-            ["all", "All"] as const,
-          ]}
-          value={isFirstVisit ? "week" : time}
-          onChange={onTime}
-        />
-        {first?.notKept && (
-          <p className="history-quiet">
-            What changed {first.notKept.keptFrom ? "before that" : "in it"} is
-            not known: it came from another checkout, was taken out of the
-            history, or is from before changes were kept.
-          </p>
+          {changes.hasNewer && (
+            <p role="status">
+              The plan was changed since.{" "}
+              <button
+                type="button"
+                className="text-link"
+                onClick={changes.showNewer}
+              >
+                Show it
+              </button>
+            </p>
+          )}
+        </header>
+        {!first ? (
+          <NotRead error={changes.error} rows={8} onRetry={retry} />
+        ) : isWeekToo ? (
+          <LastDays
+            week={week}
+            round={round + again}
+            you={you}
+            chosen={chosen}
+            onChoose={onChoose}
+            onRetry={retry}
+          />
+        ) : (
+          <>
+            <ChangeLines
+              items={changes.items}
+              names={changes.names}
+              since={changes.from}
+              upTo={first.upTo}
+              you={you}
+              round={round + again}
+              time={time}
+              chosen={chosen}
+              onChoose={onChoose}
+            />
+            <Older changes={changes} />
+          </>
         )}
-        {changes.hasNewer && (
-          <p role="status">
-            The plan was changed since.{" "}
-            <button
-              type="button"
-              className="text-link"
-              onClick={changes.showNewer}
-            >
-              Show it
-            </button>
-          </p>
-        )}
-      </header>
-      {!first ? (
-        <NotRead error={changes.error} rows={8} onRetry={retry} />
-      ) : isWeekToo ? (
-        <LastDays
-          today={today}
+        <p>
+          <button type="button" className="text-link" onClick={onCompare}>
+            Compare two saved versions of the plan
+          </button>
+        </p>
+      </section>
+      {chosen && (first || changes.error) && (
+        <ChangeSide
+          id={chosen}
+          time={asked}
+          since={isWeekToo ? from(week) : changes.from}
           round={round + again}
           you={you}
-          onRecord={onRecord}
-          onQuestion={onQuestion}
-          onRetry={retry}
+          onClose={close}
         />
-      ) : (
-        <>
-          <ChangeLines
-            items={changes.items}
-            names={changes.names}
-            since={changes.from}
-            upTo={first.upTo}
-            you={you}
-            round={round + again}
-            onRecord={onRecord}
-            onQuestion={onQuestion}
-          />
-          <Older changes={changes} />
-        </>
       )}
-      <p>
-        <button type="button" className="text-link" onClick={onCompare}>
-          Compare two saved versions of the plan
-        </button>
-      </p>
-    </section>
+    </div>
   );
 }
 /** The time before a period is none of it. */
 const from = ({ before, bounds }: Period) => bounds[before ? 1 : 0]!;
 
 function LastDays({
-  today,
+  week,
   round,
   you,
-  onRecord,
-  onQuestion,
+  chosen,
+  onChoose,
   onRetry,
 }: {
-  today: number;
+  week: Period;
   round: number;
   you: string | null;
-  onRecord: (id: string) => void;
-  onQuestion: (id: string) => void;
+  chosen: string;
+  onChoose: (id: string) => void;
   onRetry: () => void;
 }) {
-  const week = periodsOf(today, null).find(({ id }) => id === "week")!;
   const changes = usePlanChanges(from(week), round),
     { first } = changes;
   if (!first)
@@ -173,8 +200,9 @@ function LastDays({
         upTo={first.upTo}
         you={you}
         round={round}
-        onRecord={onRecord}
-        onQuestion={onQuestion}
+        time=""
+        chosen={chosen}
+        onChoose={onChoose}
       />
       <Older changes={changes} />
     </>

@@ -58,7 +58,7 @@
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-:is(a, button).history-line:hover {
+:is(a, button).history-line:hover:not([aria-current]) {
   background: var(--surface);
 }
 .history-line :is(strong, s) {
@@ -101,6 +101,103 @@
 .history-inside {
   padding-left: 28px;
 }
+.history-line[aria-current] {
+  background: var(--selection);
+}
+.history-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.change-side {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  padding: var(--space-4) var(--space-6) var(--space-8);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.change-side > header {
+  display: flex;
+  gap: var(--space-2);
+  align-items: start;
+  justify-content: space-between;
+}
+.change-side :is(h2, h3, p, ol) {
+  margin: 0;
+}
+.change-side h2 {
+  font-size: var(--text-title);
+}
+.change-side h3 {
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.change-field {
+  display: grid;
+  gap: var(--space-2);
+}
+.change-field > p {
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--line-control);
+  color: var(--ink-2);
+}
+.change-field > .is-now {
+  border-color: var(--built);
+  color: var(--ink);
+}
+.change-field small {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.change-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: baseline;
+}
+.change-steps,
+.change-steps ol {
+  display: grid;
+  gap: var(--space-3);
+}
+.change-steps ol {
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 1101px) {
+  .change-side > .way-back {
+    display: none;
+  }
+  /* To the edges of the page, as the open record beside the list. */
+  .history-page.has-side {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
+    margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-6)) 0 0;
+    padding-top: var(--space-3);
+  }
+  .has-side > .change-side {
+    position: sticky;
+    top: 0;
+    height: calc(100vh - 88px);
+    margin-top: calc(-1 * var(--space-3));
+    border-left: 1px solid var(--line);
+    overflow: auto;
+  }
+}
+@media (max-width: 1100px) {
+  .has-side > .plan-history {
+    display: none;
+  }
+  .change-side {
+    justify-items: start;
+    margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0;
+    padding: var(--space-4) var(--space-4) var(--space-8);
+  }
+  .change-side > header > .icon-button {
+    display: none;
+  }
+}
 @media (max-width: 700px) {
   .plan-history {
     padding: var(--space-2) var(--space-1) var(--space-8);
@@ -119,4 +216,35 @@
   .history-inside {
     padding-left: var(--space-3);
   }
+}
+/* Above everything of the plan: nobody takes it for the one of today. */
+.past-band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 2px solid var(--lichen-line);
+  background: var(--lichen-bg);
+  color: var(--ink);
+}
+.past-band > p {
+  flex: 1 1 20em;
+  margin: 0;
+}
+.past-band .button {
+  white-space: nowrap;
+}
+.past-band strong {
+  font-size: var(--text-lead);
+}
+.take-back {
+  border: 1px solid var(--line);
+}
+.take-back ul {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+.take-back details {
+  margin-top: var(--space-2);
 }

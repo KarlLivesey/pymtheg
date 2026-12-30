@@ -26,6 +26,17 @@ import {
   type OthersHave,
 } from "../architecture/other-worktrees.js";
 import { hasCodeLinkTable } from "../architecture/store-records.js";
+import {
+  planChanges,
+  recordHistoryOf,
+  takenBack,
+  type PlanChangesAsk,
+} from "../architecture/plan-changes.js";
+import type {
+  PlanChanges,
+  RecordHistory,
+  TakenBack,
+} from "../shared/plan-changes.js";
 import type { RecordInVersion } from "../shared/plan-list.js";
 import type { MapTies, PlanMap } from "../shared/plan-map.js";
 import {
@@ -77,6 +88,10 @@ export interface PlanAnswers {
   /** None without records. */
   folder: PlanOfFolder | null;
   recordsAt: RecordsAt;
+  changes: PlanChanges;
+  changesOf: RecordHistory;
+  /** None where that is no save of the plan. */
+  takenBack: TakenBack | undefined;
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
@@ -92,7 +107,16 @@ export type PlanAsk =
   /** The records with code in a folder. */
   | { what: "folder"; ask: FolderAsk }
   /** The same by name, a page at a time. */
-  | { what: "recordsAt"; path: string; offset: number };
+  | { what: "recordsAt"; path: string; offset: number }
+  /** What changed in a time, what happened to one record, and what going back
+   * to a save would do. */
+  | { what: "changes"; ask: PlanChangesAsk }
+  | {
+      what: "changesOf";
+      id: string;
+      ask: Parameters<typeof recordHistoryOf>[2];
+    }
+  | { what: "takenBack"; save: string };
 
 /** A plan opened to be read. */
 export interface OpenPlan {
@@ -142,6 +166,12 @@ export function answerPlan(
     };
     const { standing, architecture } = plan;
     keepRequestSnapshot(root, standing.store);
+    // Of what was saved nothing is judged.
+    const { db } = standing.store;
+    if (asked.what === "changes") return planChanges(db, asked.ask);
+    if (asked.what === "changesOf")
+      return recordHistoryOf(db, asked.id, asked.ask);
+    if (asked.what === "takenBack") return takenBack(db, asked.save);
     // Before anything is judged: that reads the index, which may not be one yet.
     if (asked.what === "folder" && asked.ask.early)
       return storeActiveRevisionId(standing.store) ? unknownPlaces : null;

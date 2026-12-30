@@ -36,6 +36,38 @@ export interface RecordChange extends Saved {
   /** Else how often something was said to it, which settled nothing anew. */
   said?: number;
 }
+/** One save's change of a record. */
+export interface RecordStep extends RecordChange {
+  /** The plan as that save left it, and as it was before. */
+  revision: string;
+  before?: string;
+}
+/** What happened to one record. */
+export interface RecordHistory {
+  /** What the time did to it; none where it did nothing. */
+  change?: RecordChange;
+  /** The plan as it was before the first change of that time. */
+  before?: string;
+  /** Every change of it, the newest first. */
+  steps: RecordStep[];
+  names: Record<string, string>;
+  /** Where the next page of them begins. */
+  next?: number;
+}
+/** What going back to an earlier plan would do to its records. */
+export interface TakenBack {
+  counts: ChangeCounts;
+  /** How many of those that would be different were changed by somebody else
+   * than a person in Studio. */
+  others: number;
+  /** The first of those. */
+  first: { id: string; title: string }[];
+  /** More can be different: not all that changed since was kept. */
+  isPartly?: true;
+  /** Those that would be gone and cannot, as the open version plans them or
+   * code is linked to them: while there are any it is refused. */
+  inUse: { id: string; title: string }[];
+}
 /** Many records that one save changed last. */
 export interface ManyChanges extends Saved {
   is: "many";

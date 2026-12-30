@@ -128,18 +128,21 @@ try {
   await expect(page.getByLabel("Stored revision")).toHaveValue(current.id);
   await page.getByLabel("Stored revision").selectOption(original.id);
   await expect(
-    page.getByText(/This is an earlier version of the plan/),
+    page.getByText(/This is the plan as it was .*, not as it is today/),
   ).toBeVisible();
   await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(
+    page.getByRole("menuitem", { name: "Export all history", exact: true }),
+  ).toBeVisible();
+  await expect(
     page.getByRole("menuitem", { name: "Name current version", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   await page.keyboard.press("Escape");
   // Nothing is added to it, and beside the map, which is of today, it says
   // that the list is not.
   await expect(
     page.getByRole("button", { name: "New record", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Map", exact: true }).click();
   await expect(
     page.getByText(/show an earlier version of the plan/),
@@ -151,9 +154,7 @@ try {
     .getByRole("region", { name: "Next to build" })
     .getByRole("button", { name: "Plan records from a document" })
     .click();
-  await expect(
-    page.getByText(/This is an earlier version of the plan/),
-  ).toHaveCount(0);
+  await expect(page.getByText(/This is the plan as it was/)).toHaveCount(0);
   // What changed in the plan: records and an answer that came since.
   await createRequirement({ root, id: "R1", title: "Start" });
   await createRequirement({ root, id: "R2", title: "Total" });
@@ -208,10 +209,59 @@ try {
   await expect(inside).toHaveCount(40);
   await today.getByRole("button", { name: "Show more" }).dblclick();
   await expect(inside).toHaveCount(45);
-  await today.getByRole("link", { name: /Total/ }).click();
-  await expect(page).toHaveURL(/record=plan:R2/);
-  await page.goBack();
-  await expect(today.getByRole("link", { name: /Total/ })).toBeVisible();
+  // A line opens what it was and is beside it; from there one comes to the
+  // plan as it was, which says so and offers nothing, and back to the line.
+  for (const acceptance of ["It starts.", "It starts at once."])
+    await changePlanVersion({
+      ...{ root, action: "plan" },
+      items: [{ item: "R1", acceptance }],
+    });
+  const start = today.getByRole("link", { name: /Start/ });
+  await start.click();
+  await expect(page).toHaveURL(/show=history&time=today&changed=R1$/);
+  const side = page.getByRole("complementary", { name: "Start" });
+  await expect(side).toContainText("Changed twice since it was written down");
+  await expect(
+    side.getByRole("link", { name: "Open the record" }),
+  ).toBeVisible();
+  const then = side.getByRole("link", { name: "The plan as it was then" });
+  await then.last().click();
+  const band = page.locator(".past-band");
+  await expect(band).toContainText("not as it is today");
+  const record = page.locator(".architecture-detail");
+  await expect(
+    record.getByRole("heading", { level: 2, name: "Start" }),
+  ).toBeVisible();
+  await expect(record).not.toContainText("It starts.");
+  await expect(
+    record.getByRole("button", { name: /^(Change|Say) / }),
+  ).toHaveCount(0);
+  // What the open version still plans would be gone: that is said, and no more.
+  const back = band.getByRole("button", { name: /^Take the plan back/ });
+  await back.click();
+  const notYet = page.getByRole("dialog", {
+    name: "The plan cannot go back to this yet",
+  });
+  await expect(notYet.getByRole("link", { name: "Many 0" })).toBeVisible();
+  await expect(notYet.getByRole("button")).toHaveText(["Close"]);
+  await notYet.getByRole("button", { name: "Close" }).click();
+  await band.getByRole("button", { name: "Back to what changed" }).click();
+  await expect(start).toBeFocused();
+  await expect(side).toBeVisible();
+  // Taking the plan back says first what it does, and is a save of its own.
+  await then.nth(1).click();
+  await back.click();
+  const question = page.getByRole("dialog", { name: /^Take the plan back to/ });
+  await expect(question).toContainText("One record will be as it was");
+  await expect(question).toContainText("been changed by others since");
+  const take = question.getByRole("button", { name: "Take the plan back" });
+  await expect(take).toBeEnabled();
+  await take.click();
+  await expect(band).toHaveCount(0);
+  await expect(page).toHaveURL(/show=history$/);
+  await expect(
+    page.getByRole("link", { name: /Start.*in Studio/ }),
+  ).toContainText("Changed three times since");
   // Nothing since one was here: that is said, and the last days are below it.
   const at = new Date().toISOString();
   await page.route("**/api/plan-changes?since=visit", (route) =>
@@ -225,7 +275,7 @@ try {
       },
     }),
   );
-  await page.goto(page.url().replace("&time=today", ""));
+  await page.reload();
   const nothing = page.getByRole("region", {
     name: /^No record of the plan changed since today, /,
   });

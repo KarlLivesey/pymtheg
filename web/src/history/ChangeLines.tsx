@@ -14,7 +14,6 @@ import { writeAddress } from "../address";
 import { readUntilAnswered } from "../api";
 import { follow } from "../Rail";
 import { clock, dayName } from "../home/moment";
-import { RecordLink } from "../home/RecordLink";
 import { useRead } from "../home/useRead";
 import { Button } from "../ui/Button";
 import { StateMark } from "../ui/StateMark";
@@ -30,8 +29,11 @@ interface Shared {
   upTo: number;
   you: string | null;
   round: number;
-  onRecord: (id: string) => void;
-  onQuestion: (id: string) => void;
+  /** The time of the page, for the address of a line. */
+  time: string;
+  /** The record whose changes stand beside them. */
+  chosen: string;
+  onChoose: (id: string) => void;
 }
 export function ChangeLines({
   items,
@@ -96,8 +98,9 @@ function RecordLine({
   names,
   since,
   you,
-  onRecord,
-  onQuestion,
+  time,
+  chosen,
+  onChoose,
 }: Shared & { change: RecordChange; state: string | undefined }) {
   const { id, title, now } = change,
     said = changeSaid(change, names, you),
@@ -134,25 +137,24 @@ function RecordLine({
       <Says {...said} />
     </>
   );
-  return isGone ? (
-    <p className="history-line is-gone">{line}</p>
-  ) : kind === "question" ? (
+  const isChosen = chosen === id;
+  return (
     <a
-      className="history-line"
-      href={writeAddress({ view: "plan", show: "questions", question: id })}
-      onClick={(event) => follow(event, () => onQuestion(id))}
+      className={`history-line ${isGone ? "is-gone" : ""}`}
+      href={writeAddress({
+        ...{ view: "plan", show: "history", time },
+        changed: id,
+      })}
+      aria-current={isChosen || undefined}
+      onClick={(event) => follow(event, () => onChoose(id))}
     >
       {line}
     </a>
-  ) : (
-    <RecordLink id={`plan:${id}`} className="history-line" onOpen={onRecord}>
-      {line}
-    </RecordLink>
   );
 }
 
 /** What it is now stands out: one looks for that. */
-function Says({ says, now, more }: Said) {
+export function Says({ says, now, more }: Said) {
   if (!says && !more) return null;
   const at = now === undefined ? -1 : says.lastIndexOf(`“${now}”`),
     end = at + (now?.length ?? 0) + 2;

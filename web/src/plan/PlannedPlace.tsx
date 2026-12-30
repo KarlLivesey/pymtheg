@@ -26,7 +26,7 @@ export function PlannedPlace({
     name: PlaceField,
   ) => Pick<
     ComponentProps<typeof InPlace>,
-    "value" | "notNow" | "of" | "onKeep"
+    "value" | "notNow" | "isFixed" | "of" | "onKeep"
   >;
   isWritten: (name: PlaceField) => boolean;
   /** Offers what is not said yet. */

@@ -1647,6 +1647,27 @@ test("a planning record shows its requirement links to code and their state afte
         since: "9999-01-01T00:00:00.000Z",
       });
       assert.equal(later.changed, 0);
+      // One record: what the time did to it, the plan before that, and each
+      // of its changes, also from before.
+      const { recordHistoryOf, takenBack } = await import(
+        "../dist/architecture/plan-changes.js"
+      );
+      const old = recordHistoryOf(planning.db, "Old0", { since: from });
+      assert.deepEqual(
+        [old.change.change, old.steps.map(({ change }) => change)],
+        ["back", ["changed", "changed", "new"]],
+      );
+      assert.equal(old.before, old.steps[1].before);
+      assert.equal(old.steps[0].was.title, "Old0 now");
+      // Going back there undoes what others did since as well: here all of it.
+      // It says before it is refused which the open version still plans.
+      const undone = takenBack(planning.db, old.before);
+      assert.deepEqual(
+        [undone.counts.changed, undone.counts.new, undone.others],
+        [1, 6, 7],
+      );
+      assert.ok(undone.inUse.some(({ id }) => id === "Next0"));
+      assert.equal(takenBack(planning.db, "none"), undefined);
       // Many that one save changed are one line, and read when it is opened.
       const whole = planChanges(planning.db, {}),
         many = whole.items.find((one) => one.is === "many");
