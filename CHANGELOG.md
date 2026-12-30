@@ -1,5 +1,32 @@
 # Changes
 
+## 0.9.46
+
+Finishing a version in Studio now works while records are left, and asks what becomes of them. The list of documents shows how each one begins. Large TypeScript files are read much sooner.
+
+Upgrading from 0.9.45 does not change your planning database. The next time Pymtheg updates its index, it reads your TypeScript and JavaScript files again, once. Go and Rust files keep their index.
+
+### What's new
+
+- In Versions, "Finish this version" now works with unfinished records. You can carry them all into the next version, or drop them and say why. Dropped records stay in the plan. Before, the form promised to carry them on but could not finish the version (#2998).
+- Where version names follow one another, Studio suggests the next name. If somebody else finishes the version while you have the form open, Studio closes the form and tells you (#2998).
+- When a version cannot be finished because code changed since it was read, the form says so at its button, and you can read the code again there (#2998).
+- Documents shows the first sentence of each Markdown document where it finds one. In the current plan you also see which records refer to its sections, and how many of them refer to text that has changed since (#2998).
+- When a search in Documents finds words in a line of Markdown prose, a heading or a table, it shows that line without the signs of headings and tables (#2998).
+- Studio shows what stands between `---` lines at the top of a Markdown document, such as a title and tags, in small print above the text. The document's own heading now takes the place of the file name (#2998).
+
+### Fixes
+
+- Indexing a TypeScript or JavaScript file with thousands of functions is much faster. In a trial, 5,000 functions in one file took 6 to 8 seconds instead of 50. A project of about 2,400 ordinary files took about as long as before (#2997).
+- Generated Rust could fail to compile when a number was written where a record, an outcome or a function expected a type parameter, or when looking for a number in a list with `in` (#2997).
+- Generated TypeScript could fail to compile when a function took two arguments of the same type and was given two different outcomes of that type (#2997).
+- When a list begins with `let mut out = [];` and is given values later, the check asks once, at the beginning, for the type of its items. Before, it said `List<?>` at each assignment (#2997).
+- The check now accepts `xs in [[], []]` when the type of `xs` tells it what the empty lists hold (#2997).
+- After you removed a photo from the conversation Talk showed first, its address could be lost. Reloading in a narrow window could then show the list again. The conversation now stays open (#2997).
+- On the map of the plan, the up and down keys go to the record nearest in the next row. With one record chosen in a plan of more than 72 records, they could skip it (#2998).
+- On a phone, going back to the map from a record far down shows that record again (#2998).
+- The first list of a plan with 20,000 records after Studio starts came about 15 percent sooner in a trial (#2998).
+
 ## 0.9.45
 
 Go and TypeScript generated from a design could compare some values wrongly. That is mended, and some code needs to be generated again. In Studio, the map shows what is in the open version, Talk opens on what waits for you, and files in Code have colours.
