@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Studio's HTTP architecture API: results and actionable errors.
 import test from "node:test";
+import { agentsHere } from "../dist/project/agents-here.js";
 import { editorHref } from "../dist/shared/editor-address.js";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -1615,7 +1616,12 @@ test("a planning record shows its requirement links to code and their state afte
         name: "requirement_links",
         arguments: { action: "requirement", id: "Q3", title: "By an agent" },
       });
+      // Its server says that it is there, and that it was once it has left.
+      const isHere = () =>
+        agentsHere(away).map(({ name, isOn }) => [name, isOn]);
+      assert.deepEqual(isHere(), [["saves", true]]);
       await agent.close();
+      assert.deepEqual(isHere(), [["saves", false]]);
       assert.deepEqual(await said(), ["agent", { added: 1 }, "By an agent"]);
       // What a time did to each record, once: also one that was changed back,
       // and one that came and went.
@@ -4171,6 +4177,49 @@ test("a planning record shows its requirement links to code and their state afte
     await forgetKeptAnswers(`/project-${i}`);
 });
 
+/** A plan whose records are found by accents, tickets and what they say. */
+const manyNames = JSON.stringify({
+  schema: "pymtheg.plan/v1",
+  items: [
+    { ...newPlanItem("P1"), title: "Kept" },
+    ...["Café", "Größe", "Résumé"].map((title, n) => ({
+      ...newPlanItem("N" + n),
+      title,
+    })),
+    {
+      ...newPlanItem("K1"),
+      title: "Give money back",
+      tickets: ["SHOP-11", "SHOP-1", "#7"],
+    },
+    {
+      ...newPlanItem("K2"),
+      title: "Pay",
+      tickets: ["SHOP-14"],
+    },
+    {
+      ...newPlanItem("K3"),
+      title: "Told",
+      detail: "As shop-1 has it.",
+    },
+    {
+      ...newPlanItem("K4"),
+      title: "As it was",
+      tickets: "[issue](link)",
+    },
+    ...Array.from({ length: 24 }, (_, n) => ({
+      ...newPlanItem("W" + n),
+      title: "Thing " + n,
+      tickets: ["-" + n, `-${n}0`].map(
+        (name) => (n < 8 ? "APP" : "WEB") + name,
+      ),
+    })),
+    ...Array.from({ length: 14 }, (_, n) => ({
+      ...newPlanItem("T" + n),
+      title: "Note " + n,
+      detail: "In a cafe, with a grosse, to resume.",
+    })),
+  ],
+});
 test("the overview lists the newest revisions and pages older ones from the store", () =>
   withStudio(
     async ({ app, ok, root }) => {
@@ -4299,6 +4348,80 @@ test("the overview lists the newest revisions and pages older ones from the stor
       assert.deepEqual(await reads(), before);
       assert.equal(before[0].revision, shown);
       assert.ok(before[0].items.some((r) => r.id === "plan:P1"));
+      const third = await openArchitectureStore(root);
+      try {
+        await saveStoreCheckpoint(third, "names again", "test", [
+          { path: "architecture/plan.json", text: manyNames },
+        ]);
+      } finally {
+        await closeArchitectureStore(third);
+      }
+      // For a version it finds what that does not have, also where more than an
+      // answer holds are in it; without words, the first that are to do.
+      const inIt = Array.from({ length: 23 }, (_, n) => ({ item: "W" + n }));
+      for (const change of [
+        { action: "start", id: "v1" },
+        { action: "plan", items: inIt },
+      ])
+        assert.equal((await post(app, "plan-versions", change)).status, 200);
+      const outside = async (q) => {
+        const { items, ...rest } = await ok(
+          `search?in=records&notInVersion=v1&q=${q}`,
+        );
+        return [items.map(({ id }) => id.slice(5)).join(" "), rest];
+      };
+      for (const typed of ["thing", "web-"])
+        assert.deepEqual(await outside(typed), ["W23", { more: false }]);
+      assert.deepEqual(await outside(""), [
+        "P1 N0 N1 N2 K1 K2 K3 K4",
+        { more: true, total: 23, settled: 0 },
+      ]);
+      // Another plan that was brought in has records one can add as well, but
+      // for an ID that this one has: that is this one's. And a record keeps
+      // its place in the list whatever is changed of it.
+      await ok("architecture/import", {
+        label: "Another plan",
+        documents: [
+          {
+            path: "other/plan.json",
+            text: JSON.stringify({
+              schema: "pymtheg.plan/v1",
+              items: [
+                { ...newPlanItem("O1"), title: "Weighs the parcel" },
+                { ...newPlanItem("K2"), title: "Pay another way" },
+              ],
+            }),
+          },
+        ],
+      });
+      await ok("architecture/plan", {
+        revision: (await ok("architecture")).index.id,
+        label: "Rename",
+        target: { document: "architecture/plan.json", originalId: "N0" },
+        item: { ...newPlanItem("N0"), title: "Café au lait" },
+      });
+      for (const [typed, found] of [
+        ["parcel", "O1"],
+        ["pay", "K2"],
+        ["shop-14", "K2"],
+        ["cafe au", "N0"],
+      ])
+        assert.equal((await outside(typed))[0], found, typed);
+      assert.deepEqual(await outside(""), [
+        "P1 N0 N1 N2 K1 K2 K3 K4",
+        { more: true, total: 24, settled: 0 },
+      ]);
+      for (const item of ["O1", "K2"])
+        assert.equal(
+          (
+            await post(app, "plan-versions", {
+              action: "plan",
+              items: [{ item, expectedEntry: null }],
+            })
+          ).status,
+          200,
+        );
+      assert.equal((await outside("pay"))[0], "");
     },
     async (root) => {
       await initializeWorkspace(root, "Many revisions", {
@@ -4313,48 +4436,7 @@ test("the overview lists the newest revisions and pages older ones from the stor
               ? [
                   {
                     path: "architecture/plan.json",
-                    text: JSON.stringify({
-                      schema: "pymtheg.plan/v1",
-                      items: [
-                        { ...newPlanItem("P1"), title: "Kept" },
-                        ...["Café", "Größe", "Résumé"].map((title, n) => ({
-                          ...newPlanItem("N" + n),
-                          title,
-                        })),
-                        {
-                          ...newPlanItem("K1"),
-                          title: "Give money back",
-                          tickets: ["SHOP-11", "SHOP-1", "#7"],
-                        },
-                        {
-                          ...newPlanItem("K2"),
-                          title: "Pay",
-                          tickets: ["SHOP-14"],
-                        },
-                        {
-                          ...newPlanItem("K3"),
-                          title: "Told",
-                          detail: "As shop-1 has it.",
-                        },
-                        {
-                          ...newPlanItem("K4"),
-                          title: "As it was",
-                          tickets: "[issue](link)",
-                        },
-                        ...Array.from({ length: 21 }, (_, n) => ({
-                          ...newPlanItem("W" + n),
-                          title: "Thing " + n,
-                          tickets: ["-" + n, `-${n}0`].map(
-                            (name) => (n < 8 ? "APP" : "WEB") + name,
-                          ),
-                        })),
-                        ...Array.from({ length: 14 }, (_, n) => ({
-                          ...newPlanItem("T" + n),
-                          title: "Note " + n,
-                          detail: "In a cafe, with a grosse, to resume.",
-                        })),
-                      ],
-                    }),
+                    text: manyNames,
                   },
                 ]
               : []),

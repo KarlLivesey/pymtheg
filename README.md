@@ -167,8 +167,8 @@ To remove Pymtheg, run `curl -fsSL https://raw.githubusercontent.com/KarlLivesey
 `pymtheg uninstall` then `npm rm -g pymtheg`. Your trust answers and caches
 (`~/.config/pymtheg`, `~/.cache/pymtheg`) and each project's `.pymtheg/` stay.
 
-Studio's **Connect agent** button shows the exact configuration for your
-installation, with a **Copy configuration** button. Agents start with
+Studio's **Connect agent** shows that command for the agent you choose, the entry
+to add by hand, and what to say to it first. Agents start with
 [docs/agent-workflow.md](docs/agent-workflow.md) and
 [docs/code-guide.md](docs/code-guide.md); both are also served as MCP resources.
 

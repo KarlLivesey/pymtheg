@@ -6,20 +6,22 @@
 // entry serves every project.
 import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
-import { identity } from "../shared/identity.js";
-import { packageVersion } from "../shared/package-version.js";
 import { cliCommand } from "../install/on-path.js";
+import {
+  checked,
+  configSnippet,
+  configured,
+  launchFor,
+  shown,
+} from "../install/entry.js";
 import {
   ConfigError,
   dropAllow,
   dropJson,
   dropToml,
-  editablePath,
-  jsonEntry,
   putAllow,
   putJson,
   putToml,
-  tomlEntry,
   writeEdits,
   type Edit,
 } from "../install/config-files.js";
@@ -28,7 +30,6 @@ import {
   targetIds,
   targets,
   type InstallEnv,
-  type Launch,
   type Location,
   type Target,
 } from "../install/targets.js";
@@ -74,19 +75,6 @@ function parse(args: readonly string[]): Options {
   return options;
 }
 
-/** How agents start the server: `pymtheg mcp` when it is installed, else npx at this version. */
-function launchFor(target: Target, env: InstallEnv): Launch {
-  const base: Launch = env.onPath(identity.cli)
-    ? { command: identity.cli, args: ["mcp"] }
-    : {
-        command: "npx",
-        args: ["-y", `${identity.cli}@${packageVersion}`, "mcp"],
-      };
-  return target.projectArgument
-    ? { ...base, args: [...base.args, target.projectArgument] }
-    : base;
-}
-
 function selected(spec: string, env: InstallEnv): Target[] {
   if (spec === "none") return [];
   if (spec === "all") return [...targets];
@@ -101,43 +89,6 @@ function selected(spec: string, env: InstallEnv): Target[] {
       `Unknown agent ${unknown.join(", ")}. Agents: ${targetIds.join(", ")}`,
     );
   return targets.filter((t) => ids.includes(t.id));
-}
-
-const shown = (path: string, env: InstallEnv) =>
-  path.startsWith(env.home + "/") ? "~" + path.slice(env.home.length) : path;
-
-export function configSnippet(
-  target: Target,
-  location: Location,
-  env: InstallEnv,
-) {
-  const file = target.file(location, env)!;
-  const launch = launchFor(target, env);
-  if (target.format.kind === "toml")
-    return `# Add to ${file}\n\n[mcp_servers.pymtheg]\ncommand = ${JSON.stringify(launch.command)}\nargs = [${launch.args.map((a) => JSON.stringify(a)).join(", ")}]\n`;
-  const value: Record<string, unknown> = {};
-  let here = value;
-  for (const part of target.format.key)
-    here = here[part] = {} as Record<string, unknown>;
-  here.pymtheg = target.format.entry(launch);
-  return `# Add to ${file}\n\n${JSON.stringify(value, null, 2)}\n`;
-}
-
-/** A file at `location`, checked for editing (a project's stays inside it). */
-const checked = (file: string, location: Location, env: InstallEnv) =>
-  editablePath(file, location === "local" ? env.project : undefined);
-
-function configured(target: Target, location: Location, env: InstallEnv) {
-  let file = target.file(location, env);
-  if (!file) return false;
-  try {
-    file = checked(file, location, env);
-    return target.format.kind === "toml"
-      ? tomlEntry(file) !== undefined
-      : jsonEntry(file, target.format.key) !== undefined;
-  } catch {
-    return false;
-  }
 }
 
 async function installOne(

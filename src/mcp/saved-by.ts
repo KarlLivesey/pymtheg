@@ -13,13 +13,17 @@ export function knowAgent(
   connected.set(workspace, name);
 }
 
+/** What the program that is connected calls itself; empty until it greeted. */
+export const agentNameOf = (workspace: AgentWorkspace) =>
+  plain(connected.get(workspace)?.() ?? "");
+
 /** "Saved by claude-code over MCP (plan_versions)". */
 export function savedOver(
   workspace: AgentWorkspace,
   tool: string,
   did: "Saved" | "Restored" = "Saved",
 ): string {
-  const name = plain(connected.get(workspace)?.() ?? "");
+  const name = agentNameOf(workspace);
   return `${did}${name ? ` by ${name}` : ""} over MCP (${tool})`;
 }
 const longest = 60;

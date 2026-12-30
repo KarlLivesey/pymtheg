@@ -13,6 +13,7 @@ import { maxSearchLength } from "../shared/search-match.js";
 import type { SearchHit } from "./code-graph-detail.js";
 import { readCodeGraph, type CodeGraphJobs } from "./code-graph-jobs.js";
 import { StudioError } from "./errors.js";
+import { askPlan } from "./plan-reader.js";
 import { planShownStates } from "../architecture/plan-shown-state.js";
 import { abortOnClose, type StudioRoute } from "./server-http.js";
 import type { StudioService } from "./service.js";
@@ -99,9 +100,19 @@ export function searchRoutes(
     const { architecture, sources } = service;
     switch (kind) {
       case "records": {
+        const outside = url.searchParams.get("notInVersion") ?? undefined;
+        // Before a word is typed: what there is to add.
+        if (outside !== undefined && !ids.length && !query.trim())
+          return send(
+            await askPlan(
+              service,
+              { what: "outside", version: outside },
+              signal,
+            ),
+          );
         const found = await (ids.length
           ? namedRecords(architecture, ids)
-          : searchRecords(architecture, query, signal));
+          : searchRecords(architecture, query, signal, outside));
         signal.throwIfAborted();
         return send({
           ...found,

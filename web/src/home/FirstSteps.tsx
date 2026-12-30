@@ -2,6 +2,7 @@
 // Home of a project that holds nothing yet: what to do first, in order. What
 // is done is ticked, and the first thing that is not stands out.
 import type { ReactNode } from "react";
+import { hereWords, useAgentsHere } from "../agents/useAgentsHere";
 import { Button } from "../ui/Button";
 import "./first-steps.css";
 
@@ -18,6 +19,8 @@ export function FirstSteps({
   onRecord: () => void;
 }) {
   const look = (now: boolean) => (now ? "primary" : "secondary");
+  // Connected once, one knows how: that is what the step is for.
+  const agent = useAgentsHere()?.[0];
   return (
     <section className="first-steps" aria-label="First steps">
       <h2>Three steps to a first plan</h2>
@@ -37,20 +40,22 @@ export function FirstSteps({
         </Step>
         <Step
           number={2}
-          now={!onSetup}
-          title="Connect your agent"
+          done={!!agent}
+          now={!onSetup && !agent}
+          title={agent ? hereWords(agent) : "Connect your agent"}
           say="It can then read the plan, and write to it, while it works."
         >
-          <Button look={look(!onSetup)} onClick={onConnect}>
-            Connect agent
+          <Button look={look(!onSetup && !agent)} onClick={onConnect}>
+            {agent ? "Connect another" : "Connect agent"}
           </Button>
         </Step>
         <Step
           number={3}
+          now={!onSetup && !!agent}
           title="Say what you want to build"
           say="Bring documents you have, or write the first record."
         >
-          <Button look="secondary" onClick={onImport}>
+          <Button look={look(!onSetup && !!agent)} onClick={onImport}>
             Import documents
           </Button>
           <Button look="secondary" onClick={onRecord}>

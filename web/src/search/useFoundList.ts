@@ -49,6 +49,7 @@ export interface Typed {
 export function useFoundList({
   here,
   kind: alone,
+  notInVersion,
   own,
   start,
   lead,
@@ -59,6 +60,8 @@ export function useFoundList({
   /** The one kind it is a list of, where it is of no other: a field to choose
    * one in, for something that a press changes. */
   kind?: SearchedKind;
+  /** Only the records that this version does not have yet. */
+  notInVersion?: string | undefined;
   /** What the page can find by itself: its design files and commands. */
   own: readonly FoundRow[];
   /** What is listed before anything is typed. */
@@ -192,6 +195,9 @@ export function useFoundList({
         address(kind, [
           ["q", next.query.trim()],
           ...(isHere ? [["under", here] as [string, string]] : []),
+          ...(notInVersion === undefined
+            ? []
+            : [["notInVersion", notInVersion] as [string, string]]),
         ]),
         undefined,
         signal,

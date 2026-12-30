@@ -117,10 +117,6 @@ export interface ProjectView {
   trust?: import("../shared/config.js").TrustState;
   inventoryWarnings?: string[];
   outputTargets?: { id: string; label: string; builtin: boolean }[];
-  agentConnection: {
-    command: string;
-    args: string[];
-  };
   root: string;
   architectureAvailable?: boolean;
   files: StudioFile[];

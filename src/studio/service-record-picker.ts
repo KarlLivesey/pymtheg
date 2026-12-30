@@ -73,6 +73,17 @@ function picked({
   return { id, name, kind, status, owner, document };
 }
 
+/** The documents of the project's own plan: a version takes only their
+ * records. */
+export const planDocuments = (
+  store: ArchitectureStore,
+  view: ArchitectureView,
+) =>
+  nativeDocuments(
+    view,
+    () => readStoreDocument(store, view.id, sourceRegistryPath).text,
+  );
+
 // A revision's IDs never change. Remember only whether they repeat,
 // without keeping the view alive after Studio moves to another revision.
 const repeatedIds = new WeakMap<ArchitectureView, boolean>();
@@ -188,13 +199,7 @@ export async function recordPickerPage(
   const read = await revisionView(access, q.revision);
   if (!read) return { items: [], total: 0, nextOffset: null };
   const { view, store } = read;
-  const native =
-    q.scope === "plan"
-      ? nativeDocuments(
-          view,
-          () => readStoreDocument(store, view.id, sourceRegistryPath).text,
-        )
-      : undefined;
+  const native = q.scope === "plan" ? planDocuments(store, view) : undefined;
   const leftOut = new Set(q.exclude ?? []);
   // Each word is a substring condition. A longer word already requires
   // every word it contains, and repetitions need only one check per row.

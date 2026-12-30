@@ -35,6 +35,7 @@ import { architectureReadRoutes } from "./server-architecture-read.js";
 import { architectureWriteRoutes } from "./server-architecture-write.js";
 import { projectRoutes } from "./server-project.js";
 import { codeGraphRoutes } from "./server-code-graph.js";
+import { agentsRoute } from "./server-agents.js";
 import { searchRoutes } from "./server-search.js";
 import {
   closeCodeIndex,
@@ -116,6 +117,7 @@ export async function startStudio(options: {
   const index = codeIndex(root);
   const routes = [
     preferencesRoute,
+    agentsRoute,
     designRoutes,
     implementationRoutes,
     planVersionRoutes(() => graphSyncStatus(sync)),

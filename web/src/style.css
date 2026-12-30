@@ -1042,15 +1042,6 @@
   margin: var(--space-4) 0 var(--space-2);
   font-size: var(--text-body);
 }
-.connection-config {
-  font: var(--text-small) / 1.45 var(--mono);
-  padding: var(--space-3);
-  background: var(--canvas);
-  border: 1px solid var(--line);
-  border-radius: var(--corner);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .dependency-map {
   margin: var(--space-3) 0 var(--space-4);
   padding: var(--space-4);
