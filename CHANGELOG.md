@@ -1,5 +1,43 @@
 # Changes
 
+## 0.9.43
+
+`pymtheg check` no longer calls some designs established whose values can leave their range, and generated TypeScript and Rust no longer return a wrong result in one case. In Studio, link a plan record to code while you read the code, open that code in your own editor, and see on Home what changed in the plan in the last seven days.
+
+Upgrading from 0.9.42 does not change your planning database, and your code is not indexed again.
+
+### Please note
+
+- Run `pymtheg check` again on your designs, and `pymtheg verify` on your machines. Both could miss a value that leaves its range; the cases are under Fixes. Earlier versions have these mistakes too (#2986).
+- If you generated TypeScript or Rust from a design that gives a result another value inside an `if` or a loop and then passes that result on, generate it again. Where the `if` or the loop did not run, the generated code could return the other value without a warning. The design and its check were right (#2986).
+- `pymtheg check` now refuses a few designs that are right. A channel inside a record must have the same range on both sides. If you replace a known error inside an `if` or a loop, return the new error there instead of using `propagate` afterwards. If you name a value chosen from two ranges, or join two lists with different ranges, give the new value its type in the `let` (#2986).
+- The page that listed stored versions of the plan is gone. History now leads to each save of the plan. Where a save changed no record, you can also see what it changed in the documents, if the save before it is known. You can no longer compare two versions of your own choice (#2984).
+
+### What's new
+
+- Beside a declaration in Code, "Link a record" finds a plan record by its name or ID and links it there. Before you type, it offers records that are planned in this file or linked to its other code. Studio tells you if the declaration is of a different kind from the one planned. "Undo" takes the link back (#2984).
+- Home says how many records changed in the last seven days and names up to three of them. Choose a name to see its change in History (#2985).
+- "History" at the foot of a record shows its known changes and the latest 100 versions of the plan it was in. Where the plan recorded a change of its ID, the history goes on under both (#2985).
+- History says which agent made a change, by the name its program gives, such as "by claude-code". Older saves, and folders imported by an agent, do not say it (#2985).
+- In Settings, "Your editor" takes the address your editor opens files with. The addresses for BBEdit, MacVim, Nova, TextMate and VS Code can be filled in with one press. "Open in your editor" then stands beside each declaration in Code. The address is kept with your own settings, and a project cannot change it (#2987).
+- When you choose what a record is part of, you find the other record by its name or ID. On the record's page, Studio can suggest likely ones before you type. If it refuses a change, it says why (#2987).
+- A plan that came with the history of another checkout has a page of its own. It says what is different there and here, and lets you keep today's plan or take the other one. Before you take it, Studio says how many records would be gone and names them, up to 200 (#2988).
+
+### Fixes
+
+- `pymtheg check` could say "established" where a value can leave its range (#2986):
+  - when an `if` or a `match` chooses between values with different ranges inside them, or two lists with different ranges are joined (part of this was the known problem in the notes of 0.9.40)
+  - when a generic flow passes its own input on to another generic flow
+  - when an argument or a record field comes before the one that decides its type
+  - when a result that was known to be an error is given another value inside a block
+- `pymtheg verify` could miss an event that takes a state out of the range of its type but not out of the wider range written at the state (#2986).
+- An implementation must now accept the full range its interface promises, and an error that is passed on must carry a value that fits (#2986).
+- An empty list now works in a generic call, whichever argument comes first (#2986).
+- TypeScript generated from a design could throw "propagate passes on an error, and this value holds one" though the value was right, and could fail to compile when a `match` followed an assignment to a result (#2986).
+- "Take the plan back…" now compares the two versions before it says what would be different, and names up to 200 of the records that would be gone. After an import, or with more than 1,000 records changed, the count could be incomplete (#2985).
+- Importing another checkout's history no longer hides the earlier changes of your own plan (#2985).
+- In a trial with 20,000 records, the longest wait for another request during the comparison of a branch fell from over two seconds to 33 ms (#2984).
+
 ## 0.9.42
 
 In Studio, the plan's history now says what changed, record by record, and leads to the plan as it was. A file in Code opens as its text, with its links to the plan and to other code beside the lines.
