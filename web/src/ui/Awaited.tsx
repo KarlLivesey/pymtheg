@@ -56,7 +56,8 @@ export function Awaited({
             </Button>
           </p>
         ) : (
-          <Waits {...what} isAtOnce={hasFailed} />
+          // For another thing it is another wait.
+          <Waits key={what.what} {...what} isAtOnce={hasFailed} />
         )}
       </div>
     </WhileUnread>

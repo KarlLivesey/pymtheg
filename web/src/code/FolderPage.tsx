@@ -6,8 +6,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { FolderEntry } from "../../../src/shared/code-folder";
 import type { FolderView, Level } from "../code-graph-draw";
 import type { PlanOverlay } from "../code-graph-plan";
-import { GraphReadError } from "../GraphReadError";
 import type { IsYours } from "../plan/slates";
+import { Awaited, FromBefore } from "../ui/Awaited";
 import { Button } from "../ui/Button";
 import { useRowKeys } from "../ui/useRowKeys";
 import { PlannedHere } from "./PlannedHere";
@@ -39,6 +39,7 @@ export function FolderPage({
   about,
   drift,
   foot,
+  codeFailed,
   onSelect,
   onGo,
   onParts,
@@ -67,6 +68,9 @@ export function FolderPage({
   drift: (rest: (told: ReadonlySet<string>) => ReactNode) => ReactNode;
   /** How old it is, and how it is read anew. */
   foot: ReactNode;
+  /** How the code stands could not be read: what says so, and the way to try
+   * again. */
+  codeFailed: { said: ReactNode; again: () => void } | null;
   onSelect: (id: string | null) => void;
   /** To another folder or file, and the entry it is gone into from. */
   onGo: (level: Level, from?: string) => void;
@@ -123,19 +127,15 @@ export function FolderPage({
     form.open = false;
     side.current?.querySelector("h2")?.focus();
   }, [planned]);
-  const failure = (
-    <GraphReadError error={error} label="Read it again" retry={retry} />
-  );
+  const again = () => {
+    retry();
+    codeFailed?.again();
+  };
   if (!read)
     return (
       <div className="folder-page">
         <div className="folder-main">
-          {failure}
-          {!error && (
-            <p role="status" className="muted">
-              Reading the folder…
-            </p>
-          )}
+          <Awaited what="the code" rows={6} error={error} onRetry={again} />
           <div className="folder-foot">{foot}</div>
         </div>
       </div>
@@ -224,6 +224,11 @@ export function FolderPage({
   return (
     <div className="folder-page" data-beside={inSide ? "" : undefined}>
       <div ref={main} className="folder-main">
+        {error ? (
+          <FromBefore what="the code" error={error} onRetry={again} />
+        ) : (
+          codeFailed?.said
+        )}
         <FolderHead
           page={page}
           order={order}
@@ -240,7 +245,6 @@ export function FolderPage({
             )
           }
         />
-        {failure}
         <FolderRows
           page={page}
           entries={entries}

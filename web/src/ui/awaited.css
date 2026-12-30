@@ -4,11 +4,13 @@
    it is paler than any text that comes. */
 .awaited {
   --line-high: 36px;
+  /* Where the names of a list begin, behind its marks. */
+  --names: 38px;
   color: var(--ink-2);
 }
 .awaited > p {
   margin: 0;
-  padding: var(--space-3) var(--space-4) var(--space-1) 38px;
+  padding: var(--space-3) var(--space-4) var(--space-1) var(--names);
   overflow-wrap: anywhere;
 }
 .awaited > [role="alert"] {
@@ -22,7 +24,7 @@
   display: flex;
   align-items: center;
   height: var(--line-high);
-  padding-left: 38px;
+  padding-left: var(--names);
 }
 .awaited-rows > span::before {
   content: "";
@@ -37,6 +39,10 @@
 }
 .awaited-rows > span:nth-child(3n)::before {
   width: 26%;
+}
+/* What it stands in has its own room. */
+.folder-main > .awaited {
+  --names: 0px;
 }
 .architecture-workspace:has(> .awaited) {
   padding: 0;

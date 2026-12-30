@@ -234,9 +234,9 @@ export function FileExplorer({
     event.preventDefault();
     next.focus();
   }
-  const workspace = project
-    ? (project.workspace?.name ?? basename(project.root))
-    : "Your project";
+  // Its place is kept until something is known of it.
+  if (!project) return <aside className="sidebar" hidden={architectureOpen} />;
+  const workspace = project.workspace?.name ?? basename(project.root);
   // It stands in for the page then.
   const Frame = isScreen ? "main" : "aside";
   return (
@@ -254,11 +254,9 @@ export function FileExplorer({
             ellipsis (in full as its title); the button keeps its size. */}
         <div className="workspace-label">
           <strong title={workspace}>{workspace}</strong>
-          {/* Nothing is said of it before it is read; its line is kept. */}
           <span>
-            {project
-              ? `${project.files.length} design ${project.files.length === 1 ? "file" : "files"}`
-              : "\u00a0"}
+            {project.files.length} design{" "}
+            {project.files.length === 1 ? "file" : "files"}
           </span>
         </div>
         <IconButton label="New design file" onClick={onNewDesign}>

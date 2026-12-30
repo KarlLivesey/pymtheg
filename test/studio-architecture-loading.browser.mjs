@@ -140,6 +140,9 @@ try {
   const refused = page.locator(".no-designs .empty-state");
   await expect(refused).toContainText("Studio could not open the project");
   await expect(refused).toContainText("The settings are broken.");
+  await expect(
+    page.getByRole("button", { name: "Try again" }).filter({ visible: true }),
+  ).toHaveCount(1);
   await expect(page.locator(".cm-content")).toHaveCount(0);
   // It also tries again by itself, so the next answer waits for the press.
   let letGo;
@@ -208,9 +211,10 @@ try {
   );
   await expect(lines).not.toHaveCount(0);
   unread.off();
-  await said.getByRole("button", { name: "Try again" }).click();
+  await said.getByRole("button", { name: "Try again" }).press("Enter");
   await expect(lines.filter({ hasText: "Planned meanwhile" })).toHaveCount(1);
   await expect(said).toHaveCount(0);
+  await expect(page.getByRole("main")).toBeFocused();
   // Who asked for an earlier version asks for that one again, and does not get
   // the plan of today in its place.
   unread.on();

@@ -95,7 +95,6 @@ export function useRunCancellation(active: StudioRun | undefined) {
 export function WorkspaceToolbar({
   sides,
   file,
-  isRead,
   modalOpen,
   saving,
   lastSave,
@@ -123,8 +122,6 @@ export function WorkspaceToolbar({
 }: {
   sides: DesignsSides;
   file: string;
-  /** The project is: before that it is not known which design is open. */
-  isRead: boolean;
   modalOpen: boolean;
   saving: boolean;
   lastSave: { path: string; newer: boolean } | null;
@@ -199,7 +196,6 @@ export function WorkspaceToolbar({
     onScenario,
   };
   const isPhone = usePhone();
-  const name = basename(file) || (isRead ? "Open a specification" : "");
   // On a phone it takes the place of Check while this design is asked.
   const ownCancel = !!cancellation && !otherRun;
   const stop = cancellation && (
@@ -236,22 +232,21 @@ export function WorkspaceToolbar({
         <h2
           className="current-file-name"
           title={file}
-          aria-label={name ? `Design editor: ${name}` : "Design editor"}
+          aria-label={`Design editor: ${basename(file) || "Open a specification"}`}
         >
           {sides.isListBehind ? (
             <button
               type="button"
               ref={chooser}
               className="file-chooser"
-              aria-label={name ? undefined : "Design files"}
               aria-expanded={isListOpen}
               onClick={() => sides.setOver("list")}
             >
-              <span>{name}</span>
-              {name && <span aria-hidden="true">▾</span>}
+              <span>{basename(file) || "Open a specification"}</span>
+              <span aria-hidden="true">▾</span>
             </button>
           ) : (
-            name
+            basename(file) || "Open a specification"
           )}
         </h2>
         {!frozen && file && (

@@ -9,8 +9,8 @@ function deferredView<Props extends object>(
   name: string,
   className: string,
   load: () => Promise<FunctionComponent<Props>>,
-  /** How many lines of it are hinted at while it comes. */
-  rows = 0,
+  /** What is said to be read while it comes: one goes on waiting for it. */
+  what: string,
 ) {
   function Unavailable() {
     return (
@@ -33,7 +33,7 @@ function deferredView<Props extends object>(
       <Suspense
         fallback={
           <div className={className}>
-            <Awaited what={name} rows={rows} error="" onRetry={() => {}} />
+            <Awaited what={what} rows={8} error="" onRetry={() => {}} />
           </div>
         }
       >
@@ -59,11 +59,12 @@ export const ArchitectureWorkspace = deferredView(
   "the plan",
   "architecture-workspace",
   architecture,
-  8,
+  "the plan",
 );
 
 export const SourcePane = deferredView(
   "the design editor",
   "source-pane",
   sourcePane,
+  "the designs",
 );

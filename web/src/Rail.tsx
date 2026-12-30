@@ -65,6 +65,7 @@ export function Rail({
   onGo,
   foot,
 }: {
+  /** Its name; none before it is read. */
   project: string;
   /** The project's full path or name, shown on its name. */
   title: string | undefined;
@@ -96,7 +97,7 @@ export function Rail({
       <a
         href={writeAddress({ view: "home" })}
         className="rail-project"
-        aria-label={`Pymtheg, ${project}: Home`}
+        aria-label={project ? `Pymtheg, ${project}: Home` : "Pymtheg: Home"}
         title={title}
         onClick={(event) => follow(event, () => onGo("home"))}
       >
