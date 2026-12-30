@@ -3,7 +3,7 @@
 // what is found keeps it.
 import { useRef } from "react";
 import { useSavingWaits } from "../SaveButton";
-import { RecordPicker } from "../RecordPicker";
+import { RecordField, type Likely } from "../search/RecordField";
 import { IconButton } from "../ui/IconButton";
 import { pencil } from "./InPlace";
 import { toAdd } from "./to-add";
@@ -11,6 +11,8 @@ import { toAdd } from "./to-add";
 export function PartOf({
   id,
   parent,
+  parts,
+  likely,
   revision,
   notNow,
   was,
@@ -22,6 +24,10 @@ export function PartOf({
   id: string;
   /** None while it is part of nothing. */
   parent: string;
+  /** Its own parts: it is part of none of them. */
+  parts: readonly string[];
+  /** What it may well be part of. */
+  likely: Likely;
   revision: string;
   /** Why nothing can be kept here now. */
   notNow: string | undefined;
@@ -79,31 +85,25 @@ export function PartOf({
         close();
       }}
     >
-      <RecordPicker
-        autoFocus
+      <RecordField
         label="What it is part of"
-        scope="planning"
-        revision={revision}
-        exclude={[id]}
-        placeholder="Search by name or ID"
-        onPick={(record) => keep(record.id)}
+        likely={likely}
+        without={[id, ...parts]}
+        round={revision}
+        onPick={keep}
+        onLeave={close}
       />
       {waits && <small>{waits}</small>}
-      <p>
-        {parent && (
-          <button
-            type="button"
-            className="text-link"
-            aria-disabled={!!waits || undefined}
-            onClick={() => keep("")}
-          >
-            Part of nothing
-          </button>
-        )}{" "}
-        <button type="button" className="text-link" onClick={close}>
-          Leave it as it is
+      {parent && (
+        <button
+          type="button"
+          className="text-link"
+          aria-disabled={!!waits || undefined}
+          onClick={() => keep("")}
+        >
+          Part of nothing
         </button>
-      </p>
+      )}
     </div>
   );
 }

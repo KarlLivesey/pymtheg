@@ -149,7 +149,7 @@ const fromServer = (row: FoundRow, kind: SearchedKind) =>
 export const settled = (list: FoundList): FoundList =>
   list.still || list.chosen === null ? list : { ...list, still: true };
 
-export const choose = (list: FoundList, key: string): FoundList => ({
+export const choose = (list: FoundList, key: string | null): FoundList => ({
   ...list,
   chosen: key,
   isOwn: true,

@@ -125,6 +125,19 @@
   margin-top: var(--space-1);
   color: var(--ink-2);
 }
+.settings-list input.text-input {
+  width: 100%;
+}
+/* It stays in the page: what comes into it is read out. */
+.settings-list small:empty {
+  margin: 0;
+}
+.settings-known {
+  white-space: nowrap;
+}
+.settings-list .settings-trouble {
+  color: var(--danger);
+}
 .key-list > div {
   grid-template-columns: minmax(0, 1fr) auto;
   padding: var(--space-1) 0;

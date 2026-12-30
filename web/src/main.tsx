@@ -75,8 +75,10 @@ import { ShownSlots, Slot } from "./Slots";
 import { Menu, type MenuAction } from "./ui/Menu";
 import { footSigns, placeNames } from "./Rail";
 import { GuideDialog } from "./GuideDialog";
+import { EditorPlace } from "./own-editor";
 import { KeysDialog, SettingsDialog } from "./StudioDialogs";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
+import { readAddress } from "./address";
 import { browsed } from "./useAddress";
 import { SayPanel, type Saying } from "./questions/SayPanel";
 import {
@@ -149,7 +151,9 @@ function App() {
   const [codeChanges, setCodeChanges] = useState(0);
   const lastCompletedIndex = useRef<number | undefined>(undefined);
   const [keysOpen, setKeysOpen] = useState(false);
-  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState<boolean | "editor">(
+    false,
+  );
   const [historySpace, setHistorySpace] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
@@ -719,7 +723,7 @@ function App() {
     interfaceConflict: interfaceForm.interfaceConflict,
     recoveryReview,
     keysOpen,
-    preferencesOpen,
+    preferencesOpen: !!preferencesOpen,
     versionsOpen,
   };
   const modalOpen = Object.values(openDialogs).some(Boolean);
@@ -1138,20 +1142,24 @@ function App() {
           />
         )}
         {shown === "code" && (
-          <CodeGraphView
-            start={places.code}
-            ask={ask}
-            onShown={places.onShown}
-            codeChanges={codeChanges}
-            saidRound={waitingQuestions.saidRound}
-            isYours={isYours}
-            onIndexed={observeCode}
-            planningChanges={planningChange.count}
-            onOpenRecord={(item) =>
-              places.requestRecord({ id: "plan:" + item })
-            }
-            onVersions={() => places.openRecords("versions")}
-          />
+          <EditorPlace
+            value={{ root, onSettings: () => setPreferencesOpen("editor") }}
+          >
+            <CodeGraphView
+              start={places.code}
+              ask={ask}
+              onShown={places.onShown}
+              codeChanges={codeChanges}
+              saidRound={waitingQuestions.saidRound}
+              isYours={isYours}
+              onIndexed={observeCode}
+              planningChanges={planningChange.count}
+              onOpenRecord={(item) =>
+                places.requestRecord({ id: "plan:" + item })
+              }
+              onVersions={() => places.openRecords("versions")}
+            />
+          </EditorPlace>
         )}
         {shown === "map" && !noPlan && (
           <MapView
@@ -1550,6 +1558,13 @@ function App() {
       {keysOpen && <KeysDialog onClose={() => setKeysOpen(false)} />}
       {preferencesOpen && (
         <SettingsDialog
+          isForEditor={preferencesOpen === "editor"}
+          root={root}
+          // The one that is shown, or else any.
+          file={
+            readAddress(location.hash)?.file ||
+            project?.files.find(({ exists }) => exists !== false)?.path
+          }
           trust={project?.trust}
           onSetup={
             project

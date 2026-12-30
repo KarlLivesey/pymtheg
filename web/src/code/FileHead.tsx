@@ -6,6 +6,7 @@ import { useRef, type ReactNode } from "react";
 import type { FileText, NamesOfFile } from "../../../src/shared/code-file";
 import type { PlanOverlay } from "../code-graph-plan";
 import { plannedNode } from "../code-graph-plan";
+import { useOwnEditor } from "../own-editor";
 import { Menu } from "../ui/Menu";
 import { shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
@@ -41,6 +42,7 @@ export function FileHead({
   onDraw: () => void;
 }) {
   const isPhone = usePhone();
+  const editor = useOwnEditor();
   const tools = useRef<HTMLDivElement>(null);
   const [title, rest] = fileInWords(file, names),
     { fault, now } = file;
@@ -130,6 +132,10 @@ export function FileHead({
                 ]
               : []),
             { label: "Who uses it, and what it uses", onSelect: onItself },
+            {
+              label: "Open in your editor",
+              onSelect: () => editor.open(file.path, file.fault?.line ?? 1),
+            },
             // On a phone what is chosen is drawn, from its own side.
             ...(isPhone ? [] : [{ label: "Draw it", onSelect: onDraw }]),
           ]}

@@ -99,7 +99,7 @@ export function namesOfFile(
     code = files.filter((file) => !isTestPath(file.path));
   return {
     path,
-    hash: graphStore.fileSnapshot(store, path)?.hash ?? "",
+    hash: source.hash,
     early: graphStore.atSyntaxLevel(store),
     names,
     usedBy: code.slice(0, USERS).map((file) => file.path),

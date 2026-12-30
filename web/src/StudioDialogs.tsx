@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The dialogs of the rail's foot: Studio's settings and the list of keys.
+import { EditorSetting } from "./EditorSetting";
 import { ThemePicker } from "./ThemePicker";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
@@ -38,12 +39,20 @@ export function KeysDialog({ onClose }: { onClose: () => void }) {
 }
 
 export function SettingsDialog({
+  isForEditor,
+  root,
+  file,
   trust,
   onSetup,
   onHistorySpace,
   onKeys,
   onClose,
 }: {
+  /** Opened to say what one's editor is. */
+  isForEditor: boolean;
+  /** Where the project is, and a file of it. */
+  root: string | undefined;
+  file: string | undefined;
   /** What was answered about running the project's build tools. */
   trust: string | undefined;
   /** Absent while no project is open. */
@@ -63,6 +72,12 @@ export function SettingsDialog({
           <dt>Colours</dt>
           <dd>
             <ThemePicker />
+          </dd>
+        </div>
+        <div>
+          <dt>Your editor</dt>
+          <dd>
+            <EditorSetting isWanted={isForEditor} root={root} file={file} />
           </dd>
         </div>
         <div>

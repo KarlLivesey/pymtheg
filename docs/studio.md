@@ -23,6 +23,12 @@ The colour theme is in **Settings** and follows your system by default. Choose
 **Light** or **Dark** to override it. Your browser remembers this choice for
 the same Studio address and port when local storage is available.
 
+To go from a place in the code to your own editor, set **Your editor** in
+**Settings**: the address that opens a file there, with `{file}` and `{line}` in
+it. Some can be pressed, and any other works too. **Open in your editor** then
+stands beside a declaration. Studio keeps the address with your own settings; a
+project cannot set it.
+
 If Studio does not answer, what was not sent is only in this tab: keep it
 open. It tries again by itself. Choose **Try again** to try sooner. If
 Studio was started again, copy what you have not sent from this tab, then

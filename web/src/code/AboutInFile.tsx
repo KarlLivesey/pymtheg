@@ -9,6 +9,7 @@ import { basename } from "../app-helpers";
 import type { Level } from "../code-graph-draw";
 import type { FocusTarget } from "../CodeGraphPanel";
 import { GraphReadError } from "../GraphReadError";
+import { OpenInEditor } from "../own-editor";
 import { PossibleCallers } from "../PossibleCallers";
 import { SaidOfFile } from "../questions/SaidInCode";
 import { WhyOfSymbol } from "../questions/WhyOfCode";
@@ -95,13 +96,14 @@ export function AboutName({
               {holder.name}
             </button>
           </>
-        )}
+        )}{" "}
+        <OpenInEditor file={file} line={name.named?.line ?? name.line} />
       </p>
       <div className="code-about-name">
         <h2 className="folder-called">{name.name}</h2>
         <MoreActions
           target={target}
-          line={name.line}
+          line={name.named?.line ?? name.line}
           start={pathStart}
           onStart={onPathStart}
           onUsers={() => onList(target, "in")}
