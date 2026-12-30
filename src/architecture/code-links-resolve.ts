@@ -7,12 +7,12 @@ import type { GraphResponse } from "../graph/commands.js";
 import type { GraphSymbol } from "../graph/types.js";
 import {
   graphView,
-  openGraph,
   sameIdentity,
   scoped,
   syncGraph,
   type GraphView,
 } from "./code-links-graph.js";
+import { openGraph } from "./stored-graph.js";
 import type {
   CodeLinkOptions,
   ResolvedCodeLink,

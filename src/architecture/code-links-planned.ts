@@ -21,11 +21,11 @@ import { projectRoot, withStore } from "./code-links-store.js";
 import { kindFits } from "../shared/plan-code-kinds.js";
 import {
   graphView,
-  openGraph,
   scoped,
   syncGraph,
   type GraphView,
 } from "./code-links-graph.js";
+import { openGraph } from "./stored-graph.js";
 import { selectSymbols } from "../graph/command-queries-select.js";
 import { queryView } from "../graph/command-queries-view.js";
 import type { SqliteGraphStore } from "../graph/store.js";

@@ -7,7 +7,8 @@
  * record's links are a key range; the index on `code_links(key)` is created
  * with the plan-version tables. Without it the range is still correct. */
 import type { DatabaseSync as Database } from "node:sqlite";
-import { graphView, openGraph, syncGraph } from "./code-links-graph.js";
+import { graphView, syncGraph } from "./code-links-graph.js";
+import { openGraph } from "./stored-graph.js";
 import type { GraphView } from "./code-links-graph.js";
 import { resolveOne } from "./code-links-resolve.js";
 import type {

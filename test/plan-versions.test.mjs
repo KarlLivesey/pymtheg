@@ -5047,7 +5047,7 @@ test("drift compares planned connections by kind, and a record's parent with the
     await executeGraph({ command: "index", root });
     {
       const { openGraph } = await import(
-        "../dist/architecture/code-links-graph.js"
+        "../dist/architecture/stored-graph.js"
       );
       const graphRows = await import("../dist/graph/store.js");
       const { ownedMembers, ownedSymbolsOf } = await import(
