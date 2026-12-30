@@ -33,8 +33,9 @@ export interface PlanCompared {
     added: FirstOf;
     changed: FirstOf;
     removed: FirstOf;
-    /** What records are called that those are part of or connected with. */
-    names: Record<string, string>;
+    /** What records are called that those are part of or connected with, in
+     * the one it is compared with and in this one. */
+    names: { was: Record<string, string>; now: Record<string, string> };
   };
   /** Those that somebody wrote: what Pymtheg keeps for itself is none. */
   documents: {

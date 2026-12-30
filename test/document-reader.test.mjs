@@ -272,6 +272,16 @@ test("what changed in a record is told by what each field is, and what has no wo
         "It needs “Same name (b.pym)” now.",
       ],
     );
+    // Another record can be called otherwise in the other of the two: part of
+    // the same it is all the same, and what it needs is named by each side.
+    const inA = (target) =>
+      record({ parent: "plan:A", links: [{ kind: "depends-on", target }] });
+    assert.deepEqual(
+      whatChanged(inA("plan:B"), inA("plan:C"), (target, side) =>
+        [target, side].join(" "),
+      ).told.map(({ says }) => says),
+      ["It needs “plan:B was” no more.", "It needs “plan:C now” now."],
+    );
     // What has no words is not hidden by what is told.
     assert.deepEqual(
       says(

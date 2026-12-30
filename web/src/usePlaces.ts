@@ -53,6 +53,8 @@ export interface ViewRequest {
     | undefined;
   /** Where in it to go on: the form of the next version, or the reviews. */
   at?: ViewPart | undefined;
+  /** Another line of the plan one stays in. */
+  line?: string | undefined;
   count: number;
 }
 
@@ -79,6 +81,10 @@ export function usePlaces() {
   // Someone has chosen where to be: a late answer must not move them.
   const chosen = useRef(ask.address.view !== "designs");
   const last = useRef<Partial<Record<Place, Address>>>({});
+  const otherLine = useRef("");
+  const [onOtherLine] = useState(() => (version: string) => {
+    otherLine.current = version;
+  });
   // The address someone went on from: a view that had not yet shown it, as
   // it was still loading, must not come back to it.
   const [left, setLeft] = useState(-1);
@@ -112,20 +118,25 @@ export function usePlaces() {
     view: string,
     filter?: ViewRequest["filter"],
     at?: ViewPart,
+    line?: string,
   ) {
     show(
       "records",
       view === "documents"
-        ? (last.current.documents ?? { view: "documents" })
+        ? line
+          ? { view, rev: line }
+          : (last.current.documents ?? { view })
         : {
             view: "plan",
             show: showOf(view) ?? (view === "records" ? "" : view),
+            rev: line ?? "",
           },
     );
     setOpenView((old) => ({
       view,
       filter,
       at,
+      line,
       count: (old?.count ?? 0) + 1,
     }));
   }
@@ -156,14 +167,22 @@ export function usePlaces() {
   function go(to: Place) {
     // An open form stays: it is left by Cancel or by Back.
     if (place === to) return here.edit ? undefined : open({ view: to });
-    const before = last.current[to];
+    const before = last.current[to],
+      // Between the plan and its documents one stays in another line of it.
+      line = here.rev && here.rev === otherLine.current ? here.rev : undefined;
     if (to === "home") {
       setHome({ view: "home" });
       show("home", { view: "home" });
     } else if (to === "designs")
       show("designs", before ?? last.current.designs ?? { view: "designs" });
     else if (to === "code") openCode();
-    else if (to === "documents") openRecords("documents");
+    else if (to === "documents" || (to === "plan" && line))
+      openRecords(
+        to === "documents" ? to : "records",
+        undefined,
+        undefined,
+        line,
+      );
     else if (before?.show === "map") openMap();
     else openRecords(viewOf(before?.show));
   }
@@ -261,6 +280,7 @@ export function usePlaces() {
       if (!left) openMap(position, "done");
     },
     onShown,
+    onOtherLine,
   };
 }
 export type Places = ReturnType<typeof usePlaces>;

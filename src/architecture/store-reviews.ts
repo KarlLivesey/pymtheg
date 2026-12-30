@@ -16,6 +16,7 @@ import {
   type Acknowledgement,
 } from "./acknowledgements.js";
 import { ArchitectureConflict } from "./import-merge.js";
+import { isRestoredFrom } from "./branches.js";
 import { branchOf } from "./store-revisions.js";
 
 export const legacyAcknowledgement = (
@@ -82,9 +83,15 @@ export function reviewHistory(
       const record = acknowledgementSchema.parse(
         JSON.parse(String(row.record)),
       );
+      const against = db
+        .prepare("SELECT label FROM checkpoints WHERE id=?")
+        .get(record.against);
       const summary = {
         ...record,
         withdrawalCount: withdrawalEvents(record).length,
+        ...(isRestoredFrom(String(against?.label ?? ""), checkpoint)
+          ? { isTaken: true }
+          : {}),
       };
       delete summary.additionalWithdrawals;
       return summary;

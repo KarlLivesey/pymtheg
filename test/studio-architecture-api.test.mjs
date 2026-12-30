@@ -4851,7 +4851,7 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
       changed.first.map(({ id, was, now }) => [id, was.detail, now.detail]),
       [["plan:R", "Three euros.", "Four euros."]],
     );
-    assert.deepEqual(names, { "plan:Part": "Part" });
+    assert.deepEqual(names, { was: {}, now: { "plan:Part": "Part" } });
     assert.deepEqual(
       [added.count, added.first.filter(({ now }) => now).length],
       [7, 5],
@@ -4861,6 +4861,23 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
       ["Gone", undefined],
     );
     assert.equal(both.documents.count, 0);
+    // Another record can have another name there: each side has its own.
+    const named = async (title, ...items) =>
+        saveStoreCheckpoint(
+          store,
+          title,
+          "test",
+          planOf({ ...one("A"), title }, ...items),
+        ),
+      alpha = await named("Alpha", one("Child", { parent: "plan:A" })),
+      beta = await named("Beta", one("Other", { parent: "plan:A" }));
+    const sides = await planCompared(store, {
+      ...{ current: beta.id, previous: alpha.id, withRecords: true },
+    });
+    assert.deepEqual(sides.records.names, {
+      was: { "plan:A": "Alpha" },
+      now: { "plan:A": "Beta" },
+    });
   } finally {
     closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });

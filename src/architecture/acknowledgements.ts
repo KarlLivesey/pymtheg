@@ -90,9 +90,11 @@ export function mergeAcknowledgement(
 export const acknowledgementPageSchema = z
   .object({
     items: z.array(
-      acknowledgementShape
-        .omit({ additionalWithdrawals: true })
-        .extend({ withdrawalCount: z.number().int().nonnegative().optional() }),
+      acknowledgementShape.omit({ additionalWithdrawals: true }).extend({
+        withdrawalCount: z.number().int().nonnegative().optional(),
+        /** The plan was not kept but taken from there. */
+        isTaken: z.boolean().optional(),
+      }),
     ),
     total: z.number().int().nonnegative(),
     offset: z.number().int().nonnegative(),

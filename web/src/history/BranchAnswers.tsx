@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What is to become of another line of the plan: the plan of today is kept, or
 // that one is taken. Who looked at it before, and why, is said in its place.
-import { useId, useState, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import type { z } from "zod";
 import type {
   acknowledgementPageSchema,
@@ -34,7 +34,7 @@ export function BranchAnswers({
   onChanged,
   onTaken,
 }: {
-  ref: Ref<HTMLElement>;
+  ref: RefObject<HTMLElement | null>;
   branch: Branch;
   /** The version of the plan of today that what is different was read of: what
    * one has read is what one confirms. */
@@ -56,9 +56,7 @@ export function BranchAnswers({
     ),
     looks = pages.flatMap(({ items }) => items),
     // The ones that hold come first.
-    standing = branch.reviewed
-      ? looks.find(({ withdrawal }) => !withdrawal)
-      : undefined,
+    standing = branch.reviewed ? looks.find(isOpen) : undefined,
     before = looks.filter((one) => one !== standing);
   const would = useRead<TakenBack>(backPath(branch.id), comparedWith);
   const send = (path: string, tip: string, said: Words) => {
@@ -68,10 +66,24 @@ export function BranchAnswers({
       ...(said.reviewer.trim() ? { reviewer: said.reviewer.trim() } : {}),
       ...(said.reason.trim() ? { reason: said.reason.trim() } : {}),
     })
-      .then(onChanged)
+      .then(() => {
+        hasSent.current = true;
+        return onChanged();
+      })
       .then(() => setRound((n) => n + 1))
       .catch((reason: unknown) => setError(String(reason)));
   };
+  // The button that was pressed is gone: one goes on where it is said by now
+  // how it stands.
+  const hasSent = useRef(false),
+    stands = useRef<HTMLParagraphElement>(null),
+    isKnown = branch.reviewed ? !!standing : !read.value?.items.some(isOpen);
+  useEffect(() => {
+    if (!hasSent.current || !isKnown) return;
+    hasSent.current = false;
+    if (document.activeElement === document.body)
+      (stands.current ?? ref.current)?.focus({ preventScroll: true });
+  }, [isKnown, branch.reviewed, ref]);
   const take = (
     <TakeBack
       revision={branch.id}
@@ -91,6 +103,7 @@ export function BranchAnswers({
       {branch.reviewed ? (
         <Kept
           key={standing?.id}
+          ref={stands}
           look={standing}
           waits={waits}
           take={take}
@@ -132,6 +145,9 @@ export function BranchAnswers({
     </section>
   );
 }
+
+/** It holds: nobody has withdrawn it. */
+const isOpen = ({ withdrawal }: Look) => !withdrawal;
 
 interface Words {
   reviewer: string;
@@ -246,11 +262,13 @@ function Said({
 
 /** Somebody looked at it and kept the plan of today. */
 function Kept({
+  ref,
   look,
   waits,
   take,
   onWithdraw,
 }: {
+  ref: RefObject<HTMLParagraphElement | null>;
   look: Look | undefined;
   waits: string | undefined;
   take: React.ReactNode;
@@ -259,7 +277,7 @@ function Kept({
   const [isAsked, setAsked] = useState(false);
   return (
     <>
-      <p>
+      <p ref={ref} tabIndex={-1}>
         {look
           ? lookedAt(look)
           : "Somebody looked at it and kept the plan of today."}
@@ -274,7 +292,7 @@ function Kept({
         />
       ) : (
         <div className="branch-ways">
-          {look && (
+          {look && !look.isTaken && (
             <Button onClick={() => setAsked(true)}>Withdraw that…</Button>
           )}
           {take}
@@ -285,8 +303,10 @@ function Kept({
 }
 /** "Robin looked at it on 28 December, 16:20 and kept the plan of today: “We
  * stay with one stall.”" */
-const lookedAt = ({ reviewer, created, reason }: Look) =>
-  `${reviewer || "Somebody"} looked at it${created ? ` ${moment(created)}` : ""} and kept the plan of today${reason ? `: “${reason}”` : "."}`;
+const lookedAt = ({ reviewer, created, reason, isTaken }: Look) =>
+  isTaken
+    ? `${reviewer || "Somebody"} took that plan${created ? ` ${moment(created)}` : ""}.`
+    : `${reviewer || "Somebody"} looked at it${created ? ` ${moment(created)}` : ""} and kept the plan of today${reason ? `: “${reason}”` : "."}`;
 const withdrawn = ({
   reviewer,
   reason,

@@ -51,7 +51,7 @@ export function BranchReview({
         listed={reviewed}
         onOpen={onOpen}
       >
-        The plan of today was kept. One can look again, and withdraw that.
+        Its page says what was decided. One can look again.
       </Fold>
       <Fold
         said={`Of ${few(counts.unknown, "earlier version", "earlier versions")} it is not known what came before`}

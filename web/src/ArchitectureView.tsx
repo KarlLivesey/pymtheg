@@ -97,6 +97,7 @@ export function ArchitectureView({
   openRecord,
   onOpenPlanRecord,
   openView,
+  onOtherLine,
   questions,
   onAsk,
   ask,
@@ -129,6 +130,8 @@ export function ArchitectureView({
   openRecord?: RecordRequest | undefined;
   /** A view another screen asked to show, counted per ask. */
   openView?: ViewRequest | undefined;
+  /** Which other line of the plan is shown, by its version; none is "". */
+  onOtherLine: (version: string) => void;
   /** What waits for whoever is here, as all of Studio reads it. */
   questions: QuestionsWaiting;
   onAsk: () => void;
@@ -286,8 +289,11 @@ export function ArchitectureView({
       ? revisionSummary.displayedBranch
       : undefined;
   const designDocumentCount = summary?.designDocumentCount ?? 0;
+  /** How often the plan was taken from another version here. */
+  const [taken, setTaken] = useState(0);
   /** The plan is another version now: that is the last of its changes. */
   function showWhatWasTaken() {
+    setTaken((n) => n + 1);
     setChanged("");
     setHistoryTime("");
     backToChanges();
@@ -658,9 +664,18 @@ export function ArchitectureView({
   const toHead = useEffectEvent(() => {
     if (!atHead) void load().catch(failed);
   });
+  // From the plan to its documents and back one stays in another line of it.
+  const toView = useEffectEvent(() => {
+    if (!openView?.line || openView.line !== index?.id) toHead();
+  });
   useEffect(() => {
-    if (openRecord || openView) toHead();
-  }, [openRecord, openView]);
+    if (openRecord) toHead();
+  }, [openRecord]);
+  useEffect(() => {
+    if (openView) toView();
+  }, [openView]);
+  const otherLine = displayedBranch?.id ?? "";
+  useEffect(() => onOtherLine(otherLine), [onOtherLine, otherLine]);
   // A record another screen asked for: shown once the current records are
   // loaded and no edit is open: going there closes that and keeps its draft.
   const [recordAsk, setRecordAsk] = useState(0);
@@ -1491,9 +1506,8 @@ export function ArchitectureView({
               isOnBranch={!!displayedBranch}
               onOpen={(id) =>
                 void load(id)
-                  .then(() => {
-                    if (view !== "documents") setView("records");
-                  })
+                  // Its page is there, wherever it is opened.
+                  .then(() => setView("records"))
                   .catch((e: unknown) => {
                     if (!(e instanceof Error && e.name === "AbortError"))
                       setError(String(e));
@@ -1520,6 +1534,7 @@ export function ArchitectureView({
               onTime={setHistoryTime}
               chosen={changed}
               onChoose={setChanged}
+              taken={taken}
             />
           ) : (
             <Browser

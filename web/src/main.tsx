@@ -1202,6 +1202,7 @@ function App() {
                   places.requestRecord({ id: "plan:" + item })
                 }
                 openView={places.openView}
+                onOtherLine={places.onOtherLine}
                 questions={waitingQuestions}
                 onAsk={saySomething}
                 onOpenSource={(file) => {

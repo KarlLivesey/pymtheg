@@ -87,11 +87,14 @@ const version = (id: string, name: string, data: unknown) => ({
 export const differencesOf = (
   { id, title, was, now }: Pick<RecordChange, "id" | "title" | "was" | "now">,
   names: Record<string, string>,
+  /** Where what it was before is called by other names. */
+  before = names,
 ) =>
   whatChanged(
     version(id, title, was),
     version(id, title, now),
-    (target) => names[target] || target.replace(/^plan:/, ""),
+    (target, side) =>
+      (side === "was" ? before : names)[target] || target.replace(/^plan:/, ""),
   );
 export interface Said {
   says: string;
@@ -173,12 +176,13 @@ const lastBy = (saved: Pick<Saved, "by" | "agent">) => {
  * it in words. Of those after the first few only the name was sent. */
 export function besideSaid(
   one: Pick<RecordChange, "id" | "title" | "was" | "now">,
-  names: Record<string, string>,
+  names: { was: Record<string, string>; now: Record<string, string> },
 ): Said | undefined {
   if (one.was === undefined || one.now === undefined) return undefined;
   const { told, isMore } = differencesOf(
       { ...one, id: one.id.replace(/^plan:/, "") },
-      names,
+      names.now,
+      names.was,
     ),
     [first] = told,
     left = told.length + (isMore ? 1 : 0) - 1;

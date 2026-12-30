@@ -21,7 +21,6 @@ import {
   DocumentChanges,
   useDifference,
 } from "./DocumentChanges";
-import { asItWas } from "./RecordSteps";
 import "./branch-page.css";
 
 export function BranchPage({
@@ -98,7 +97,7 @@ function Different({
   branch: string;
   round: number;
 }) {
-  const names = records?.names ?? {},
+  const names = records?.names ?? { was: {}, now: {} },
     { added, changed, removed } = records ?? {};
   // Those that the plan of today has stand as they do everywhere else.
   const ids = [changed, removed].flatMap((some) =>
@@ -110,7 +109,8 @@ function Different({
         : null,
       round,
     ).value;
-  const there = (one: ComparedRecord) => asItWas(bare(one), branch),
+  const there = (one: ComparedRecord) =>
+      writeAddress({ view: "plan", record: one.id, rev: branch }),
     here = (one: ComparedRecord) =>
       writeAddress({ view: "plan", record: one.id });
   const onlyIn = (one: ComparedRecord, change: "new" | "gone") =>
@@ -121,7 +121,7 @@ function Different({
             ...{ is: "record", at: "", by: null, times: 1, change },
             ...{ ...one, id: bare(one) },
           },
-          names,
+          change === "new" ? names.now : names.was,
           null,
         );
   return (

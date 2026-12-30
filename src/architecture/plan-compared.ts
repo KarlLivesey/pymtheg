@@ -156,12 +156,17 @@ async function recordsCompared(
     );
     return object(data) ? data : undefined;
   };
-  const names: Record<string, string> = {};
+  const names = {
+    was: {} as Record<string, string>,
+    now: {} as Record<string, string>,
+  };
   const inWords = (id: string) => {
     const [before, after] = [recordIn(was, id), recordIn(now, id)];
     if (JSON.stringify([before, after]).length > longestSent) return {};
-    for (const target of mentions(before, after))
-      names[target] ??= titleIn(now, target) ?? titleIn(was, target) ?? "";
+    for (const target of mentions(before))
+      names.was[target] ??= titleIn(was, target) ?? "";
+    for (const target of mentions(after))
+      names.now[target] ??= titleIn(now, target) ?? "";
     return {
       ...(before ? { was: before } : {}),
       ...(after ? { now: after } : {}),
