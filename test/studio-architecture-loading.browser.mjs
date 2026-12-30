@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { startStudio } from "../dist/studio/server.js";
+import { switchedRoute } from "./browser-intercept.ts";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { browserEvidence } from "./browser-evidence.ts";
 import * as studio from "../dist/studio/service.js";
@@ -56,7 +57,7 @@ try {
   await architecture.click();
   await expect(architecture).toHaveAttribute("aria-current", "page");
   await expect(
-    page.getByText("Loading saved architecture…", { exact: true }),
+    page.getByText("Reading the documents…", { exact: true }),
   ).toBeVisible();
   const button = page.getByRole("button", { name: "More", exact: true });
   await button.hover();
@@ -66,7 +67,7 @@ try {
   assert.ok(before);
   release();
   await expect(
-    page.getByText("Loading saved architecture…", { exact: true }),
+    page.getByText("Reading the documents…", { exact: true }),
   ).toHaveCount(0);
   const after = await button.boundingBox();
   assert.deepEqual(
@@ -179,6 +180,37 @@ try {
     page.getByRole("heading", { name: "Studio was started again" }),
   ).toBeVisible();
   await expect(page.locator(".main-workspace button:visible")).toHaveCount(0);
+  // The plan cannot be read: that is said once, in its place, with the way to
+  // try again. What was read before stays, and says that it is from before.
+  const unread = await switchedRoute(
+    page,
+    /\/api\/architecture(\/plan-list)?(\?|$)/,
+    (route) => route.fulfill({ status: 500, json: { error: "Not now" } }),
+  );
+  unread.on();
+  await page.goto("about:blank");
+  await page.goto(`${app.url}&view=plan`);
+  const said = page.getByRole("alert").filter({ visible: true }),
+    lines = page.locator(".plan-row");
+  await expect(said).toHaveText(/^The plan could not be read: Not now/);
+  unread.off();
+  await said.getByRole("button", { name: "Try again" }).click();
+  await expect(lines).not.toHaveCount(0);
+  await expect(said).toHaveCount(0);
+  unread.on();
+  await changePlanVersion({
+    root,
+    action: "plan",
+    items: [{ item: "R9", title: "Planned meanwhile" }],
+  });
+  await expect(said).toContainText(
+    "The plan could not be read again, and this is from before.",
+  );
+  await expect(lines).not.toHaveCount(0);
+  unread.off();
+  await said.getByRole("button", { name: "Try again" }).click();
+  await expect(lines.filter({ hasText: "Planned meanwhile" })).toHaveCount(1);
+  await expect(said).toHaveCount(0);
   console.log(
     "A held architecture response cannot move the primary action or swallow a click started during loading.",
   );

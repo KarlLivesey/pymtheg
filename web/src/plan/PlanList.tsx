@@ -2,7 +2,6 @@
 // The records of the plan, one line each. Only the lines near what is in
 // view are drawn. The arrow keys go from line to line; Enter opens one.
 import {
-  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -34,7 +33,6 @@ import {
 } from "./usePlanList";
 import { useRowHeight, useRowsInView } from "./useRowsInView";
 import "./plan-list.css";
-import { StudioAway } from "../StudioAway";
 import { isPhone } from "../useCompactArchitecture";
 
 /** A line, and the record on it: when the plan changes, the record counts. */
@@ -45,6 +43,8 @@ interface Spot {
 
 export function PlanList({
   listing,
+  unread,
+  onReadAgain,
   filters,
   selected,
   search,
@@ -64,6 +64,9 @@ export function PlanList({
   children,
 }: {
   listing: PlanListing;
+  /** Why the plan could not be read again, and how to. */
+  unread: string;
+  onReadAgain: () => void;
   filters: PlanFilters;
   /** The record that is open. */
   selected: string | undefined;
@@ -96,7 +99,6 @@ export function PlanList({
 }) {
   const list = useRef<HTMLUListElement>(null);
   const { listing: shown, own, error, retry } = listing;
-  const isAway = !!useContext(StudioAway);
   const row = (index: number) => rowAt(shown, index);
   const total = shown?.head.total ?? 0,
     sections = shown?.head.sections;
@@ -353,17 +355,20 @@ export function PlanList({
   }
   return (
     <div className="plan-list" aria-busy={!own && !error}>
-      {error && (shown || !isAway) && (
+      {shown && (error || unread) && (
         <ReadStatus
           label={
-            own
-              ? "Couldn’t load more design records."
-              : "Couldn’t load design records."
+            unread || !listing.current
+              ? "The plan could not be read again, and this is from before."
+              : "More of the plan could not be read."
           }
           failure={{
-            reason: error,
-            retry,
-            retryLabel: "Try again to load records",
+            reason: error || unread,
+            retry: () => {
+              if (error) retry();
+              if (unread) onReadAgain();
+            },
+            retryLabel: "Try again to read the plan",
             retryWord: "Try again",
           }}
         />

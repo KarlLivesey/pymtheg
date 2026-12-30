@@ -849,6 +849,7 @@ function App() {
   // On a phone under the text, where there is one.
   const statusBar = (
     <StatusBar
+      isRead={!!project}
       current={current}
       active={active}
       previous={!!evidence?.warning && !isBefore}
@@ -1246,6 +1247,7 @@ function App() {
               <WorkspaceToolbar
                 sides={sides}
                 file={file}
+                isRead={!!project}
                 modalOpen={modalOpen}
                 saving={source.saving}
                 lastSave={source.lastSave}

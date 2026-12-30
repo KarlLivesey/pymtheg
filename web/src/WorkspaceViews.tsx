@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { lazy, Suspense, type FunctionComponent } from "react";
 import { WhileUnread } from "./StudioAway";
+import { Awaited } from "./ui/Awaited";
 
 // Only fetch these views on first use. A slow or failed import leaves the
 // rest of Studio mounted so the user can switch views and save other work.
@@ -8,6 +9,8 @@ function deferredView<Props extends object>(
   name: string,
   className: string,
   load: () => Promise<FunctionComponent<Props>>,
+  /** How many lines of it are hinted at while it comes. */
+  rows = 0,
 ) {
   function Unavailable() {
     return (
@@ -29,11 +32,9 @@ function deferredView<Props extends object>(
     return (
       <Suspense
         fallback={
-          <WhileUnread>
-            <p className={className} role="status">
-              Loading {name}…
-            </p>
-          </WhileUnread>
+          <div className={className}>
+            <Awaited what={name} rows={rows} error="" onRetry={() => {}} />
+          </div>
         }
       >
         <View {...props} />
@@ -55,9 +56,10 @@ export function fetchAhead() {
 }
 
 export const ArchitectureWorkspace = deferredView(
-  "Architecture",
+  "the plan",
   "architecture-workspace",
   architecture,
+  8,
 );
 
 export const SourcePane = deferredView(

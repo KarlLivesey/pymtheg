@@ -203,6 +203,7 @@ export function ArchitectureView({
     overviewPending,
     overviewLoaded,
     overviewUnread,
+    unreadSaid,
     revisions,
     revisionSummary,
     activeRevision,
@@ -950,6 +951,15 @@ export function ArchitectureView({
   /** What was not read yet says so itself. */
   const isAway = !!useContext(StudioAway);
   const isUnread = overviewPending || !!error || !!draft.restored;
+  /** The page itself says that the plan could not be read. */
+  const isUnreadHere =
+    error === unreadSaid &&
+    (view === "records" || (view === "documents" && !index));
+  function readPlanAgain() {
+    setError("");
+    // The design folder is checked again: a repaired file loads.
+    void load(undefined, true).catch(failed);
+  }
   const newLine = isNew &&
     view === "records" &&
     !editOpen &&
@@ -1203,20 +1213,13 @@ export function ArchitectureView({
           onClose={() => finishSelection(false)}
         />
       )}
-      {error && (index || !isAway) && (
+      {error && !isUnreadHere && (index || !isAway) && (
         <Notice
           level="danger"
           role="alert"
           actions={
             <>
-              <Button
-                bar
-                onClick={() => {
-                  setError("");
-                  // The design folder is checked again: a repaired file loads.
-                  void load(undefined, true).catch(failed);
-                }}
-              >
+              <Button bar onClick={readPlanAgain}>
                 Load again
               </Button>
             </>
@@ -1432,9 +1435,9 @@ export function ArchitectureView({
       {/* Without a plan there is no list yet to stand above. */}
       {!index && newLine}
       {!index &&
-        overviewPending &&
+        (overviewPending || error) &&
         (view === "records" || view === "documents") && (
-          // The filters come with the design: their place is kept.
+          // The filters come with the plan: their place is kept.
           <Slot name="filter">
             <span className="filter-place" />
           </Slot>
@@ -1477,8 +1480,10 @@ export function ArchitectureView({
       {!index ? (
         view === "questions" || !offers ? null : isUnread ? (
           <ArchitectureViewUnread
+            what={view === "documents" ? "the documents" : "the plan"}
             overviewPending={overviewPending}
             error={error}
+            onRetry={readPlanAgain}
           />
         ) : view === "versions" ? null : view === "documents" ? (
           <NoDocuments
@@ -1552,6 +1557,8 @@ export function ArchitectureView({
                   revision: index.id,
                   past: !atHead,
                   isOther: !!displayedBranch,
+                  unread: unreadSaid,
+                  onReadAgain: readPlanAgain,
                   filters,
                   onFilter: (change) =>
                     setFilters((old) => ({ ...old, ...change })),

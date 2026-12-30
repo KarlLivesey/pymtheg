@@ -254,9 +254,11 @@ export function FileExplorer({
             ellipsis (in full as its title); the button keeps its size. */}
         <div className="workspace-label">
           <strong title={workspace}>{workspace}</strong>
+          {/* Nothing is said of it before it is read; its line is kept. */}
           <span>
-            {project?.files.length ?? 0} design{" "}
-            {project?.files.length === 1 ? "file" : "files"}
+            {project
+              ? `${project.files.length} design ${project.files.length === 1 ? "file" : "files"}`
+              : "\u00a0"}
           </span>
         </div>
         <IconButton label="New design file" onClick={onNewDesign}>

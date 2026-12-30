@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: MIT */
+/* It stands where the first line will, and the lines below where theirs will
+   be: as high as those of the plan (useRowsInView.ts). Nothing moves in it, and
+   it is paler than any text that comes. */
+.awaited {
+  --line-high: 36px;
+  color: var(--ink-2);
+}
+.awaited > p {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-1) 38px;
+  overflow-wrap: anywhere;
+}
+.awaited > [role="alert"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  color: var(--ink);
+}
+.awaited-rows > span {
+  display: flex;
+  align-items: center;
+  height: var(--line-high);
+  padding-left: 38px;
+}
+.awaited-rows > span::before {
+  content: "";
+  width: 34%;
+  height: 8px;
+  border-radius: var(--corner);
+  background: var(--line);
+  opacity: 0.6;
+}
+.awaited-rows > span:nth-child(3n + 2)::before {
+  width: 46%;
+}
+.awaited-rows > span:nth-child(3n)::before {
+  width: 26%;
+}
+.architecture-workspace:has(> .awaited) {
+  padding: 0;
+}
+@media (pointer: coarse) {
+  .awaited {
+    --line-high: 44px;
+  }
+}
+@media (max-width: 700px) {
+  .awaited {
+    --line-high: 60px;
+  }
+}

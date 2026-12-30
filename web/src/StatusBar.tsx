@@ -37,12 +37,15 @@ export function InStatusBar({ children }: { children: ReactNode }) {
 }
 
 export function StatusBar({
+  isRead,
   current,
   active,
   previous,
   recovery,
   hasUnsavedWork,
 }: {
+  /** The project is: before that nothing is known of its runs. */
+  isRead: boolean;
   current: StudioRun | null;
   active: StudioRun | undefined;
   previous: boolean;
@@ -71,12 +74,18 @@ export function StatusBar({
           ? `${runNames[active.request.kind]} · ${runProgress(active)}`
           : current
             ? `${previous ? "Previous run · " : ""}${ended[current.status]} · ${runKind(current)}`
-            : "Ready"}
+            : isRead && "Ready"}
       </span>
       <div className="source-line" ref={setBar} />
       <span
         className={`draft-state ${recovery.status === "error" ? "is-lost" : ""}`}
-        title={current ? snapshotLabel(current, "detail") : "No run yet"}
+        title={
+          current
+            ? snapshotLabel(current, "detail")
+            : isRead
+              ? "No run yet"
+              : undefined
+        }
       >
         <span aria-live="polite">
           {recovery.status === "saved"

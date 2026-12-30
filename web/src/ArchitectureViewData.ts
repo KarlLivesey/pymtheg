@@ -198,6 +198,7 @@ export function useArchitectureOverview({
   const newer = useRef<Promise<Overview> | null>(null);
   /** What the last overview that could not be read said. */
   const unread = useRef("");
+  const [unreadSaid, setUnreadSaid] = useState("");
   const selection = useRef<AbortController | null>(null);
   /** What is to be opened, and what is open: known at once, not first when it
    * is drawn. A reading that ends in between would close it again. What is to
@@ -274,7 +275,10 @@ export function useArchitectureOverview({
       );
     } catch (e) {
       // One that a newer read ended says nothing of the design.
-      if (!request.signal.aborted) unread.current = String(e);
+      if (!request.signal.aborted) {
+        unread.current = String(e);
+        setUnreadSaid(unread.current);
+      }
       throw e;
     }
   }
@@ -288,6 +292,7 @@ export function useArchitectureOverview({
     const before = unread.current;
     if (before) setError((shown) => (shown === before ? "" : shown));
     unread.current = "";
+    setUnreadSaid("");
     onRead();
     setIndex(data.index);
     setSummary(data.summary ?? null);
@@ -571,6 +576,8 @@ export function useArchitectureOverview({
     overviewPending,
     /** Whether the last overview asked for could not be read. */
     overviewUnread: () => unread.current !== "",
+    /** Why, for the page. */
+    unreadSaid,
     revisions,
     revisionSummary,
     activeRevision,
