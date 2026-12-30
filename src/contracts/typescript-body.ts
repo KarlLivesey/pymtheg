@@ -282,7 +282,7 @@ function expression(f: Frame, e: ContractExpr): string {
     case "call": {
       const callee = f.scope.callee(e.symbolId);
       if (!callee) throw new TypeScriptUnsupported("Unknown callee");
-      const call = `${callee.name}(${e.args.map((a) => expression(f, a)).join(", ")})`;
+      const call = `${callee.name}${generic(f, e)}(${e.args.map((a) => expression(f, a)).join(", ")})`;
       if (!callee.async) return call;
       f.awaits = true;
       return `(await ${call})`;
@@ -365,6 +365,10 @@ function expression(f: Frame, e: ContractExpr): string {
     }
   }
 }
+/** What a generic call is made with. TypeScript reads it off how the first
+ * argument is written, which can be less: one case of an outcome, one number. */
+const generic = (f: Frame, { typeArgs }: { typeArgs?: ContractType[] }) =>
+  typeArgs ? `<${typeArgs.map(f.scope.type).join(", ")}>` : "";
 /** What is matched on. TypeScript finds out by itself which cases of a local
  * are left where it was given another value; it is asked for all of them. */
 const matched = (
@@ -401,7 +405,7 @@ function statements(
         if (callee.async) f.awaits = true;
         const target = s.receiver
           ? `${expression(f, s.receiver)}.${callee.name}`
-          : callee.name;
+          : callee.name + generic(f, s);
         const call = `${callee.async ? "await " : ""}${target}(${s.args.map((a) => expression(f, a)).join(", ")})`;
         const name = s.binding
           ? local(f, s.binding)
@@ -490,7 +494,7 @@ function statements(
           return {
             callee,
             binding: c.binding,
-            call: `${callee.name}(${c.args.map((a) => expression(f, a)).join(", ")})`,
+            call: `${callee.name}${generic(f, c)}(${c.args.map((a) => expression(f, a)).join(", ")})`,
           };
         });
         if (branches.some((b) => b.callee.async)) {
@@ -829,7 +833,7 @@ function fanOut(
   const items = fresh(f, "items"),
     source = expression(f, each.source),
     element = local(f, each.name),
-    call = `${callee.name}(${c.args.map((a) => expression(f, a)).join(", ")})`;
+    call = `${callee.name}${generic(f, c)}(${c.args.map((a) => expression(f, a)).join(", ")})`;
   if (callee.async) f.awaits = true;
   const all = callee.async
     ? `await Promise.all(${items}.map((${element}) => ${call}))`

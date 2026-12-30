@@ -275,7 +275,10 @@ function place(f: Frame, e: ContractExpr): string {
   }
   return `(${expression(f, e)})`;
 }
-/** `e` converted to `target` when the target is an integer. */
+/** `e` written as `target`. A whole number is a BigUint where a Nat is asked
+ * for and a BigInt where an Int is: this alone decides which, so what stands
+ * where a type is asked for, or beside a value of one, is written by it.
+ * Numbers that are reckoned with or compared by themselves go through `big`. */
 function value(
   f: Frame,
   e: ContractExpr,
@@ -294,6 +297,12 @@ function value(
     return big(f, code);
   return code;
 }
+/** The same where the place itself does not say of what a list is, as in a
+ * call of something generic: one of nothing says it. */
+const asked = (f: Frame, e: ContractExpr, type: ContractType): string =>
+  e.kind === "list" && type.kind === "list"
+    ? expression(f, { ...e, type })
+    : value(f, e, type);
 function variant(
   f: Frame,
   e: Extract<ContractExpr, { kind: "variant" }>,
@@ -305,7 +314,11 @@ function variant(
   }
   const v = e.unionId && f.scope.variant(e.unionId, e.name);
   if (!v) throw new RustUnsupported(`Unresolved variant ${e.name}`);
-  let payload = e.payload ? value(f, e.payload, v.payload ?? undefined) : "";
+  let payload = e.payload
+    ? e.payloadType
+      ? asked(f, e.payload, e.payloadType)
+      : value(f, e.payload, v.payload ?? undefined)
+    : "";
   if (payload && v.boxed) payload = `std::boxed::Box::new(${payload})`;
   const made = payload ? `${v.path}(${payload})` : v.path;
   return e.result ? `Err(${made})` : made;
@@ -467,7 +480,7 @@ function expression(f: Frame, e: ContractExpr): string {
       if (!callee) throw new RustUnsupported("Unknown callee");
       if (callee.async)
         throw new RustUnsupported("A suspending call inside an expression");
-      return `${callee.name}(${callArgs(f, callee, e.args)})`;
+      return `${callee.name}(${callArgs(f, callee, e)})`;
     }
     case "implementation":
       // A shared trait object of the implementing value.
@@ -480,7 +493,9 @@ function expression(f: Frame, e: ContractExpr): string {
       const fields = e.fields.map((x) => {
         const field = f.scope.field(e.symbolId, x.name);
         if (!field) throw new RustUnsupported(`Unknown field ${x.name}`);
-        const v = value(f, x.value, field.type);
+        const v = x.type
+          ? asked(f, x.value, x.type)
+          : value(f, x.value, field.type);
         return `${field.name}: ${field.boxed ? `std::boxed::Box::new(${v})` : v}`;
       });
       if (e.base) fields.push(`..${expression(f, e.base)}`);
@@ -526,7 +541,7 @@ function expression(f: Frame, e: ContractExpr): string {
       return `(${left} ${e.op} ${right})`;
     }
     case "member":
-      return `${place(f, e.list)}.contains(&${expression(f, e.item)})`;
+      return `${place(f, e.list)}.contains(&${value(f, e.item, e.element)})`;
     case "quantifier": {
       if (!f.machine) return quantifier(f, e);
       const binder = declare(f, e.binder, {});
@@ -573,7 +588,11 @@ function armPattern(
       : {}),
   };
 }
-function callArgs(f: Frame, callee: RustCallee, args: ContractExpr[]): string {
+function callArgs(
+  f: Frame,
+  callee: RustCallee,
+  { args, argTypes }: { args: ContractExpr[]; argTypes?: ContractType[] },
+): string {
   return args
     .map((a, i) => {
       const p = callee.params[i];
@@ -590,7 +609,10 @@ function callArgs(f: Frame, callee: RustCallee, args: ContractExpr[]): string {
         }
         return `${mutable ? "&mut " : "&"}${place(f, a)}`;
       }
-      return value(f, a, p.type, p.native);
+      const type = argTypes?.[i];
+      return type && !p.native
+        ? asked(f, a, type)
+        : value(f, a, p.type, p.native);
     })
     .join(", ");
 }
@@ -682,7 +704,7 @@ function statements(
           : callee.name;
         // An async call back round the function's own recursive cycle is
         // boxed: a recursive async fn's future needs indirection (E0733).
-        const invoked = `${target}(${callArgs(f, callee, s.args)})`;
+        const invoked = `${target}(${callArgs(f, callee, s)})`;
         const call = !callee.async
           ? invoked
           : f.cycle !== undefined && callee.cycle === f.cycle
@@ -825,7 +847,7 @@ function statements(
           return {
             callee,
             binding: c.binding,
-            call: `${callee.name}(${callArgs(f, callee, c.args)})`,
+            call: `${callee.name}(${callArgs(f, callee, c)})`,
           };
         });
         const handles = branches.map(() => unique(f, "branch")),
@@ -1193,7 +1215,7 @@ function fanOut(
       ? { type: each.element }
       : { type: { kind: "primitive", name: "Int" } }),
   });
-  const call = `${callee.name}(${callArgs(f, callee, c.args)})`;
+  const call = `${callee.name}(${callArgs(f, callee, c)})`;
   // Each thread's closure moves its element; the other locals the call
   // reads are shared by reference (each call clones or borrows its own),
   // so the per-element closure moves nothing out of them.

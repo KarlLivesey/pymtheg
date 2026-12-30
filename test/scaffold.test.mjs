@@ -147,7 +147,10 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       ),
       go,
     );
-    assert.ok(rust.includes("ps.contains(&p.clone())"), rust);
+    assert.ok(
+      rust.includes("ps.contains(&num_bigint::BigInt::from(p.clone())"),
+      rust,
+    );
     // Set operations build new sets.
     assert.ok(
       body("known").includes(
@@ -526,8 +529,14 @@ flow nothing(xs: List<Point>) -> List<Point> {
   if xs == e { return []; }
   return e;
 }
+flow one<T>(a: T, b: T) -> Bool { return a == b; }
+flow keep<T>(v: T) -> T { return v; }
+flow kept() -> List<Nat> { call keep([]) as none; return none; }
 flow rows() -> Bool {
   let s: Shape = Row([]);
+  let d: Shape = Dot(Point { x: "a" });
+  call one(s, d) as same;
+  if same { return false; }
   return all(x in [s], match x { Dot(p) => false, Row(ps) => true });
 }
 flow again(s: Shape) -> String {

@@ -231,12 +231,18 @@ export function invocation(
   // A T that is not known was reported above.
   const given = resolve(ctx, d.result, d),
     result = isOpen(given, d.id, isKnown) ? errorType : instance(given);
-  if (typeParams.length)
+  if (typeParams.length) {
     ctx.ir.info.set(nodeKey(span), {
       type: result,
       target: d.id,
       local: null,
     });
+    if (!open.length)
+      ctx.ir.typeArguments.set(
+        nodeKey(span),
+        typeParams.map((p) => inferred.get(p)!),
+      );
+  }
   if (pure && d.kind !== "rule") {
     const written = ctx.sourcesByFile
       .get(span.file)
