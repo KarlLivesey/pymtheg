@@ -4,7 +4,7 @@
 import { listed } from "../../../src/reporting/explain-about";
 import {
   appendCallOutcome,
-  applyBlockEdit,
+  withoutStep,
   type BlockDocument,
   type BlockSection,
   type DesignBlock,
@@ -98,12 +98,7 @@ export function StepDetail({
             disabled={!editable}
             onClick={() =>
               void structure(
-                (doc) =>
-                  applyBlockEdit(doc.text, {
-                    span: step.span,
-                    expected: doc.text.slice(step.span.start, step.span.end),
-                    insert: "",
-                  }),
+                (doc) => withoutStep(doc.text, step),
                 // To the one that takes its place.
                 last > 0
                   ? {

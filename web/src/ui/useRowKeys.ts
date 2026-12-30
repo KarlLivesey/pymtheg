@@ -43,8 +43,10 @@ export function useRowKeys(
   ];
   const named = (name: string | null | undefined) =>
     name ? rows().find((row) => row.dataset.row === name) : undefined;
-  /** Where the focus was last. */
+  /** The row the focus was on last. */
   const last = useRef<HTMLElement | null>(null);
+  /** Whether it is still there, not at something between the rows. */
+  const isOnRow = useRef(false);
   /** The row Tab comes to: that one, or the one it is folded into, or the open
    * one, or the first. */
   const stop = () => {
@@ -64,6 +66,7 @@ export function useRowKeys(
     for (const row of rows()) row.tabIndex = row === one ? 0 : -1;
     // A row that went with the focus on it hands it on.
     if (
+      isOnRow.current &&
       last.current?.isConnected === false &&
       document.activeElement === document.body
     )
@@ -96,6 +99,7 @@ export function useRowKeys(
     },
     onFocus: ({ target }: FocusEvent<HTMLElement>) => {
       const row = target.closest<HTMLElement>("[data-row]");
+      isOnRow.current = !!row;
       if (!row) return;
       last.current = row;
       for (const other of rows()) other.tabIndex = other === row ? 0 : -1;

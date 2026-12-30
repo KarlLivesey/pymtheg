@@ -136,15 +136,6 @@ export const saidField = StateField.define<SaidHere>({
       }
     return { said, flags };
   },
-  toJSON({ said, flags }) {
-    const at: [number, SaidLine][] = [];
-    flags.between(0, Infinity, (from, _, { of }) => void at.push([from, of]));
-    return { said, at };
-  },
-  fromJSON: ({ said, at }: { said: SaidOn; at: [number, SaidLine][] }) => ({
-    said,
-    flags: RangeSet.of(at.map(([from, of]) => new Said(of).range(from))),
-  }),
 });
 function onLine(state: EditorState, from: number) {
   const here: SaidLine[] = [];

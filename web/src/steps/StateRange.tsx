@@ -41,11 +41,10 @@ export function StateRange({
       }}
       onApply={async (draft) => {
         if (
-          await structure(
-            (doc) => applyRangeDraft(doc, draft),
-            { blockId: block.id, action: "range-min" },
-            false,
-          )
+          await structure((doc) => applyRangeDraft(doc, draft), {
+            blockId: block.id,
+            action: "range-min",
+          })
         )
           props.onRangeDrafts((old) =>
             old.filter(

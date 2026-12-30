@@ -75,6 +75,7 @@ import {
   type SaidLines,
   type SaidOn,
 } from "./said-marks";
+import { exactText, lineEndsOf, withLineEnds } from "./line-ends";
 import { placed } from "./useScrollMemory";
 import { useFaults, type Found } from "./useFaults";
 import * as completionPositions from "../../src/studio/completion-position";
@@ -127,13 +128,20 @@ const language = StreamLanguage.define({
   },
 });
 
-// Serialized editor state with its history, keyed by document.
-type SavedEditor = { doc: string; isCaretKept: boolean } & Record<
-  string,
-  unknown
->;
-const savedFields = { history: historyField, said: saidField };
+/** What was done in a document that one comes back to, as the editor had it:
+ * as JSON its history would lose the line ends. */
+interface SavedEditor {
+  state: EditorState;
+  isCaretKept: boolean;
+}
 const historyCache = new Map<string, SavedEditor>();
+/** For a new state: what the old one had. Only these two are held on to; with
+ * the state itself each visit to a file would keep all those before it. */
+function asItWas(state: EditorState) {
+  const past = state.field(historyField),
+    said = state.field(saidField);
+  return [historyField.init(() => past), saidField.init(() => said)];
+}
 export type EditorActions = {
   find: () => void;
   goToLine: () => void;
@@ -223,9 +231,7 @@ export function Editor(props: {
     if (!parent.current) return;
     // The editor is created once; later documents and text arrive as updates.
     const { documentId, value } = latest.current;
-    const doc = value.includes("\r\n")
-      ? Text.of(value.split(/\r\n?|\n/))
-      : value;
+    const doc = Text.of(value.split(/\r\n?|\n/));
     // The list is of another text once one has edited it; the marks know where
     // they are.
     function goToMark(editor: EditorView, fault: Fault) {
@@ -255,6 +261,7 @@ export function Editor(props: {
         anchor: Math.min(latest.current.initialCursor ?? 0, doc.length),
       },
       extensions: [
+        withLineEnds(value),
         faultMarks((fault, editor) => {
           if (latest.current.found) latest.current.onGoTo(fault.finding);
           else goToMark(editor, fault);
@@ -424,7 +431,7 @@ export function Editor(props: {
           }
           if (update.docChanged && !applying.current) {
             const doc = update.state.doc;
-            const value = doc.toString();
+            const value = exactText(update.state);
             lastEdit.current = { doc, value };
             latest.current.onChange(value, doc.lines);
           }
@@ -501,10 +508,16 @@ export function Editor(props: {
       ],
     };
     const saved = historyCache.get(documentId);
-    const state =
-      saved && saved.doc === value
-        ? EditorState.fromJSON(saved, config, savedFields)
-        : EditorState.create(config);
+    const old = saved?.state.doc.eq(doc) ? saved.state : undefined;
+    const state = EditorState.create(
+      old
+        ? {
+            doc,
+            selection: old.selection,
+            extensions: [asItWas(old), config.extensions],
+          }
+        : config,
+    );
     const editor = new EditorView({ parent: parent.current, state });
     editor.scrollDOM.tabIndex = 0;
     editor.scrollDOM.setAttribute("role", "region");
@@ -588,9 +601,9 @@ export function Editor(props: {
       latest.current.onActions?.(null);
       historyCache.delete(documentId);
       historyCache.set(documentId, {
-        ...editor.state.toJSON(savedFields),
+        state: editor.state,
         isCaretKept: isCaretKept.current || isBack,
-      } as SavedEditor);
+      });
       while (historyCache.size > 20)
         historyCache.delete(historyCache.keys().next().value!);
       editor.destroy();
@@ -605,7 +618,7 @@ export function Editor(props: {
     const edit = lastEdit.current;
     lastEdit.current = null;
     const value =
-      edit?.doc === editor.state.doc ? edit.value : editor.state.doc.toString();
+      edit?.doc === editor.state.doc ? edit.value : exactText(editor.state);
     if (value !== props.value) {
       // All of the text is replaced: no place in it is known any more.
       if (messages.get()) hideMessage(editor, messages);
@@ -614,6 +627,7 @@ export function Editor(props: {
       try {
         editor.dispatch({
           changes: { from: 0, to: editor.state.doc.length, insert: text },
+          effects: lineEndsOf(props.value),
           // The caret stays where it was, as far as there is text.
           selection: {
             anchor: Math.min(editor.state.selection.main.head, text.length),
