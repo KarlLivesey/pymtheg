@@ -43,14 +43,12 @@ export function recordStretches(db: Database, stateAt: StateAt) {
       `SELECT seq ${kept} seq > ? AND checkpoint <> ? ORDER BY seq LIMIT 1`,
     ),
     { runAt } = saveRuns(db);
+  const endOf = (seq: number, checkpoint: string) =>
+    Number(nextSave.get(seq, checkpoint)?.seq ?? Number.MAX_SAFE_INTEGER) - 1;
   /** The record that got another ID in a save, and gave up this one. */
   const takenOnBy = (id: string, { checkpoint, last }: Run) =>
     broughtIn
-      .all(
-        runAt(last)!.begin,
-        Number(nextSave.get(last, checkpoint)?.seq ?? Number.MAX_SAFE_INTEGER) -
-          1,
-      )
+      .all(runAt(last)!.begin, endOf(last, checkpoint))
       .map((row) => String(row.id))
       .find((other) => {
         const run = runIn.get(other, checkpoint) as unknown as Run;
@@ -128,9 +126,15 @@ export function recordStretches(db: Database, stateAt: StateAt) {
       }
       return found;
     },
-    /** The ID that a record has by now, which had this one at a number. */
-    idNow: (id: string, end: number) =>
-      idAfter(id, end, Number.MAX_SAFE_INTEGER),
+    /** The ID that a record has at another number, or by now, which had this
+     * one at a number. */
+    idAt: (id: string, from: number, to = Number.MAX_SAFE_INTEGER) =>
+      idAfter(id, from, to),
+    /** The numbers before and at the end of the save that a change is of. */
+    saveOf: (seq: number, checkpoint: string) => ({
+      before: runAt(seq)!.begin - 1,
+      end: endOf(seq, checkpoint),
+    }),
   };
 }
 /** The IDs it had, the last one last, where it says so. */

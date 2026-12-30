@@ -231,6 +231,7 @@ export function recordsReader(db: Database, start: number, end: number) {
               id,
               { was, now, times: 1, change },
               begins ? hadId : undefined,
+              stretches.saveOf(last, checkpoint),
             ),
           });
         }
@@ -239,17 +240,40 @@ export function recordsReader(db: Database, start: number, end: number) {
       return found;
     },
     /** The ID it has by now. */
-    idNow: (id: string) => stretches.idNow(id, end),
+    idNow: (id: string) => stretches.idAt(id, end),
     counts,
   };
 
+  /** What a record is part of and connected with, by the IDs those records have
+   * at the end of the time: the one it was written with can be of another
+   * record since. */
+  function speaking(item: Item | undefined, seq: number): Item | undefined {
+    if (!item || seq >= end) return item;
+    const of = (target: unknown) =>
+      typeof target === "string" && target.startsWith("plan:")
+        ? `plan:${stretches.idAt(target.slice(5), seq, end)}`
+        : target;
+    return {
+      ...item,
+      ...("parent" in item ? { parent: of(item.parent) } : {}),
+      ...(Array.isArray(item.links)
+        ? {
+            links: item.links.map((link: unknown) =>
+              object(link) ? { ...link, target: of(link.target) } : link,
+            ),
+          }
+        : {}),
+    };
+  }
   /** The record's line, and what else it speaks of. */
   function tell(
     id: string,
     { was, now, times, change }: Found,
     hadId?: string,
+    at = { before: start, end },
   ): Told {
-    const [before, after] = [was, now].map(parsed),
+    const before = speaking(parsed(was), at.before),
+      after = speaking(parsed(now), at.end),
       isLong = (was?.length ?? 0) + (now?.length ?? 0) > longestSent;
     const line = {
       title: titleLast(id),

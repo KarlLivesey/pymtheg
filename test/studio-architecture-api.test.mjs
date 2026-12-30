@@ -4597,6 +4597,35 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   assert.deepEqual(stepsOf("R1"), ["save14 R1 changed was R4", ...cameBackAs]);
   assert.equal(inNumbered("R1", { upToVersion: "save4" }).idNow, undefined);
   assert.equal(inNumbered("R4", { upToVersion: "save9" }).idNow, "R1");
+  // What a record was part of is the one that had that ID then: another ID for
+  // it is no change of where it belongs, whoever has the old one by now.
+  const family = plan();
+  family.save([
+    ["R1", "added", now("Alpha")],
+    ["C1", "added", { title: "Child", parent: "plan:R1" }],
+  ]);
+  family.save([
+    ["R1", "removed"],
+    ["R2", "added", now("Alpha", "R1")],
+    ["C1", "changed", { title: "Child", parent: "plan:R2" }],
+  ]);
+  family.save([["R1", "added", now("Replacement")]]);
+  const child = recordHistoryOf(family.db, "C1", { since: dayOf(2) });
+  assert.deepEqual(child.names, { "plan:R2": "Alpha" });
+  assert.deepEqual(
+    [child.change, ...child.steps].map(({ was, now }) => [
+      was?.parent,
+      now.parent,
+    ]),
+    [
+      ["plan:R2", "plan:R2"],
+      ["plan:R2", "plan:R2"],
+      [undefined, "plan:R2"],
+    ],
+  );
+  assert.deepEqual(planChanges(family.db, { since: dayOf(2) }).names, {
+    "plan:R2": "Alpha",
+  });
   // The first are records, whatever else was saved in between.
   const mixed = plan();
   mixed.save([
