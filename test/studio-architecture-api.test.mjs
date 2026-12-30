@@ -1500,10 +1500,16 @@ test("a planning record shows its requirement links to code and their state afte
           `data-editor="${editor.replaceAll("&", "&#38;")}"`,
         ),
       );
-      assert.equal(
-        editorHref(editor, "/home/sam/a b/c#.ts", 7),
-        "editor://open?file=/home/sam/a%20b/c%23.ts&line=7&lt=1",
-      );
+      for (const [file, path] of [
+        ["/home/sam/a b/c#.ts", "/home/sam/a%20b/c%23.ts"],
+        ["/home/sam/a\\b/{line}.ts", "/home/sam/a%5Cb/%7Bline%7D.ts"],
+        // The page puts the project's folder before the file's own path.
+        ["C:\\my shop/src/a.ts", "/C:/my%20shop/src/a.ts"],
+      ])
+        assert.equal(
+          editorHref(editor, file, 7),
+          `editor://open?file=${path}&line=7&lt=1`,
+        );
       await choose({ editor: "" });
       assert.ok(!(await page()).includes("data-editor"));
       // Settings kept elsewhere and linked here stay a link.

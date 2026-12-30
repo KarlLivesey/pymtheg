@@ -20,10 +20,15 @@ export function editorTrouble(address: string): string | null {
   return null;
 }
 
+/** A whole path as an address has it: one with a drive as `/C:/shop/a.ts`. */
+function pathInAddress(file: string) {
+  const [, drive = "", rest = file] = /^([a-z]:)([\\/].*)$/is.exec(file) ?? [];
+  const names = drive ? rest.split(/[\\/]/) : rest.split("/");
+  return (drive && `/${drive}`) + names.map(encodeURIComponent).join("/");
+}
+
 /** The address of a line of a file, whose path is whole. */
 export const editorHref = (address: string, file: string, line: number) =>
   address
     .replaceAll("{line}", String(line))
-    .replaceAll("{file}", () =>
-      file.split("/").map(encodeURIComponent).join("/"),
-    );
+    .replaceAll("{file}", () => pathInAddress(file));
