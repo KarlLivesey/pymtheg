@@ -8,7 +8,6 @@ import {
   useId,
   useLayoutEffect,
   useRef,
-  useState,
   type KeyboardEvent,
 } from "react";
 import { maxSearchLength } from "../../../src/shared/search-match";
@@ -44,7 +43,7 @@ export function RecordField({
   const id = useId();
   const input = useRef<HTMLInputElement>(null),
     chosenRow = useRef<HTMLDivElement>(null);
-  const { typed, list, failed, slow, type, again } = useFoundList({
+  const { typed, list, failed, slow, type, again, choose } = useFoundList({
     here: "",
     kind: "records",
     own: [],
@@ -65,20 +64,13 @@ export function RecordField({
     ([title, rows]) => [title, rows.filter(canBe)] as const,
   );
   const rows = groups.flatMap(([, some]) => some);
-  /** The line somebody went to, for these words. While there is none the best
-   * one found is chosen, and of those that are only likely none. */
-  const [wanted, setWanted] = useState<{ key: string; of: string }>();
-  const isBest = ({ key }: FoundRow) => key === list.chosen;
-  const key =
-      wanted?.of === typed.query
-        ? wanted.key
-        : words.length
-          ? (rows.find(isBest) ?? rows[0])?.key
-          : undefined,
-    at = rows.findIndex((row) => row.key === key),
-    chosen = rows[at];
-  const goTo = (row: FoundRow | undefined) =>
-    row && setWanted({ key: row.key, of: typed.query });
+  // The best that was found may be none to choose here: then the next is.
+  const isChosen = ({ key }: FoundRow) => key === list.chosen;
+  const chosen =
+      rows.find(isChosen) ??
+      (list.chosen !== null && !list.isOwn ? rows[0] : undefined),
+    at = chosen ? rows.indexOf(chosen) : -1;
+  const goTo = (row: FoundRow | undefined) => row && choose(row.key);
   const goBy = (steps: number, round = false) => {
     const last = rows.length - 1,
       to = at < 0 ? (steps > 0 ? 0 : last) : at + steps;
