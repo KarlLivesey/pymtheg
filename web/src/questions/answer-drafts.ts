@@ -30,6 +30,9 @@ export const {
   restore: restoreAnswerDraft,
 } = answerDrafts;
 
+/** What the notes' own field is kept under, apart from the answer's. */
+export const notesOf = (question: string) => `only here ${question}`;
+
 /** A question why, by what it is about, and whom it is for. */
 export const {
   useDraft: useWhyDraft,

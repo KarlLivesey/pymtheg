@@ -59,7 +59,11 @@ export function ConnectAgent({ onClose }: { onClose: () => void }) {
               {choices(found)}
             </div>
           )}
-          <div role="group" aria-label="Others" className="agents others">
+          <div
+            role="group"
+            aria-label="Others"
+            className={found.length ? "agents others" : "agents"}
+          >
             <small>
               {found.length ? "Not found here:" : "None was found here. Yours:"}
             </small>

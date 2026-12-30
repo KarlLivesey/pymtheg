@@ -35,12 +35,15 @@ type Does = "asks-back" | "resolves" | "opens";
 
 export function FeedbackDetail({
   detail,
+  isChosen,
   onChanged,
   onEarlier,
   onOpenRecord,
   onGone,
 }: {
   detail: FeedbackPage;
+  /** Somebody came for it: where they have to read on is in sight. */
+  isChosen: boolean;
   onChanged: () => void;
   onEarlier: () => void;
   onOpenRecord: (record: string) => void;
@@ -82,6 +85,7 @@ export function FeedbackDetail({
   );
   // In a long talk one comes for what was said last, if it waits for one.
   const start = useEffectEvent(() => {
+    if (!isChosen) return;
     heading.current?.scrollIntoView({ block: "nearest" });
     const last = page.current?.querySelector(".question-turns li:last-child");
     if (

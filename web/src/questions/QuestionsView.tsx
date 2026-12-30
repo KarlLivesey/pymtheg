@@ -15,25 +15,35 @@ import { Empty } from "../ui/Empty";
 import { FeedbackDetail } from "./FeedbackDetail";
 import { QuestionDetail } from "./QuestionDetail";
 import { QuestionList } from "./QuestionList";
+import { useShownFirst } from "./useShownFirst";
+import { OnSend } from "./useQuestionSave";
 import { asYou, useYourName } from "./your-name";
 import "./questions.css";
 import { Slot } from "../Slots";
 import { StudioAway, WhileUnread } from "../StudioAway";
-import { usePhone } from "../useCompactArchitecture";
+import { usePhone, useTalkInTurns } from "../useCompactArchitecture";
 
 const pageSize = 20;
 
 export function QuestionsView({
   selected,
   onSelect,
+  onBegun,
+  onLeave,
   round,
   onAgain,
   onAsk,
   onOpenRecord,
 }: {
-  /** The open question; none is the list. */
+  /** The chosen question; none is the list, with one beside it where there is
+   * room. */
   selected: string;
   onSelect: (question: string) => void;
+  /** The one beside the list is written in: it is the chosen one, and going
+   * there was no step. */
+  onBegun: (question: string) => void;
+  /** It was taken back: who is at another one by now stays there. */
+  onLeave: (question: string) => void;
   /** Another number whenever the questions are to be read: the same as for the
    * number of those that wait, so that both say the same. */
   round: number;
@@ -49,12 +59,15 @@ export function QuestionsView({
     round,
     "questions",
   );
+  const inTurns = useTalkInTurns();
+  const first = useShownFirst(list.value, !!selected || inTurns, onBegun),
+    shown = selected || first.question;
   const one = useRead<({ kind: "question" } & QuestionPage) | FeedbackPage>(
-    selected
-      ? `questions/one?question=${encodeURIComponent(selected)}&limit=${turns}${as}`
+    shown
+      ? `questions/one?question=${encodeURIComponent(shown)}&limit=${turns}${as}`
       : null,
     round,
-    selected,
+    shown,
   );
   const unread = useUnreadHere(!list.value && !!list.error);
   const isAway = !!useContext(StudioAway);
@@ -86,7 +99,7 @@ export function QuestionsView({
         {list.value ? (
           <QuestionList
             list={list.value}
-            selected={selected}
+            selected={shown}
             isSaidAbove={phone}
             onSelect={onSelect}
             onMore={() => setLimit((n) => n + pageSize)}
@@ -103,8 +116,8 @@ export function QuestionsView({
         )}
       </div>
       <div className="questions-one">
-        {selected ? (
-          <>
+        {shown && (
+          <OnSend value={selected ? null : () => onBegun(shown)}>
             <button
               type="button"
               className="button way-back questions-back"
@@ -114,32 +127,33 @@ export function QuestionsView({
             </button>
             {one.value?.kind === "feedback" ? (
               <FeedbackDetail
-                key={selected}
+                key={shown}
                 detail={one.value}
+                isChosen={!!selected}
                 onChanged={onAgain}
                 onEarlier={() => setTurns((n) => n + pageSize)}
                 onOpenRecord={onOpenRecord}
                 onGone={() => {
-                  onSelect("");
+                  first.leave(shown);
+                  onLeave(shown);
                   onAgain();
                 }}
               />
             ) : one.value ? (
               <QuestionDetail
-                key={selected}
+                key={shown}
                 detail={one.value}
                 onChanged={onAgain}
                 onEarlier={() => setTurns((n) => n + pageSize)}
                 onOpenRecord={onOpenRecord}
               />
             ) : (
-              <NotRead error={one.error} rows={4} onRetry={onAgain} />
+              // Nobody asked for the first one: that it is read is not said.
+              (selected || one.error) && (
+                <NotRead error={one.error} rows={4} onRetry={onAgain} />
+              )
             )}
-          </>
-        ) : (
-          <p className="question-meta">
-            Choose one to read it, or to say something to it.
-          </p>
+          </OnSend>
         )}
       </div>
     </div>

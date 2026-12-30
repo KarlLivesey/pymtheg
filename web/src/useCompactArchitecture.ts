@@ -17,6 +17,8 @@ export const useCompactArchitecture = widthBelow(1380);
 export const useNarrow = widthBelow(900);
 /** The code's three columns do not fit beside what is chosen. */
 export const useFoldedCode = widthBelow(1100);
+/** Talk's list and what is read of it are one after the other (questions.css). */
+export const useTalkInTurns = widthBelow(1100);
 /** One column, the places at the bottom. */
 const phoneWidth = 700;
 export const usePhone = widthBelow(phoneWidth);

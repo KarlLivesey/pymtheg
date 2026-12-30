@@ -19,6 +19,7 @@ import { api, ApiError, bytesOf } from "../api";
 import { counted } from "../app-helpers";
 import { Button } from "../ui/Button";
 import { weightOf } from "./draw-anew";
+import { OnSend } from "../questions/useQuestionSave";
 import { photoPath } from "./photo-read";
 
 export interface OfPhotos {
@@ -64,7 +65,8 @@ export function PhotoDeeds({
   /** Where it is by now, before it is read again; undefined is not known. */
   onStands: (now: PhotoNow | undefined) => void;
 }) {
-  const of = useContext(PhotoDeedsOf);
+  const of = useContext(PhotoDeedsOf),
+    onSend = useContext(OnSend);
   const [isSaving, setSaving] = useState(false),
     [trouble, setTrouble] = useState(""),
     /** What the design would have, once the server has said it. */
@@ -75,13 +77,15 @@ export function PhotoDeeds({
   const { by, onChanged } = of,
     isInDesign = photo.where === "design",
     lies = !isInDesign && photo.designOf;
-  const send = async <T,>(route: string, more: object = {}) =>
-    (await api(`questions/photo/${route}`, {
+  const send = async <T,>(route: string, more: object = {}) => {
+    onSend?.();
+    return (await api(`questions/photo/${route}`, {
       question,
       photo: photo.file,
       ...more,
       ...by,
     })) as Reply<T>;
+  };
   const wentIn = ({ photo: now }: Goes) => {
     onStands(now);
     onAsk(null);

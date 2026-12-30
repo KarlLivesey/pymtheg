@@ -23,7 +23,7 @@ import {
   versionEntry,
 } from "../architecture/plan-versions-table.js";
 import { entryDigest } from "../architecture/plan-versions.js";
-import { howFar } from "../architecture/plan-version-status.js";
+import { howFar } from "../shared/version-progress.js";
 import { planningRecordsFor } from "../architecture/plan-entities.js";
 import { inGroup } from "../architecture/plan-search-rows.js";
 import { planRowsFresh } from "../architecture/plan-rows.js";

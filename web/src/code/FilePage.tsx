@@ -386,6 +386,7 @@ export function FilePage({
         >
           <CodeText
             key={path}
+            path={path}
             name={`Text of ${basename(path)}`}
             text={file.text}
             shown={shown}

@@ -34,6 +34,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // What reads a language comes with the first file of it.
+          if (/@lezer\/(javascript|go|rust)\//.test(id)) return;
           if (id.includes("@codemirror") || id.includes("@lezer"))
             return "editor";
           if (id.includes("node_modules/react")) return "react";

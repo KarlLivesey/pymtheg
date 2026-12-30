@@ -267,14 +267,12 @@ try {
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("button", { name: "Versions", exact: true }).click();
   const panel = page.getByRole("region", { name: "Plan versions" });
-  await expect(panel.getByLabel("Version progress")).toHaveText(
-    "0 of 2 built, 2 to build",
-  );
+  await expect(panel.getByLabel("Version progress")).toHaveText("0 of 2 built");
   // What to build next, in build order: nothing waits here, so both are
   // ready, in the version's order.
   await expect(
     panel.getByRole("list", { name: "Next to build" }).getByRole("listitem"),
-  ).toHaveText([/Start\s*R1\s*can begin/, /Total\s*R2\s*can begin/]);
+  ).toHaveText([/Start\s*R1$/, /Total\s*R2$/]);
   await expect(panel).toContainText("All can begin now.");
   // Current work precedes the scope controls, even on a short screen.
   const ready = panel
@@ -411,18 +409,18 @@ try {
   await mark(/R1 Start/, "Drop", "start is fixed at one");
   await expect(recordLink("R2")).toBeFocused();
   await mark(/R2 Total/, "Drop", "not wanted");
-  await expect(progress).toHaveText("0 of 2 built, 2 dropped");
+  await expect(progress).toHaveText("No record is left in it; 2 dropped");
   await expect(recordLink("R1")).toBeFocused();
   await page.getByRole("button", { name: /^Undo/ }).click();
-  await expect(progress).toHaveText("0 of 2 built, 1 dropped, 1 to build");
+  await expect(progress).toHaveText("0 of 1 built; 1 dropped");
   await expect(page.getByText("Dropped R1", { exact: true })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  await expect(progress).toHaveText("0 of 2 built");
   await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   // The line goes along to another screen. Its button works there, the
   // keyboard does not: nothing changes that is not on the screen.
   await mark(/R2 Total/, "Carry", "needs the totals API");
-  await expect(progress).toHaveText("0 of 2 built, 1 carried, 1 to build");
+  await expect(progress).toHaveText("0 of 1 built; 1 carried");
   await page.getByRole("link", { name: "Home", exact: true }).click();
   const carried = page.getByText("Carried to next: R2", { exact: true });
   await page.keyboard.press("ControlOrMeta+z");
@@ -430,7 +428,7 @@ try {
   await page.getByRole("button", { name: /^Undo/ }).click();
   await expect(carried).toHaveCount(0);
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  await expect(progress).toHaveText("0 of 2 built");
   // A reason comes back with the state it belongs to.
   await mark(/R2 Total/, "Carry", "needs the totals API");
   const total = items.getByRole("row", { name: /R2 Total/ });
@@ -438,13 +436,13 @@ try {
   // there from the answer on.
   const plannedAgain = page.getByText("Planned again: R2", { exact: true });
   await total.getByRole("button", { name: "Plan again" }).click();
-  await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  await expect(progress).toHaveText("0 of 2 built");
   await expect(plannedAgain).toBeVisible();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(total).toContainText("carried to next (needs the totals API)");
   // Without a connection it is not lost: it can be tried again.
   await total.getByRole("button", { name: "Plan again" }).click();
-  await expect(progress).toHaveText("0 of 2 built, 2 to build");
+  await expect(progress).toHaveText("0 of 2 built");
   await expect(plannedAgain).toBeVisible();
   noConnection.on();
   await page.keyboard.press("ControlOrMeta+z");
@@ -474,7 +472,7 @@ try {
   await start1.getByRole("button", { name: "Select" }).click();
   await expect(later.getByText("Selected R1", { exact: true })).toBeVisible();
   await later.close();
-  await expect(progress).toHaveText("0 of 2 built, 1 carried, 1 to build");
+  await expect(progress).toHaveText("0 of 1 built; 1 carried");
   const remaining = panel.getByLabel("Show only records to build");
   await remaining.check();
   await expect(items.locator("tbody tr")).toHaveText([/R1 Start/]);
@@ -494,7 +492,7 @@ try {
   );
   await mark(/R1 Start/, "Drop", "start is fixed at one");
   await expect(panel.getByLabel("Version progress")).toHaveText(
-    "0 of 2 built, 1 dropped, 1 carried",
+    "No record is left in it; 1 dropped, 1 carried",
   );
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "dropped (start is fixed at one)",
@@ -601,9 +599,7 @@ try {
   await expect(
     panel.getByRole("button", { name: "Add records" }),
   ).toBeFocused();
-  await expect(panel.getByLabel("Version progress")).toHaveText(
-    "0 of 2 built, 2 to build",
-  );
+  await expect(panel.getByLabel("Version progress")).toHaveText("0 of 2 built");
   // Writes made elsewhere (the CLI or MCP) show without navigating.
   await createRequirement({ ...options, id: "R3", title: "Refund" });
   await changePlanVersion({
@@ -673,7 +669,7 @@ try {
     panel.getByRole("heading", { name: "Version 1 finished" }),
   ).toBeVisible();
   await expect(panel.getByLabel("Version progress")).toHaveText(
-    "0 of 2 built, 1 dropped, 1 carried",
+    "No record is left in it; 1 dropped, 1 carried",
   );
   await expect(items.locator("tbody tr")).toHaveText([/R1 Start/]);
   await panel.getByRole("button", { name: "Next records" }).press("Enter");
@@ -737,6 +733,20 @@ try {
   await expect(page).toHaveURL(/#view=home$/);
   await home.getByRole("link", { name: "What changed in the plan" }).click();
   await expect(page).toHaveURL(/show=history&time=week$/);
+  // On a phone the row of views is the same as everywhere in the plan, and its
+  // names stand apart.
+  const views = page
+    .getByRole("group", { name: "Views of the plan" })
+    .getByRole("button");
+  await expect(views).toHaveCount(5);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(views).toHaveCount(4);
+  const edges = await views.evaluateAll((all) =>
+    all.map((one) => one.getBoundingClientRect()).map((r) => [r.left, r.right]),
+  );
+  for (const [n, [left]] of edges.entries())
+    assert.ok(left >= (edges[n - 1]?.[1] ?? 0), JSON.stringify(edges));
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goBack();
   // The sentence of the history stands on Home too, and its names lead to
   // their change.
