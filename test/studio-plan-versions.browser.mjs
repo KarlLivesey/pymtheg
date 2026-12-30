@@ -126,6 +126,13 @@ try {
     slates.getByRole("link", { name: "Total, planned" }),
   ).toBeFocused();
   await expect(next.getByRole("link")).toHaveText([/Start\s*R1/, /Total\s*R2/]);
+  // The part scrolls, and not the window into nothing below it.
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight - window.innerHeight,
+    ),
+    0,
+  );
   await expect(wrong).toContainText(`Not read: ${refused}`);
   await expect(wrong.getByRole("status")).toHaveCount(0);
   await page.unroute(wrongList);
