@@ -289,7 +289,9 @@ export function SourcePane({
     <section className="source-pane">
       {isPhone && side !== "results" && editorMode === "text" && editMenu}
       <dialog
-        key={documentId}
+        // The steps below have this file as their key. Two beside each other
+        // with one key, and React leaves a copy behind each time.
+        key={`picker ${documentId}`}
         {...picker}
         className="block-picker"
         aria-labelledby="block-picker-title"
