@@ -3,6 +3,7 @@
 // is found again, and to begin a call path at it.
 import { useEffect, useRef, useState } from "react";
 import type { FocusTarget } from "../CodeGraphPanel";
+import { useOwnEditor } from "../own-editor";
 import { Menu, type MenuAction } from "../ui/Menu";
 
 export function MoreActions({
@@ -40,6 +41,7 @@ export function MoreActions({
           () => setCopied({ what, refused: value }),
         ),
   });
+  const { open } = useOwnEditor();
   const isStart = start?.id === target.id;
   return (
     <>
@@ -52,6 +54,14 @@ export function MoreActions({
           ...(line === null
             ? []
             : [copy("location", `${target.file}:${line}`)]),
+          ...(line === null
+            ? []
+            : [
+                {
+                  label: "Open in your editor",
+                  onSelect: () => open(target.file, line),
+                },
+              ]),
           ...(onUsers ? [{ label: "Who uses it", onSelect: onUsers }] : []),
           ...(onDraw ? [{ label: "Draw it", onSelect: onDraw }] : []),
           {

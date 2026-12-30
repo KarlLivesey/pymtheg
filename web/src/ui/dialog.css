@@ -125,6 +125,19 @@
   margin-top: var(--space-1);
   color: var(--ink-2);
 }
+.settings-list input.text-input {
+  width: 100%;
+}
+.editor-addresses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* The words stand under the field's edge, not their buttons. */
+  margin: var(--space-1) calc(-1 * var(--space-3)) 0;
+}
+.editor-addresses small {
+  margin: 0 var(--space-3);
+}
 .key-list > div {
   grid-template-columns: minmax(0, 1fr) auto;
   padding: var(--space-1) 0;

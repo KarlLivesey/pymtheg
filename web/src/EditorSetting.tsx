@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+// Which address opens a file in one's own editor.
+import { useId, useState } from "react";
+import {
+  editorTrouble,
+  longestEditorAddress,
+} from "../../src/shared/editor-address";
+import { basename } from "./app-helpers";
+import { editorLink, keepEditorAddress, useEditorAddress } from "./own-editor";
+import { isComposing } from "./search-keys";
+import { Button } from "./ui/Button";
+
+/** Addresses that need not be looked up, each as that editor's own help has
+ * it. Words for the field and no more: nothing is different for one of them. */
+const known = [
+  ["BBEdit", "x-bbedit://open?url=file://{file}&line={line}"],
+  ["MacVim", "mvim://open?url=file://{file}&line={line}"],
+  ["Nova", "nova://open?path={file}&line={line}"],
+  ["TextMate", "txmt://open?url=file://{file}&line={line}"],
+  ["VS Code", "vscode://file{file}:{line}"],
+] as const;
+
+export function EditorSetting({
+  isWanted,
+  root,
+  file,
+}: {
+  /** The dialog was opened for it. */
+  isWanted: boolean;
+  root: string | undefined;
+  /** A file of the project, to try the address with. */
+  file: string | undefined;
+}) {
+  const kept = useEditorAddress(),
+    id = useId();
+  const [text, setText] = useState(kept),
+    [said, setSaid] = useState<{ words: string; isTrouble: boolean }>();
+  const address = text.trim();
+  const keep = async (address: string) => {
+    if (address === kept) return setSaid(undefined);
+    const trouble = address && editorTrouble(address);
+    if (trouble) return setSaid({ words: trouble, isTrouble: true });
+    try {
+      await keepEditorAddress(address);
+      setSaid({
+        words: address ? "Kept, for every project." : "None is set any more.",
+        isTrouble: false,
+      });
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      setSaid({ words: `Not kept: ${why}`, isTrouble: true });
+    }
+  };
+  return (
+    <>
+      <input
+        className="text-input"
+        data-wanted={isWanted || undefined}
+        aria-label="Address of your editor"
+        aria-describedby={id}
+        aria-invalid={said?.isTrouble || undefined}
+        autoCapitalize="off"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={longestEditorAddress}
+        placeholder="editor://open?file={file}&line={line}"
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          setSaid(undefined);
+        }}
+        onBlur={() => void keep(address)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || isComposing(event)) return;
+          event.preventDefault();
+          void keep(address);
+        }}
+      />
+      <small id={id}>
+        The address that opens a file there, with <code>{"{file}"}</code> for
+        its path and <code>{"{line}"}</code> for the line.
+      </small>
+      <div className="editor-addresses">
+        {known.map(([name, its]) => (
+          <Button
+            key={name}
+            look="quiet"
+            bar
+            aria-pressed={address === its}
+            onClick={() => {
+              setText(its);
+              void keep(its);
+            }}
+          >
+            {name}
+          </Button>
+        ))}
+        <small>Any other goes too, if your editor has an address.</small>
+      </div>
+      <small role="status" className={said?.isTrouble ? "attention" : ""}>
+        {said?.words}
+      </small>
+      {root && file && address && !editorTrouble(address) && (
+        <a className="text-link" {...editorLink(address, root, file)}>
+          Try it with {basename(file)}
+        </a>
+      )}
+    </>
+  );
+}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-/** How someone likes Studio to look, whatever the project: kept in the user's
+/** How someone likes Studio to look, and which address opens their own editor,
+ * whatever the project: kept in the user's
  * own configuration, not in the browser, which keeps what it stores by the
  * port and Studio takes another at each start. The page comes with them
  * (`pageFor`), so its first picture is already the chosen one. */
@@ -10,21 +11,29 @@ import { z } from "zod";
 import { userConfigDirectory } from "../project/local-trust.js";
 import { readWorkspace } from "../project/workspace.js";
 import { atomicWrite } from "../reporting/publish.js";
+import { editorTrouble } from "../shared/editor-address.js";
 import { hash, json } from "../shared/identity.js";
 import { body } from "./server-http.js";
 import type { StudioRoute } from "./server-http.js";
 import { StudioError } from "./errors.js";
 
 const theme = z.enum(["system", "light", "dark"]),
-  rail = z.enum(["open", "folded"]);
+  rail = z.enum(["open", "folded"]),
+  /** Empty for none. */
+  editor = z.string().refine((address) => !address || !editorTrouble(address));
 /** Each unset while nothing was chosen. */
 const preferencesSchema = z.object({
   theme: theme.optional().catch(undefined),
   rail: rail.optional().catch(undefined),
+  editor: editor.optional().catch(undefined),
 });
 type Preferences = z.infer<typeof preferencesSchema>;
 const changeSchema = z
-  .object({ theme: theme.optional(), rail: rail.optional() })
+  .object({
+    theme: theme.optional(),
+    rail: rail.optional(),
+    editor: editor.optional(),
+  })
   .strict();
 
 const file = () => join(userConfigDirectory(), "studio.json");
@@ -67,11 +76,13 @@ export async function markOf(root: string): Promise<string> {
     ));
   return hash(`Studio, a tab of ${root}\n${id}`).slice(0, 16);
 }
+const inMarkup = (text: string) =>
+  text.replace(/[&"<>]/g, (sign) => `&#${sign.charCodeAt(0)};`);
 /** The page with the choices, and the project's mark, on its root element. */
 export function pageFor(project: string, page: string): string {
   const chosen = Object.entries(read())
     .filter(([, value]) => value)
-    .map(([name, value]) => ` data-${name}="${value}"`)
+    .map(([name, value]) => ` data-${name}="${inMarkup(value!)}"`)
     .join("");
   return page.replace(/<html\b/, `<html data-project="${project}"${chosen}`);
 }

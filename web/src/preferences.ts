@@ -4,7 +4,9 @@
 // project and every start.
 import { api } from "./api";
 
-export function savedPreference(name: "theme" | "rail"): string | undefined {
+export function savedPreference(
+  name: "theme" | "rail" | "editor",
+): string | undefined {
   return document.documentElement.dataset[name];
 }
 export function keepPreference(name: "theme" | "rail", value: string) {
