@@ -2,7 +2,7 @@
 // The side panel of the code graph: what the selected node is, its note,
 // how connected it is (links in and out by kind) and, for a declaration,
 // its source. With nothing selected it ranks this level's nodes and ties.
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { NodeDetail } from "../../src/studio/code-graph-detail";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { usePanelRead } from "./usePanelRead";
@@ -51,7 +51,6 @@ export function CodeGraphPanel({
   isDrawn,
   onShowInFile,
   onOpenProblem,
-  onProblemRead,
   pathStart,
   onPathStart,
   onPath,
@@ -70,7 +69,6 @@ export function CodeGraphPanel({
   /** Without `depth` as many links away as now; 1 is the list. */
   onFocus: (node: FocusTarget, direction: "out" | "in", depth?: number) => void;
   onOpenProblem: (path: string) => void;
-  onProblemRead: ((section: HTMLElement | null) => void) | null;
   /** The list beside it: of its users, with those that are not certain, or of
    * what it uses. */
   listed: "in" | "out" | undefined;
@@ -122,10 +120,6 @@ export function CodeGraphPanel({
     codeChanges,
   );
   const { data: detail, error } = details;
-  // A failed read or a file repaired in the meantime also ends the request.
-  useEffect(() => {
-    if (detail || error) onProblemRead?.(problemSection.current);
-  }, [detail, error, onProblemRead]);
   const source = detail?.source;
   // Records linked to this code in any version: a version that finished
   // keeps its planned items and notes beside the code it built.

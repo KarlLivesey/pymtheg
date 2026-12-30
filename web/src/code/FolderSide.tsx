@@ -98,22 +98,28 @@ export function AboutEntry({
   );
 }
 
-/** The records with code in it, a row for each. */
-function BuiltFor({
+/** The records with code in it, or in one declaration of it (`id`), a row for
+ * each. */
+export function BuiltFor({
   path,
+  id,
+  isBrief = false,
   round,
   onOpen,
 }: {
   path: string;
+  id?: string;
+  /** What each says is told elsewhere. */
+  isBrief?: boolean;
   round: string;
   onOpen: (record: string) => void;
 }) {
   const [asked, setAsked] = useState(0);
   const { last, error, retry } = usePanelRead<RecordsAt>(
-    `code-graph/folder-records?path=${encodeURIComponent(path)}&offset=${asked}`,
+    `code-graph/folder-records?path=${encodeURIComponent(path)}&offset=${asked}${id ? `&id=${encodeURIComponent(id)}` : ""}`,
     round,
     "",
-    path,
+    id ?? path,
   );
   if (error)
     return (
@@ -143,7 +149,7 @@ function BuiltFor({
                   </span>
                 </RecordLink>
               </StateMark>
-              {gist && <small title={gist}>{gist}</small>}
+              {gist && !isBrief && <small title={gist}>{gist}</small>}
             </li>
           );
         })}

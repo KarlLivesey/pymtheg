@@ -6,7 +6,6 @@
 import {
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -29,7 +28,7 @@ import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
 import { Slot } from "./Slots";
 import { CodeUses } from "./CodeUses";
 import { allShown, DrawingMenu } from "./code/DrawingMenu";
-import { FileColumns } from "./code/FileColumns";
+import { FilePage } from "./code/FilePage";
 import { FolderPage } from "./code/FolderPage";
 import { PlanHere } from "./code/PlanHere";
 import { PlanDrift } from "./CodeGraphPlan";
@@ -170,20 +169,15 @@ export function CodeGraphView({
   // Of a file that is not in the index there is nothing to draw.
   const isDrawn =
     isDrawingAsked && !(data && "symbols" in data && !data.exists);
-  // A file or a folder is read as a list; its drawing is there for who asks
-  // for it.
-  const file =
-    level.type === "file" && data && "symbols" in data && !isDrawn
-      ? data
-      : null;
+  // A file is read as its text and a folder as a list; the drawing of either is
+  // there for who asks for it. Both read what they show by themselves.
   const folder =
     level.type === "folder" && data && "linksReady" in data && !isDrawn
       ? data
       : null;
-  // It reads what it shows by itself: the links between its entries may come
-  // later, or not at all.
-  const isFolder = level.type === "folder" && !isDrawn;
-  const isList = !!file || isFolder;
+  const isFolder = level.type === "folder" && !isDrawn,
+    isFile = level.type === "file" && !isDrawn;
+  const isList = isFile || isFolder;
   const isPlanShown = showPlan || isList;
   const overlay = useMemo(
     () =>
@@ -197,20 +191,6 @@ export function CodeGraphView({
     [data, kinds, overlay],
   );
   const graph = useRef<HTMLElement>(null);
-  // Where what one chose takes the place of the file, the focus goes along.
-  // Told by the press: once the row is hidden, nothing says where it was.
-  const choseInFile = useRef(false);
-  const toFile = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    if (choseInFile.current && toFile.current?.offsetParent)
-      toFile.current.focus();
-    choseInFile.current = false;
-  }, [selected]);
-  const choose = (id: string | null) => {
-    choseInFile.current = id !== null;
-    setSelected(id);
-  };
-  const takenPlace = selected === null ? null : (file?.path ?? null);
   /** The button that was pressed goes: the focus stays with the code. */
   const drawIt = (isDrawn: boolean) => {
     setDrawn(isDrawn);
@@ -234,26 +214,8 @@ export function CodeGraphView({
     drawn && (level.type === "file" || level.type === "folder")
       ? drawnPart(drawn, boxOfChosen, onPhone)
       : drawn;
-  // The graph holds focus only until this visit's file detail arrives.
-  const [problem, setProblem] = useState<{
-    path: string;
-    codeChanges: number;
-  } | null>(null);
-  if (
-    problem &&
-    (level.type !== "file" ||
-      level.path !== problem.path ||
-      selected !== "@file" ||
-      codeChanges !== problem.codeChanges ||
-      levelError ||
-      status?.indexExists === false)
-  )
-    setProblem(null);
-  function openProblem(path: string) {
+  const openProblem = (path: string) =>
     setLevel({ type: "file", path }, "@file");
-    graph.current?.focus({ preventScroll: true });
-    setProblem({ path, codeChanges });
-  }
   const isAway = !!useContext(StudioAway);
   const statusFailure = (
     <GraphReadError
@@ -384,13 +346,6 @@ export function CodeGraphView({
     onSelect: setSelected,
     onFocus: focusOn,
     onOpenProblem: openProblem,
-    onProblemRead: problem
-      ? (section) => {
-          setProblem(null);
-          if (document.activeElement?.matches(".code-graph-view"))
-            section?.focus();
-        }
-      : null,
     listed: listed?.direction,
     isDrawn: !isList,
     onShowInFile:
@@ -479,9 +434,6 @@ export function CodeGraphView({
       ref={graph}
       tabIndex={-1}
       className="code-graph-view"
-      onBlur={(event) => {
-        if (event.target === event.currentTarget) setProblem(null);
-      }}
       aria-label="Code graph"
     >
       <Slot name="where">
@@ -526,7 +478,7 @@ export function CodeGraphView({
           onClear={() => setPathStart(null)}
         />
       )}
-      {isFolder ? null : level.type === "folder" || level.type === "file" ? (
+      {isList ? null : level.type === "folder" || level.type === "file" ? (
         <GraphPages
           kind={level.type}
           page={level.page}
@@ -705,22 +657,53 @@ export function CodeGraphView({
             onOpenRecord={(item) => onOpenRecord?.(item)}
           />
         </OneAction>
+      ) : isFile ? (
+        <OneAction>
+          <FilePage
+            key={level.path}
+            level={level}
+            selected={selected}
+            codeChanges={codeChanges}
+            round={`${codeChanges} ${planningChanges} ${planTick}`}
+            saidRound={`${saidRound} ${codeChanges}`}
+            overlay={overlay}
+            pathStart={pathStart}
+            planHere={
+              <PlanHere
+                key={level.path}
+                group={level.path}
+                isFile
+                onPlanned={(item, isLast) =>
+                  onPlanned(isLast ? "plan:" + item : undefined)
+                }
+              />
+            }
+            about={(item) => (
+              <CodeGraphPanel
+                {...aboutIt}
+                selected={{ type: "plan", item }}
+                onOpen={null}
+              />
+            )}
+            foot={index}
+            onSelect={setSelected}
+            onGo={setLevel}
+            onList={(name, direction) => {
+              goingInto(name.id);
+              focusOn(name, direction, 1);
+            }}
+            onPathStart={setPathStart}
+            onPath={(to) => pathStart && tracePath(pathStart, to)}
+            onProblem={openProblem}
+            onFolder={(dir) => setLevel({ type: "folder", dir })}
+            onParts={open}
+            onDraw={() => drawIt(true)}
+            onOpenRecord={(item) => onOpenRecord?.(item)}
+          />
+        </OneAction>
       ) : (
         <div className="code-graph-body">
-          {file ? (
-            <FileColumns
-              key={file.path}
-              file={file}
-              overlay={overlay}
-              selected={selected}
-              onSelect={choose}
-              onShow={(path, id) => setLevel({ type: "file", path }, id)}
-              onFolder={(dir) => setLevel({ type: "folder", dir })}
-              onOpen={open}
-              onDraw={() => drawIt(true)}
-              codeChanges={codeChanges}
-            />
-          ) : drawn && !drawing && isHeld && !holder.last && !holder.error ? (
+          {drawn && !drawing && isHeld && !holder.last && !holder.error ? (
             <p className="code-graph-loading muted" role="status">
               Reading what holds it…
             </p>
@@ -754,24 +737,7 @@ export function CodeGraphView({
               graph={graph}
             />
           )}
-          <div className="code-graph-about">
-            {takenPlace && (
-              <div className="file-back">
-                <button
-                  ref={toFile}
-                  type="button"
-                  className="text-link"
-                  onClick={() => setSelected(null)}
-                >
-                  ← {takenPlace.slice(takenPlace.lastIndexOf("/") + 1)}
-                </button>
-                <Button bar onClick={() => drawIt(true)}>
-                  Draw it
-                </Button>
-              </div>
-            )}
-            {about}
-          </div>
+          <div className="code-graph-about">{about}</div>
         </div>
       )}
       {data && "focus" in data && !listed && data.more > 0 && (
@@ -779,7 +745,7 @@ export function CodeGraphView({
           {`${data.more}${data.atLeast ? " or more" : ""} more ${data.depth > 1 ? "are within reach" : data.direction === "in" ? "use it directly" : "are used directly"}; not drawn.`}
         </p>
       )}
-      {!statusError && !isFolder && index}
+      {!statusError && !isList && index}
     </section>
   );
 }

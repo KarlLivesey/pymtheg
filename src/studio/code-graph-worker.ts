@@ -28,6 +28,7 @@ import {
   type FolderNodes,
 } from "./code-graph-folders.js";
 import { codeOfFolder, notReadUnder } from "./code-graph-folder-page.js";
+import { namesOfFile, textOfFile } from "./code-file-page.js";
 import { fileTies, folderTies } from "./code-graph-ties.js";
 import { nodeDetail, searchNodes, symbolSource } from "./code-graph-detail.js";
 import {
@@ -91,6 +92,10 @@ function read(
         request.page,
         request.anchor,
       );
+    case "file-text":
+      return textOfFile(store, request.path, state.source);
+    case "file-names":
+      return namesOfFile(store, request.path, state.source);
     case "file-ties":
       return fileTies(store, request.path, state.source);
     case "not-read":
@@ -257,7 +262,8 @@ function answerForVersion(
   }
   const result = read(state, store, request);
   const file = result && "page" in result ? result : null;
-  remember(state, key, { result, file });
+  // A text may be long, and is read again in no time.
+  if (request.op !== "file-text") remember(state, key, { result, file });
   return result;
 }
 

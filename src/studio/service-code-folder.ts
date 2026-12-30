@@ -74,17 +74,22 @@ export async function folderPage(
   }
 }
 
-/** The records with code in a folder or a file, a page of them by name; none
- * without a plan. */
+/** The records with code in a folder or a file, or in one declaration (`id`), a
+ * page of them by name; none without a plan. */
 export async function folderRecords(
   service: StudioService,
-  { path, offset }: { path: string; offset: number },
+  { path, offset, id }: { path: string; offset: number; id?: string },
   signal: AbortSignal,
 ): Promise<RecordsAt> {
   try {
     return await askPlan(
       service,
-      { what: "recordsAt", path: checkedPath(path), offset },
+      {
+        what: "recordsAt",
+        path: checkedPath(path),
+        offset,
+        ...(id ? { symbol: id } : {}),
+      },
       signal,
     );
   } catch (error) {

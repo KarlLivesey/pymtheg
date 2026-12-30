@@ -7,6 +7,7 @@ import {
   USES_LISTED,
 } from "../shared/graph-pages.js";
 import type { FolderOrder } from "../shared/code-folder.js";
+import { fileNames, fileText } from "./service-code-file.js";
 import { folderPage, folderRecords } from "./service-code-folder.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import {
@@ -338,7 +339,21 @@ export function codeGraphRoutes(
           {
             path: parameter(url, "path"),
             offset: wholeNumber(url, "offset", 0, Number.MAX_SAFE_INTEGER),
+            id: parameter(url, "id"),
           },
+          abortOnClose(res).signal,
+        ),
+      );
+    if (url.pathname === "/api/code-graph/file-text")
+      return send(
+        await fileText(jobs, parameter(url, "path"), abortOnClose(res).signal),
+      );
+    if (url.pathname === "/api/code-graph/file-names")
+      return send(
+        await fileNames(
+          jobs,
+          service,
+          parameter(url, "path"),
           abortOnClose(res).signal,
         ),
       );

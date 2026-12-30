@@ -48,7 +48,13 @@ export function codeLevel(address: Address): GraphPlace {
   const anchor = address.at ? { anchor: address.at } : {};
   if (graph === "file" && file)
     return {
-      level: { type: "file", path: file, ...page, ...anchor },
+      level: {
+        type: "file",
+        path: file,
+        ...page,
+        ...anchor,
+        ...(Number(address.line) > 0 ? { line: Number(address.line) } : {}),
+      },
       selected,
       ...(address.drawn ? { isDrawn: true } : {}),
     };
@@ -112,6 +118,7 @@ export function codeAddress({
         graph: "file",
         file: level.path,
         ...(level.anchor ? { at: level.anchor } : {}),
+        ...(level.line ? { line: String(level.line) } : {}),
         ...(isDrawn ? { drawn: "1" } : {}),
         ...small,
       };
@@ -186,7 +193,12 @@ export function useGraphPlace(
     // Only a jump requests the page containing a declaration. Selecting
     // another node on that page must not trigger another file read.
     if (level.type === "file" && selected?.startsWith("symbol:"))
-      level = { type: "file", path: level.path, anchor: selected };
+      level = {
+        type: "file",
+        path: level.path,
+        anchor: selected,
+        ...(level.line ? { line: level.line } : {}),
+      };
     if (level.type === "focus") selected = level.id;
     if (level.type === "path") selected = level.from;
     // A jump within the same file can reuse the loaded level.

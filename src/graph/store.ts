@@ -22,6 +22,7 @@ export {
 } from "./numbered/read-folder.js";
 export {
   linksOutOfSight,
+  usersOfNames,
   namedTies,
   tiedFiles,
   type NamedTie,

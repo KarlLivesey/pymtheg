@@ -1,0 +1,124 @@
+/* SPDX-License-Identifier: MIT */
+.code-text {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.code-text .cm-editor {
+  height: 100%;
+}
+.code-text .cm-editor.cm-focused {
+  outline: none;
+}
+.code-text .cm-scroller {
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: var(--text-body);
+  line-height: 22px;
+}
+.code-text .cm-content {
+  padding: 0 0 var(--space-6);
+}
+.code-text .cm-line {
+  position: relative;
+  padding: 0 var(--space-3) 0 0;
+}
+.code-text .cm-gutters {
+  border: 0;
+  background: var(--canvas);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+.code-text .cm-lineNumbers .cm-gutterElement {
+  min-width: 36px;
+  padding: 0 var(--space-4) 0 0;
+}
+.text-name {
+  font-weight: 700;
+}
+.cm-line.text-chosen {
+  background: var(--selection);
+}
+.cm-line.text-at {
+  box-shadow: inset 2px 0 var(--action);
+}
+.cm-line.text-fault {
+  background: var(--lichen-bg);
+}
+.code-text .cm-content:focus-visible {
+  outline: none;
+}
+.code-text:not([data-pressed]):has(.cm-content:focus-visible) {
+  border-radius: var(--corner);
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+/* Beside a line, out of the text: what is copied is the code alone. */
+.text-mark {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+.text-mark > svg {
+  flex: none;
+}
+span.text-mark {
+  position: absolute;
+  height: 22px;
+  margin-left: var(--space-8);
+}
+.text-mark > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.text-mark-title {
+  flex: 0 1 auto;
+}
+.text-mark-used {
+  flex: 0 4 auto;
+}
+.text-mark-title + .text-mark-used {
+  margin-left: var(--space-2);
+}
+:is(.text-mark.alone, .folder-page[data-beside] .text-mark) > span {
+  display: none;
+}
+div.text-mark {
+  position: sticky;
+  left: 0;
+  display: flex;
+  height: 26px;
+  padding-top: 4px;
+}
+.code-text .cm-panels {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.code-text .cm-searchMatch {
+  background: var(--selection);
+  outline: 1px solid var(--action);
+}
+.code-text .cm-searchMatch.cm-searchMatch-selected {
+  background: var(--lichen-bg);
+  outline-color: var(--lichen);
+}
+/* On a phone the page scrolls, not a window in it. */
+@media (max-width: 700px) {
+  .code-text .cm-editor {
+    height: auto;
+  }
+  .code-text .cm-scroller {
+    font-size: var(--text-caption);
+  }
+  .code-text .cm-lineNumbers .cm-gutterElement {
+    min-width: 28px;
+    padding-right: 10px;
+  }
+}

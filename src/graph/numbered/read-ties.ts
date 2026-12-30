@@ -3,6 +3,7 @@
 // with the declaration at each end, and those that lead nowhere known. Counts
 // are of the links as decided; until a first index finishes there are none.
 import type { LinkClass } from "../store-view.js";
+import { isTestPath } from "../test-paths.js";
 import { fileOfKey } from "./keys.js";
 import {
   bounds,
@@ -78,6 +79,61 @@ export const tiedFiles = (
           .map((row) => ({ path: textOf(row.path), links: Number(row.links) }))
       : [],
   );
+
+/** Who uses a declaration of a file. */
+export interface UsersOfName {
+  /** The file outside that uses it most, tests aside, of `files`. */
+  first: string | null;
+  files: number;
+  tests: number;
+  /** Something else in its own file does. */
+  isHere: boolean;
+}
+/** Who uses each declaration of a file, for all of them in one pass: of one
+ * at a time its files are counted, however many there are. That a file only
+ * imports it is no use of it. */
+export const usersOfNames = (
+  store: NumberedStore,
+  path: string,
+): Map<string, UsersOfName> =>
+  read(store, (rows) => {
+    const found = new Map<string, UsersOfName>();
+    if (!rows.analysed) return found;
+    const of = (id: string) => {
+      let users = found.get(id);
+      if (!users)
+        found.set(
+          id,
+          (users = { first: null, files: 0, tests: 0, isHere: false }),
+        );
+      return users;
+    };
+    const range = bounds(store, path);
+    for (const row of statement(
+      store,
+      `SELECT ${symbolId("s")} AS own,f.path FROM
+         (SELECT own,file,count(*) AS links FROM (${linksBetween.in})
+          WHERE own IS NOT NULL AND kind<>(SELECT id FROM word WHERE text='imports') GROUP BY 1,2) g
+       CROSS JOIN symbol s ON s.id=g.own AND NOT ${standsForFile("s")}
+       CROSS JOIN file f ON f.id=g.file ORDER BY g.own,g.links DESC,f.path`,
+    ).iterate(range)) {
+      const users = of(row.own as string),
+        file = textOf(row.path);
+      if (isTestPath(file)) users.tests++;
+      else {
+        users.first ??= file;
+        users.files++;
+      }
+    }
+    for (const row of statement(
+      store,
+      `SELECT DISTINCT ${symbolId("s")} AS own FROM link l
+       CROSS JOIN symbol s ON s.id=l.target AND NOT ${standsForFile("s")}
+       WHERE ${within("l.id")} AND ${within("l.target")} AND l.source IS NOT l.target AND ${counted}`,
+    ).iterate(range))
+      of(row.own as string).isHere = true;
+    return found;
+  });
 
 /** The ties with the files named, by the declarations at both ends. */
 export const namedTies = (
