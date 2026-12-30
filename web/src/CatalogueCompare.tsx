@@ -100,9 +100,8 @@ export function CatalogueCompare({
       {c && (
         <>
           <p aria-label="Comparison totals">
-            From {path} to {to}: {c.totals.added} added,{" "}
-            {c.totals.removed} removed, {c.totals.changed} changed,{" "}
-            {c.totals.unchanged} unchanged.
+            From {path} to {to}: {c.totals.added} added, {c.totals.removed}{" "}
+            removed, {c.totals.changed} changed, {c.totals.unchanged} unchanged.
           </p>
           <ul aria-label="Catalogue changes">
             {more.pages
