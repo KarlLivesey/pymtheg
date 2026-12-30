@@ -487,9 +487,14 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${path} { ${fields.join(", ")} }`;
     }
     case "list":
+      // Beside `==` nothing else says to Rust of what it is.
+      if (!e.items.length && e.type?.kind === "list")
+        return `Vec::<${f.scope.type(e.type.element)}>::new()`;
       return `vec![${e.items
         .map((x) =>
-          value(f, x, e.type?.kind === "list" ? e.type.element : undefined),
+          x.kind === "list" && !x.items.length
+            ? expression(f, x)
+            : value(f, x, e.type?.kind === "list" ? e.type.element : undefined),
         )
         .join(", ")}]`;
     case "extreme":
