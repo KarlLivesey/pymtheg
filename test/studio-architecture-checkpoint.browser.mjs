@@ -218,19 +218,17 @@ try {
     });
   const start = today.getByRole("link", { name: /Start/ });
   // Where its beginning is not known, nor is how often it changed since then.
-  await page.route(
-    "**/api/plan-changes/record?*",
-    async (route) => {
-      const response = await route.fetch(),
-        kept = await response.json();
-      const steps = kept.steps.slice(0, -1);
-      await route.fulfill({ response, json: { ...kept, steps } });
-    },
-    { times: 1 },
-  );
+  // Every word of a save has it read again: all answers are so meanwhile.
+  await page.route("**/api/plan-changes/record?*", async (route) => {
+    const response = await route.fetch(),
+      kept = await response.json();
+    const steps = kept.steps.slice(0, -1);
+    await route.fulfill({ response, json: { ...kept, steps } });
+  });
   await start.click();
   const known = page.getByRole("heading", { name: /^The changes of it/ });
   await expect(known).toHaveText("The changes of it that are known");
+  await page.unroute("**/api/plan-changes/record?*");
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await start.click();
   await expect(page).toHaveURL(/show=history&time=today&changed=R1$/);
