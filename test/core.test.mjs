@@ -790,6 +790,32 @@ flow small(n: Small) -> Unit { call atMost(n, 7); } flow box(b: Box<Small>) -> U
       "refused",
       "flow again<T>(x: T, y: T, n: Nat, c: Bool) -> T { if c { call again(x, n, n, false) as z; return z; } return y; }",
     ],
+    // What was not asked in its turn, as its T was not known, is asked later.
+    [
+      "another record before the one that says what T is",
+      "refused",
+      "type Other = { n: Nat }; flow read<T>(b: Box<T>, rest: T) -> T { return b.n; } flow main(x: Other, y: Small) -> Small { call read(x, y) as n; return n; }",
+    ],
+    [
+      "a number before the one that says what T is",
+      "refused",
+      "flow first<T>(xs: List<T>, rest: T) -> T { return xs[0]; } flow main(x: Nat, y: Small) -> Small { call first(x, y) as n; return n; }",
+    ],
+    [
+      "a field before the one that says what T is",
+      "refused",
+      "type Other = { n: Nat }; type Two<T> = { b: Box<T>, rest: T }; flow main(x: Other, y: Small) -> Small { let two = Two { b: x, rest: y }; return two.b.n; }",
+    ],
+    [
+      "a wide part before the one that says what T is",
+      "refused",
+      "flow read<T>(p: Pair<Small, T>, rest: T) -> Small { return p.n; } flow main(x: Pair<Nat, Small>, y: Small) -> Small { call read(x, y) as n; return n; }",
+    ],
+    [
+      "one that fits, before the one that says what T is",
+      "established",
+      "flow read<T>(b: Box<T>, rest: T) -> T { return b.n; } flow main(x: Box<Small>, y: Small) -> Small { call read(x, y) as n; return n; }",
+    ],
     // That only an error is left ends where the name is given another value.
     ...[
       ["in one branch", "if c { r = Ok(9); } propagate r;"],
@@ -1125,6 +1151,15 @@ flow small(n: Small) -> Unit { call atMost(n, 7); } flow box(b: Box<Small>) -> U
       "let x = if c { ONE } else { OTHER }; let y: Box<All> = x;",
     ),
   ];
+  // Each is said once, and a T that stays unknown alone.
+  const once = (args) =>
+    check(
+      `${types}type Other = { n: Nat }; flow read<T>(b: Box<T>, c: Box<T>) -> Unit { return unit; } flow main(x: Other, y: Box<Small>) -> Unit { call read(${args}); }`,
+    ).report.diagnostics.map(({ code }) => code);
+  assert.deepEqual(
+    [once("x, y"), once("y, x"), once("x, x")],
+    [["T002"], ["T002"], ["T001"]],
+  );
   // What is said to do about it is what helps.
   for (const change of ["if c { r = Bad; }", "r = Bad;"])
     assert.match(

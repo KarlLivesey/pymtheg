@@ -139,6 +139,8 @@ export function invocation(
           ),
         )
       : t;
+  /** Asked at the end: a T in it was not known in its turn. */
+  const askedLater: (() => boolean)[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!,
       p = d.params[i];
@@ -150,9 +152,13 @@ export function invocation(
         : undefined;
     const actual = expression(ctx, a.expr, env, owner, asked());
     if (declared) bindParams(declared, actual, d.id, inferred);
-    const wanted = asked();
     if (p) {
-      if (wanted) expect(ctx, actual, wanted, a.expr.span, [p.span]);
+      const ask = () => {
+        const wanted = asked();
+        if (wanted) expect(ctx, actual, wanted, a.expr.span, [p.span]);
+        return !!wanted;
+      };
+      if (!ask()) askedLater.push(ask);
       // The resource a borrowed argument lends: itself or a list's elements.
       const lent = (t: Type) =>
         t.kind === "nominal"
@@ -193,6 +199,7 @@ export function invocation(
         );
     }
   }
+  for (const ask of askedLater) ask();
   const open = typeParams.filter((p) => !inferred.has(p));
   if (open.length)
     add(
@@ -737,7 +744,8 @@ export function expression(
         raw && (given || !isOpen(raw, d.id, inferred))
           ? substitute(raw, d.id, params, known())
           : undefined;
-      const seen = new Set<string>();
+      const seen = new Set<string>(),
+        askedLater: (() => boolean)[] = [];
       for (const f of e.fields) {
         if (seen.has(f.name))
           add(ctx, "N001", `Duplicate field ${f.name}`, f.value.span);
@@ -748,11 +756,16 @@ export function expression(
         const raw = declared ? resolve(ctx, declared.type, d) : undefined;
         const a = expression(ctx, f.value, env, owner, asked(raw));
         if (raw) bindParams(raw, a, d.id, inferred);
-        const wanted = asked(raw);
-        // An uninferred parameter is reported once, below.
-        if (declared && wanted)
-          expect(ctx, a, wanted, f.value.span, [declared.span]);
+        const ask = () => {
+          const wanted = asked(raw);
+          if (declared && wanted)
+            expect(ctx, a, wanted, f.value.span, [declared.span]);
+          return !!wanted;
+        };
+        if (!ask()) askedLater.push(ask);
       }
+      // An uninferred parameter is reported once, below.
+      for (const ask of askedLater) ask();
       const open = given ? [] : params.filter((p) => !inferred.has(p));
       if (open.length)
         add(
