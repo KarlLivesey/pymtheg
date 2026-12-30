@@ -51,19 +51,15 @@ export function CatalogueCompare({
 }) {
   const [others, setOthers] = useState<string[]>([]);
   const [other, setOther] = useState("");
-  /** The one asked for last: an answer about another is dropped. */
-  const [{ to, round }, setAsked] = useState({ to: "", round: 0 });
-  const pathOf = (to: string, offset: number) =>
+  /** What was asked for last, of the plan as it was then (`of`): every page of
+   * it is of that one, whatever is saved meanwhile. */
+  const [{ to, of, round }, setAsked] = useState({ to: "", of: "", round: 0 });
+  const pathOf = (offset: number) =>
     "architecture/catalogue-compare?" +
-    query({ revision, from: path, to, offset });
-  const { value: c, error } = useRead<Comparison>(
-    to ? pathOf(to, 0) : null,
-    round,
-    // What is there stays while a newer version of the plan is read.
-    `${path} ${to}`,
-  );
+    query({ revision: of, from: path, to, offset });
+  const { value: c, error } = useRead<Comparison>(to ? pathOf(0) : null, round);
   const more = usePages(c, ({ nextOffset }) =>
-    nextOffset === null ? undefined : pathOf(to, nextOffset),
+    nextOffset === null ? undefined : pathOf(nextOffset),
   );
   useEffect(() => {
     let live = true;
@@ -85,7 +81,7 @@ export function CatalogueCompare({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          setAsked({ to: other, round: round + 1 });
+          setAsked({ to: other, of: revision, round: round + 1 });
         }}
       >
         <label>
