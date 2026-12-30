@@ -176,11 +176,18 @@ function Named({
 const named = 5;
 
 /** "Four records will be as they were, two will be gone and one comes back." */
-export function backSentence({ counts }: TakenBack): string {
+export function backSentence({ counts, isPartly }: TakenBack): string {
+  const known = knownSentence(counts);
+  if (!isPartly) return known ?? "No record will be different.";
+  return known
+    ? `${known} More can be different: not all that changed since is known.`
+    : "Which records will be different is not known.";
+}
+function knownSentence(counts: TakenBack["counts"]): string | undefined {
   const all = counts.changed + counts.new + counts.gone;
   if (counts.isMore)
     return `More than ${all.toLocaleString("en")} records will be different.`;
-  if (!all) return "No record will be different.";
+  if (!all) return undefined;
   const parts = (
     [
       [counts.changed, "will be as it was", "will be as they were"],

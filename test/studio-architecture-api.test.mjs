@@ -4377,6 +4377,34 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   assert.deepEqual(told(planChanges(moved.db, { since: dayOf(4) })), [
     ["New", "back", 2],
   ]);
+  // Going back is told of a version the plan came from; of any other one, as a
+  // branch that was imported last, nothing is known, and that is said.
+  moved.save([]);
+  const saves = moved.db
+    .prepare("SELECT checkpoint AS id FROM checkpoint_log ORDER BY ordinal")
+    .all()
+    .map(({ id }) => id);
+  moved.db.exec(
+    "CREATE TABLE checkpoint_parents(checkpoint TEXT PRIMARY KEY, parent TEXT)",
+  );
+  const { takenBack } = await import("../dist/architecture/plan-changes.js"),
+    parent = moved.db.prepare("INSERT INTO checkpoint_parents VALUES (?, ?)");
+  saves
+    .slice(0, -1)
+    .forEach((id, i) => parent.run(id, i ? saves[i - 1] : null));
+  parent.run(saves.at(-1), saves[0]);
+  moved.db.prepare("INSERT INTO meta VALUES ('active', ?)").run(saves.at(-2));
+  const goingBack = (save) => {
+    const { counts, isPartly } = takenBack(moved.db, save);
+    return [counts.new + counts.changed + counts.gone, isPartly];
+  };
+  assert.deepEqual(goingBack(saves[0]), [1, undefined]);
+  assert.deepEqual(goingBack(saves.at(-1)), [0, true]);
+  // Where an import came in between, what is known is counted, and that this
+  // is not all goes along.
+  moved.db.exec("INSERT INTO meta VALUES ('imported-saves', '[[6,6]]')");
+  moved.save([["Newest", "added"]]);
+  assert.deepEqual(goingBack(saves[0]), [2, true]);
   // Every page ends where the first one did, whatever is saved meanwhile.
   const pages = plan();
   for (let i = 0; i < 6; i++)

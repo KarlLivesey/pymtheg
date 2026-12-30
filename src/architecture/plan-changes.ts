@@ -94,19 +94,40 @@ export function takenBack(db: Database, save: string): TakenBack | undefined {
     .prepare("SELECT ordinal FROM checkpoint_log WHERE checkpoint = ?")
     .get(save);
   if (!kept) return undefined;
+  // What was saved after a version the plan did not come from is no way back
+  // to it: nothing is known then of what would be different.
+  const upTo = lastSave(db);
+  if (!cameFrom(db, save)) return { ...nothingBack(), isPartly: true };
   const begins = Number(kept.ordinal) + 1,
-    upTo = lastSave(db),
     isPartly = begins <= upTo && lastUnknown(db, begins, upTo) >= begins;
   return {
-    ...(changesReader(db, begins, upTo)?.takenBack() ?? {
-      counts: noCounts(),
-      others: 0,
-      first: [],
-      inUse: [],
-    }),
+    ...(changesReader(db, begins, upTo)?.takenBack() ?? nothingBack()),
     ...(isPartly ? { isPartly } : {}),
   };
 }
+const nothingBack = (): TakenBack => ({
+  counts: noCounts(),
+  others: 0,
+  first: [],
+  inUse: [],
+});
+/** Whether the current plan was saved on this version or on one after it. An
+ * imported branch was not, and of old saves it was not recorded. */
+const cameFrom = (db: Database, save: string) =>
+  !!db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'checkpoint_parents'",
+    )
+    .get() &&
+  !!db
+    .prepare(
+      `WITH RECURSIVE line(id) AS (
+        SELECT value FROM meta WHERE key = 'active'
+        UNION SELECT p.parent FROM line JOIN checkpoint_parents AS p ON p.checkpoint = line.id
+        WHERE line.id <> ?1 AND p.parent IS NOT NULL
+      ) SELECT 1 FROM line WHERE id = ?1`,
+    )
+    .get(save);
 
 /** A page, before what is true of all of them. */
 type Told = Pick<PlanChanges, "items" | "names" | "next">;

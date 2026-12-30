@@ -248,9 +248,13 @@ function Steps({
   return (
     <section className="change-steps">
       <h3>
-        {next === undefined
-          ? `Changed ${often(steps.length - 1)} since it was written down`
-          : "Every change of it"}
+        {next !== undefined
+          ? "Every change of it"
+          : steps.at(-1)?.change === "new"
+            ? `Changed ${often(steps.length - 1)} since it was written down`
+            : // What came before the oldest was not kept, or came from another
+              // checkout: they are not all there were.
+              "The changes of it that are known"}
       </h3>
       <ol>
         {steps.map((step) => (

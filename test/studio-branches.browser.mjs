@@ -70,6 +70,26 @@ try {
   await expect(page.locator(".architecture-revision-context")).toContainText(
     "Separate saved branch",
   );
+  // The plan did not come from it: nobody knows what going there would change.
+  await page.getByRole("button", { name: /^Take the plan back/ }).click();
+  const question = page.getByRole("dialog", { name: /^Take the plan back to/ });
+  await expect(question).toContainText(
+    "Which records will be different is not known.",
+  );
+  await question.getByRole("button", { name: "Leave it as it is" }).click();
+  // Nor of a version that it did come from, where the import came since.
+  const shown = page.getByLabel("Stored revision"),
+    base = await shown
+      .locator("option", { hasText: "Base design" })
+      .getAttribute("value");
+  await shown.selectOption(base);
+  await expect(shown).toHaveValue(base);
+  await page.getByRole("button", { name: /^Take the plan back/ }).click();
+  await expect(question).toContainText(
+    "Which records will be different is not known.",
+  );
+  await question.getByRole("button", { name: "Leave it as it is" }).click();
+  await shown.selectOption(other.id);
   await page.getByLabel("Branch reviewer").fill("Karl");
   await page
     .getByLabel("Branch review notes")

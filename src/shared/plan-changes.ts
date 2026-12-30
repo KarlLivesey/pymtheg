@@ -62,7 +62,8 @@ export interface TakenBack {
   others: number;
   /** The first of those. */
   first: { id: string; title: string }[];
-  /** More can be different: not all that changed since was kept. */
+  /** More can be different: not all that changed since is known, or nothing of
+   * it, where the plan did not come from that version. */
   isPartly?: true;
   /** Those that would be gone and cannot, as the open version plans them or
    * code is linked to them: while there are any it is refused. */

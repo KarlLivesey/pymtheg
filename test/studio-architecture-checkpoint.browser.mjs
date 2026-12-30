@@ -217,6 +217,21 @@ try {
       items: [{ item: "R1", acceptance }],
     });
   const start = today.getByRole("link", { name: /Start/ });
+  // Where its beginning is not known, nor is how often it changed since then.
+  await page.route(
+    "**/api/plan-changes/record?*",
+    async (route) => {
+      const response = await route.fetch(),
+        kept = await response.json();
+      const steps = kept.steps.slice(0, -1);
+      await route.fulfill({ response, json: { ...kept, steps } });
+    },
+    { times: 1 },
+  );
+  await start.click();
+  const known = page.getByRole("heading", { name: /^The changes of it/ });
+  await expect(known).toHaveText("The changes of it that are known");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await start.click();
   await expect(page).toHaveURL(/show=history&time=today&changed=R1$/);
   const side = page.getByRole("complementary", { name: "Start" });
