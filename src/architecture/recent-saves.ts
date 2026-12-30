@@ -7,12 +7,13 @@ import { unpackText } from "../storage/packed-text.js";
 import { loadSource } from "./design-contained-edit.js";
 import { importedSaves } from "./imported-saves.js";
 import { architectureLimits } from "./limits.js";
+import { hasRecordHistory, saveRuns } from "./save-runs.js";
 
 /** What only Studio's own server gives as the source of a save, for a person
  * at its page: never a default, so that no other caller has it unasked. */
 export const personInStudio = "Saved by a person in Studio";
 
-const savedBy = (source: string): SavedBy =>
+export const savedBy = (source: string): SavedBy =>
   source === loadSource
     ? "files"
     : source === personInStudio
@@ -52,12 +53,7 @@ export function recentSaves(
 
 /** Who saved a record last, and when, by its history. */
 export function lastSaved(db: Database): (id: string) => LastSaved | undefined {
-  if (
-    !db
-      .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_record_history'")
-      .get()
-  )
-    return () => undefined;
+  if (!hasRecordHistory(db)) return () => undefined;
   const last = db.prepare(
     "SELECT c.source, c.created FROM plan_record_history AS h JOIN checkpoints AS c ON c.id = h.checkpoint WHERE h.id = ? ORDER BY h.seq DESC LIMIT 1",
   );
@@ -81,43 +77,26 @@ type Run = Omit<RecentSave["records"], "first"> & {
 const runs = new Map<string, Run>();
 const runsKept = 200;
 
-/** What each of the newest `saves` changed. A save writes its changes in one
- * transaction, so they are numbered in one run: where a run begins is found by
- * halving, a few lookups by number however many records the save changed. */
+/** What each of the newest `saves` changed. */
 function recordChanges(
   db: Database,
   saves: ReadonlySet<string>,
   named: number,
 ): Map<string, RecentSave["records"]> {
   const found = new Map<string, RecentSave["records"]>();
-  if (
-    !db
-      .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_record_history'")
-      .get()
-  )
-    return found;
-  const upTo = db.prepare(
-    "SELECT seq, checkpoint FROM plan_record_history WHERE seq <= ? ORDER BY seq DESC LIMIT 1",
-  );
+  if (!hasRecordHistory(db)) return found;
   const title = db.prepare(
     "SELECT title FROM plan_records WHERE id = ? LIMIT 1",
   );
-  const readRun = runReader(db, named);
-  let last = upTo.get(Number.MAX_SAFE_INTEGER);
-  while (last && saves.has(String(last.checkpoint))) {
-    let before = 0,
-      begin = Number(last.seq);
-    while (begin - before > 1) {
-      const middle = Math.floor((before + begin) / 2),
-        row = upTo.get(middle);
-      if (row && row.checkpoint === last.checkpoint) begin = Number(row.seq);
-      else before = middle;
-    }
-    const save = String(last.checkpoint);
+  const readRun = runReader(db, named),
+    { runAt } = saveRuns(db);
+  let last = runAt(Number.MAX_SAFE_INTEGER);
+  while (last && saves.has(last.save)) {
+    const { save, begin, end } = last;
     const key = `${named} ${save}`;
     let run = runs.get(key);
     if (!run) {
-      runs.set(key, (run = readRun(begin, Number(last.seq))));
+      runs.set(key, (run = readRun(begin, end)));
       if (runs.size > runsKept) runs.delete(runs.keys().next().value!);
     }
     found.set(save, {
@@ -127,7 +106,7 @@ function recordChanges(
         return { ...record, title: typeof now === "string" ? now : null };
       }),
     });
-    last = upTo.get(begin - 1);
+    last = runAt(begin - 1);
   }
   return found;
 }

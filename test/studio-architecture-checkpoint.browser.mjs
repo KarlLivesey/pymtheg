@@ -9,7 +9,13 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as imports from "../dist/architecture/imports.js";
-import { openHistory } from "./studio-places.ts";
+import { openChanges, openHistory } from "./studio-places.ts";
+import { createRequirement } from "../dist/architecture/code-links.js";
+import {
+  answerQuestion,
+  askQuestion,
+} from "../dist/architecture/questions-change.js";
+import AxeBuilder from "@axe-core/playwright";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-name-version-ui-"));
 let app, browser;
@@ -25,9 +31,9 @@ try {
     headless: true,
     executablePath: browserExecutable(),
   });
-  const page = await browser.newPage({
-    viewport: { width: 1500, height: 1050 },
-  });
+  const page = await (
+    await browser.newContext({ viewport: { width: 1500, height: 1050 } })
+  ).newPage();
   await page.goto(app.url + "&view=editor");
   // Cancelling the naming form returns focus to the More menu's button.
   const more = page.getByRole("button", { name: "More", exact: true });
@@ -147,6 +153,71 @@ try {
   await expect(
     page.getByText(/This is an earlier version of the plan/),
   ).toHaveCount(0);
+  // What changed in the plan: records and an answer that came since.
+  await createRequirement({ root, id: "R1", title: "Start" });
+  await createRequirement({ root, id: "R2", title: "Total" });
+  const asked = await askQuestion({
+    root,
+    by: { name: "Claude", is: "agent" },
+    ask: { title: "How often is it read?", situation: "" },
+  });
+  await answerQuestion({
+    root,
+    question: asked.question,
+    by: { name: "Sam", is: "person" },
+    reply: { words: "Hourly" },
+  });
+  // One comes back to the map one was on: from the list there is the menu.
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await openChanges(page);
+  // Nobody was here before: then the last days, a line for each record.
+  const history = page.getByRole("region", { name: /changed in the plan$/ });
+  await expect(history).toContainText(/In the last 7 days, \w+ records? /);
+  await expect(
+    history.getByRole("link", { name: /How often is it read\?/ }),
+  ).toContainText("Sam decided “Hourly”.");
+  await expect(history.getByRole("link", { name: /^\S+ Hourly/ })).toHaveCount(
+    0,
+  );
+  // The time is in its address, and one comes back from a record to it.
+  await history.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(page).toHaveURL(/show=history&time=today$/);
+  const today = page.getByRole("region", { name: /^Today, \w+ records? / });
+  const scan = await new AxeBuilder({ page })
+    .include(".plan-history")
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  assert.deepEqual(
+    scan.violations.map((v) => v.id),
+    [],
+    "What changed in the plan passes the automated accessibility scan",
+  );
+  await today.getByRole("link", { name: /Total/ }).click();
+  await expect(page).toHaveURL(/record=plan:R2/);
+  await page.goBack();
+  await expect(today.getByRole("link", { name: /Total/ })).toBeVisible();
+  // Nothing since one was here: that is said, and the last days are below it.
+  const at = new Date().toISOString();
+  await page.route("**/api/plan-changes?since=visit", (route) =>
+    route.fulfill({
+      json: {
+        ...{ visit: at, items: [], names: {} },
+        counts: {
+          ...{ new: 0, changed: 0, back: 0, gone: 0, passed: 0 },
+          isMore: false,
+        },
+      },
+    }),
+  );
+  await page.goto(page.url().replace("&time=today", ""));
+  const nothing = page.getByRole("region", {
+    name: /^No record of the plan changed since today, /,
+  });
+  await expect(nothing.getByRole("link", { name: /Total/ })).toBeVisible();
+  await expect(
+    nothing.getByRole("button", { name: "Since you were here" }),
+  ).toHaveAttribute("aria-pressed", "true");
   console.log(
     "Named checkpoint GUI: two names, one content snapshot, no invented content diff, portable v4 history, reload and historical-view protection.",
   );

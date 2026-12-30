@@ -1,0 +1,122 @@
+/* SPDX-License-Identifier: MIT */
+.plan-history {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  max-width: 760px;
+  padding: var(--space-3) var(--space-4) var(--space-8);
+}
+.plan-history > header {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+.plan-history :is(h2, h3, p, ul) {
+  margin: 0;
+}
+.plan-history h2 {
+  max-width: 21em;
+  font-size: var(--text-display);
+  line-height: 1.25;
+}
+.plan-history :is(h2, .history-before) > span {
+  display: inline-block;
+}
+.plan-history .history-before {
+  font-size: var(--text-title);
+}
+.plan-history .segmented {
+  margin-left: calc(-1 * var(--space-2));
+}
+.history-quiet,
+.history-when,
+.history-says,
+.history-day > h3 {
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.history-day > h3 {
+  margin: var(--space-2) 0 var(--space-1);
+}
+.history-day ul {
+  padding: 0;
+  list-style: none;
+}
+.history-line {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+  width: calc(100% + 2 * var(--space-3));
+  margin: 0 calc(-1 * var(--space-3)) !important;
+  padding: 9px var(--space-3);
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+:is(a, button).history-line:hover {
+  background: var(--surface);
+}
+.history-line :is(strong, s) {
+  font-size: var(--text-lead);
+}
+.history-line strong {
+  font-weight: 600;
+}
+.history-line s {
+  color: var(--ink-2);
+}
+.history-mark {
+  align-self: start;
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+.history-when {
+  margin-top: 2px;
+  text-align: right;
+}
+.history-says {
+  grid-column: 2;
+}
+.history-says b {
+  color: var(--ink);
+  font-weight: 400;
+}
+.history-tag {
+  margin-left: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+.history-tag.is-new {
+  color: var(--built);
+}
+.history-line.is-other {
+  color: var(--ink-2);
+}
+.history-inside {
+  padding-left: 28px;
+}
+@media (max-width: 700px) {
+  .plan-history {
+    padding: var(--space-2) var(--space-1) var(--space-8);
+  }
+  .plan-history h2 {
+    font-size: var(--text-question);
+  }
+  .history-line {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+  .history-when {
+    grid-row: 3;
+    grid-column: 2;
+    text-align: left;
+  }
+  .history-inside {
+    padding-left: var(--space-3);
+  }
+}

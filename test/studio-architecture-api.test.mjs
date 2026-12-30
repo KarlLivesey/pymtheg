@@ -1548,6 +1548,7 @@ test("a planning record shows its requirement links to code and their state afte
       // The plan goes from one document into pages: no old record changed.
       await add(1500, "New");
       assert.deepEqual(await said(), [null, { added: 1500 }, "New 0"]);
+      const from = new Date().toISOString();
       // Each kind of change is named, however many there are of another.
       await changePlanVersion({
         root: away,
@@ -1586,6 +1587,80 @@ test("a planning record shows its requirement links to code and their state afte
       });
       await agent.close();
       assert.deepEqual(await said(), ["agent", { added: 1 }, "By an agent"]);
+      // What a time did to each record, once: also one that was changed back,
+      // and one that came and went.
+      await changePlanVersion({
+        root: away,
+        noSync: true,
+        action: "plan",
+        items: [{ item: "Old0", title: "Old 0", kind: "requirement" }],
+      });
+      // An answer is told by its question, and not again by the decision.
+      const { askQuestion, answerQuestion } = await import(
+        "../dist/architecture/questions-change.js"
+      );
+      const { question } = await askQuestion({
+        root: away,
+        noSync: true,
+        by: { name: "Claude", is: "agent" },
+        ask: { title: "How often?", situation: "" },
+      });
+      await answerQuestion({
+        root: away,
+        noSync: true,
+        question,
+        by: { name: "Sam", is: "person" },
+        reply: { words: "Hourly" },
+      });
+      const { planChanges } = await import(
+        "../dist/architecture/plan-changes.js"
+      );
+      const planning = await openArchitectureStore(away, { readOnly: true });
+      const { items: since, counts } = planChanges(planning.db, {
+        since: from,
+      });
+      assert.deepEqual(counts, {
+        ...{ new: 5, changed: 1, back: 1, gone: 0, passed: 1 },
+        isMore: false,
+      });
+      assert.deepEqual(
+        since.map(({ id, change, times, title }) =>
+          id === "Q2"
+            ? `${title} ${change} ${times}`
+            : `${id} ${change} ${times}`,
+        ),
+        [
+          `${question} new 2`,
+          "Old0 back 2",
+          "Q3 new 1",
+          "Asked passed 2",
+          ...["Next2 new 1", "Next1 new 1", "Next0 new 1", "Old1 changed 1"],
+        ],
+      );
+      assert.deepEqual(
+        [since.at(-1).was.title, since.at(-1).now.title],
+        ["Old 1", "Old1 now"],
+      );
+      assert.deepEqual(since[0].answer, { title: "Hourly", by: "Sam" });
+      // Nothing saved since is counted as nothing, and not as not known.
+      const { counts: later } = planChanges(planning.db, {
+        since: "9999-01-01T00:00:00.000Z",
+      });
+      assert.equal(later.changed, 0);
+      // Many that one save changed are one line, and read when it is opened.
+      const whole = planChanges(planning.db, {}),
+        many = whole.items.find((one) => one.is === "many");
+      assert.deepEqual([many.count, many.isMore], [1000, true]);
+      const opened = planChanges(planning.db, { save: many.save }),
+        goesOn = planChanges(planning.db, {
+          save: many.save,
+          after: opened.next,
+        });
+      closeArchitectureStore(planning);
+      assert.equal(
+        new Set([...opened.items, ...goesOn.items].map(({ id }) => id)).size,
+        80,
+      );
       const colleague = await mkdtemp(join(tmpdir(), "pym-imported-"));
       await initializeWorkspace(colleague);
       const theirs = await openArchitectureStore(away, { readOnly: true }),

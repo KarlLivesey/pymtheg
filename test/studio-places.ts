@@ -18,10 +18,19 @@ export async function openList(page: Page) {
   await press(page, "link", "Plan");
   await press(page, "button", "List");
 }
-/** The stored revisions, from any view of the plan or the documents. */
-export async function openHistory(page: Page) {
+/** What changed in the plan, from any view of it or of the documents. */
+export async function openChanges(page: Page) {
   await press(page, "button", "More");
   await press(page, "menuitem", "History");
+}
+/** The stored revisions, behind what changed unless one of them is shown. */
+export async function openHistory(page: Page) {
+  await openChanges(page);
+  const compare = page.getByRole("button", {
+    name: "Compare two saved versions of the plan",
+  });
+  await expect(compare.or(page.getByLabel("Stored revision"))).toBeVisible();
+  if (await compare.isVisible()) await compare.click();
 }
 export async function openImport(page: Page) {
   await press(page, "link", "Documents");
