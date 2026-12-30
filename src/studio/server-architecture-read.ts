@@ -276,6 +276,31 @@ export async function architectureReadRoutes({
         abortOnClose(res).signal,
       ),
     );
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/documents-in-plan"
+  )
+    return send(
+      Object.fromEntries(
+        await askPlan(service, { what: "documents" }, abortOnClose(res).signal),
+      ),
+    );
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/documents-changed"
+  )
+    return send(
+      Object.fromEntries(
+        await askPlan(
+          service,
+          {
+            what: "changedUnder",
+            designs: await linkedDesigns(service.knowledge),
+          },
+          abortOnClose(res).signal,
+        ),
+      ),
+    );
   if (req.method === "GET" && url.pathname === "/api/architecture/search-page")
     return send(
       await queries.searchArchitecturePage(

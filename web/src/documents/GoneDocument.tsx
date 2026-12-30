@@ -28,7 +28,7 @@ export function GoneDocument({
     revision,
   );
   // It is called what the list called it then.
-  const titles = useDocumentTitles(revision, revision);
+  const titles = useDocumentTitles(revision, revision)?.titles ?? null;
   const name = titles && `“${listed(path, titles).title}” is gone`;
   // Whoever was in the document goes on in what stands in its place, and back
   // in its text once that is there again.

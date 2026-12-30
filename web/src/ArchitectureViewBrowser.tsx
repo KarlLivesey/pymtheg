@@ -14,7 +14,14 @@ import { usePhone } from "./useCompactArchitecture";
 import { useRecordNavigation } from "./useRecordNavigation";
 import { Slot } from "./Slots";
 import { documentsNamed, documentsOf, listed } from "./documents/documents-of";
-import { DocumentRows, type DocumentRow } from "./documents/DocumentRows";
+import {
+  DocumentRows,
+  type DocumentRow,
+  type ChangedUnder,
+  type InPlan,
+} from "./documents/DocumentRows";
+import { useRead } from "./home/useRead";
+import type { IsYours } from "./plan/slates";
 import { noTitles, type Titles } from "./documents/useDocumentTitles";
 import { WhileUnread } from "./StudioAway";
 import type { ComponentProps } from "react";
@@ -53,6 +60,8 @@ export function useShownState(
   return read && read.id === id ? read.state : undefined;
 }
 
+const noneInPlan: InPlan = {},
+  noneChanged: ChangedUnder = {};
 /** Where Pymtheg's own files stand in the list. */
 export const ownFiles = "own-files";
 
@@ -64,6 +73,11 @@ export function ArchitectureViewBrowser({
   index,
   of,
   titles,
+  beginnings,
+  past,
+  changes,
+  isYours,
+  onOpenRecord,
   query,
   setQuery,
   clearFilters,
@@ -84,6 +98,15 @@ export function ArchitectureViewBrowser({
   /** What `index` is a version of: what was read stays while this does. */
   of: string;
   titles: Titles | null;
+  /** How each begins, by its path. */
+  beginnings: Readonly<Record<string, string>>;
+  /** An earlier version: how its records stood then is not kept. */
+  past: boolean;
+  /** Counts the changes of the plan or its code. */
+  changes: number;
+  isYours: IsYours;
+  /** Opens a record in the plan, by its ID there. */
+  onOpenRecord: (item: string) => void;
   query: string;
   setQuery: (query: string) => void;
   selected: string | undefined;
@@ -123,6 +146,16 @@ export function ArchitectureViewBrowser({
       counts.set(folder, (counts.get(folder) ?? 0) + 1);
     return { workspaceFiles, documents, counts };
   }, [index.documents, planningDocuments, titles]);
+  const [again, setAgain] = useState(0);
+  const inPlan = useRead<InPlan>(
+    past ? null : "architecture/documents-in-plan",
+    `${changes} ${again}`,
+  );
+  // It takes longer, as the design files are read for it: nothing waits for it.
+  const changedUnder = useRead<ChangedUnder>(
+    past || !inPlan.last ? null : "architecture/documents-changed",
+    `${changes} ${again}`,
+  );
   const searching = !!query.trim();
   // What a title or a path says is known here, and stands first; what the
   // texts say comes after it.
@@ -138,10 +171,10 @@ export function ArchitectureViewBrowser({
       named: named.length,
       rows: [
         ...named,
-        ...(documentPage?.matches ?? []).flatMap(({ path, snippet }) => {
+        ...(documentPage?.matches ?? []).flatMap(({ path, ...found }) => {
           if (known.has(path)) return [];
           // Pymtheg's own files are looked through as well.
-          return [{ ...(byPath.get(path) ?? listed(path, noTitles)), snippet }];
+          return [{ ...(byPath.get(path) ?? listed(path, noTitles)), found }];
         }),
       ],
     };
@@ -156,6 +189,8 @@ export function ArchitectureViewBrowser({
       { ...documentResults, isAwaited },
       wentBack,
     );
+  const inPlanNow = (past ? null : inPlan.last) ?? noneInPlan;
+  const restingFailed = past ? "" : inPlan.error || changedUnder.error;
   const visibleDocuments = titles ? rows.slice(0, visibleCount) : [];
   const isWhole = !searching || documentPage?.nextOffset === null;
   const documentCount = isWhole
@@ -236,6 +271,23 @@ export function ArchitectureViewBrowser({
                 </Button>
               </Empty>
             )}
+        {visibleDocuments.length > 0 && !past && (
+          // It has its place before the slates are there: nothing moves then.
+          <p
+            className="document-key"
+            aria-hidden="true"
+            data-empty={
+              visibleDocuments.some(({ path }) =>
+                Object.hasOwn(inPlanNow, path),
+              )
+                ? undefined
+                : ""
+            }
+          >
+            <span className="roof-slate" />
+            <span>Records in the plan</span>
+          </p>
+        )}
         <ul
           className="architecture-rows"
           ref={results}
@@ -245,16 +297,37 @@ export function ArchitectureViewBrowser({
         >
           <DocumentRows
             rows={visibleDocuments}
+            beginnings={beginnings}
+            query={query}
+            inPlan={inPlanNow}
+            changedUnder={(past ? null : changedUnder.last) ?? noneChanged}
             isFound={searching}
             counts={counts}
             selected={selected}
             local={localDocuments}
+            isYours={isYours}
+            onOpenRecord={(id) => onOpenRecord(id.replace(/^plan:/, ""))}
             onOpen={(path, row) => {
               remember(row);
               void openDocument(path);
             }}
           />
         </ul>
+        {restingFailed && (
+          <ReadStatus
+            label={
+              inPlan.error
+                ? "What of the plan rests on them could not be read."
+                : "Which of them changed since could not be read."
+            }
+            failure={{
+              reason: restingFailed,
+              retry: () => setAgain((n) => n + 1),
+              retryLabel: "Try again to read what rests on them",
+              retryWord: "Try again",
+            }}
+          />
+        )}
         {error && (
           <ReadStatus
             label={

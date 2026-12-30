@@ -2392,6 +2392,20 @@
 .document-prose pre code {
   font-size: inherit;
 }
+/* What stands above the text for programs: there, and not in the way. */
+.document-matter {
+  margin: 0 0 var(--space-4);
+  color: var(--ink-2);
+}
+.document-matter,
+.document-matter pre,
+.document-matter code {
+  font-size: var(--text-caption);
+}
+.document-matter summary {
+  width: fit-content;
+  cursor: pointer;
+}
 /* Source links keep the component, its change and its review action together. */
 .source-plan-links {
   margin-top: var(--space-4);

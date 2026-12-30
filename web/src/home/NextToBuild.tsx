@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What to build next: the first record of the open version large enough to
 // begin with, then those after it in build order.
+import { firstSentence } from "../../../src/shared/opening";
 import type {
   PlanList,
   PlanListRow,
@@ -27,12 +28,6 @@ const toAnswer: Record<string, string> = {
   decision: "to decide",
   risk: "to settle",
 };
-
-/** The first sentence, or as much of it as a line or two hold. */
-export function firstSentence(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return /^.*?[.!?](?=\s|$)/.exec(flat)?.[0] ?? flat;
-}
 
 export function NextToBuild({
   list,

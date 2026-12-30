@@ -840,6 +840,8 @@ Documents stay attached to immutable revisions. Source files in the original
 folder are never edited by this import. Supported catalogues get a navigable
 index; unsupported or conflicting catalogues remain complete documents with
 visible index warnings. Search in Documents searches the content as well as names.
+Each document in the list has its first sentence and the plan records connected
+with its sections; a section that changed since is said beside them.
 In the plan's List, type an exact planning ID (case-sensitive) and press Enter
 to open it. A unique match comes first, ahead of mentions. For other searches
 and in Documents, ↓ or Enter focuses the first result.

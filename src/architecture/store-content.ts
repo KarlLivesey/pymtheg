@@ -21,11 +21,13 @@ import {
 } from "../storage/recorded-history.js";
 import type { PreparedSave } from "./prepared-save.js";
 import { documentSetHash } from "./history.js";
+import { lineFound } from "../shared/opening.js";
 import { writePlanRowsInSave } from "./plan-rows.js";
 import {
   chunkedBlobDigest,
   chunkedStorage,
   putBlob,
+  readBlobBeginning,
   readBlobRow,
 } from "./store-blobs.js";
 import { snapshotDocumentWriter } from "./store-document-lists.js";
@@ -485,6 +487,33 @@ function checkedDocument(
   return documentSchema.parse({ path: row.path, text });
 }
 
+const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
+/** The first `length` characters of some Markdown documents of a revision,
+ * those after `after` in path order, and after which to go on; read without
+ * their whole texts, and so without the check of their hashes. */
+export function documentBeginnings(
+  db: Database,
+  version: number,
+  revision: string,
+  after: string,
+  length: number,
+): { beginnings: [path: string, text: string][]; next: string | null } {
+  const rows = db
+    .prepare(
+      `${documentSelect(version)} WHERE revision=? AND path > ? ORDER BY path LIMIT 200`,
+    )
+    .all(snapshotId(db, version, revision), after);
+  return {
+    beginnings: rows.flatMap((row): [string, string][] => {
+      const path = String(row.path);
+      if (!isMarkdown(path)) return [];
+      const text = version === 1 ? row.text : readBlobBeginning(db, row);
+      return typeof text === "string" ? [[path, text.slice(0, length)]] : [];
+    }),
+    next: rows.length < 200 ? null : String(rows.at(-1)!.path),
+  };
+}
+
 /** `readDocument`'s refusals for every document of a revision, in path
  * order, for a UTF-8 database: read in one pass, one document at a time. A
  * chunked text is hashed chunk by chunk, never joined. One that is not as
@@ -606,7 +635,15 @@ export function searchPage(
     if (start > 0 && /[\uDC00-\uDFFF]/.test(text[start]!)) start--;
     const end = Math.max(at + 180, match?.end ?? 0);
     const snippet = textPage(text, start, end - start).text;
-    matches.push({ path, snippet: (start ? "…" : "") + snippet });
+    const line =
+      match && isMarkdown(path)
+        ? lineFound(text, match.start, match.end)
+        : undefined;
+    matches.push({
+      path,
+      snippet: (start ? "…" : "") + snippet,
+      ...(line ? { line } : {}),
+    });
     if (resume && (matches.length === limit || seen === resume.total)) break;
   }
   const total = resume?.total ?? seen;
