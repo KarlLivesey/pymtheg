@@ -261,13 +261,32 @@ export function bindParams(
       if (b) bindParams(a, b, owner, out);
     });
 }
-export const hasParam = (t: Type): boolean =>
-  t.kind === "param" ||
-  (t.kind === "nominal" && (t.args ?? []).some(hasParam)) ||
-  (t.kind === "list" && hasParam(t.element)) ||
-  (t.kind === "map" && (hasParam(t.key) || hasParam(t.value))) ||
-  (t.kind === "set" && hasParam(t.element)) ||
-  (t.kind === "result" && (hasParam(t.ok) || hasParam(t.error)));
+/** Whether `declared`, as `owner` writes it, names a type parameter of
+ * `owner` that is not in `known`. One of another declaration, or of `owner`
+ * where it calls itself, is a type like any other: it fits itself only. */
+export function isOpen(
+  declared: Type,
+  owner: string,
+  known: ReadonlyMap<string, Type>,
+): boolean {
+  const open = (t: Type) => isOpen(t, owner, known);
+  switch (declared.kind) {
+    case "param":
+      return declared.owner === owner && !known.has(declared.name);
+    case "nominal":
+      return (declared.args ?? []).some(open);
+    case "list":
+    case "set":
+    case "channel":
+      return open(declared.element);
+    case "map":
+      return open(declared.key) || open(declared.value);
+    case "result":
+      return open(declared.ok) || open(declared.error);
+    default:
+      return false;
+  }
+}
 /** The type of a field or variant payload `ref` declared by the type of
  * `value`, with the value's type arguments in place of its parameters. */
 export function memberType(ir: ProjectIR, value: Type, ref: TypeRef): Type {

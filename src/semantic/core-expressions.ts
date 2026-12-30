@@ -25,7 +25,7 @@ import {
   callable,
   compatible,
   errorType,
-  hasParam,
+  isOpen,
   memberType,
   primitive,
   resourceCollection,
@@ -136,19 +136,16 @@ export function invocation(
     const a = args[i]!,
       p = d.params[i];
     const declared = p ? resolve(ctx, p.type, d) : undefined;
-    const want = declared && instance(declared);
-    const actual = expression(
-      ctx,
-      a.expr,
-      env,
-      owner,
-      want && !hasParam(want) ? want : undefined,
-    );
+    /** What is asked, once each T in it is known. */
+    const asked = () =>
+      declared && !isOpen(declared, d.id, inferred)
+        ? instance(declared)
+        : undefined;
+    const actual = expression(ctx, a.expr, env, owner, asked());
     if (declared) bindParams(declared, actual, d.id, inferred);
-    const wanted = declared && instance(declared);
+    const wanted = asked();
     if (p) {
-      if (wanted && !hasParam(wanted))
-        expect(ctx, actual, wanted, a.expr.span, [p.span]);
+      if (wanted) expect(ctx, actual, wanted, a.expr.span, [p.span]);
       // The resource a borrowed argument lends: itself or a list's elements.
       const lent = (t: Type) =>
         t.kind === "nominal"
@@ -208,10 +205,12 @@ export function invocation(
         span,
         [d.span],
       );
-  const result = instance(resolve(ctx, d.result, d));
+  // A T that is not known was reported above.
+  const given = resolve(ctx, d.result, d),
+    result = isOpen(given, d.id, inferred) ? errorType : instance(given);
   if (typeParams.length)
     ctx.ir.info.set(nodeKey(span), {
-      type: hasParam(result) ? errorType : result,
+      type: result,
       target: d.id,
       local: null,
     });
@@ -242,7 +241,7 @@ export function invocation(
       ),
     );
   }
-  return hasParam(result) ? errorType : result;
+  return result;
 }
 export function variantOrigins(ctx: CheckContext, t: Type | undefined): Span[] {
   if (!t) return [];
@@ -750,11 +749,12 @@ export function expression(
         (base?.kind === "nominal" && base.id === d.id ? base.args : undefined);
       const inferred = new Map<string, Type>();
       const known = () =>
-        given ??
-        params.map(
-          (p): Type =>
-            inferred.get(p) ?? { kind: "param", name: p, owner: d.id },
-        );
+        given ?? params.map((p): Type => inferred.get(p) ?? errorType);
+      /** What a field is asked to be, once each T in it is known. */
+      const asked = (raw: Type | undefined) =>
+        raw && (given || !isOpen(raw, d.id, inferred))
+          ? substitute(raw, d.id, params, known())
+          : undefined;
       const seen = new Set<string>();
       for (const f of e.fields) {
         if (seen.has(f.name))
@@ -764,22 +764,14 @@ export function expression(
         if (!declared)
           add(ctx, "T005", `Unknown field ${f.name}`, f.value.span, [d.span]);
         const raw = declared ? resolve(ctx, declared.type, d) : undefined;
-        const want = raw && substitute(raw, d.id, params, known());
-        const a = expression(
-          ctx,
-          f.value,
-          env,
-          owner,
-          want && !hasParam(want) ? want : undefined,
-        );
+        const a = expression(ctx, f.value, env, owner, asked(raw));
         if (raw) bindParams(raw, a, d.id, inferred);
-        const wanted = raw && substitute(raw, d.id, params, known());
+        const wanted = asked(raw);
         // An uninferred parameter is reported once, below.
-        if (declared && wanted && !hasParam(wanted))
+        if (declared && wanted)
           expect(ctx, a, wanted, f.value.span, [declared.span]);
       }
-      const args = known();
-      const open = params.filter((_, i) => hasParam(args[i]!));
+      const open = given ? [] : params.filter((p) => !inferred.has(p));
       if (open.length)
         add(
           ctx,
@@ -789,11 +781,7 @@ export function expression(
           [d.span],
         );
       t = params.length
-        ? {
-            kind: "nominal",
-            id: d.id,
-            args: args.map((a) => (hasParam(a) ? errorType : a)),
-          }
+        ? { kind: "nominal", id: d.id, args: known() }
         : { kind: "nominal", id: d.id };
       // `..base` supplies every field the literal does not set.
       if (e.base && base) expect(ctx, base, t, e.base.span, [d.span]);

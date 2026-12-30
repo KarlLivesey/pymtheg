@@ -745,6 +745,73 @@ test("type aliases, generic types, tuples and string operations", () => {
     assert.equal(r.code, code, source);
     assert.deepEqual(codes(r), found, source);
   }
+  // A value is within its type, whichever way it comes there. By design:
+  // refused, broken, not settled, or established where all it needs is shown.
+  // A run with 9 would break `small` wherever that is not refused.
+  const types = `type Small = Nat in 3..7; type Big = Nat in 5..9; type Low = Nat in 1..4; type High = Nat in 5..8; type All = Nat in 1..8; type Whole = Int in 1..8; type Box<T> = { n: T }; type Pair<A, B> = { n: A, m: B }; type E = Bad; type Wide = No(Nat); type Narrow = No(Small); type Of = A | B;
+op atMost(a: Nat, b: Nat) -> Unit requires a <= b; op next<T>(x: T) -> T; op both<T>(x: T, y: T) -> T;
+flow small(n: Small) -> Unit { call atMost(n, 7); } flow box(b: Box<Small>) -> Unit { return unit; } flow list(xs: List<Small>) -> Unit { return unit; } flow boxes(xs: List<Box<Small>>) -> Unit { return unit; } flow any(xs: List<Nat>) -> Unit { return unit; }
+`;
+  const held = [
+    // A T of the caller is a type like any other.
+    [
+      "a T given back as what it need not be",
+      "refused",
+      "flow wrap<U>(u: U) -> Small { call next(u) as n; return n; }",
+    ],
+    [
+      "another of its T",
+      "refused",
+      "flow wrap<U>(x: U, b: Big) -> U { call both(x, b) as n; return n; }",
+    ],
+    [
+      "a wide part beside a T",
+      "refused",
+      "flow take<T>(p: Pair<T, Small>) -> Unit { call small(p.m); } flow wrap<U>(p: Pair<U, Nat>) -> Unit { call take(p); }",
+    ],
+    [
+      "a record of a T and a wide part",
+      "refused",
+      "flow take<T>(p: Pair<T, Small>) -> Unit { call small(p.m); } flow wrap<U>(u: U, n: Nat) -> Unit { call take(Pair { n: u, m: n }); }",
+    ],
+    [
+      "a T in a flow that calls itself with another",
+      "refused",
+      "flow again<T>(x: T, y: T, n: Nat, c: Bool) -> T { if c { call again(x, n, n, false) as z; return z; } return y; }",
+    ],
+    [
+      "a T handed on",
+      "established",
+      "flow wrap<U>(x: U, xs: List<U>, b: Small) -> Box<U> { call next(x) as y; call both(x, y) as z; call next([z] + xs) as zs; call next(b) as c; call small(c); let p = Pair { n: z, m: c }; call next(p) as q; call small(q.m); return Box { n: q.n }; }",
+    ],
+    [
+      "a T in a flow that calls itself",
+      "established",
+      "flow again<T>(x: T, xs: List<T>, c: Bool) -> T { if c { call again(x, xs + [x], false) as z; return z; } return x; }",
+    ],
+  ];
+  const says = (source) => {
+    const { diagnostics, results } = check(types + source).report,
+      errors = diagnostics.filter(({ code }) => /^[TNPOE]/.test(code)),
+      outcomes = results
+        .filter(({ analysisKind }) => analysisKind === "call-contract")
+        .map(({ outcome }) => outcome);
+    if (errors.length)
+      return errors.every(({ code }) => /^T00[29]$/.test(code))
+        ? "refused"
+        : errors.map(({ code, message }) => `${code} ${message}`).join();
+    if (outcomes.includes("counterexample")) return "broken";
+    return outcomes.every((one) => one === "established")
+      ? "established"
+      : "not settled";
+  };
+  assert.deepEqual(
+    held.flatMap(([name, wanted, source]) => {
+      const said = says(source);
+      return said === wanted ? [] : [`${name}: ${said}, not ${wanted}`];
+    }),
+    [],
+  );
 });
 test("nested resource containers cannot silently lose ownership obligations", () => {
   assert.ok(
