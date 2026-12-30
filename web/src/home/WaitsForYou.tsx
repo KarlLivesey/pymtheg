@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The questions that wait for whoever is here: the first is answered in place,
 // the next is named below it. Nothing waits: nothing is shown.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import { writeAddress } from "../address";
@@ -21,12 +21,26 @@ export interface OpenQuestion {
   /** Another one that waits, if this one is to make room for it. */
   next: (() => void) | undefined;
 }
+/** The first as it was read last. Other places read the list without it: who
+ * comes back finds it there all the same, while it still waits. */
+let before: QuestionPage | undefined;
 /** The question that is answered on Home. The first comes with the list, and
  * stays, answered too, until the next is asked for: one that is more urgent
  * does not take its place while somebody reads or writes. */
 export function useOpenQuestion(waiting: QuestionsWaiting): OpenQuestion {
   const { list, as, round } = waiting;
-  const first = list.value?.first;
+  const came = list.value?.first;
+  useEffect(() => {
+    if (came) before = came;
+  }, [came]);
+  const isStill = ({
+      question,
+      waitsForYou,
+    }: {
+      question: string;
+      waitsForYou?: boolean;
+    }) => !!waitsForYou && question === before?.question,
+    first = came ?? (list.value?.items.some(isStill) ? before : undefined);
   const [open, setOpen] = useState<QuestionPage | null>(null);
   const isFirst = !open || first?.question === open.question;
   if (first && isFirst && first !== open) setOpen(first);

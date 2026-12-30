@@ -71,8 +71,8 @@ try {
       route.request().method() === "POST" ? route.abort() : route.fallback(),
   );
   // Studio opens on Home: what to build next, what is wrong and what changed,
-  // each read by itself. One that cannot be read says so in its place, with
-  // nothing older shown, and the others stay.
+  // each read by itself. One that cannot be read says so in its place, and the
+  // others stay.
   const wrongList = (url) =>
     url.pathname === "/api/architecture/plan-list" &&
     url.searchParams.get("view") === "attention";
@@ -132,6 +132,41 @@ try {
   await wrong.getByRole("button", { name: "Try again" }).click();
   await expect(next).toContainText("records do not say when they are done");
   await expect(wrong).toBeFocused();
+  // Coming back one does not wait: what was read stands. Where it cannot be
+  // read again, that is said once, for all of it.
+  const homeRead = await switchedRoute(
+    page,
+    /\/api\/(overview|happened|architecture\/plan-list\?view=(next|attention))/,
+    (route) => route.fulfill({ status: 500, json: { error: refused } }),
+  );
+  homeRead.on();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await expect(home).toHaveCount(0);
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  const fromBefore = home.getByRole("alert");
+  await expect(fromBefore).toHaveText(
+    /^!How the project stands could not be read again, and this is from before\./,
+  );
+  await expect(home).toContainText("Version 1 has 2 records to build.");
+  await expect(home.getByText(refused)).toHaveCount(1);
+  homeRead.off();
+  await fromBefore.getByRole("button", { name: /^Try again/ }).click();
+  await expect(fromBefore).toHaveCount(0);
+  await expect(next.getByRole("link")).toHaveCount(2);
+  // Also where only what changed in the plan cannot be read again.
+  const changesRead = await switchedRoute(
+    page,
+    "**/api/plan-changes?*",
+    (route) => route.fulfill({ status: 500, json: { error: refused } }),
+  );
+  await expect(home.getByText("What changed in the plan")).toBeVisible();
+  changesRead.on();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(fromBefore).toHaveCount(1);
+  changesRead.off();
+  await fromBefore.getByRole("button", { name: /^Try again/ }).click();
+  await expect(fromBefore).toHaveCount(0);
   const audit = await new AxeBuilder({ page })
     .include('[aria-label="Home"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])

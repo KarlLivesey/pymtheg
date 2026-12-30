@@ -59,7 +59,8 @@ export function WhatHappened({
           <Unknown found={found} />
         </>
       ) : (
-        <NotRead error={error} rows={8} onRetry={onRetry} />
+        // The page has said already that it is being read.
+        error && <NotRead error={error} rows={0} onRetry={onRetry} />
       )}
       {(found || error) && (
         <p className="home-more">

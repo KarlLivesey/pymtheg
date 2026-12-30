@@ -258,14 +258,24 @@
   color: var(--danger);
   overflow-wrap: anywhere;
 }
-.home-awaited {
-  display: grid;
-  gap: var(--space-2);
-}
+/* As pale as the lines of ui/awaited.css. */
 .home-awaited span {
-  height: 28px;
+  display: block;
+  width: 60%;
+  height: 8px;
+  margin: 14px 0;
   border-radius: var(--corner);
   background: var(--line);
+  opacity: 0.6;
+}
+.home-awaited span:nth-child(3n) {
+  width: 40%;
+}
+.home-unread > .awaited {
+  --names: 0px;
+}
+.home .read-status {
+  margin-block: var(--space-4) 0;
 }
 @media (max-width: 1100px) {
   .home {
@@ -279,10 +289,6 @@
     grid-template-rows: auto auto 1fr;
     gap: 40px 0;
     padding-inline: var(--space-4);
-  }
-  /* What is below comes into sight only where it stays. */
-  .home-first-awaited {
-    min-height: 100vh;
   }
 }
 @media (max-width: 700px) {
