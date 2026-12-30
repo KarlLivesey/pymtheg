@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { howFar } from "../shared/version-progress.js";
 import { projectRoot } from "../architecture/code-links-store.js";
 import { otherPlansLine } from "../architecture/other-plans.js";
 import {
@@ -47,12 +48,12 @@ function statusHeading(s: PlanVersionStatus): string[] {
   if (!v) return ["No plan version yet. Start one with: plan start v1"];
   const p = v.progress;
   const lines = [
-    `Version ${v.id}${v.title ? ` "${v.title}"` : ""} (${v.status}): ${p.built} of ${p.total} built, ${p.accepted} accepted, ${p.dropped} dropped, ${p.carried} carried, ${p.planned + p.unverified} to build${p.disabled ? `, ${p.disabled} optional disabled` : ""}`,
+    `Version ${v.id}${v.title ? ` "${v.title}"` : ""} (${v.status}): ${p.built} of ${howFar(p).total} built, ${p.accepted} accepted, ${p.dropped} dropped, ${p.carried} carried, ${p.planned + p.unverified} to build${p.disabled ? `, ${p.disabled} optional disabled` : ""}`,
   ];
   for (const g of v.groups)
     if (g.group)
       lines.push(
-        `  group ${g.group}: ${g.progress.built}/${g.progress.total} built${g.progress.accepted ? `, ${g.progress.accepted} accepted` : ""}`,
+        `  group ${g.group}: ${g.progress.built}/${howFar(g.progress).total} built${g.progress.accepted ? `, ${g.progress.accepted} accepted` : ""}`,
       );
   return lines;
 }

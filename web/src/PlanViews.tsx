@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The views of the plan, the same row in all of them. Documents is a place
-// of its own and has none; History is reached by the menu.
+// of its own and has none; History is reached by the menu, and on a phone, where
+// a row has room for these four, its heading alone says where one is.
 import { usePhone } from "./useCompactArchitecture";
 import { Slot } from "./Slots";
 import { Segmented } from "./ui/Segmented";
@@ -33,7 +34,9 @@ export function PlanViews({
             ([id, title]) =>
               [id, title, id === "questions" ? waits : 0] as const,
           ),
-          ...(current === "changes" ? [["changes", "History"] as const] : []),
+          ...(current === "changes" && !phone
+            ? [["changes", "History"] as const]
+            : []),
         ]}
         value={current}
         onChange={onChoose}

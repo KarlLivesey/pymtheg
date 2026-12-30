@@ -18,7 +18,8 @@ import { planBuildOrder } from "./plan-next.js";
 import { withPlan } from "./plan-snapshot.js";
 import { PlanVersionError } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
-import { howFar, planVersionStatus } from "./plan-version-status.js";
+import { howFar } from "../shared/version-progress.js";
+import { planVersionStatus } from "./plan-version-status.js";
 import { listQuestions, type QuestionList } from "./questions-list.js";
 import {
   heldUpBy,

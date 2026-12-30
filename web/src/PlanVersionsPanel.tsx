@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
+import { howFar, type ProgressCounts } from "../../src/shared/version-progress";
 import { Empty } from "./ui/Empty";
 import type { ViewPart } from "./usePlaces";
 import {
@@ -54,23 +55,11 @@ import { StudioAway, WhileUnread } from "./StudioAway";
 
 const bare = (id: string) => id.replace(/^plan:/, "");
 
-interface Counts {
-  total: number;
-  planned: number;
-  built: number;
-  /** Settled by the design alone, with no code (an accepted decision). */
-  accepted: number;
-  unverified: number;
-  dropped: number;
-  carried: number;
-  /** Optional entries switched off: not in `total`. */
-  disabled?: number;
-}
 interface Version extends VersionPage {
   title: string;
   note: string;
-  progress: Counts;
-  groups: { group: string; progress: Counts }[];
+  progress: ProgressCounts;
+  groups: { group: string; progress: ProgressCounts }[];
   /** Open version: records in the current plan whose linked code is gone. */
   missingCode: Omit<VersionItem, "group" | "state" | "reason">[];
   missingCodeTotal: number;
@@ -91,13 +80,28 @@ const nothingStored: Status = {
   graph: null,
 };
 
-const progressText = (c: Counts) =>
-  `${c.built} of ${c.total} built` +
-  (c.accepted ? `, ${c.accepted} accepted` : "") +
-  (c.dropped ? `, ${c.dropped} dropped` : "") +
-  (c.carried ? `, ${c.carried} carried` : "") +
-  (c.disabled ? `, ${c.disabled} optional disabled` : "") +
-  (c.planned + c.unverified ? `, ${c.planned + c.unverified} to build` : "");
+/** "5 of 26 built, 21 to build; 8 dropped": what is in it no longer is told
+ * apart from what is, and what is left is not counted where the roof below
+ * says it. */
+function progressText(c: ProgressCounts, isLeftBelow: boolean) {
+  const { total } = howFar(c),
+    toBuild = isLeftBelow ? 0 : c.planned + c.unverified;
+  const named = (...counts: [number, string][]) =>
+    counts.flatMap(([n, word]) => (n ? `${n} ${word}` : []));
+  return [
+    [
+      total ? `${c.built} of ${total} built` : "No record is left in it",
+      ...named([c.accepted, "accepted"], [toBuild, "to build"]),
+    ],
+    named(
+      [c.dropped, "dropped"],
+      [c.carried, "carried"],
+      [c.disabled, "optional disabled"],
+    ),
+  ]
+    .flatMap((part) => part.join(", ") || [])
+    .join("; ");
+}
 
 /** Plan versions panel. `onChanged` refreshes the surrounding architecture
  * view after a change saves a new plan checkpoint; each count of `changes`
@@ -337,7 +341,9 @@ export function PlanVersionsPanel({
   }, [goTo, status, isFormOpen, parts.reviews]);
   const lost = useRef<HTMLHeadingElement>(null);
   const roofRead = useVersionRoof(reads),
-    roof = roofRead.last;
+    roof = roofRead.last,
+    // Also while it is read for the first time: the line does not change then.
+    isRoofBelow = roof ? !!roof.roof : !roofRead.error;
   /** The same as its slate shows. */
   const held = new Set(
     roof?.roof?.courses.flatMap(({ slates }) =>
@@ -400,8 +406,8 @@ export function PlanVersionsPanel({
               </h3>
               <p aria-label="Version progress">
                 {open && roof?.builtUnknown
-                  ? `${v.progress.total.toLocaleString("en")} ${v.progress.total === 1 ? "record" : "records"}; what is built is not known`
-                  : progressText(v.progress)}
+                  ? `${howFar(v.progress).total.toLocaleString("en")} ${howFar(v.progress).total === 1 ? "record" : "records"}; what is built is not known`
+                  : progressText(v.progress, open && isRoofBelow)}
               </p>
             </>
           )}
@@ -599,7 +605,7 @@ export function PlanVersionsPanel({
                 {v.groups.map((g) => (
                   <tr key={g.group}>
                     <td>{g.group || "No group"}</td>
-                    <td>{progressText(g.progress)}</td>
+                    <td>{progressText(g.progress, false)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -629,7 +635,7 @@ export function PlanVersionsPanel({
           ) : null}
           <VersionPart
             name="Its records"
-            about={`${v.progress.total.toLocaleString("en")}: add, drop, carry to the next or leave out`}
+            about="add, drop, carry to the next or leave out"
             isOpen={parts.records || !open}
             onOpen={(isOpen) => openPart("records", isOpen)}
           >

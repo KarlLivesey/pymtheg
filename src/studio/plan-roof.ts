@@ -11,7 +11,7 @@ import type {
   SlateKind,
 } from "../shared/plan-list.js";
 import { isBuiltKnown } from "../architecture/plan-code.js";
-import { countedAs } from "../architecture/plan-version-status.js";
+import { countedAs } from "../shared/version-progress.js";
 import type { PlanStanding } from "./plan-standing.js";
 
 /** With more in one group they are not named, but counted. */

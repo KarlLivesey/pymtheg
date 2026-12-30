@@ -2469,6 +2469,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       [v1.progress.built, v1.progress.accepted, v1.progress.dropped],
       [3, 5, 1],
     );
+    // What was dropped is in it no longer, though the raw total keeps it.
+    assert.deepEqual(v1.stillInVersion, {
+      total: v1.progress.total - 1,
+      done: 8,
+    });
     // Records waiting for each other are a cycle, reported, never hidden;
     // one waiting behind the cycle is not part of it.
     await changePlanVersion({
