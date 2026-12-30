@@ -65,20 +65,17 @@ export function RecordField({
     ([title, rows]) => [title, rows.filter(canBe)] as const,
   );
   const rows = groups.flatMap(([, some]) => some);
-  /** The line somebody went to, for these words. While there is none the best
-   * one found is chosen, and of those that are only likely none. */
-  const [wanted, setWanted] = useState<{ key: string; of: string }>();
-  const isBest = ({ key }: FoundRow) => key === list.chosen;
-  const key =
-      wanted?.of === typed.query
-        ? wanted.key
-        : words.length
-          ? (rows.find(isBest) ?? rows[0])?.key
-          : undefined,
+  /** The line somebody went to since they typed. While there is none the best
+   * one found is chosen, once the answer to what stands in the field is there:
+   * the lines of the one before stay meanwhile, and none of them is meant. Of
+   * those that are only likely none is chosen either. */
+  const [wanted, setWanted] = useState<string>();
+  const isAnswered = words.length > 0 && !waiting.length,
+    best = rows.find(({ key }) => key === list.chosen) ?? rows[0],
+    key = wanted ?? (isAnswered ? best?.key : undefined),
     at = rows.findIndex((row) => row.key === key),
     chosen = rows[at];
-  const goTo = (row: FoundRow | undefined) =>
-    row && setWanted({ key: row.key, of: typed.query });
+  const goTo = (row: FoundRow | undefined) => row && setWanted(row.key);
   const goBy = (steps: number, round = false) => {
     const last = rows.length - 1,
       to = at < 0 ? (steps > 0 ? 0 : last) : at + steps;
@@ -170,9 +167,10 @@ export function RecordField({
           maxLength={maxSearchLength}
           placeholder="Name or ID of a record"
           value={typed.query}
-          onChange={(event) =>
-            type({ query: event.target.value, only: "records" })
-          }
+          onChange={(event) => {
+            setWanted(undefined);
+            type({ query: event.target.value, only: "records" });
+          }}
           onKeyDown={press}
         />
         <IconButton label="Leave it as it is" onClick={onLeave}>

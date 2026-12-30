@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { expect as baseExpect } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { interceptFirst } from "./browser-intercept.ts";
+import { interceptFirst, switchedRoute } from "./browser-intercept.ts";
 import { openRecordCode } from "./browser-record-code.ts";
 import {
   createCodeLink,
@@ -17,7 +17,30 @@ import { sayFeedback } from "../dist/architecture/feedback-change.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   { root, options, app, page, close, linked, codeOf } = await openRecordCode();
+/** Holds the answers to a search of records back, from when it is told to. */
+const search = {};
 try {
+  const held = await switchedRoute(
+    page,
+    /\/api\/search\?in=records/,
+    async (route) => {
+      const { answered } = search;
+      search.heard();
+      await answered;
+      await route.fallback();
+    },
+  );
+  search.hold = () => {
+    search.asked = new Promise((heard) => (search.heard = heard));
+    search.answered = new Promise((answer) => {
+      search.answer = () => {
+        held.off();
+        answer();
+      };
+    });
+    held.on();
+  };
+  await page.reload();
   const rowOf = (hasText) => page.locator(".plan-row").filter({ hasText });
   await rowOf("Total").first().click();
   /** What else can be done with it is in the menu of its line. */
@@ -126,21 +149,32 @@ try {
   await expect(sought).toBeFocused();
   await removeCodeLink({ ...options, link: elsewhere.id });
   await expect(taken).toHaveText(/Counted twice/);
-  // Enter before there is an answer takes nothing, then or later.
-  let answer;
-  const asked = new Promise((heard) =>
-    interceptFirst(page, /\/api\/search\?.*q=star/, async (route) => {
-      const held = new Promise((resolve) => (answer = resolve));
-      heard();
-      await held;
-      await route.continue();
-    }),
-  );
-  await sought.fill("star");
-  await asked;
-  await expect(offered).toHaveCount(0);
+  // The lines of the last answer stay until the next one comes, but none of them
+  // is chosen, and Enter takes nothing, then or later.
+  await inApp("R10", "function", "Tenth");
+  await sought.fill("R10");
+  await expect(taken).toHaveText(/Tenth/);
+  search.hold();
+  await sought.fill("R1");
+  await search.asked;
+  await expect(offered).toHaveText([/Tenth/]);
+  await expect(taken).toHaveCount(0);
+  await expect(sought).not.toHaveAttribute("aria-activedescendant");
   await sought.press("Enter");
-  answer();
+  search.answer();
+  await expect(taken).toHaveText(/R1.*Start/);
+  await expect(sought).toBeFocused();
+  await expect(builtFor).not.toContainText("Start");
+  // One gone to meanwhile is one's own choice, and stays so.
+  search.hold();
+  await sought.fill("R10");
+  await search.asked;
+  await expect(taken).toHaveCount(0);
+  await sought.press("ArrowDown");
+  await expect(taken).toHaveText(/Tenth/);
+  search.answer();
+  await expect(taken).toHaveText(/Tenth/);
+  await sought.fill("star");
   await expect(offered).toHaveText([/R1.*Start.*requirement/]);
   await expect(sought).toBeFocused();
   await sought.press("Enter");
