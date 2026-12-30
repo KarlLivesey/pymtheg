@@ -11,11 +11,7 @@ import {
 import { formatDuration } from "../language/lexer.js";
 import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import { implementationsOf } from "../semantic/core-interfaces.js";
-import {
-  fieldPathType,
-  samePlace,
-  type Place,
-} from "../semantic/core-types.js";
+import { samePlace, type Place } from "../semantic/core-types.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
@@ -30,17 +26,13 @@ import {
   restsOnWrong,
   show,
   shownSize,
-  sizeKey,
   sizesIn,
   zero,
-  type Bounds,
   type Cost,
-  type Size,
 } from "./cost-terms.js";
 import {
   held,
   inputsOf,
-  isBoundable,
   isNumber,
   nothing,
   pathOf,
@@ -53,6 +45,12 @@ import {
   type Scope,
 } from "./sizes.js";
 import { guaranteeCheck } from "./feasibility.js";
+import {
+  allowedInputs,
+  inputBounds,
+  mostOfType,
+  shownInputs,
+} from "./input-ends.js";
 import { sendsTo, sentChannels } from "./cost-channels.js";
 /** The binding that counts every value sent on `channel` so far. */
 const sentSoFar = (channel: string) => `\0sent ${channel}`;
@@ -882,13 +880,19 @@ export function analyseCosts(
             constraint,
             bounds,
             budgetWork,
+            allowedInputs(ir, d, bounds, [s.cost, constraint]),
           );
-          budgetChecks.push({ expression: display(constraint), ...comparison });
+          budgetChecks.push({
+            expression: display(constraint),
+            status: comparison.status,
+            reason: comparison.reason,
+            ...("inputs" in comparison && { inputs: comparison.inputs }),
+          });
           if (comparison.status === "unresolved") {
             const reason = `${d.name}: ${metric} budget ${display(constraint)} remains unresolved: ${comparison.reason}`;
             pendingBudgets.push(reason);
             const unbounded = [...sizesIn(s.cost)].flatMap(([key, size]) =>
-                bounds.has(key) ? [] : size,
+                bounds.get(key)?.most === undefined ? size : [],
               ),
               byType = unbounded.flatMap((size) => {
                 const most = mostOfType(ir, d, size);
@@ -934,6 +938,16 @@ export function analyseCosts(
                   metric,
                   allowed: display(constraint),
                   work: display(s.cost),
+                  ...(Object.keys(comparison.inputs).length && {
+                    example: {
+                      inputs: shownInputs(ir, d, comparison.given, [
+                        s.cost,
+                        constraint,
+                      ]),
+                      work: display(constant(comparison.actual)),
+                      allowed: display(constant(comparison.limit)),
+                    },
+                  }),
                 },
               ),
             );
@@ -984,10 +998,9 @@ export function analyseCosts(
               bounds: {
                 ...d.meta.bounds,
                 ...Object.fromEntries(
-                  [...bounds.values()].map(({ size, most }) => [
-                    shownSize(size),
-                    most,
-                  ]),
+                  [...bounds.values()].flatMap(({ size, most }) =>
+                    most === undefined ? [] : [[shownSize(size), most]],
+                  ),
                 ),
               },
               contributors: s.path,
@@ -1097,61 +1110,6 @@ function statedOverTimeout(ir: ProjectIR, d: Callable): Finding | null {
     [],
     [d.name],
   );
-}
-/** The largest value of each input a budget may assume: `bound p <= N`, and
- * `requires p <= N` (or `p < N`, or the mirrored form, also inside `&&`) on a
- * Nat or Duration parameter, a precondition every caller must establish. */
-function inputBounds(ir: ProjectIR, d: Callable): Bounds {
-  const bounds = new Map<string, { size: Size; most: bigint }>();
-  const atMost = (size: Size, most: bigint) => {
-    const key = sizeKey(size),
-      known = bounds.get(key);
-    if (!known || most < known.most) bounds.set(key, { size, most });
-  };
-  const input = (name: string) => d.params.find((p) => p.name === name);
-  for (const [name, most] of Object.entries(d.meta.bounds)) {
-    const [root, ...path] = name.split("."),
-      of = input(root!);
-    if (!of) continue;
-    const type = fieldPathType(ir, ir.types.get(nodeKey(of.type.span)), path);
-    if (isBoundable(type)) atMost({ of, path }, most);
-  }
-  const limit = (e: Expr): void => {
-    if (e.kind !== "binary") return;
-    if (e.op === "&&") {
-      limit(e.left);
-      limit(e.right);
-      return;
-    }
-    const [name, value, op] =
-      e.left.kind === "name" && e.right.kind === "literal"
-        ? [e.left.name, e.right.value, e.op]
-        : e.right.kind === "name" && e.left.kind === "literal"
-          ? [
-              e.right.name,
-              e.left.value,
-              ({ ">=": "<=", ">": "<" } as Record<string, string>)[e.op] ?? "",
-            ]
-          : [null, null, ""];
-    const of = name === null ? undefined : input(name);
-    if (!of || !["Nat", "Duration"].includes(of.type.name)) return;
-    if (typeof value !== "bigint") return;
-    const most = op === "<=" ? value : op === "<" ? value - 1n : null;
-    if (most !== null && most >= 0n) atMost({ of, path: [] }, most);
-  };
-  d.meta.requires.forEach(limit);
-  return bounds;
-}
-/** The most that the type of an input, or of a field of one, lets it be. */
-function mostOfType(
-  ir: ProjectIR,
-  d: Callable,
-  { of, path }: Size,
-): string | undefined {
-  const input = d.params.find((p) => samePlace(p, of)),
-    type =
-      input && fieldPathType(ir, ir.types.get(nodeKey(input.type.span)), path);
-  return type?.kind === "primitive" ? type.range?.max.toString() : undefined;
 }
 /** A cost as the report has it, with the names that are shown. */
 function named(c: Cost): unknown {

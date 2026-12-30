@@ -295,6 +295,13 @@ function evaluateFact(ir: ProjectIR, e: Expr, env: Facts, depth = 0): Fact {
         const value = fact(ir, condition, args, depth + 1);
         if (value.kind !== "boolean" || value.value !== true) return unknown;
       }
+      // Given more than its bound, for certain, a run refuses the call.
+      for (const [name, most] of Object.entries(d.meta.bounds))
+        for (const key of [name, `${name}.count`, `${name}.size`]) {
+          const known = args.get(key);
+          if (known?.kind === "integer" && (known.min ?? most) > most)
+            return unknown;
+        }
       return fact(ir, d.expr, args, depth + 1);
     }
     case "if": {
