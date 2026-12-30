@@ -56,8 +56,12 @@ export interface RecordHistory {
   /** Who wrote it down and when, where it is new in that time. */
   made?: Saved;
   /** The plan as it was before the first change of that time, where it is known
-   * which one that was. */
+   * which one that was, and the ID it had there, where that is another one. */
   before?: string;
+  idBefore?: string;
+  /** Asked of an earlier version: the ID it has by now, where that is another
+   * one. */
+  idNow?: string;
   /** Every change of it, the newest first. */
   steps: RecordStep[];
   names: Record<string, string>;

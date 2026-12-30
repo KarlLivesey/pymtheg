@@ -111,7 +111,10 @@ export function ChangeSide({
               </a>
             )}
             {found.before && (
-              <a className="text-link" href={asItWas(id, found.before, time)}>
+              <a
+                className="text-link"
+                href={asItWas(found.idBefore ?? id, found.before, time, id)}
+              >
                 See it as it was before
               </a>
             )}

@@ -23,13 +23,16 @@ export const recordPath = (ask: Record<string, string | number | undefined>) =>
     ),
   ).toString()}`;
 
-/** The record in the plan as a save left it; with a time also the way back to
- * the history. */
+/** The record in the plan as a save left it, under the ID it had there; with a
+ * time also the way back to the history. Where it has another ID by now (`of`)
+ * one always comes back to that: its old one can be of another record. */
 export const asItWas = (id: string, revision: string, time?: string, of = id) =>
   writeAddress({
     ...{ view: "plan", record: `plan:${id}`, rev: revision },
-    ...(time === undefined ? {} : { changed: of, time }),
+    ...backTo(id, time, of),
   });
+const backTo = (id: string, time: string | undefined, of: string) =>
+  time !== undefined || of !== id ? { changed: of, time: time ?? "all" } : {};
 
 /** The plan as a change left it, but where that is the one that is shown. */
 export function PlanThen({
@@ -54,7 +57,7 @@ export function PlanThen({
           ? // It is not there any more: the list is.
             writeAddress({
               ...{ view: "plan", show: "list", rev: revision },
-              ...(time === undefined ? {} : { changed: of, time }),
+              ...backTo(id, time, of),
             })
           : asItWas(id, revision, time, of)
       }
@@ -115,7 +118,7 @@ export function Steps({
           <Step
             key={step.revision}
             step={step}
-            of={id}
+            of={first.idNow ?? id}
             time={time}
             names={names}
             you={you}

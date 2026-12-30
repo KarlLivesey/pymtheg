@@ -4525,6 +4525,51 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
     [alone.change.change, alone.change.hadId, alone.change.was.title],
     ["changed", "R2", "One again"],
   );
+  // One that took an ID which another gave up has none of its changes, also
+  // where it has a further one by now; one that was taken out and came back
+  // has all of its own.
+  numbered.save([["R1", "changed", now("Another now")]]);
+  numbered.save([
+    ["R1", "removed"],
+    ["R4", "added", now("Another now", "R1")],
+  ]);
+  numbered.save([["R9", "removed"]]);
+  numbered.save([["R9", "added", now("Came so")]]);
+  assert.deepEqual(stepsOf("R4"), [
+    "save9 R4 changed was R1",
+    "save8 R1 changed",
+    "save4 R1 new",
+  ]);
+  assert.deepEqual(
+    stepsOf("R9").map((line) => line.split(" ").slice(2).join(" ")),
+    ["new", "gone", "new was R8"],
+  );
+  // Before the time it stood under the ID of then, and from an earlier
+  // version one comes back to the one it has now.
+  numbered.db.exec(
+    `INSERT INTO checkpoint_parents VALUES ('save1', NULL), ${Array.from({ length: 10 }, (_, i) => `('save${i + 2}', 'save${i + 1}')`).join()};
+    INSERT INTO meta VALUES ('active', 'save11')`,
+  );
+  const inNumbered = (id, ask) => recordHistoryOf(numbered.db, id, ask);
+  const {
+    change: sum,
+    before: earlier,
+    idBefore,
+  } = inNumbered("R3", {
+    since: dayOf(2),
+  });
+  assert.deepEqual(
+    [sum.times, sum.change, sum.hadId, earlier, idBefore],
+    [4, "changed", "R1", "save1", "R1"],
+  );
+  assert.deepEqual(
+    [
+      inNumbered("R1", { upToVersion: "save2" }).idNow,
+      inNumbered("R1", { upToVersion: "save4" }).idNow,
+      inNumbered("R3", { upToVersion: "save5" }).idNow,
+    ],
+    ["R3", "R4", undefined],
+  );
   // The first are records, whatever else was saved in between.
   const mixed = plan();
   mixed.save([

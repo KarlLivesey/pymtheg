@@ -24,9 +24,7 @@ export function savedOver(
 }
 const longest = 60;
 /** One short line, without what the sentence around it is read by. */
-const plain = (name: string) =>
-  name
-    .replace(/[\p{C}\p{Z}()]+/gu, " ")
-    .trim()
-    .slice(0, longest)
-    .trim();
+function plain(name: string) {
+  const line = name.replace(/[\p{C}\p{Z}()]+/gu, " ").trim();
+  return line.length > longest ? `${line.slice(0, longest - 1).trim()}…` : line;
+}

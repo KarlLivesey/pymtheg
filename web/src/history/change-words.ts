@@ -119,7 +119,11 @@ export function changeSaid(
   if (change === "passed") return { says: "Written down and taken out again." };
   if (change === "new" || change === "gone") {
     const { parent, kind } = object(now) ? now : object(was) ? was : {},
-      of = typeof parent === "string" ? names[parent] : undefined;
+      // Where its name of then was not kept, its ID stands there.
+      of =
+        typeof parent === "string"
+          ? names[parent] || parent.replace(/^plan:/, "")
+          : undefined;
     return {
       says: of
         ? `Part of “${of}”.`

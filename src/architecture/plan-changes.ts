@@ -105,7 +105,9 @@ export function recordHistoryOf(
       ask.since,
       version === undefined ? undefined : ordinalOf(db, version),
     ),
-    ever = changesReader(db, 1, upTo)?.steps(id, ask.before),
+    all = changesReader(db, 1, upTo),
+    ever = all?.steps(id, ask.before),
+    idNow = version === undefined ? id : (all?.idNow(id) ?? id),
     inTime =
       ask.before === undefined
         ? changesReader(db, begins, upTo)?.ofRecord(id)
@@ -113,6 +115,7 @@ export function recordHistoryOf(
   return {
     ...(ever ?? { steps: [] }),
     ...inTime,
+    ...(idNow === id ? {} : { idNow }),
     names: { ...ever?.names, ...inTime?.names },
   };
 }
@@ -208,13 +211,17 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
     ),
     saved = savedIn(db),
     names: Record<string, string> = {};
-  const lines = (save: Save, ids: { id: string }[], isAlone = false) =>
+  const named = <T extends { mentions: string[] }>(told: T) => {
+    for (const target of told.mentions)
+      names[target] ??= records.title(target) ?? "";
+    return told;
+  };
+  const lines = (save: Save, ids: { id: string }[]) =>
     ids.flatMap(({ id }): RecordChange[] => {
-      const change = isAlone ? records.changeAlone(id) : records.change(id);
-      if (!change) return [];
-      for (const target of change.mentions)
-        names[target] ??= records.title(target) ?? "";
-      return [{ is: "record", id, ...change.line, ...saved(save) }];
+      const change = records.change(id);
+      return change
+        ? [{ is: "record", id, ...named(change).line, ...saved(save) }]
+        : [];
     });
   const saveOf = db.prepare(
       `SELECT ${saveColumns} ${savesFrom} WHERE c.id = ?`,
@@ -260,16 +267,22 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
     counts: () => records.counts(),
     /** What the time did to one record. */
     ofRecord(id: string): Omit<RecordHistory, "steps"> | undefined {
-      const ends = records.ends(id);
-      if (!ends) return undefined;
-      const [change] = lines(savedAs(ends.last).save, [{ id }], true),
-        { save: first, before } = savedAs(ends.first);
+      const whole = records.whole(id);
+      if (!whole) return undefined;
+      const { told, idBefore } = whole,
+        { save: first, before } = savedAs(whole.first),
+        change = told && {
+          ...{ is: "record" as const, id, ...named(told).line },
+          ...saved(savedAs(whole.last).save),
+        };
       return {
         names,
         ...(change ? { change } : {}),
         // Others can have changed it since.
         ...(change?.change === "new" ? { made: saved(first) } : {}),
-        ...(before !== undefined && change?.change !== "new" ? { before } : {}),
+        ...(before !== undefined && change?.change !== "new"
+          ? { before, ...(idBefore === id ? {} : { idBefore }) }
+          : {}),
       };
     },
     /** Each change of one record. */
@@ -279,8 +292,7 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
       const steps = shown.map(
         ({ id, checkpoint, line, mentions }): RecordStep => {
           const { save, before } = savedAs(checkpoint);
-          for (const target of mentions)
-            names[target] ??= records.title(target) ?? "";
+          named({ mentions });
           return {
             ...{ is: "record", id, ...line, ...saved(save) },
             revision: checkpoint,
@@ -296,6 +308,7 @@ function changesReader(db: Database, firstSave: number, upTo: number) {
         ...(found.length > pageSteps ? { next: shown.at(-1)!.first } : {}),
       };
     },
+    idNow: (id: string) => records.idNow(id),
   };
 
   function many(save: Save, run: SaveRun, last: { id: string }[]): ManyChanges {
