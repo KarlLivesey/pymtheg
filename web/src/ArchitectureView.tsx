@@ -1686,6 +1686,7 @@ export function ArchitectureView({
                         : editDocument
                     }
                     isYours={isYours}
+                    you={questions.list.value?.readAs ?? null}
                     said={{ waits: saidWaits, round: questions.saidRound }}
                     onSay={onAsk}
                     onRecordRemoved={(id) => {

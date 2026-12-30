@@ -5,8 +5,8 @@ import { withArticle } from "../../../src/shared/project-sentence";
 import type {
   ChangeCounts,
   RecordChange,
+  Saved,
 } from "../../../src/shared/plan-changes";
-import type { SavedBy } from "../../../src/shared/recent-saves";
 import { capital, few } from "../../../src/shared/project-sentence";
 import { object } from "../../../src/shared/guards";
 import { whatChanged } from "../plan/what-changed";
@@ -56,12 +56,15 @@ export const tags: Partial<Record<RecordChange["change"], string>> = {
 };
 
 /** Nothing where a save does not say who made it. */
-export const savedByWords = (by: SavedBy): string =>
+export const savedByWords = ({
+  by,
+  agent = "an agent",
+}: Pick<Saved, "by" | "agent">): string =>
   by === null
     ? ""
     : {
         studio: "in Studio",
-        agent: "an agent",
+        agent: `by ${agent}`,
         command: "on the command line",
         files: "in the files",
       }[by];
@@ -96,7 +99,7 @@ export interface Said {
 }
 /** What is different, the first of it in words, and how much more there is. */
 export function changeSaid(
-  { id, title, change, times, was, now, answer, said, by }: RecordChange,
+  { id, title, change, times, was, now, answer, said, ...saved }: RecordChange,
   names: Record<string, string>,
   you: string | null,
 ): Said {
@@ -116,7 +119,11 @@ export function changeSaid(
   if (change === "passed") return { says: "Written down and taken out again." };
   if (change === "new" || change === "gone") {
     const { parent, kind } = object(now) ? now : object(was) ? was : {},
-      of = typeof parent === "string" ? names[parent] : undefined;
+      // Where its name of then was not kept, its ID stands there.
+      of =
+        typeof parent === "string"
+          ? names[parent] || parent.replace(/^plan:/, "")
+          : undefined;
     return {
       says: of
         ? `Part of “${of}”.`
@@ -124,7 +131,7 @@ export function changeSaid(
           ? `${capital(withArticle(kind.replaceAll("-", " ")))}.`
           : "",
       ...(change === "new" && times > 1
-        ? { more: `Changed ${often(times - 1)} since${lastBy(by)}.` }
+        ? { more: `Changed ${often(times - 1)} since${lastBy(saved)}.` }
         : {}),
     };
   }
@@ -155,7 +162,7 @@ export function changeSaid(
 }
 /** Its line has the time of the last change, which somebody else can have made:
  * who that was is said with it, and not beside "new". */
-const lastBy = (by: SavedBy) => {
-  const words = savedByWords(by);
-  return words && `, last ${by === "agent" ? "by " : ""}${words}`;
+const lastBy = (saved: Pick<Saved, "by" | "agent">) => {
+  const words = savedByWords(saved);
+  return words && `, last ${words}`;
 };

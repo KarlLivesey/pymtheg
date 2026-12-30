@@ -106,14 +106,11 @@ try {
   const question = page.getByRole("dialog", { name: /^Take the plan/ });
   await expect(question).toContainText("is said in its review");
   await question.getByRole("button", { name: "Leave it as it is" }).click();
-  // Of a version that it did come from it is not known, where the import came
-  // since.
+  // Of a version that it did come from all is known: the import lies beside it.
   await openVersion(page, base.id);
   await expect(band).toContainText("not as it is today");
   await page.getByRole("button", { name: /^Take the plan back/ }).click();
-  await expect(question).toContainText(
-    "Which records will be different is not known.",
-  );
+  await expect(question).toContainText("No record will be different.");
   await question.getByRole("button", { name: "Leave it as it is" }).click();
   await openVersion(page, other.id);
   await page.getByLabel("Branch reviewer").fill("Karl");

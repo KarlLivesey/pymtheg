@@ -2,10 +2,13 @@
 /** Two versions of the plan beside each other: the documents by their stored
  * hashes, with the text of those alone that differ, and the records where they
  * are asked for, which walks through both versions. */
+import type { TakenBack } from "../shared/plan-changes.js";
 import type { DocumentChange, PlanCompared } from "../shared/plan-compared.js";
 import { object } from "../shared/guards.js";
 import { changedText } from "./diff.js";
 import { compareArchitecture } from "./model.js";
+import { usesOf } from "./planning-integrity.js";
+import { restoredDesign, type DocumentsOf } from "./restored-design.js";
 import type { ArchitectureDocument } from "./schema.js";
 import {
   findStoreDocument,
@@ -95,30 +98,91 @@ function isOwn({ path, text }: ArchitectureDocument) {
   }
 }
 
+/** The records that are different between two versions, all of them. */
+async function recordsBeside(
+  store: ArchitectureStore,
+  current: string,
+  previous: string,
+) {
+  const now = await readStoreRevisionView(store, current),
+    was = await readStoreRevisionView(store, previous);
+  if (!now || !was) return undefined;
+  // A heading is a line of its document and is told with it, and an owner is
+  // but a name that records have.
+  const records = (ids: string[]) =>
+    ids.filter((id) => !/^(heading|owner):/.test(id));
+  const { added, changed, removed } = compareArchitecture(now, was),
+    named = (view: typeof now) => (id: string) => ({
+      id,
+      title: view.withId(id).at(-1)?.name ?? id,
+    }),
+    documentIn = (view: typeof now) => (id: string) =>
+      view.withId(id).at(-1)?.document ?? "";
+  return {
+    ...{ added: records(added), changed: records(changed) },
+    removed: records(removed),
+    ...{ nameNow: named(now), nameBefore: named(was) },
+    ...{ documentNow: documentIn(now), documentBefore: documentIn(was) },
+  };
+}
 async function recordsCompared(
   store: ArchitectureStore,
   current: string,
   previous: string,
 ): Promise<PlanCompared["records"]> {
-  const now = await readStoreRevisionView(store, current),
-    was = await readStoreRevisionView(store, previous);
-  if (!now || !was) return undefined;
-  const { added, changed, removed } = compareArchitecture(now, was);
-  const firstOf = (ids: string[], view: typeof now) => {
-    // A heading is a line of its document and is told with it, and an owner is
-    // but a name that records have.
-    const records = ids.filter((id) => !/^(heading|owner):/.test(id));
-    return {
-      count: records.length,
-      first: records.slice(0, most).map((id) => ({
-        id,
-        title: view.withId(id).at(-1)?.name ?? id,
-      })),
-    };
-  };
+  const beside = await recordsBeside(store, current, previous);
+  if (!beside) return undefined;
+  const { added, changed, removed, nameNow, nameBefore } = beside;
   return {
-    added: firstOf(added, now),
-    changed: firstOf(changed, now),
-    removed: firstOf(removed, was),
+    added: firstOf(added, nameNow),
+    changed: firstOf(changed, nameNow),
+    removed: firstOf(removed, nameBefore),
+  };
+}
+const firstOf = <T>(ids: string[], named: (id: string) => T) => ({
+  count: ids.length,
+  first: ids.slice(0, most).map(named),
+});
+
+/** What taking the plan to a version of it would do to its records; none where
+ * that is none of its versions. */
+export async function takenBack(
+  store: ArchitectureStore,
+  save: string,
+): Promise<TakenBack | undefined> {
+  // Read first: where another is saved meanwhile, that one is refused.
+  const active = storeActiveRevisionId(store) ?? "",
+    versionOf = (id: string): DocumentsOf => ({
+      ...{ id, paths: [...hashesOf(store, id).keys()] },
+    }),
+    [head, target] = [versionOf(active), versionOf(save)],
+    beside = target.paths.length
+      ? await recordsBeside(store, save, active)
+      : undefined;
+  if (!beside) return undefined;
+  // It is not quite that version: some documents stay as they are today.
+  const { current, restored } = restoredDesign(store, head, target),
+    today = new Map(current.map(({ path, text }) => [path, text])),
+    staying = new Set(
+      restored
+        .filter(({ path, text }) => today.get(path) === text)
+        .map(({ path }) => path),
+    ),
+    then = new Set(restored.map(({ path }) => path));
+  const { nameBefore, documentNow, documentBefore } = beside,
+    comes = (id: string) => {
+      const path = documentNow(id);
+      return then.has(path) && !staying.has(path);
+    },
+    removed = beside.removed.filter((id) => !staying.has(documentBefore(id)));
+  return {
+    active,
+    changed: beside.changed.filter(comes).length,
+    back: beside.added.filter(comes).length,
+    gone: firstOf(removed, nameBefore),
+    inUse: usesOf(store.db, removed).map(({ id }) => ({
+      ...nameBefore(id),
+      id: id.slice(5),
+    })),
   };
 }

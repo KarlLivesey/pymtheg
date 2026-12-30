@@ -24,6 +24,10 @@ export const savedBy = (source: string): SavedBy =>
           ? "command"
           : null;
 
+/** The program that saved over MCP, by the name it gave itself. */
+export const agentNamed = (source: string): string | undefined =>
+  /^\w+ by (.+) over MCP \([a-z_]+\)$/.exec(source)?.[1];
+
 /** The newest `limit` saves, newest first, each with up to `named` records of
  * each kind of change. */
 export function recentSaves(

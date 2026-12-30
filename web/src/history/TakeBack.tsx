@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Takes the plan back to the version that is shown: it says first what would
-// be different, and whose changes those are. It is a save like any other.
+// be different, and names what would be gone. It is a save like any other.
 import { useEffect, useId, useRef, useState } from "react";
 import type { TakenBack } from "../../../src/shared/plan-changes";
 import { capital, few } from "../../../src/shared/project-sentence";
@@ -112,13 +112,14 @@ function Preview({
                     ? "The plan would be as it is in this branch. What is different there is said in its review, on the page behind this."
                     : backSentence(found)}
               </p>
-              {found.others > 0 && (
+              {found.gone.count > 0 && (
                 <>
                   <p>
-                    {capital(few(found.others, "of them has", "of them have"))}{" "}
-                    been changed by others since:
+                    {found.gone.count === 1
+                      ? "This one would be gone:"
+                      : "These would be gone:"}
                   </p>
-                  <Named all={found.first} count={found.others} />
+                  <Named all={found.gone.first} count={found.gone.count} />
                 </>
               )}
               <p>
@@ -131,7 +132,7 @@ function Preview({
             <p role={read.error ? "alert" : "status"}>
               {read.error
                 ? `What would be different could not be read: ${read.error}`
-                : "Looking what would be different…"}
+                : "Comparing it with the plan of today…"}
             </p>
           )}
           {error && <p role="alert">{error}</p>}
@@ -160,29 +161,20 @@ const inTheWay = (n: number) => {
 };
 
 /** "Four records will be as they were, two will be gone and one comes back." */
-export function backSentence({ counts, isPartly }: TakenBack): string {
-  const known = knownSentence(counts);
-  if (!isPartly) return known ?? "No record will be different.";
-  return known
-    ? `${known} More can be different: not all that changed since is known.`
-    : "Which records will be different is not known.";
-}
-function knownSentence(counts: TakenBack["counts"]): string | undefined {
-  const all = counts.changed + counts.new + counts.gone;
-  if (counts.isMore)
-    return `More than ${all.toLocaleString("en")} records will be different.`;
-  if (!all) return undefined;
+export function backSentence({ changed, back, gone }: TakenBack): string {
   const parts = (
     [
-      [counts.changed, "will be as it was", "will be as they were"],
-      [counts.new, "will be gone", "will be gone"],
-      [counts.gone, "comes back", "come back"],
+      [changed, "will be as it was", "will be as they were"],
+      [gone.count, "will be gone", "will be gone"],
+      [back, "comes back", "come back"],
     ] as const
   )
     .filter(([n]) => n > 0)
     .map(([n, one, more], i) =>
       i ? few(n, one, more) : few(n, `record ${one}`, `records ${more}`),
     );
-  const last = parts.pop()!;
-  return `${capital(parts.length ? `${parts.join(", ")} and ${last}` : last)}.`;
+  const last = parts.pop();
+  return last
+    ? `${capital(parts.length ? `${parts.join(", ")} and ${last}` : last)}.`
+    : "No record will be different.";
 }

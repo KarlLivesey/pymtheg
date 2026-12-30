@@ -29,7 +29,6 @@ import { hasCodeLinkTable } from "../architecture/store-records.js";
 import {
   planChanges,
   recordHistoryOf,
-  takenBack,
   type PlanChangesAsk,
 } from "../architecture/plan-changes.js";
 import type {
@@ -40,6 +39,7 @@ import type {
 import { pageRecords } from "../architecture/plan-pages.js";
 import {
   planCompared,
+  takenBack,
   type PlanComparedAsk,
 } from "../architecture/plan-compared.js";
 import type { PlanCompared } from "../shared/plan-compared.js";
@@ -187,7 +187,8 @@ export function answerPlan(
     if (asked.what === "changes") return planChanges(db, asked.ask);
     if (asked.what === "changesOf")
       return recordHistoryOf(db, asked.id, asked.ask);
-    if (asked.what === "takenBack") return takenBack(db, asked.save);
+    if (asked.what === "takenBack")
+      return takenBack(standing.store, asked.save);
     if (asked.what === "compared")
       return planCompared(standing.store, asked.ask);
     // Before anything is judged: that reads the index, which may not be one yet.

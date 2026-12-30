@@ -73,6 +73,8 @@ export interface PlanItemDetail {
    * state there, and how many there are. */
   versions: {
     version: string;
+    /** Absent where it has none. */
+    title?: string;
     status: string;
     /** The record's ID there, when it had another (before a rename). */
     item?: string;
@@ -312,8 +314,9 @@ export async function planItemDetail(
           ...(typeof doc === "string" ? { doc } : {}),
         };
       }),
-      versions: history.rows.map(({ version, status, entry }) => ({
+      versions: history.rows.map(({ version, title, status, entry }) => ({
         version,
+        ...(title ? { title } : {}),
         status,
         // A version finished before a rename has the record's earlier ID.
         ...(entry.item !== id ? { item: entry.item } : {}),

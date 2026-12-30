@@ -2,20 +2,23 @@
 /** What a time did to each record of the plan. A line of plan-changes.ts is made
  * of this. */
 import type { DatabaseSync as Database } from "node:sqlite";
-import type { ChangeCounts, ChangeKind } from "../shared/plan-changes.js";
+import type {
+  ChangeCounts,
+  ChangeKind,
+  RecordChange,
+} from "../shared/plan-changes.js";
 import { object } from "../shared/guards.js";
 import { unpackText } from "../storage/packed-text.js";
 import { architectureLimits } from "./limits.js";
-import { savesFrom } from "./plan-changes-known.js";
 import { conversation, questionFields } from "./question.js";
 import { isIdOfDecision } from "./questions-read.js";
+import { recordStretches } from "./record-stretches.js";
 import type { SaveRun } from "./save-runs.js";
 
 /** So many records are counted, and then it is said that there are more. */
 export const mostCounted = 1000;
 /** A longer record is not sent for its line. */
 const longestSent = 64 * 1024;
-const namedFirst = 200;
 export const newestSeq = Number.MAX_SAFE_INTEGER;
 export const noCounts = (): ChangeCounts => ({
   ...{ new: 0, changed: 0, back: 0, gone: 0, passed: 0 },
@@ -29,6 +32,17 @@ interface Found {
   /** In how many saves. */
   times: number;
   change: ChangeKind;
+}
+type Line = Omit<RecordChange, "is" | "id" | "at" | "by">;
+interface Told {
+  line: Line;
+  mentions: string[];
+}
+/** One save's change of a record, under the ID it had. */
+interface Step extends Told {
+  id: string;
+  checkpoint: string;
+  first: number;
 }
 interface Kept {
   checkpoint: string;
@@ -54,8 +68,8 @@ export function recordsReader(db: Database, start: number, end: number) {
     changeAt = db.prepare(
       "SELECT change FROM plan_record_history WHERE seq = ?",
     ),
-    sources = db.prepare(
-      `SELECT c.source, l.ordinal ${savesFrom} WHERE c.id IN (SELECT h.checkpoint ${inTime})`,
+    changedAfter = db.prepare(
+      `SELECT 1 FROM plan_record_history WHERE id = ? AND seq > ${end} LIMIT 1`,
     ),
     record = db.prepare(
       "SELECT title, kind FROM plan_records WHERE id = ? LIMIT 1",
@@ -94,10 +108,9 @@ export function recordsReader(db: Database, start: number, end: number) {
       .all(id)
       .map((question) => String(question.id))
       .some((one) => isIdOfDecision(id, one) && !alone.get(id, one));
-  /** With `isEach` a decision too that its question tells of. */
-  const read = (id: string, isEach = false) => {
+  const read = (id: string) => {
     const n = Number(times.get(id)!.n);
-    if (!n || (!isEach && isToldByQuestion(id))) return undefined;
+    if (!n || isToldByQuestion(id)) return undefined;
     let was = stateAt(id, start);
     if (was === undefined && first.get(id)!.change === "added") was = null;
     const now = stateAt(id, end) ?? null;
@@ -116,21 +129,38 @@ export function recordsReader(db: Database, start: number, end: number) {
         : was === now
           ? "back"
           : "changed";
-  const titleOf = (id: string) => {
-    const now = record.get(id)?.title;
-    return typeof now === "string" ? now : undefined;
+  /** What it was called at the end of the time. The plan of today says it only
+   * of one that did not change since. */
+  const titleThen = (id: string) => {
+    const said =
+      parsed(lastKept(id))?.title ??
+      (changedAfter.get(id) ? undefined : record.get(id)?.title);
+    return typeof said === "string" ? said : undefined;
   };
-  /** What it was called at the end of the time, however it is called since. */
-  const titleLast = (id: string) => {
-    const said = parsed(lastKept(id))?.title ?? titleOf(id);
-    return typeof said === "string" ? said : id;
-  };
+  const titleLast = (id: string) => titleThen(id) ?? id;
+  const stretches = recordStretches(db, stateAt),
+    /** The saves of the time that changed what is of a stretch. */
+    changesIn = `FROM plan_record_history AS h WHERE h.id = ? AND h.seq > max(?, ${start}) AND h.seq <= ? AND ${isChange("h")}`,
+    timesIn = db.prepare(
+      `SELECT count(DISTINCT h.checkpoint) AS n, min(h.seq) AS first, max(h.seq) AS last ${changesIn}`,
+    ),
+    runsIn = db.prepare(
+      `SELECT h.checkpoint, min(h.seq) AS first, max(h.seq) AS last ${changesIn} GROUP BY h.checkpoint ORDER BY last DESC LIMIT ?`,
+    ),
+    saveAt = db.prepare(
+      "SELECT checkpoint FROM plan_record_history WHERE seq = ?",
+    );
   return {
     titleLast,
-    title: (id: string) => titleOf(id.replace(/^plan:/, "")),
+    title: (id: string) => titleThen(id.replace(/^plan:/, "")),
     /** The records whose last change is in a save, the last one first. */
     lastIn: (run: SaveRun, limit: number, before = newestSeq) =>
       take(lastOf(run, before), limit),
+    /** The first of the time, the last changed one first. */
+    first: (limit: number) =>
+      take(lastOf({ begin: start + 1, end }, newestSeq), limit).map(
+        ({ id }) => ({ id, title: titleLast(id) }),
+      ),
     isChangedIn: ({ begin, end }: SaveRun) =>
       !!db
         .prepare(
@@ -141,54 +171,109 @@ export function recordsReader(db: Database, start: number, end: number) {
       take(lastOf(run, newestSeq), mostCounted + 1).length,
     change(id: string) {
       const found = read(id);
-      return found && told(id, found);
+      return found && tell(id, found);
     },
-    /** The first and the last save of the time that changed it. */
-    ends(id: string): { first: string; last: string } | undefined {
-      const [first, last] = ["ASC", "DESC"].map(
-        (way) =>
-          db
-            .prepare(
-              `SELECT h.checkpoint ${inTime} ORDER BY h.seq ${way} LIMIT 1`,
-            )
-            .get(id)?.checkpoint,
-      );
-      return first === undefined
-        ? undefined
-        : { first: String(first), last: String(last) };
+    /** What the time did to one record, whatever its ID was: with the first and
+     * the last save of it, and the ID it had before. */
+    whole(id: string) {
+      const all = stretches.of(id, end),
+        told = all
+          .map(({ id, after, upTo }) => timesIn.get(id, after, upTo)!)
+          .filter(({ n }) => n);
+      if (!told.length) return undefined;
+      const then = all.find(({ after }) => after < start),
+        oldest = all.at(-1)!,
+        hadId = then ? (then === all[0] ? undefined : then.id) : oldest.hadId;
+      let was = then && stateAt(then.id, start);
+      const first = Number(told.at(-1)!.first);
+      if (was === undefined && changeAt.get(first)?.change === "added")
+        was = null;
+      const now = stateAt(id, end) ?? null,
+        times = told.reduce((sum, { n }) => sum + Number(n), 0);
+      return {
+        ...(isToldByQuestion(id)
+          ? {}
+          : {
+              told: tell(
+                id,
+                { was, now, times, change: kindOf(was, now) },
+                hadId,
+              ),
+            }),
+        first: String(saveAt.get(first)!.checkpoint),
+        last: String(saveAt.get(told[0]!.last!)!.checkpoint),
+        idBefore: then?.id ?? id,
+      };
     },
-    /** Each save that changed it, the newest first. */
-    steps: (id: string, before: number, limit: number) =>
-      (
-        db
-          .prepare(
-            `SELECT h.checkpoint, min(h.seq) AS first, max(h.seq) AS last ${inTime} AND h.seq < ? GROUP BY h.checkpoint ORDER BY last DESC LIMIT ?`,
-          )
-          .all(id, before, limit) as unknown as {
-          checkpoint: string;
-          first: number;
-          last: number;
-        }[]
-      ).map(({ checkpoint, first, last }) => {
-        const before = stateAt(id, first - 1),
-          isAdded =
-            before === undefined && changeAt.get(first)?.change === "added",
-          was = isAdded ? null : before,
-          now = stateAt(id, last) ?? null,
-          change = now === null ? "gone" : was === null ? "new" : "changed";
-        return {
-          checkpoint,
-          first,
-          ...told(id, { was, now, times: 1, change }),
-        };
-      }),
-    counts: () => tally().counts,
-    tally,
+    /** Each save that changed it, the newest first, under the ID it had. */
+    steps(id: string, before: number, limit: number) {
+      const found: Step[] = [],
+        all = stretches.of(id, end);
+      for (const [i, { id, after, upTo, hadId }] of all.entries()) {
+        const older = all[i + 1];
+        const runs = runsIn.all(
+          ...[id, after, Math.min(upTo, before - 1), limit - found.length],
+        ) as unknown as { checkpoint: string; first: number; last: number }[];
+        for (const { checkpoint, first, last } of runs) {
+          const begins = first === after + 1,
+            kept =
+              begins && older
+                ? stateAt(older.id, older.upTo)
+                : stateAt(id, first - 1),
+            isNew =
+              !kept && (begins || changeAt.get(first)?.change === "added"),
+            was = isNew ? null : kept,
+            now = stateAt(id, last) ?? null,
+            change = now === null ? "gone" : was === null ? "new" : "changed";
+          found.push({
+            ...{ id, checkpoint, first },
+            ...tell(
+              id,
+              { was, now, times: 1, change },
+              begins ? hadId : undefined,
+              stretches.saveOf(last, checkpoint),
+            ),
+          });
+        }
+        if (found.length >= limit) break;
+      }
+      return found;
+    },
+    /** The ID it has by now. */
+    idNow: (id: string) => stretches.idAt(id, end),
+    counts,
   };
 
+  /** What a record is part of and connected with, by the IDs those records have
+   * at the end of the time: the one it was written with can be of another
+   * record since. */
+  function speaking(item: Item | undefined, seq: number): Item | undefined {
+    if (!item || seq >= end) return item;
+    const of = (target: unknown) =>
+      typeof target === "string" && target.startsWith("plan:")
+        ? `plan:${stretches.idAt(target.slice(5), seq, end)}`
+        : target;
+    return {
+      ...item,
+      ...("parent" in item ? { parent: of(item.parent) } : {}),
+      ...(Array.isArray(item.links)
+        ? {
+            links: item.links.map((link: unknown) =>
+              object(link) ? { ...link, target: of(link.target) } : link,
+            ),
+          }
+        : {}),
+    };
+  }
   /** The record's line, and what else it speaks of. */
-  function told(id: string, { was, now, times, change }: Found) {
-    const [before, after] = [was, now].map(parsed),
+  function tell(
+    id: string,
+    { was, now, times, change }: Found,
+    hadId?: string,
+    at = { before: start, end },
+  ): Told {
+    const before = speaking(parsed(was), at.before),
+      after = speaking(parsed(now), at.end),
       isLong = (was?.length ?? 0) + (now?.length ?? 0) > longestSent;
     const line = {
       title: titleLast(id),
@@ -196,50 +281,30 @@ export function recordsReader(db: Database, start: number, end: number) {
       times,
       ...(isLong ? {} : { was: before, now: after }),
       ...answerIn(before, after),
+      ...(hadId === undefined ? {} : { hadId }),
     };
     return { line, mentions: isLong ? [] : mentions(before, after) };
   }
-  /** Each record of the time once; with `isOther` every single one, and which of
-   * those that are another now were changed by a save that it holds of. */
-  function tally(isOther?: (source: string, ordinal: number) => boolean) {
-    const counts = noCounts(),
-      first: { id: string; title: string }[] = [],
-      added: string[] = [];
-    let n = 0,
-      others = 0;
+  /** Each record of the time once. */
+  function counts() {
+    const counts = noCounts();
+    let n = 0;
     for (const row of db
       .prepare(
         `SELECT DISTINCT h.id FROM plan_record_history AS h WHERE h.seq > ${start} AND h.seq <= ${end} AND ${isChange("h")}`,
       )
       .iterate()) {
-      const id = String(row.id),
-        found = read(id, !!isOther);
+      const found = read(String(row.id));
       if (!found) continue;
-      const { change } = found,
-        isAnother = change !== "back" && change !== "passed";
-      // Going back is asked what would be different, and that alone.
-      if (isOther && !isAnother) continue;
       if (++n > mostCounted) {
         counts.isMore = true;
         break;
       }
-      counts[change]++;
-      if (change === "new") added.push(id);
-      if (
-        isOther &&
-        sources
-          .all(id)
-          .some(({ source, ordinal }) =>
-            isOther(String(source), Number(ordinal)),
-          )
-      ) {
-        others++;
-        if (first.length < namedFirst) first.push({ id, title: titleLast(id) });
-      }
+      counts[found.change]++;
     }
-    return { counts, others, first, added };
+    return counts;
   }
-  function* lastOf(run: SaveRun, before: number) {
+  function* lastOf(run: Pick<SaveRun, "begin" | "end">, before: number) {
     for (const row of db
       .prepare(`SELECT h.id, h.seq ${last} AND h.seq < ? ORDER BY h.seq DESC`)
       .iterate(run.begin, run.end, before)) {

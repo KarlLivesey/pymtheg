@@ -14,6 +14,7 @@ import { FirstSteps } from "./FirstSteps";
 import { NeedsAttention } from "./NeedsAttention";
 import { EmptyVersion, NextToBuild } from "./NextToBuild";
 import { NotRead } from "./NotRead";
+import { PlanChanged } from "./PlanChanged";
 import type { QuestionsWaiting } from "../questions/useQuestionsWaiting";
 import type { Happened } from "../../../src/architecture/happened";
 import { periodOf, periodsOf, useToday } from "./periods";
@@ -263,16 +264,6 @@ export function Home({
                 onAll={() => onPlan("attention", { withoutQuestions: true })}
                 onRetry={retry}
               />
-              <WhatHappened
-                read={happened}
-                period={week}
-                you={waiting.list.value?.readAs ?? null}
-                onRecord={onRecord}
-                onQuestion={onQuestion}
-                onDays={onAddress}
-                onHistory={() => onPlan("changes")}
-                onRetry={retry}
-              />
               {!designs.length && cleanDesigns > 0 && (
                 <p className="home-quiet">
                   {counted(
@@ -283,6 +274,20 @@ export function Home({
                   last check.
                 </p>
               )}
+              <WhatHappened
+                read={happened}
+                period={week}
+                you={waiting.list.value?.readAs ?? null}
+                onRecord={onRecord}
+                onQuestion={onQuestion}
+                onDays={onAddress}
+                onRetry={retry}
+              />
+              <PlanChanged
+                period={week}
+                round={round}
+                isDue={!!(happened.value || happened.error)}
+              />
             </>
           ) : (
             <NotRead error="" rows={10} onRetry={retry} />

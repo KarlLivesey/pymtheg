@@ -48,12 +48,9 @@ waitForWriteLocks({
 });
 const functions = {
   requirement: (
-    input: Omit<Parameters<typeof library.createRequirement>[0], "source">,
-  ) =>
-    library.createRequirement({
-      ...input,
-      source: "Saved over MCP (requirement_links)",
-    }),
+    // The server says who saves: it knows which program is connected.
+    input: Parameters<typeof library.createRequirement>[0],
+  ) => library.createRequirement(input),
   // A batch of pairs, or one record and selector.
   add: (input: Parameters<typeof library.createCodeLink>[0]) =>
     "links" in input

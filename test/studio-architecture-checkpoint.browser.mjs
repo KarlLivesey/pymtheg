@@ -17,6 +17,7 @@ import {
 } from "../dist/architecture/questions-change.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import AxeBuilder from "@axe-core/playwright";
+import { until } from "./until.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-name-version-ui-"));
 let app, browser;
@@ -242,6 +243,9 @@ try {
     record.getByRole("heading", { level: 2, name: "Start" }),
   ).toBeVisible();
   await expect(record).not.toContainText("It starts.");
+  // Its own history ends at the version one is in.
+  await record.getByText("History", { exact: true }).click();
+  await expect(record).toContainText("Not changed since");
   await expect(
     record.getByRole("button", { name: /^(Change|Say) / }),
   ).toHaveCount(0);
@@ -264,7 +268,6 @@ try {
   await back.click();
   const question = page.getByRole("dialog", { name: /^Take the plan back to/ });
   await expect(question).toContainText("One record will be as it was");
-  await expect(question).toContainText("been changed by others since");
   const take = question.getByRole("button", { name: "Take the plan back" });
   await expect(take).toBeEnabled();
   // Saved elsewhere meanwhile: it is refused, and told anew of the plan there
@@ -275,6 +278,7 @@ try {
   await question.getByRole("button", { name: "Leave it as it is" }).click();
   await back.click();
   await expect(question).toContainText("one will be gone");
+  await expect(question.getByRole("listitem")).toHaveText(["Elsewhere"]);
   await take.click();
   await expect(band).toHaveCount(0);
   await expect(page).toHaveURL(/show=history$/);
@@ -293,6 +297,8 @@ try {
   await side.getByRole("button", { name: "Show older" }).dblclick();
   await expect(side).toContainText("since it was written down");
   await expect(side.locator(".change-steps li")).toHaveCount(22);
+  // The button is gone: the focus is on the first of those that came.
+  await expect(side.locator(".change-steps li").nth(20)).toBeFocused();
   await side.getByRole("button", { name: "Close" }).click();
   // Nobody was here before, so these are the last days. Who has read on in them
   // is told that something is newer, and it comes when asked for.
@@ -327,8 +333,18 @@ try {
     .getByRole("button", { name: "Close" })
     .click();
   // Nothing since one was here: that is said, and the last days are below it.
-  const at = new Date().toISOString();
-  await page.route("**/api/plan-changes?since=visit", (route) =>
+  const plan = (item) =>
+    changePlanVersion({ ...{ root, action: "plan" }, items: [item] });
+  await plan({ item: "A1", title: "Alpha", kind: "requirement" });
+  // Later than Alpha was written down.
+  const written = new Date().toISOString();
+  let at = written;
+  await until(() => (at = new Date().toISOString()) > written);
+  // Alpha gets another ID since then, and a new record the one it had.
+  await plan({ item: "A2", renameFrom: "A1" });
+  await plan({ item: "A1", title: "Beta", kind: "requirement" });
+  const sinceVisit = "**/api/plan-changes?since=visit";
+  await page.route(sinceVisit, (route) =>
     route.fulfill({
       json: {
         ...{ visit: at, items: [], names: {}, upTo: 9 },
@@ -347,6 +363,37 @@ try {
   await expect(
     nothing.getByRole("button", { name: "Since you were here" }),
   ).toHaveAttribute("aria-pressed", "true");
+  // Whatever ID it had, each way there and back leads to the same record.
+  const studio = page.url().replace(/#.*/, "");
+  await page.unroute(sinceVisit);
+  await page.route(sinceVisit, async (route) => {
+    const url = route.request().url().replace("since=visit", `since=${at}`),
+      response = await route.fetch({ url });
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), visit: at },
+    });
+  });
+  await page.goto(`${studio}#view=plan&show=history&time=visit&changed=A2`);
+  await page.reload();
+  const alpha = page.getByRole("complementary", { name: "Alpha" });
+  await expect(alpha).toContainText("Its ID was A1 before.");
+  await alpha.getByRole("link", { name: "See it as it was before" }).click();
+  const isAlpha = record.getByRole("heading", { level: 2, name: "Alpha" }),
+    goBack = band.getByRole("button", { name: "Back to what changed" });
+  await expect(isAlpha).toBeVisible();
+  await goBack.click();
+  await alpha.getByRole("link", { name: "Open the record" }).click();
+  await expect(isAlpha).toBeVisible();
+  await record.getByText("History", { exact: true }).click();
+  await expect(record).toContainText("Changed once since it was written down");
+  await record
+    .getByRole("link", { name: "The plan as it was then" })
+    .last()
+    .click();
+  await expect(isAlpha).toBeVisible();
+  await goBack.click();
+  await expect(alpha).toContainText("Changed once since it was written down");
   console.log(
     "Named checkpoint GUI: two names, one content snapshot, no invented content diff, portable v4 history, reload and historical-view protection.",
   );

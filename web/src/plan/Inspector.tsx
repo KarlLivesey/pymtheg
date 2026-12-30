@@ -20,16 +20,14 @@ import {
   isFunctionKind,
 } from "../../../src/architecture/function-design";
 import type { SourceSelection } from "../../../src/shared/source-contracts";
-import type { PlanItemDetail } from "../../../src/architecture/plan-item-reads";
 import { object, planEdit, type Detail } from "../ArchitectureViewData";
-import { NotKnown, readUntilAnswered } from "../api";
+import { NotKnown } from "../api";
 import type { OpenCode } from "../CodeLinkActions";
 import { CopyId } from "../CopyId";
 import { recordId, shownRecordId } from "../display";
 import type { RecordInVersion } from "../../../src/shared/plan-list";
 import { useRead } from "../home/useRead";
 import { useFocusOnRemoval } from "../useFocusOnRemoval";
-import { ago } from "../ago";
 import { SaidAbout } from "../questions/SaidAbout";
 import { useWhy, WhyPart } from "../questions/WhyPart";
 import { PlanningEvidence } from "../PlanningEvidence";
@@ -62,6 +60,7 @@ import { InPlace } from "./InPlace";
 import { EvidenceAbout, type SavedVersion } from "./EvidenceAbout";
 import { PartOf } from "./PartOf";
 import { placeFields, PlannedPlace } from "./PlannedPlace";
+import { RecordHistoryFold } from "./RecordHistoryFold";
 import { isStateKept } from "./past-state";
 import {
   beginEdit,
@@ -111,6 +110,7 @@ export function Inspector({
   onEdit: openForm,
   onRemoved,
   isYours,
+  you,
   said,
   onSay,
 }: {
@@ -148,6 +148,8 @@ export function Inspector({
   onRemoved: (id: string) => void;
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
+  /** Whose answers are "you". */
+  you: string | null;
   /** What was said about it: whether some of it waits for whoever looks. */
   said: { waits: SaidWaits; round: string };
   onSay: () => void;
@@ -1036,7 +1038,14 @@ export function Inspector({
         />
       )}
       <div className="record-folds">
-        <History key={`history ${entity.id}`} item={id} changes={changes} />
+        <RecordHistoryFold
+          key={`history ${entity.id} ${past ? revision : ""}`}
+          item={id}
+          changes={changes}
+          version={revision}
+          past={past}
+          you={you}
+        />
         <details>
           <summary>More about this record</summary>
           {canChange && (
@@ -1204,69 +1213,3 @@ const withoutAnswer = (
         },
       }
     : read;
-
-/** The versions the record was in and its last changes, read when opened. */
-function History({ item, changes }: { item: string; changes: number }) {
-  const [open, setOpen] = useState(false);
-  const [read, setRead] = useState<{
-    of: number;
-    detail?: PlanItemDetail;
-    error?: string;
-  }>();
-  useEffect(() => {
-    if (!open) return;
-    const request = new AbortController();
-    readUntilAnswered(
-      "code-graph/plan-item?item=" + encodeURIComponent(item),
-      request.signal,
-    )
-      .then((value) => {
-        if (!request.signal.aborted)
-          setRead({ of: changes, detail: value as PlanItemDetail });
-      })
-      .catch((reason: unknown) => {
-        if (!request.signal.aborted)
-          setRead({
-            of: changes,
-            error: reason instanceof Error ? reason.message : String(reason),
-          });
-      });
-    return () => request.abort();
-  }, [open, item, changes]);
-  const detail = read?.detail;
-  return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>History</summary>
-      {read?.error ? (
-        <p role="alert">It could not be read. {read.error}</p>
-      ) : !detail ? (
-        <p role="status">Reading…</p>
-      ) : (
-        <ul>
-          {detail.versions.map((version) => (
-            <li key={version.version}>
-              {version.version}: {shownItemState(version.state).word}
-              {version.reason && ` (${version.reason})`}
-            </li>
-          ))}
-          {detail.versionsTotal > detail.versions.length && (
-            <li>
-              and {detail.versionsTotal - detail.versions.length} versions
-              before
-            </li>
-          )}
-          {detail.changes.map((change, i) => (
-            <li key={i}>
-              {change.change}{" "}
-              <time dateTime={change.created}>{ago(change.created)}</time>:{" "}
-              {change.label}
-            </li>
-          ))}
-          {detail.changesTotal > detail.changes.length && (
-            <li>and {detail.changesTotal - detail.changes.length} before</li>
-          )}
-        </ul>
-      )}
-    </details>
-  );
-}

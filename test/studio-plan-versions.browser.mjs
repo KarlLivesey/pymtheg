@@ -662,10 +662,18 @@ try {
   await page.goto(ofAnswers);
   await page.getByRole("link", { name: "← Home" }).click();
   await expect(page).toHaveURL(/#view=home$/);
-  await lately
-    .getByRole("button", { name: "Who saved what in the plan" })
-    .click();
-  await expect(page).toHaveURL(/show=history/);
+  await home.getByRole("link", { name: "What changed in the plan" }).click();
+  await expect(page).toHaveURL(/show=history&time=week$/);
+  await page.goBack();
+  // The sentence of the history stands on Home too, and its names lead to
+  // their change.
+  const inPlan = page.locator(".plan-changed");
+  await expect(inPlan).toContainText(/^In the plan, .*record/);
+  const changedName = inPlan.getByRole("link").first(),
+    said = await changedName.innerText();
+  await changedName.click();
+  await expect(page).toHaveURL(/show=history&time=week&changed=/);
+  await expect(page.getByRole("complementary", { name: said })).toBeVisible();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   console.log("plan versions panel: ok");
 } finally {
