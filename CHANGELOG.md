@@ -1,5 +1,26 @@
 # Changes
 
+## 0.9.44
+
+In Studio, "Connect agent" shows how to add Pymtheg to the coding agent you use, and which agents are connected. Adding a record to a version uses the same search as the rest of Studio. While a page opens, it says what it is reading.
+
+Upgrading from 0.9.43 does not change your planning database, and your code is not indexed again.
+
+### What's new
+
+- "Connect agent" lists the coding agents Pymtheg knows, those found on this computer first. Choose yours to get the command that adds Pymtheg to it for all your projects, the folder to start it in, and what to say to it first. On a larger screen you can also copy the entry and add it by hand. If Studio was started with an output plugin, or with a different timeout for one, there is only the entry by hand. Studio itself does not change the agent's settings (#2991).
+- Studio shows which agents are connected, by the name each one gives, and later when they were last here. If no new agent has connected a minute after you chose one, Studio suggests what to check. This works in a folder that is set up as a project (#2991).
+- `pymtheg init` now tells you how to install Pymtheg for your coding agents, and then to start the agent. It says that the install also lets Claude Code use all of Pymtheg's tools without asking each time, and that `--no-permissions` leaves this out (#2991).
+- "Add records" offers up to eight unfinished records that are not in the open version yet. Search by name or ID for others, including records dropped from an earlier version (#2991).
+
+### Fixes
+
+- When Home, the plan list, Designs, or a folder or file in Code takes time to open, Studio says what it is reading, and after ten seconds that it is still reading. Designs shows its tools only once the project is open (#2990).
+- When the plan cannot be read, Studio says so once. If you asked for an earlier version or another branch, trying again asks for that same one. On Home, in the plan's list, and for folders and files in Code, what was read before stays, with a note that it is from before (#2990).
+- Home and Versions no longer scroll past their end into an empty area (#2990).
+- When you come back to Home in the same tab, Studio shows what it last read there while it reads it again (#2990).
+- On the page of another branch's plan, your name and reason stay when the choices change. If you mark that plan as looked at, the history says who looked at it, if they gave their name. It no longer says that today's plan was kept (#2990).
+
 ## 0.9.43
 
 `pymtheg check` no longer calls some designs established whose values can leave their range, and generated TypeScript and Rust no longer return a wrong result in one case. In Studio, link a plan record to code while you read the code, open that code in your own editor, and see on Home what changed in the plan in the last seven days.
