@@ -24,6 +24,22 @@ try {
     await browser.newContext({ viewport: { width: 800, height: 1000 } })
   ).newPage();
   page.setDefaultTimeout(0);
+  // A busy browser tells of `toggle` later than the next key: here always.
+  await page.addInitScript(() => {
+    const told = new WeakSet();
+    window.addEventListener(
+      "toggle",
+      (event) => {
+        if (told.has(event)) return;
+        event.stopImmediatePropagation();
+        const late = new Event("toggle"),
+          at = event.target;
+        told.add(late);
+        setTimeout(() => at.dispatchEvent(late), 200);
+      },
+      true,
+    );
+  });
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("second");
   await editAs(page, "Steps");
@@ -85,6 +101,10 @@ try {
     'flow main() -> Unit {\n unknown "first";\n unknown "third";\n unknown "What should happen here?";\n return unit;\n}\r\nflow later(n: Nat) -> Unit { let kept = n; }\r\n',
     "Every edit is written as the lines around it",
   );
+  await expect(
+    page.locator(".block-picker"),
+    "What an edit draws anew leaves no copy behind",
+  ).toHaveCount(1);
   // One more edit taken back, after one was elsewhere: the text is the one on
   // disk again, also its line ends, of which it has both kinds.
   await add.click();

@@ -67,6 +67,7 @@ export interface BlockCards {
   ) => Promise<true | undefined>;
   disclosure: (id: string) => {
     open: boolean;
+    onClick: (event: React.MouseEvent<HTMLDetailsElement>) => void;
     onToggle: (event: React.SyntheticEvent<HTMLDetailsElement>) => void;
   };
   callChoices: Choices<string>;
