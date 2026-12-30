@@ -7,7 +7,11 @@
   margin-top: var(--space-4);
 }
 .agents.others {
-  margin-top: var(--space-2);
+  /* A name that begins a row stands under the first word, not its button. */
+  margin: var(--space-2) 0 0 calc(-1 * var(--space-3));
+}
+.agents.others > small {
+  margin-left: var(--space-3);
 }
 .agents.others .button {
   min-height: var(--control-bar);
@@ -64,4 +68,16 @@
 /* Where it could not be copied. */
 .to-copy > label {
   grid-column: 1 / -1;
+}
+.agents-here {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agents-here > li {
+  color: var(--ink-2);
+}
+.agents-here > .on {
+  color: var(--built);
+  font-weight: 600;
 }

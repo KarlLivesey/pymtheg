@@ -122,6 +122,8 @@ try {
   await expect(connect).toContainText("[mcp_servers.pymtheg]");
   await expect(connect).not.toContainText("mcpServers");
   await expect(connect).toContainText(root);
+  // No project yet, so none can say there that it came.
+  await expect(connect).toContainText("Set up this folder too, on Home.");
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await mkdir(browserEvidence("rework"), { recursive: true });
   await page.screenshot({

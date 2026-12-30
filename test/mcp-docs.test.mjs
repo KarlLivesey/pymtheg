@@ -561,13 +561,13 @@ test("MCP launched without a path recognizes an initialized empty project from i
       checked.structuredContent ?? JSON.parse(checked.content[0].text);
     assert.equal(result.exitStatus, 0);
     assert.deepEqual((await readdir(root)).sort(), [".pymtheg", "src"]);
-    // The check's run is kept with the project's local data. (Elsewhere than
-    // on Linux a watch writes its marks beside the index, watch.ts.)
+    // The check's run is kept with the project's local data, and the agent's
+    // note that it is here with what can be made again: Git ignores both.
     assert.deepEqual((await readdir(join(root, ".pymtheg"))).sort(), [
       ".gitignore",
       "design",
       "project.json",
-      ...(process.platform === "linux" ? [] : ["rebuildable"]),
+      "rebuildable",
       "settings.json",
       "shared",
     ]);

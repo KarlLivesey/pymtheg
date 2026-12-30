@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Studio's HTTP architecture API: results and actionable errors.
 import test from "node:test";
+import { agentsHere } from "../dist/project/agents-here.js";
 import { editorHref } from "../dist/shared/editor-address.js";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -1615,7 +1616,12 @@ test("a planning record shows its requirement links to code and their state afte
         name: "requirement_links",
         arguments: { action: "requirement", id: "Q3", title: "By an agent" },
       });
+      // Its server says that it is there, and that it was once it has left.
+      const isHere = () =>
+        agentsHere(away).map(({ name, isOn }) => [name, isOn]);
+      assert.deepEqual(isHere(), [["saves", true]]);
       await agent.close();
+      assert.deepEqual(isHere(), [["saves", false]]);
       assert.deepEqual(await said(), ["agent", { added: 1 }, "By an agent"]);
       // What a time did to each record, once: also one that was changed back,
       // and one that came and went.

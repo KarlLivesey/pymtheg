@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import AxeBuilder from "@axe-core/playwright";
 import { browserEvidence } from "./browser-evidence.ts";
@@ -7,6 +9,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { agentWorksHere } from "../dist/project/agents-here.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import { openSetup } from "./studio-places.ts";
@@ -78,6 +81,54 @@ try {
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(settings).toBeFocused();
+  // An agent whose server runs in this folder is said to be connected, and
+  // later that it was here.
+  await page
+    .getByRole("button", { name: "Connect agent", exact: true })
+    .press("Enter");
+  const connect = page.getByRole("dialog", { name: "Connect your agent" });
+  await connect.getByRole("button", { name: "Codex CLI" }).click();
+  await expect(connect).toContainText("Waiting for Codex CLI.");
+  const leave = agentWorksHere(root, "A coding agent");
+  await expect(connect).toContainText("A coding agent is connected");
+  await expect(connect).not.toContainText("Waiting for");
+  // Another is waited for all the same, though that one is there; also when
+  // the second of its two servers ends, as nobody came by that.
+  const second = spawn(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import { agentWorksHere } from ${JSON.stringify(new URL("../dist/project/agents-here.js", import.meta.url).href)};
+      agentWorksHere(${JSON.stringify(root)}, "A coding agent");
+      process.stdin.resume();
+      process.stdout.write("here");`,
+    ],
+    { stdio: ["pipe", "pipe", "inherit"] },
+  );
+  await once(second.stdout, "data");
+  const looksAgain = async () => {
+    for (let looks = 0; looks < 2; looks++)
+      await page.waitForResponse("**/api/agents/here");
+  };
+  await looksAgain();
+  await connect.getByRole("button", { name: "Gemini CLI" }).click();
+  await expect(connect).toContainText("Gemini CLI is not there yet?");
+  second.kill();
+  await once(second, "exit");
+  await looksAgain();
+  await expect(connect).toContainText("A coding agent is connected");
+  await expect(connect).toContainText("Gemini CLI is not there yet?");
+  const leaveToo = agentWorksHere(root, "Another agent");
+  await expect(connect).toContainText("Another agent is connected");
+  await expect(connect).toContainText("A coding agent is connected");
+  await expect(connect).not.toContainText("not there yet");
+  leaveToo();
+  leave();
+  await expect(connect).toContainText(/A coding agent was here, today, \d/);
+  await connect.getByRole("button", { name: "Codex CLI" }).click();
+  await expect(connect).toContainText("Waiting for");
+  await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page.getByRole("button", { name: /README.md/ }).click();
   await expect(page.locator("body")).toContainText(

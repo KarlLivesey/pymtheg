@@ -2,14 +2,19 @@
 // How one's coding agent comes to work with the plan: which one, the command
 // that adds Pymtheg to it, and what to say to it first. Studio changes nothing
 // outside the project: what is written there the person's own command writes.
-import { useState } from "react";
-import type { AgentOffer, AgentOffers } from "../../../src/shared/agents";
+import { useEffect, useState } from "react";
+import type {
+  AgentHere,
+  AgentOffer,
+  AgentOffers,
+} from "../../../src/shared/agents";
 import { CopyText } from "../CopyId";
 import { NotRead } from "../home/NotRead";
 import { usePhone } from "../useCompactArchitecture";
 import { usePanelRead } from "../usePanelRead";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { hereWords, useAgentsHere } from "./useAgentsHere";
 import "./connect-agent.css";
 
 const firstWords =
@@ -18,6 +23,7 @@ const firstWords =
 export function ConnectAgent({ onClose }: { onClose: () => void }) {
   const { last, error, retry } = usePanelRead<AgentOffers>("agents", 0);
   const [picked, setPicked] = useState<string>();
+  const here = useAgentsHere();
   const found = last?.agents.filter(({ isFound }) => isFound) ?? [],
     others = last?.agents.filter(({ isFound }) => !isFound) ?? [];
   // Where there is only one there is nothing to choose.
@@ -44,6 +50,7 @@ export function ConnectAgent({ onClose }: { onClose: () => void }) {
         It can then read the plan before it works, ask you what is yours to
         decide, and mark what it has built.
       </p>
+      {!agent && <Here agents={here ?? []} />}
       {!last && error && <NotRead error={error} rows={0} onRetry={retry} />}
       {last && (
         <>
@@ -58,16 +65,42 @@ export function ConnectAgent({ onClose }: { onClose: () => void }) {
             </small>
             {choices(others)}
           </div>
-          {agent && <Steps key={agent.id} agent={agent} folder={last.folder} />}
+          {agent && (
+            <Steps
+              key={agent.id}
+              agent={agent}
+              folder={last.folder}
+              isSetUp={last.isSetUp}
+              here={here}
+            />
+          )}
         </>
       )}
     </Dialog>
   );
 }
 
-function Steps({ agent, folder }: { agent: AgentOffer; folder: string }) {
+function Steps({
+  agent,
+  folder,
+  isSetUp,
+  here,
+}: {
+  agent: AgentOffer;
+  folder: string;
+  isSetUp: boolean;
+  here: readonly AgentHere[] | undefined;
+}) {
   const { name, command, file, allows, isAdded, entry } = agent;
   const isPhone = usePhone();
+  // Which agent is which nobody knows for sure: one has come if it started
+  // after all that were there when this one was chosen.
+  const [before, setBefore] = useState(here);
+  if (here && !before) setBefore(here);
+  const hasCome = here?.some(
+    ({ since }) =>
+      since && before?.every((one) => !one.since || one.since < since),
+  );
   const byHand = (
     <>
       <p>
@@ -134,7 +167,79 @@ function Steps({ agent, folder }: { agent: AgentOffer; folder: string }) {
         <h3>Say this to it first</h3>
         <Copied text={firstWords} what="the words" isProse />
       </li>
+      <li>
+        <Here agents={here ?? []} />
+        {!isSetUp ? (
+          <p>
+            Set up this folder too, on Home. Studio can only tell that an agent
+            has come where there is a project.
+          </p>
+        ) : (
+          !hasCome && (
+            <Waiting
+              name={name}
+              folder={folder}
+              isAnyOn={!!here?.some(({ isOn }) => isOn)}
+            />
+          )
+        )}
+      </li>
     </ol>
+  );
+}
+
+const Here = ({ agents }: { agents: readonly AgentHere[] }) => (
+  <ul className="agents-here" role="status">
+    {agents.map((agent) => (
+      <li key={agent.name} className={agent.isOn ? "on" : undefined}>
+        {hereWords(agent)}
+      </li>
+    ))}
+  </ul>
+);
+
+/** After this it is worth a look why. */
+const patientMs = 60_000;
+function Waiting({
+  name,
+  folder,
+  isAnyOn,
+}: {
+  name: string;
+  folder: string;
+  /** It may be the one that is there: then it is asked, and not said. */
+  isAnyOn: boolean;
+}) {
+  const [isLong, setLong] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLong(true), patientMs);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <>
+      <p role="status">
+        {isAnyOn
+          ? `${name} is not there yet?`
+          : isLong
+            ? `${name} has not come yet.`
+            : `Waiting for ${name}.`}{" "}
+        {isLong
+          ? "One of these is likely:"
+          : "It says here when it is connected."}
+      </p>
+      {isLong && (
+        <ul>
+          <li>It was not started again after the command.</li>
+          <li>
+            It runs in another folder than <code>{folder}</code>.
+          </li>
+          <li>
+            It asked whether it may use Pymtheg, and nobody said yes. In most
+            agents <code>/mcp</code> shows that.
+          </li>
+        </ul>
+      )}
+    </>
   );
 }
 
