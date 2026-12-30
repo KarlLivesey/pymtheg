@@ -4,7 +4,8 @@ import type {
   PlanItem,
   PlanLocation,
 } from "../../src/architecture/schema";
-import { RecordPicker } from "./RecordPicker";
+import { useRef, useState } from "react";
+import { RecordField } from "./search/RecordField";
 
 /** Kinds that name code, or a store of data, usually say where they will live. */
 const placedKinds = new Set([
@@ -31,6 +32,12 @@ export function PlanStructureFields({
   revision: string;
   onChange: (next: (old: PlanItem) => PlanItem) => void;
 }) {
+  const [isChoosing, setChoosing] = useState(false),
+    opener = useRef<HTMLButtonElement>(null);
+  const leave = () => {
+    setChoosing(false);
+    requestAnimationFrame(() => opener.current?.focus());
+  };
   // Clearing a field removes it: optional record fields are absent, never undefined.
   const set =
     <K extends "parent" | "location" | "requires">(
@@ -69,6 +76,16 @@ export function PlanStructureFields({
             ? `${parent.name} (${parent.kind.replaceAll("-", " ")})`
             : `${item.parent} (not found)`
           : "Not part of another record"}{" "}
+        {!isChoosing && (
+          <button
+            ref={opener}
+            type="button"
+            className="text-link"
+            onClick={() => setChoosing(true)}
+          >
+            {item.parent ? "Change parent" : "Choose a parent"}
+          </button>
+        )}{" "}
         {item.parent && (
           <button
             type="button"
@@ -79,14 +96,19 @@ export function PlanStructureFields({
           </button>
         )}
       </p>
-      <RecordPicker
-        label="Part of"
-        scope="planning"
-        revision={revision}
-        exclude={[self]}
-        placeholder="Search for the record this one is part of"
-        onPick={(r) => onChange(set("parent", r.id))}
-      />
+      {isChoosing && (
+        <RecordField
+          label="Part of"
+          likely={[]}
+          without={[self]}
+          round={revision}
+          onPick={(id) => {
+            onChange(set("parent", id));
+            leave();
+          }}
+          onLeave={leave}
+        />
+      )}
       <label>
         <input
           type="checkbox"
