@@ -76,6 +76,7 @@ import { Menu, type MenuAction } from "./ui/Menu";
 import { footSigns, placeNames } from "./Rail";
 import { GuideDialog } from "./GuideDialog";
 import { EditorPlace } from "./own-editor";
+import { ConnectAgent } from "./agents/ConnectAgent";
 import { KeysDialog, SettingsDialog } from "./StudioDialogs";
 import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { readAddress } from "./address";
@@ -111,10 +112,7 @@ import { useSourceFiles } from "./useSourceFiles";
 import { useTypeCatalogue } from "./useTypeCatalogue";
 import { useTypeForm } from "./useTypeForm";
 import { useWorkspaceSession } from "./useWorkspaceSession";
-import {
-  AgentConnectionDialog,
-  RecoveryReviewDialog,
-} from "./WorkspaceDialogs";
+import { RecoveryReviewDialog } from "./WorkspaceDialogs";
 import { WorkspaceNotices } from "./WorkspaceNotices";
 import {
   useRunCancellation,
@@ -1592,12 +1590,7 @@ function App() {
           close={() => setHistorySpace(false)}
         />
       )}
-      {connectHelp && (
-        <AgentConnectionDialog
-          agentConnection={project?.agentConnection}
-          onClose={() => setConnectHelp(false)}
-        />
-      )}
+      {connectHelp && <ConnectAgent onClose={() => setConnectHelp(false)} />}
       {referenceSymbol && (
         <ReferencesDialog
           root={root}

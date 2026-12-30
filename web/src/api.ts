@@ -124,11 +124,7 @@ export function project(value: unknown): ProjectView {
         (f.loaded === undefined || typeof f.loaded === "boolean"),
     ) ||
     typeof value.filesSeen !== "number" ||
-    !Array.isArray(value.runs) ||
-    !record(value.agentConnection) ||
-    typeof value.agentConnection.command !== "string" ||
-    !Array.isArray(value.agentConnection.args) ||
-    !value.agentConnection.args.every((a) => typeof a === "string")
+    !Array.isArray(value.runs)
   )
     throw Error("Invalid project response.");
   if (

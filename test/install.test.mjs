@@ -114,6 +114,14 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
       run("install", "--print-config", "codex"),
       /# Add to .*config\.toml\n\n\[mcp_servers\.pymtheg\]\ncommand = /,
     );
+    // It is what the command itself writes, in the form of each agent.
+    const printed = (agent) =>
+      run("install", "--print-config", agent).replace(/^# Add to .*\n\n/, "");
+    assert.ok(read(".codex/config.toml").includes(printed("codex")));
+    assert.deepEqual(
+      JSON.parse(printed("claude")).mcpServers.pymtheg,
+      JSON.parse(read(".claude.json")).mcpServers.pymtheg,
+    );
 
     // uninstall asks first; with no terminal and no --yes nothing goes.
     const unasked = spawnSync(process.execPath, [cli, "uninstall"], {

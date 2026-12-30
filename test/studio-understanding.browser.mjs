@@ -108,8 +108,20 @@ try {
   await page
     .getByRole("button", { name: "Connect agent", exact: true })
     .click();
-  await expect(page.getByRole("dialog")).toContainText("mcpServers");
-  await expect(page.getByRole("dialog")).toContainText(root);
+  // Each agent has a command of its own, and the entry in its own form.
+  const connect = page.getByRole("dialog", { name: "Connect your agent" });
+  const choose = (name) => connect.getByRole("button", { name }).click();
+  await choose("Claude Code");
+  await expect(connect).toContainText("install --target claude --location");
+  await expect(connect).toContainText("~/.claude/settings.json");
+  await connect.getByText("Do it by hand").click();
+  await expect(connect).toContainText('"mcpServers"');
+  await choose("Codex CLI");
+  await expect(connect).toContainText("install --target codex --location");
+  await connect.getByText("Do it by hand").click();
+  await expect(connect).toContainText("[mcp_servers.pymtheg]");
+  await expect(connect).not.toContainText("mcpServers");
+  await expect(connect).toContainText(root);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await mkdir(browserEvidence("rework"), { recursive: true });
   await page.screenshot({

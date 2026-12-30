@@ -1,74 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Small workspace dialogs: agent connection, recovery review and the
+// Small workspace dialogs: recovery review and the
 // data-shape loading notice.
-import { useState } from "react";
-import type { ProjectView } from "../../src/studio/protocol";
 import type { RecoveryView } from "../../src/studio/recovery";
 import { downloadJson } from "./app-helpers";
 import { Dialog } from "./ui/Dialog";
-
-export function AgentConnectionDialog({
-  agentConnection,
-  onClose,
-}: {
-  agentConnection: ProjectView["agentConnection"] | undefined;
-  onClose: () => void;
-}) {
-  const [connectionNotice, setConnectionNotice] = useState("");
-  return (
-    <Dialog
-      title="Let your agent check the design"
-      wide
-      onClose={onClose}
-      actions={
-        <>
-          <button className="button secondary" onClick={onClose}>
-            Close
-          </button>
-          <button
-            className="button primary"
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(
-                  JSON.stringify(
-                    { mcpServers: { pymtheg: agentConnection } },
-                    null,
-                    2,
-                  ),
-                )
-                .then(() =>
-                  setConnectionNotice(
-                    "Configuration copied. Paste it into your agent’s MCP settings.",
-                  ),
-                )
-                .catch(() =>
-                  setConnectionNotice(
-                    "Copy was unavailable. Select and copy the configuration above.",
-                  ),
-                )
-            }
-          >
-            Copy configuration
-          </button>
-        </>
-      }
-    >
-      <p>
-        Add this server to your agent’s MCP configuration: it checks designs and
-        generates stubs.
-      </p>
-      <pre className="connection-config">
-        {JSON.stringify({ mcpServers: { pymtheg: agentConnection } }, null, 2)}
-      </pre>
-      <ul>
-        <li>Local, and limited to this project.</li>
-        <li>Pymtheg never writes your code or business logic.</li>
-        <li>Formats vary by client; nothing is installed automatically.</li>
-      </ul>
-      <p role="status">{connectionNotice}</p>
-    </Dialog>
-  );
-}
 
 export function RecoveryReviewDialog({
   review,
