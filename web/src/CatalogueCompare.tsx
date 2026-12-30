@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { useRead } from "./home/useRead";
 import { Button } from "./ui/Button";
 import { usePages } from "./ui/usePages";
 
@@ -50,16 +51,19 @@ export function CatalogueCompare({
 }) {
   const [others, setOthers] = useState<string[]>([]);
   const [other, setOther] = useState("");
-  const [shown, setShown] = useState<{
-    to: string;
-    comparison: Comparison;
-  } | null>(null);
-  const [error, setError] = useState("");
+  /** The one asked for last: an answer about another is dropped. */
+  const [{ to, round }, setAsked] = useState({ to: "", round: 0 });
   const pathOf = (to: string, offset: number) =>
     "architecture/catalogue-compare?" +
     query({ revision, from: path, to, offset });
-  const more = usePages(shown?.comparison ?? null, ({ nextOffset }) =>
-    nextOffset === null ? undefined : pathOf(shown!.to, nextOffset),
+  const { value: c, error } = useRead<Comparison>(
+    to ? pathOf(to, 0) : null,
+    round,
+    // What is there stays while a newer version of the plan is read.
+    `${path} ${to}`,
+  );
+  const more = usePages(c, ({ nextOffset }) =>
+    nextOffset === null ? undefined : pathOf(to, nextOffset),
   );
   useEffect(() => {
     let live = true;
@@ -76,22 +80,12 @@ export function CatalogueCompare({
     };
   }, [revision, path]);
   if (!others.length) return null;
-  const read = (to: string) =>
-    api(pathOf(to, 0))
-      .then((value) => {
-        setError("");
-        setShown({ to, comparison: value as Comparison });
-      })
-      .catch((e: unknown) =>
-        setError(e instanceof Error ? e.message : String(e)),
-      );
-  const c = shown?.comparison;
   return (
     <section aria-label="Compare catalogue revisions">
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void read(other);
+          setAsked({ to: other, round: round + 1 });
         }}
       >
         <label>
@@ -107,10 +101,10 @@ export function CatalogueCompare({
         <Button type="submit">Compare</Button>
       </form>
       {(error || more.error) && <p role="alert">{error || more.error}</p>}
-      {c && shown && (
+      {c && (
         <>
           <p aria-label="Comparison totals">
-            From {path} to {shown.to}: {c.totals.added} added,{" "}
+            From {path} to {to}: {c.totals.added} added,{" "}
             {c.totals.removed} removed, {c.totals.changed} changed,{" "}
             {c.totals.unchanged} unchanged.
           </p>
