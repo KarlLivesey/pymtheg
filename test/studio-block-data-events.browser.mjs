@@ -12,6 +12,7 @@ import {
   askBehaviour,
   editAs,
   finding,
+  openStep,
   showResults,
   stepsAreRead,
   stepsOf,
@@ -25,6 +26,10 @@ machine Counter {
   state count: Nat in 0..2 = 0;
   event advance when count < 2 { count = count + 1; }
   invariant bounded = count <= 1;
+}
+machine Other {
+    state set: Bool = true;
+    invariant wide = set;
 }`;
 let app, browser;
 try {
@@ -64,13 +69,7 @@ try {
   );
   await expect(finding(page, "T002")).toHaveCount(0);
   console.log("Undo restores the field type and caller check");
-  await blocks
-    .locator(".visual-definition")
-    .filter({ hasText: "Counter" })
-    .first()
-    .locator("summary")
-    .first()
-    .click();
+  await openStep(blocks, "advance, when count is less than 2");
   await page.getByLabel("Behaviour entry point").selectOption("Counter");
   // A run may not move or switch off a button that is about to be pressed.
   await page.locator(".run-controls").evaluate((controls) => {
@@ -103,6 +102,10 @@ try {
   console.log("Original event guard yields a real counterexample");
   const guard = blocks.getByLabel("When this can happen", { exact: true });
   await guard.fill("count < 1");
+  // Until it is checked, the line is said as it is written.
+  await expect(
+    blocks.locator(".step-row").filter({ hasText: "advance" }),
+  ).toContainText("when count < 1");
   await guard.press("Enter");
   await stepsAreRead(blocks);
   await askBehaviour(page, "Simulate");
@@ -123,9 +126,91 @@ try {
   await expect(blocks.getByLabel("Set count", { exact: true })).toHaveValue(
     "count + 1",
   );
+  await openStep(blocks, "bounded: count is at most 1");
   await expect(
     blocks.getByLabel("Must always hold", { exact: true }),
   ).toHaveValue("count <= 1");
+  // One more thing that can happen, and what it changes: each asks what is
+  // still open, and one Undo takes it back.
+  const add = (words) =>
+    blocks.getByRole("button", { name: words, exact: true });
+  const text = await page.locator(".cm-content").innerText();
+  // Who goes away while it is made is back at the link, and nothing comes.
+  const answer = Promise.withResolvers();
+  await page.route("**/api/step*", async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
+  await add("Add something that can happen").first().click();
+  await page.keyboard.type("late");
+  await page.keyboard.press("Enter");
+  await blocks.getByRole("button", { name: "Cancel" }).click();
+  await expect(add("Add something that can happen").first()).toBeFocused();
+  answer.resolve();
+  await stepsAreRead(blocks);
+  await page.unroute("**/api/step*");
+  assert.equal(await page.locator(".cm-content").innerText(), text);
+  await add("Add something that can happen").first().click();
+  await page.keyboard.type("advance");
+  await page.keyboard.press("Enter");
+  await expect(blocks.getByRole("alert")).toHaveText(
+    "advance is taken here already (line 6).",
+  );
+  await expect(blocks.getByLabel("What is it called?")).toBeFocused();
+  await blocks.getByLabel("What is it called?").fill("reset");
+  await page.keyboard.press("Enter");
+  await expect(guard).toBeFocused();
+  await expect(guard).toHaveAttribute("placeholder", "When can this happen?");
+  // The other machine is written as it was.
+  await expect(page.locator(".cm-content")).toContainText("    state set");
+  await add("Change something").click();
+  await expect(
+    blocks.getByRole("group", { name: "What changes?" }),
+  ).toHaveCount(1);
+  await add("count").click();
+  await expect(blocks.getByLabel("Set count", { exact: true })).toBeFocused();
+  // What is not decided yet is worth a look, and no fault.
+  await expect(page.locator(".statusbar")).toContainText("worth a look");
+  await expect(page.locator(".statusbar")).not.toContainText("fault");
+  for (const left of ["reset", null]) {
+    await stepsAreRead(blocks);
+    await add("Undo").click();
+    const row = blocks.locator(".step-row").filter({ hasText: "reset" });
+    await expect(row).toHaveCount(left ? 1 : 0);
+    if (left) await expect(row).toContainText("nothing changes");
+  }
+  await expect(blocks.locator(":focus")).toHaveCount(1);
+  assert.equal(await page.locator(".cm-content").innerText(), text);
+  // A rule, and a number: what is missing is said where it is.
+  await add("Add something that must hold").first().click();
+  await page.keyboard.type("even");
+  await page.keyboard.press("Enter");
+  const holds = blocks.getByLabel("Must always hold", { exact: true });
+  await expect(holds).toBeFocused();
+  await expect(holds).toHaveAttribute("placeholder", "What must always hold?");
+  await stepsAreRead(blocks);
+  await add("Add something it keeps").first().click();
+  await page.keyboard.type("tries");
+  await blocks.getByLabel("What is it?").selectOption("A number");
+  await add("Add").click();
+  const most = blocks.getByLabel("To", { exact: true });
+  await expect(most).toBeFocused();
+  await expect(most).toHaveAccessibleDescription("Say how far it goes.");
+  await most.fill("3");
+  await page.keyboard.press("Enter");
+  const begins = blocks.getByLabel("Begins at", { exact: true });
+  await expect(begins).toBeFocused();
+  await expect(begins).toHaveValue("0");
+  for (const name of ["tries", "even"]) {
+    await stepsAreRead(blocks);
+    await add("Undo").click();
+    await expect(
+      blocks.locator(".step-row").filter({ hasText: name }),
+    ).toHaveCount(0);
+  }
+  assert.equal(await page.locator(".cm-content").innerText(), text);
+  await add("Add something it keeps").first().click();
+  await blocks.getByLabel("What is it?").selectOption("A number");
   const axe = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();

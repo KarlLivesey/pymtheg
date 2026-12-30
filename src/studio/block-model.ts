@@ -3,10 +3,12 @@ import { evaluateScalar } from "../shared/scalar-expression.js";
 import { hash } from "../shared/identity.js";
 import type { ProjectIR, Type } from "../semantic/core.js";
 import { callable, variants, compatible } from "../semantic/core.js";
-import { nodeKey, wildcard, type Stmt } from "../language/ast.js";
+import { nodeKey, wildcard, type Expr, type Stmt } from "../language/ast.js";
 import { calledBy } from "../editing/flow-step.js";
+import { leftToChange } from "../editing/machine-line.js";
 import { ownedPlaces, type NotOwned } from "../analysis/ownership.js";
 import type { Sentence } from "../reporting/sentence.js";
+import { machineSentencesOf } from "../reporting/machine-sentence.js";
 import { sentencesOf } from "../reporting/step-sentence.js";
 import type { Span } from "../shared/identity.js";
 import type {
@@ -24,7 +26,8 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
   let ownerResult: Type | undefined;
   let remaining = 1200,
     truncated = false;
-  const says = sentencesOf(ir);
+  const says = sentencesOf(ir),
+    ofMachine = machineSentencesOf(ir);
   const owned = ownedPlaces(ir);
   const used = new Set(
     [...ir.localWords.values()].flatMap(({ of, own }) =>
@@ -138,14 +141,20 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
     label: string,
     span: Span,
     help: string,
+    /** Where it is one: open, it asks its question. */
+    value?: Expr,
   ) => {
     if (remaining-- <= 0) {
       truncated = true;
       return;
     }
-    item.fields.push(
-      field(`${item.id}/${item.fields.length}`, label, span, help),
-    );
+    item.fields.push({
+      ...field(`${item.id}/${item.fields.length}`, label, span, help),
+      ...(value?.kind === "unknown" && {
+        placeholder: value.reason,
+        placeholderSource: slice(value.span),
+      }),
+    });
   };
   function section(
     id: string,
@@ -597,6 +606,21 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
           }
       }
       if (d.kind === "machine") {
+        for (const [index, fixed] of (d.params ?? []).entries()) {
+          const item = child(
+            b,
+            `${id}/parameter/${index}`,
+            "parameter",
+            fixed.name,
+            fixed.span,
+            "",
+          );
+          if (!item) break;
+          item.says = ofMachine.ofParameter(fixed);
+        }
+        const clock =
+          d.clock && child(b, `${id}/clock`, "clock", "Time", d.clock.span, "");
+        if (clock && d.clock) clock.says = ofMachine.ofClock(d.clock);
         for (const [index, state] of d.states.entries()) {
           const item = child(
             b,
@@ -609,12 +633,23 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
               : "A value kept between events.",
           );
           if (!item) break;
-          childField(
-            item,
-            "State type",
-            state.type.span,
-            "Finite event state supports Bool, Nat or Int. Edit numeric bounds together using Apply range.",
-          );
+          item.says = ofMachine.ofState(state);
+          if (state.timer) {
+            childField(
+              item,
+              "Exact up to",
+              state.type.span,
+              "It goes on after that, and then only says that it is more.",
+            );
+            // Nothing written, it begins at nothing: there is no place for it.
+            if (nodeKey(state.init.span) === nodeKey(state.type.span)) continue;
+          } else
+            childField(
+              item,
+              "What it can be",
+              state.type.span,
+              "Yes or no is Bool, a number Nat or Int.",
+            );
           if (
             (state.type.name === "Nat" || state.type.name === "Int") &&
             state.minSpan &&
@@ -646,9 +681,13 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
           }
           childField(
             item,
-            "Initial value",
+            state.type.name === "Bool"
+              ? "Begins with"
+              : ["Nat", "Int", "Duration"].includes(state.type.name)
+                ? "Begins at"
+                : "Begins as",
             state.init.span,
-            "The value before the first event.",
+            "What it is before anything has happened.",
           );
         }
         for (const [index, event] of d.events.entries()) {
@@ -661,19 +700,24 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "Changes happen together, using values from before this event.",
           );
           if (!item) break;
+          item.says = ofMachine.ofEvent(event);
           childField(
             item,
             "When this can happen",
             event.guard.span,
-            "A yes/no condition on the current state. The event is unavailable when false.",
+            "Where this is not so, it cannot happen.",
+            event.guard,
           );
           for (const update of event.updates)
             childField(
               item,
               `Set ${update.name}`,
               update.expr.span,
-              `The new value for ${update.name}, using the state before this event.`,
+              `What ${update.name} is after it. A name in here stands for what it was before.`,
+              update.expr,
             );
+          const others = leftToChange(d, event);
+          if (others.length) item.others = others;
         }
         for (const [index, invariant] of d.invariants.entries()) {
           const item = child(
@@ -685,11 +729,14 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "A condition to check in every reachable state.",
           );
           if (!item) break;
+          item.says = ofMachine.ofInvariant(invariant);
+          item.propertyId = `${d.id}/invariant/${invariant.name}`;
           childField(
             item,
             "Must always hold",
             invariant.expr.span,
-            "A yes/no condition. Writing it declares a requirement; run a behavioural check to test it.",
+            "Verify tries whether it does.",
+            invariant.expr,
           );
         }
         for (const [index, rule] of (d.liveness ?? []).entries()) {
@@ -702,18 +749,20 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "Something that must eventually happen, assuming only the events marked fair.",
           );
           if (!item) break;
+          item.says = ofMachine.ofLiveness(rule);
+          item.propertyId = `${d.id}/eventually/${rule.name}`;
           if (rule.after)
             childField(
               item,
               "Whenever this holds",
               rule.after.span,
-              "A yes/no condition that starts the wait.",
+              "From where this is so on, the other has to come.",
             );
           childField(
             item,
             "Eventually holds",
             rule.expr.span,
-            "A yes/no condition that must hold then or later. Run verify to test it.",
+            "What has to be so then or later.",
           );
         }
       }

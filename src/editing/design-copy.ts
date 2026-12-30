@@ -3,6 +3,7 @@
  * finds in it that it did not find before. */
 import { analyseSnapshot } from "../analysis/index.js";
 import { nodeKey } from "../language/ast.js";
+import { lex } from "../language/lexer.js";
 import { parse } from "../language/parser.js";
 import type { Source } from "../language/project.js";
 import type { ProjectIR } from "../semantic/core.js";
@@ -10,6 +11,19 @@ import type { Finding } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
 import { lineOf, lineStarts } from "../shared/lines.js";
 import type { SourceChange } from "./source-edit.js";
+
+export const noName =
+  "A name begins with a letter or _, and has only letters, digits and _.";
+/** It may still be a word of the language: that its place decides. */
+export function isName(file: string, text: string): boolean {
+  const [name, end] = lex(file, text).tokens;
+  return (
+    name?.kind === "id" &&
+    name.text === text &&
+    end?.kind === "eof" &&
+    text !== "_"
+  );
+}
 
 export function copyWith(
   ir: ProjectIR,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
-import type { Sentence } from "../reporting/sentence.js";
+import type { LineParts, Sentence } from "../reporting/sentence.js";
 import { numericRangeSchema } from "./range-data.js";
 
 const range = z.object({
@@ -63,7 +63,7 @@ export type KeptName = z.infer<typeof keptNameSchema>;
 /** A sentence in parts (reporting/step-sentence.ts). */
 const sentenceSchema = z.array(
   z.object({
-    kind: z.enum(["word", "name", "code", "open"]),
+    kind: z.enum(["word", "name", "value", "code", "open"]),
     text: z.string(),
   }),
 );
@@ -88,14 +88,19 @@ export interface DesignBlock {
   called?: string | undefined;
   sections: BlockSection[];
   summary: string;
-  /** The step in words, or what a flow, rule or operation is given and gives.
-   * None while an edit in it is not checked. */
-  says?: Sentence | undefined;
+  /** The step in words, or what a flow, rule or operation is given and gives;
+   * of a line of a machine in its parts. None while an edit in it is not
+   * checked: all that is said of it stands here, so that all of it falls. */
+  says?: Sentence | LineParts | undefined;
   symbolId?: string | undefined;
+  /** The property a run judges it by. */
+  propertyId?: string | undefined;
   callResult?: z.infer<typeof callResultSchema> | undefined;
   lifecycle?: z.infer<typeof lifecycleSchema> | undefined;
   numericRange?: z.infer<typeof numericRangeSchema> | undefined;
   canAddCancellation?: boolean | undefined;
+  /** What else of the machine can change in this event. */
+  others?: string[] | undefined;
   children?: DesignBlock[] | undefined;
 }
 const field = z.object({
@@ -121,12 +126,23 @@ const block: z.ZodType<DesignBlock> = z.lazy(() =>
     called: z.string().optional(),
     sections: z.array(section),
     summary: z.string(),
-    says: sentenceSchema.optional(),
+    says: z
+      .union([
+        sentenceSchema,
+        z.object({
+          name: sentenceSchema,
+          when: sentenceSchema,
+          what: sentenceSchema,
+        }),
+      ])
+      .optional(),
     symbolId: z.string().optional(),
+    propertyId: z.string().optional(),
     callResult: callResultSchema.optional(),
     lifecycle: lifecycleSchema.optional(),
     numericRange: numericRangeSchema.optional(),
     canAddCancellation: z.boolean().optional(),
+    others: z.array(z.string()).optional(),
     children: z.array(block).optional(),
   }),
 );

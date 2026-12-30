@@ -231,6 +231,11 @@ const saidOf = [
     "finished may never come",
     "After up nothing more can happen, and it has not come.",
   ],
+  [
+    "B016",
+    "machine Both(k: Nat = 2) { state on[k]: Bool = true; event off when on[1] { on[1] = false; } event again when !on[1] { on[1] = true; } eventually back(i in k) after !on[i] = on[i]; }",
+    "back(0) was never tried: what it waits for never came up",
+  ],
   // It is closed on one way, which the check joins with the other.
   [
     "O004",

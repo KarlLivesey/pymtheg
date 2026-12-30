@@ -301,7 +301,7 @@ export function changeStep(
   runId: string,
   text: string,
   at: Span,
-  to: { name: string } | { call: string },
+  to: Parameters<typeof editing.changeStep>[4],
 ) {
   return editing.changeStep(
     studioRunner.model(service.runner, runId),

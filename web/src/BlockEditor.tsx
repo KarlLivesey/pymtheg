@@ -21,6 +21,9 @@ import { FindingDetail } from "./FindingDetail";
 import { FindingRows } from "./FindingRows";
 import { findingTraces, TraceLink } from "./TraceLink";
 import { stepAt, stepById, stepFindings, textOf } from "./steps/step-findings";
+import { atItsRule } from "../../src/reporting/explain-about";
+import { Broken } from "./steps/Broken";
+import { Machine } from "./steps/Machine";
 import { Steps } from "./steps/Steps";
 import { useRowKeys } from "./ui/useRowKeys";
 import "./steps/steps.css";
@@ -187,12 +190,30 @@ export function BlockEditor(props: BlockEditorProps) {
     follows: false,
   });
   const findingsAt = (id: string) => {
-    const groups = found?.at.get(id);
+    const all = found?.at.get(id) ?? [];
+    // A broken rule says at its line how it comes to that, and no more.
+    const broken = all
+      .flatMap(({ places }) => places)
+      .map(({ finding }) => ({ finding, says: atItsRule(finding) }));
+    const kind = stepById(document?.blocks ?? [], id)?.kind;
+    if (
+      (kind === "invariant" || kind === "eventually") &&
+      broken.length &&
+      broken.every(({ says }) => says)
+    )
+      return broken.map(({ finding, says }) => (
+        <Broken
+          key={finding.message}
+          says={says!}
+          result={traceFor(finding)}
+          onTrace={props.onTrace}
+        />
+      ));
     return (
-      groups && (
+      all.length > 0 && (
         <FindingRows
           label="Found here"
-          groups={groups}
+          groups={all}
           open={openFinding}
           isOlder={false}
           file={document!.file}
@@ -213,7 +234,7 @@ export function BlockEditor(props: BlockEditorProps) {
       )
     );
   };
-  // Open and show every definition that holds an unfinished range edit.
+  // Show every definition that holds an unfinished range edit.
   if (
     useChanged([document, props.file, props.rangeDrafts]) &&
     document &&
@@ -229,14 +250,27 @@ export function BlockEditor(props: BlockEditorProps) {
       (block.children ?? []).some(hasDraft);
     const owners = document.blocks.filter(hasDraft);
     if (owners.length) {
-      setOpenSections((old) => ({
-        ...old,
-        ...Object.fromEntries(owners.map((b) => [`definition/${b.id}`, true])),
-      }));
       const last = Math.max(...owners.map((b) => ordered.indexOf(b)));
       setVisible((n) => Math.max(n, last + 1));
     }
   }
+  // What had the focus can go with an Undo, or with the last thing there was
+  // to undo: then it goes to the chosen line, or to the first one.
+  const isHere = useRef(false);
+  useEffect(() => {
+    if (
+      isHere.current &&
+      current &&
+      !structuring &&
+      !pendingFocus.current &&
+      window.document.activeElement === window.document.body
+    )
+      root.current
+        ?.querySelector<HTMLElement>(
+          "[data-row][aria-expanded=true], [data-row]",
+        )
+        ?.focus();
+  });
   const { askedRange, onRangeShown } = props;
   useEffect(() => {
     if (askedRange && root.current && goToRange(root.current, askedRange))
@@ -343,13 +377,31 @@ export function BlockEditor(props: BlockEditorProps) {
   /** Where the one before it in the text ends. */
   const endBefore = (block: DesignBlock) =>
     document!.blocks[document!.blocks.indexOf(block) - 1]?.span.end ?? 0;
+  /** What the file begins with is said of all of it; of the machine itself
+   * where there is nothing else. */
+  const isOneMachine =
+    document?.blocks.length === 1 && document.blocks[0]!.kind === "machine";
+  const noteOf = (block: DesignBlock) =>
+    (isOneMachine || block !== document!.blocks[0]) && (
+      <BlockEditorNote
+        document={document!}
+        from={endBefore(block)}
+        to={block.span.start}
+      />
+    );
   return (
     <div
       className="block-editor"
       role="region"
       aria-label="Steps"
       ref={root}
-      onFocus={keys.onFocus}
+      onFocus={(event) => {
+        isHere.current = true;
+        keys.onFocus(event);
+      }}
+      onBlur={() => {
+        isHere.current = false;
+      }}
       onKeyDown={keys.onKeyDown}
     >
       <div className="step-stands" ref={standsAt} />
@@ -420,28 +472,32 @@ export function BlockEditor(props: BlockEditorProps) {
           ))}
       {document && current && (
         <>
-          {/* What the file begins with is said of all of it. */}
-          <BlockEditorNote
-            document={document}
-            from={0}
-            to={document.blocks[0]?.span.start ?? 0}
-          />
+          {!isOneMachine && (
+            <BlockEditorNote
+              document={document}
+              from={0}
+              to={document.blocks[0]?.span.start ?? 0}
+            />
+          )}
           {shownBlocks.map((b) => {
             return (
               <div key={b.id}>
-                {b !== document.blocks[0] && (
-                  <BlockEditorNote
-                    document={document}
-                    from={endBefore(b)}
-                    to={b.span.start}
-                  />
-                )}
+                {b.kind !== "machine" && noteOf(b)}
                 {["flow", "op", "rule"].includes(b.kind) ? (
                   <Steps
                     cards={cards}
                     document={document}
                     block={b}
                     findingsAt={findingsAt}
+                  />
+                ) : b.kind === "machine" ? (
+                  <Machine
+                    cards={cards}
+                    document={document}
+                    block={b}
+                    findingsAt={findingsAt}
+                    isCurrent={current}
+                    note={noteOf(b)}
                   />
                 ) : (
                   <>

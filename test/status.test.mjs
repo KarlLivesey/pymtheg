@@ -10,6 +10,8 @@ import {
   standing,
   standingWords,
 } from "../dist/reporting/standing.js";
+import { machineStanding } from "../dist/reporting/machine-standing.js";
+import { atItsRule } from "../dist/reporting/explain-about.js";
 /** As it is read, with its full stops. */
 const spoken = (sentences) =>
   sentences
@@ -184,6 +186,96 @@ test("what is said of a run is never stronger than what it did", () => {
     [spoken(words.found), spoken(words.open)],
     [plain, "How M behaves has not been tried."],
   );
+  // The same of one machine, at the machine itself. A rule is held only where
+  // every state was tried, or where it was shown before.
+  const rule = (name, one, measurements = {}, kind = "invariant") => ({
+    ...one,
+    propertyId: `m.pym#M/${kind}/${name}`,
+    measurements: { ...one.measurements, ...measurements },
+  });
+  const states = { distinctStates: 1200 };
+  const isBroken = {
+    ...every,
+    outcome: "counterexample",
+  };
+  const partly = property("finite_model_check", "incomplete", "inconclusive");
+  for (const [results, said, held = []] of [
+    [[derived], "Its states have not been tried."],
+    [
+      [rule("a", every, states), rule("b", every, states)],
+      "Every rule held. Tried in all 1,200 states it can be in.",
+      ["a", "b"],
+    ],
+    [
+      [rule("a", every, states), rule("b", isBroken, states)],
+      "One rule can be broken. Tried in all 1,200 states it can be in.",
+      ["a"],
+    ],
+    [
+      [
+        rule("a", every, { distinctStates: 1 }),
+        rule("b", { ...partly, exhaustive: true }),
+      ],
+      "Tried in the one state it can be in. One rule is still open.",
+      ["a"],
+    ],
+    [
+      [rule("a", sampled)],
+      "No rule was broken. Tried in 1,000 samples, not in every state.",
+    ],
+    [
+      [rule("a", partly, { distinctStates: 7 }), rule("b", budget)],
+      "Tried in 7 states, but not in all. One rule is still open.",
+      ["b"],
+    ],
+    [
+      [rule("a", { ...partly, completion: "timed_out" })],
+      "Not all of its states were tried. One rule is still open.",
+    ],
+    // Refused before the first: there is no number, and so no claim.
+    ...["simulation", "finite_model_check"].map((method) => [
+      [property(method, "unsupported", "inconclusive")],
+      "Its states have not been tried.",
+    ]),
+    // One that is said for each of several is one rule.
+    [
+      ["a(0)", "a(1)"].map((name) => rule(name, every, states, "eventually")),
+      "Its rule held. Tried in all 1,200 states it can be in.",
+      ["a"],
+    ],
+    [
+      [
+        rule("a(0)", every, states, "eventually"),
+        rule("a(1)", isBroken, states, "eventually"),
+      ],
+      "One rule can be broken. Tried in all 1,200 states it can be in.",
+    ],
+  ]) {
+    const report = emptyReport("check");
+    report.results = results.map((one) =>
+      one === derived
+        ? { ...one, propertyId: "m.pym#M/types-effects-outcomes" }
+        : one,
+    );
+    const { broken = "", rest, held: ids } = machineStanding(report, "m.pym#M");
+    assert.equal(`${broken} ${rest}`.trim(), said);
+    assert.deepEqual(
+      [...ids].map((id) => id.split("/").at(-1)),
+      held,
+      said,
+    );
+    assert.equal(machineStanding(report, "m.pym#Other"), null);
+  }
+  // Of one for each of several it is said which.
+  for (const [name, lead] of [
+    ["a", "It may never come."],
+    ["a(1)", "a(1) may never come."],
+  ])
+    assert.equal(
+      atItsRule({ about: { kind: "never-comes", rule: name }, path: ["go"] })
+        .lead,
+      lead,
+    );
   // A run that was stopped says so beside what it had found.
   const stopped = emptyReport("verify");
   stopped.session.state = "Cancelled";

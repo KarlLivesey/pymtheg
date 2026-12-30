@@ -1,0 +1,209 @@
+/* SPDX-License-Identifier: MIT */
+/* A machine: a line for each thing, its parts under each other. */
+/* Its lines have room at their sides for when one is chosen. */
+.machine {
+  /* Before each line there is room for a sign: a tick, or that it breaks. */
+  --signs: calc(var(--space-3) + 1.25rem);
+  max-width: 68rem;
+  margin-inline: calc(-1 * var(--space-3));
+  container: machine / inline-size;
+}
+.machine > h3 {
+  padding-left: var(--space-3);
+}
+/* How it stands, and what is said of it: below its name. */
+.steps-of.machine > :is(.machine-stands, .visual-note) {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-3);
+}
+.machine-stands {
+  color: var(--ink-2);
+}
+.machine-stands strong {
+  color: var(--danger);
+  font-weight: 600;
+}
+.is-line > .step-row {
+  position: relative;
+}
+.line-held .tick-sign,
+.is-line:has(> .step-broken) > .step-row::before {
+  position: absolute;
+  top: calc(var(--space-1) + 0.75em);
+  left: var(--space-3);
+  transform: translateY(-50%);
+}
+.line-held {
+  color: var(--built);
+}
+.is-line:has(> .step-broken) > .step-row::before {
+  border: 4.5px solid var(--danger);
+  border-radius: 50%;
+  content: "";
+}
+.machine-part {
+  margin-top: var(--space-6);
+}
+.machine-part > h4 {
+  margin: 0 0 var(--space-1);
+  padding-left: var(--space-3);
+  font: 500 var(--text-group) / 1.3 var(--title);
+}
+.machine-part > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* No number stands before a line. */
+.is-line > .step-row {
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--signs);
+}
+.step.is-line > :is(.step-detail, .finding-rows, .step-broken, .visual-note) {
+  margin-left: var(--signs);
+}
+.line-parts i {
+  font-style: normal;
+}
+/* Bold is what the machine calls something, and what a change is of. */
+.machine :is(.line-when, .line-what, .line-all) strong {
+  font-weight: 400;
+}
+.machine .has-changes .line-what strong {
+  font-weight: 600;
+}
+/* A question is read, also where the words around it are quiet. */
+.machine .step-row mark {
+  color: var(--ink);
+}
+.keeps .line-what {
+  color: var(--ink-2);
+}
+.is-line:has(> .finding-rows .fault-sign.fault, > .step-broken) {
+  border-radius: var(--corner);
+  background: var(--danger-bg);
+}
+/* What is said, and below it the way through. */
+.step-broken {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+  padding: 0 var(--space-3) var(--space-3) 0;
+}
+.steps-of .step-broken > p {
+  margin: 0;
+}
+.is-line .finding-row {
+  padding-left: 0;
+}
+.is-line:has(.fault-sign.fault) .finding-rows > li {
+  border: 0;
+  background: none;
+}
+/* A condition or a value is often longer than a name. */
+.is-line .step-fields > div:only-child {
+  flex-basis: 36rem;
+}
+/* What stands between the parts is only for who hears the line: to the eye
+ * the line or the column says it. */
+@container machine (max-width: 43.99rem) {
+  .has-changes .line-parts > span {
+    display: block;
+  }
+  .has-changes .line-when {
+    color: var(--ink-2);
+  }
+  .has-changes .line-parts i {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: pre;
+  }
+}
+@container machine (min-width: 44rem) {
+  .is-line .line-parts {
+    display: grid;
+    flex: 1;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    column-gap: var(--space-4);
+  }
+  .has-changes .line-parts {
+    grid-template-columns: 11rem minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .has-changes .line-what {
+    grid-column: 3;
+  }
+  :not(.has-changes) > ul .line-what {
+    grid-column: 2;
+  }
+  .line-all {
+    grid-column: 1 / -1;
+  }
+  .line-when {
+    color: var(--ink-2);
+  }
+  /* The column says it to the eye. */
+  .line-parts i {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: pre;
+  }
+  .step.is-line > :is(.step-detail, .finding-rows, .step-broken) {
+    margin-left: calc(11rem + var(--signs) + var(--space-4));
+  }
+}
+/* What one adds stands under the names of the others. */
+.machine-part > .line-add {
+  margin: var(--space-1) var(--space-3) 0 var(--signs);
+}
+/* What is missing is said below its field, and moves nothing beside it. */
+.step-kept.line-add {
+  align-items: start;
+}
+.line-part {
+  flex: 0 1 14rem;
+}
+.line-part.is-range {
+  display: grid;
+  flex: none;
+  grid-template-columns: 6rem 6rem;
+  column-gap: var(--space-2);
+}
+.line-part.is-range > small {
+  grid-column: 1 / -1;
+}
+.line-add .visual-field {
+  margin: 0;
+}
+.line-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+/* As high as the words above the fields, so that it stands beside them. */
+.line-done::before {
+  flex-basis: 100%;
+  content: "\a0";
+}
+.line-done > .button {
+  min-height: 42px;
+}
+.line-add small[role="alert"] {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--danger);
+}
+.change-more {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.change-more > small {
+  flex-basis: 100%;
+}

@@ -88,7 +88,7 @@ rule fits(n: Nat) -> Bool = n < 3;
       "call read(n) as r; let x = r?;",
       "Keep what *r* holds as *x*; if it is an error, give that back and end",
     ],
-    ["if", "if n > 0 && !ok { }", "If *n* is more than *0* and not *ok*"],
+    ["if", "if n > 0 && !ok { }", "If *n* is more than *0* and *ok* is no"],
     [
       "if",
       "if n >= 1 || n <= 3 { }",

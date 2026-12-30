@@ -10,6 +10,8 @@ export const SentenceText = ({ parts }: { parts: Sentence }) =>
     switch (kind) {
       case "name":
         return <strong key={i}>{text}</strong>;
+      case "value":
+        return <span key={i}>{text}</span>;
       case "code":
         return (
           <code key={i} className={text.length > longCode ? "is-long" : ""}>

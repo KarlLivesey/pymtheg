@@ -48,8 +48,8 @@ export function StateRangeEditor(props: {
       }}
     >
       <p>
-        Allowed values. Change both bounds, then apply them together. This does
-        not change the initial value or safety rules.
+        From where to where it may go. Both ends change at once, and nothing
+        else does.
       </p>
       <div className="state-range-inputs">
         {(["min", "max"] as const).map((key) => (

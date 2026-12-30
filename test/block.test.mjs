@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { loadProject } from "../dist/language/project.js";
 import { typecheck } from "../dist/semantic/core.js";
 import { describeBlocks } from "../dist/studio/block-model.js";
+import { asSentence, sentenceText } from "../dist/reporting/sentence.js";
+import { sentencesOf } from "../dist/reporting/step-sentence.js";
+import { evaluateScalar } from "../dist/shared/scalar-expression.js";
 import {
   replaceBlockField,
   blockDocumentSchema,
@@ -15,6 +18,7 @@ import {
 } from "../dist/studio/block-document.js";
 import { callInstead } from "../dist/editing/flow-step.js";
 import { keepResult, renameLocal } from "../dist/editing/local-rename.js";
+import { addLine } from "../dist/editing/machine-line.js";
 import { initial, step } from "../dist/behaviour/model.js";
 import { readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -53,6 +57,15 @@ test("event cards edit guards and updates using the actual source-step semantics
   eventually done after count == 1 = count == 2;
 }`;
   const { doc } = checked(text);
+  assert.deepEqual(
+    doc.blocks[0].children.map(({ says }) => sentenceText(asSentence(says))),
+    [
+      "count: 0 to 2, begins at 0",
+      "advance, when count is less than 2: count goes up by 1. Sooner or later, if it stays possible",
+      "bounded: count is at most 1",
+      "done, once count is 1: sooner or later count is 2",
+    ],
+  );
   const rule = doc.blocks[0].children.find((b) => b.kind === "eventually");
   assert.deepEqual(
     rule.fields.map((f) => f.label),
@@ -86,6 +99,289 @@ const model = (text) =>
     example,
   );
 
+test("each line of a machine is a sentence that says what the text says", () => {
+  // The line, and what it says.
+  const lines = [
+    [
+      "state busy[workers]: Bool = false;",
+      "busy, one for each of workers: yes or no, begins with no",
+    ],
+    [
+      "state waiting: List<Nat> in 0..7 max 4 = [];",
+      "waiting: a list of at most 4, each 0 to 7, begins empty",
+    ],
+    ["timer idle upto 30min;", "idle: a timer, exact up to 30min"],
+    [
+      "state wait: Duration in 5min..1h = 10min;",
+      "wait: 5min to 1h, begins at 10min",
+    ],
+    ["state total: Int in -2..9 = 0;", "total: -2 to 9, begins at 0"],
+    ["state seen: Int in -2..9 = 0;", "seen: -2 to 9, begins at 0"],
+    ["state even: Bool = true;", "even: yes or no, begins with yes"],
+    [
+      "fair event take(i in workers) when !busy[i] { busy[i] = true; total = total + 2; }",
+      "take, for any i of workers, when busy[i] is no: busy[i] becomes yes, total goes up by 2. Sooner or later, if it stays possible",
+    ],
+    [
+      "event note when true { seen = total; even = !even; }",
+      "note: seen becomes what total is, even becomes the opposite of even",
+    ],
+    // What is the same of several is said once, but not of one or the other.
+    [
+      "event clear when !busy[0] && !even && total < 9 { seen = 0; total = 0; even = true; }",
+      "clear, when busy[0] and even are no, and total is less than 9: seen and total become 0, even becomes yes",
+    ],
+    [
+      "event rest when total == seen { }",
+      "rest, when total is the same as seen: nothing changes",
+    ],
+    [
+      "invariant one = !even || !busy[0] || !busy[1];",
+      "one: even is no or busy[0] is no or busy[1] is no",
+    ],
+    [
+      "invariant some = any(i in workers, !busy[i]);",
+      "some: for at least one i of workers: busy[i] is no",
+    ],
+    [
+      "invariant halves = total != 4 || busy[0];",
+      "halves: where total is 4, busy[0] is yes",
+    ],
+    [
+      "invariant after = (total != 3 && total != 4) || !even;",
+      "after: where total is 3 or 4, even is no",
+    ],
+    [
+      "invariant either = even || total < 9;",
+      "either: even is yes or total is less than 9",
+    ],
+    [
+      "invariant apart = !(busy[0] && busy[1]);",
+      "apart: never at once: busy[0] and busy[1] are yes",
+    ],
+    // No detour, and never half and half.
+    [
+      "invariant sums = total + 1 <= 9 || even;",
+      "sums: total + 1 <= 9 || even",
+    ],
+    [
+      "eventually calm after busy[0] = !busy[0];",
+      "calm, once busy[0] is yes: sooner or later busy[0] is no",
+    ],
+  ];
+  const { doc } = checked(
+    `machine Pool(workers: Nat = 3) {\n  clock 5min when total > 0;\n${lines.map(([line]) => `  ${line}\n`).join("")}}`,
+  );
+  assert.deepEqual(
+    doc.blocks[0].children.map(({ says }) => sentenceText(asSentence(says))),
+    [
+      "workers: 3 in every check",
+      "Time passes in steps of 5min, while total is more than 0",
+      ...lines.map(([, said]) => said),
+    ],
+  );
+  // A timer has no place for what it begins at, where nothing is written.
+  const lineOf = (name) =>
+    doc.blocks[0].children.find(({ title }) => title === name);
+  assert.deepEqual(
+    lineOf("idle").fields.map(({ label }) => label),
+    ["Exact up to"],
+  );
+  // Nothing of a line is said any more once its text is another one.
+  const edited = replaceBlockField(doc, lineOf("some").fields[0], "even");
+  assert.deepEqual(
+    edited.blocks[0].children.flatMap(({ title, says }) => (says ? [] : title)),
+    ["some"],
+  );
+  // One more of each: after the others of its kind, notes stay where they
+  // are, and what nobody has said yet is asked.
+  let text =
+    "machine Till {\n  state open: Bool = true;\n  event close when open { open = false; } // at six\n  invariant ok = true;\n}\n";
+  const put = (line, kind = "machine") => {
+    const { ir, doc } = checked(text),
+      [machine] = doc.blocks,
+      { span } =
+        kind === "machine"
+          ? machine
+          : machine.children.find((one) => one.title === kind);
+    const done = addLine(ir, { ...span, file }, line);
+    if (done.refused) return done.refused;
+    for (const { span, text: more } of done.edits)
+      text = text.slice(0, span.start) + more + text.slice(span.end);
+    return checked(text).doc.blocks[0].children;
+  };
+  const asks = (children, title) =>
+    children
+      .find((one) => one.title === title)
+      .fields.map(({ placeholder }) => placeholder);
+  assert.deepEqual(asks(put({ kind: "event", name: "ring" }), "ring"), [
+    "When can this happen?",
+  ]);
+  const range = { min: "-1", max: "3" };
+  put({ kind: "state", name: "sold", range });
+  assert.deepEqual(asks(put({ kind: "invariant", name: "few" }), "few"), [
+    "What must always hold?",
+  ]);
+  const more = put({ kind: "change", name: "sold" }, "ring");
+  assert.deepEqual(asks(more, "ring").at(-1), "What does sold become?");
+  assert.deepEqual(
+    ["ring", "few"].map((name) =>
+      sentenceText(asSentence(more.find((one) => one.title === name).says)),
+    ),
+    [
+      "ring, (still to decide: When can this happen?): (still to decide: What does sold become?)",
+      "few: (still to decide: What must always hold?)",
+    ],
+  );
+  assert.deepEqual(more.find((one) => one.title === "ring").others, ["open"]);
+  assert.match(text, /\} \/\/ at six\n {2}event ring /);
+  assert.deepEqual(
+    more.map(({ title }) => title),
+    ["open", "sold", "close", "ring", "ok", "few"],
+  );
+  // Otherwise it says why not, and changes nothing.
+  for (const [line, why, at] of [
+    [{ kind: "event", name: "sold" }, "sold is taken here already (line 3)."],
+    [{ kind: "state", name: "true" }, "true is a word of the language."],
+    [{ kind: "event", name: "close" }, "close is taken here already (line 4)."],
+    [
+      { kind: "event", name: "two words" },
+      "A name begins with a letter or _, and has only letters, digits and _.",
+    ],
+    [
+      { kind: "state", name: "n", range: { min: "4", max: "3" } },
+      "From and to are whole numbers, and the first is not the greater one.",
+    ],
+    [{ kind: "change", name: "sold" }, "sold cannot be changed here.", "ring"],
+  ])
+    assert.equal(put(line, at), why);
+  // It is written as the lines around it are, and all else stays as it is.
+  const added = (text, line, title) => {
+    const { ir, doc } = checked(text),
+      [machine] = doc.blocks,
+      { span } = title
+        ? machine.children.find((one) => one.title === title)
+        : machine;
+    const { edits, part } = addLine(ir, { ...span, file }, line);
+    if (!edits) return part;
+    const [{ span: at, before, text: more }] = edits;
+    assert.deepEqual([edits.length, before, at.start], [1, "", at.end]);
+    return text.slice(0, at.start) + more + text.slice(at.end);
+  };
+  const wide = [
+    "machine Till {",
+    "    state open: Bool = true;",
+    "    event close when open {",
+    "        open = false;",
+    "    } // at six",
+    "    invariant ok = true;",
+    "}",
+    "",
+  ];
+  const event = { kind: "event", name: "ring" },
+    question = (words) => `unknown "${words}"`,
+    ring = `event ring when ${question("When can this happen?")} {`;
+  for (const end of ["\n", "\r\n"]) {
+    const text = wide.join(end);
+    assert.equal(
+      added(text, event),
+      wide.toSpliced(5, 0, `    ${ring}`, "    }").join(end),
+    );
+    assert.equal(
+      added(
+        added(text, { kind: "state", name: "n" }),
+        {
+          kind: "change",
+          name: "n",
+        },
+        "close",
+      ),
+      wide
+        .toSpliced(4, 0, `        n = ${question("What does n become?")};`)
+        .toSpliced(2, 0, "    state n: Bool = false;")
+        .join(end),
+    );
+  }
+  const short =
+    "machine M { state a: Bool = true; event e when a { a = false; } invariant ok = true; }";
+  assert.equal(
+    added(short, event),
+    short.replace(" invariant", ` ${ring} } invariant`),
+  );
+  // A field of it is set there already: both cannot be.
+  const { doc: both } = checked(
+    "type Slot = { ready: Bool, taken: Bool }; machine M { state slot: Slot = Slot { ready: false, taken: false }; state on: Bool = true; event e when true { slot.ready = true; } invariant ok = true; }",
+  );
+  assert.deepEqual(
+    both.blocks
+      .find(({ kind }) => kind === "machine")
+      .children.find(({ title }) => title === "e").others,
+    ["on"],
+  );
+  // And which part of what was said is not right.
+  for (const [min, max, part] of [
+    ["abc", "3", "min"],
+    ["0", "1e3", "max"],
+    ["4", "3", "max"],
+  ])
+    assert.equal(
+      added(short, { kind: "state", name: "n", range: { min, max } }),
+      part,
+    );
+  assert.equal(added(short, { kind: "event", name: "a" }), "name");
+});
+test("what is joined by and, or and not is heard as it is meant", () => {
+  const both = (said) => [said, said];
+  // The text, what a machine and a flow say, and a state in which it would be
+  // the other way if it were heard otherwise.
+  for (const [text, [machine, flow], state, holds] of [
+    ["a != 1 || a != 2", both("a is not 1 or a is not 2"), { a: 1n }, true],
+    ["a != 1 && a != 2", both("a is not 1 and a is not 2"), { a: 1n }, false],
+    ["a == 1 || a == 2", ["a is 1 or 2", "a is 1 or a is 2"], { a: 2n }, true],
+    ["!p && q", both("p is no and q is yes"), { p: false, q: false }, false],
+    ["!p || q", both("p is no or q is yes"), { p: true, q: false }, false],
+    ["!p || !q", both("p is no or q is no"), { p: true, q: false }, true],
+    ["!(p && q)", both("!(p && q)"), { p: true, q: false }, true],
+    ["!(p || q)", both("!(p || q)"), { p: false, q: true }, false],
+    ["!(a == 1)", ["a is not 1", "!(a == 1)"], { a: 1n }, false],
+    [
+      "a == b || p",
+      ["a is the same as b or p is yes", "a is b or p is yes"],
+      { a: 0n, b: 1n, p: true },
+      true,
+    ],
+    [
+      "a != 1 && p",
+      both("a is not 1 and p is yes"),
+      { a: 0n, p: false },
+      false,
+    ],
+    [
+      "p && a == 1 || q",
+      both("p && a == 1 || q"),
+      { p: false, a: 0n, q: true },
+      true,
+    ],
+    [
+      "p && (a == 1 || q)",
+      both("p && (a == 1 || q)"),
+      { p: false, a: 0n, q: true },
+      false,
+    ],
+  ]) {
+    const { ir, doc } = checked(
+      `machine M { state a: Nat in 0..3 = 0; state b: Nat in 0..3 = 0; state p: Bool = true; state q: Bool = true; event e when ${text} { } invariant ok = true; }
+flow f(a: Nat, b: Nat, p: Bool, q: Bool) -> Unit { if ${text} { } }`,
+    );
+    const event = doc.blocks[0].children.find(({ title }) => title === "e"),
+      [step] = ir.declarations[1].body;
+    assert.deepEqual(
+      [event.says.when, sentencesOf(ir).ofStatement(step)].map(sentenceText),
+      [`when ${machine}`, `If ${flow}`],
+    );
+    assert.equal(evaluateScalar(step.test, state), holds, text);
+  }
+});
 test("resource cards expose the declared lifecycle and typed destination states", () => {
   const doc = model(original);
   const resource = doc.blocks.find((b) => b.kind === "resource");

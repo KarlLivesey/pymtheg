@@ -9,12 +9,14 @@ import {
   type BlockSection,
   type DesignBlock,
 } from "../../../src/studio/block-document";
+import { asSentence } from "../../../src/reporting/sentence";
 import { statementLine } from "../../../src/reporting/trace-way";
 import type { BlockCards } from "../BlockEditorContext";
 import { BlockEditorNote } from "../BlockEditorField";
 import { AddStep } from "./AddStep";
 import { SentenceText } from "./SentenceText";
 import { StepDetail } from "./StepDetail";
+import { isOpenQuestion } from "./step-findings";
 
 interface Shown {
   cards: BlockCards;
@@ -48,7 +50,7 @@ const Said = ({
   step: DesignBlock;
 }) =>
   step.says ? (
-    <SentenceText parts={step.says} />
+    <SentenceText parts={asSentence(step.says)} />
   ) : (
     <code>
       {statementLine(document.text.slice(step.span.start, step.span.end))}
@@ -56,14 +58,20 @@ const Said = ({
   );
 
 /** The line one presses to choose a step or a declaration. */
-function Row({
+export function Row({
   shown: { cards, document },
   block,
+  isOpen,
+  says,
   children,
 }: {
-  shown: Shown;
+  shown: Pick<Shown, "cards" | "document">;
   block: DesignBlock;
-  children: ReactNode;
+  /** Also where it is open for another reason than that it was chosen. */
+  isOpen?: boolean;
+  /** Its words, where they are not one run of text. */
+  says?: ReactNode;
+  children?: ReactNode;
 }) {
   const [chosen, choose] = cards.chosen;
   return (
@@ -72,13 +80,15 @@ function Row({
       className="step-row"
       data-row={block.id}
       data-block-action="row"
-      aria-expanded={chosen === block.id}
+      aria-expanded={isOpen ?? chosen === block.id}
       onClick={() => choose(chosen === block.id ? null : block.id)}
     >
       {children}
-      <span>
-        <Said document={document} step={block} />
-      </span>
+      {says ?? (
+        <span>
+          <Said document={document} step={block} />
+        </span>
+      )}
     </button>
   );
 }
@@ -107,7 +117,7 @@ function Step({
     });
   return (
     <li
-      className={`step ${isChosen ? "is-chosen" : ""} ${step.kind === "unknown" ? "is-open-question" : ""}`}
+      className={`step ${isChosen ? "is-chosen" : ""} ${isOpenQuestion(step) ? "is-open-question" : ""}`}
       data-block-id={step.id}
       onKeyDown={(event) => {
         const by = arrows[event.key];

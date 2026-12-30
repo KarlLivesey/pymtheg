@@ -7,13 +7,24 @@ import {
   type FindingGroup,
 } from "../../../src/reporting/finding-list";
 import type { Report } from "../../../src/reporting/report";
+import { asSentence, isLine } from "../../../src/reporting/sentence";
 import type {
   BlockDocument,
   DesignBlock,
 } from "../../../src/studio/block-document";
 
-const inner = (block: DesignBlock) =>
-  block.sections.flatMap(({ blocks }) => blocks);
+const inner = (block: DesignBlock) => [
+  ...block.sections.flatMap(({ blocks }) => blocks),
+  // The lines of a machine; those of a type stand in its card.
+  ...(block.kind === "machine" ? (block.children ?? []) : []),
+];
+
+/** A step that is one, or a line of a machine that asks one. */
+export const isOpenQuestion = ({ kind, says }: DesignBlock): boolean =>
+  kind === "unknown" ||
+  (!!says &&
+    isLine(says) &&
+    asSentence(says).some((part) => part.kind === "open"));
 
 /** The innermost step, or the declaration, that stands at a place. */
 export function stepAt(
@@ -53,7 +64,7 @@ export function stepFindings(report: Report, document: BlockDocument) {
         isHere = finding.span.file === document.file,
         step = isHere ? stepAt(document.blocks, finding.span.start) : undefined;
       // An open question says itself that it is one.
-      if (step?.kind === "unknown" && finding.about?.kind === "undecided")
+      if (step && isOpenQuestion(step) && finding.about?.kind === "undecided")
         continue;
       const id = step?.id ?? "";
       const here = at.get(id) ?? [];

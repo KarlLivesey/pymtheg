@@ -653,20 +653,25 @@ export async function runBackend(
               },
             ),
           ]
-        : unresolved || vacuous
+        : vacuous
           ? [
-              finding(
-                vacuous
-                  ? "B016"
-                  : method === "sample" && search.completion === "complete"
+              finding("B016", message, rule.span, "warning", [], [], {
+                kind: "never-asked",
+                rule: rule.name,
+              }),
+            ]
+          : unresolved
+            ? [
+                finding(
+                  method === "sample" && search.completion === "complete"
                     ? "B108"
                     : unresolvedCode,
-                message,
-                rule.span,
-                search.completion === "engine_error" ? "error" : "warning",
-              ),
-            ]
-          : [],
+                  message,
+                  rule.span,
+                  search.completion === "engine_error" ? "error" : "warning",
+                ),
+              ]
+            : [],
       toolVersions,
       measurements,
     });

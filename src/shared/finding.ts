@@ -58,6 +58,8 @@ interface AboutByCode {
      * more can happen after the last. */
     repeats?: number;
   };
+  /** Every state was tried, and in none was what the rule waits for. */
+  B016: { kind: "never-asked"; rule: string };
   B018:
     | NotTried
     | {

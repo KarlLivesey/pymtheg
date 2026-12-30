@@ -61,6 +61,39 @@ function brokenRule(
   };
 }
 
+/** The same where it stands at the rule itself: how it comes to that, and how
+ * it is then. What the rule is called and says, one sees there. */
+export function atItsRule({ about, path }: Pick<Finding, "about" | "path">): {
+  lead: string;
+  rest: string;
+} | null {
+  if (about?.kind === "never-comes") {
+    const { why } = neverComes(about, path);
+    // Of one for each of several it is said which.
+    const which = about.rule.includes("(") ? about.rule : "It";
+    return { lead: `${which} may never come.`, rest: why };
+  }
+  if (about?.kind !== "broken-rule") return null;
+  const [first, ...others] = about.then
+    .slice(0, mostValues)
+    .map(({ name, value }) => ({
+      name,
+      is: value === true ? "yes" : value === false ? "no" : value,
+    }));
+  const isThen = first
+    ? `${[
+        `${first.name} is ${first.is} then`,
+        ...others.map(({ name, is }) => `${name} is ${is}`),
+      ].join(others.length > 1 ? ", " : ", and ")}.`
+    : "";
+  return {
+    lead: path.length
+      ? `Broken after ${path.length === 1 ? "one step" : many(path.length, "step", "steps")}: ${listed(path)}.`
+      : "Broken at the start.",
+    rest: isThen,
+  };
+}
+
 function neverComes(
   { rule, repeats }: AboutOf<"never-comes">,
   events: readonly string[],
@@ -80,6 +113,13 @@ function neverComes(
           "Go through it step by step. Then let something bring it about that is sure to happen in the end (fair event), or change the rule.",
       };
 }
+
+const neverAsked = ({ rule }: AboutOf<"never-asked">): Said => ({
+  title: `${rule} was never tried: what it waits for never came up`,
+  why: "It is so in none of the states that can be reached. That is no pass: nothing is known of the rule.",
+  nextStep:
+    "Look at what the rule waits for, and at what would have to happen for it to come up.",
+});
 
 function notTried({ name, because }: AboutOf<"not-tried">): Said {
   // What was derived rests on none of this.
@@ -387,6 +427,8 @@ export function saidOfAbout(
       return brokenRule(about, path);
     case "never-comes":
       return neverComes(about, path);
+    case "never-asked":
+      return neverAsked(about);
     case "not-tried":
       return notTried(about);
     case "stops-at":

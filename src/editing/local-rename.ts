@@ -2,12 +2,11 @@
 /** Another name for what a flow is given or keeps, a first one, or none. */
 import { analyseSnapshot } from "../analysis/index.js";
 import { nodeKey } from "../language/ast.js";
-import { lex } from "../language/lexer.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { samePlace, type LocalWord } from "../semantic/core-types.js";
 import type { Span } from "../shared/identity.js";
 import { lineOf } from "../shared/lines.js";
-import { copyWith, newFindings } from "./design-copy.js";
+import { copyWith, isName, newFindings, noName } from "./design-copy.js";
 import { stepAt, type StepEdit } from "./flow-step.js";
 import type { SourceChange } from "./source-edit.js";
 
@@ -81,7 +80,8 @@ const lineIn = (ir: ProjectIR, { file, start }: Span) => {
  * No rule says which names will do: the edits are made on a copy, and there
  * every use has to lead to the same declaration, every other name to its own,
  * and the check may find nothing that it did not find before: a clean-up can
- * mean two of one name, and only one would be renamed. `place` is where the one that is to be called `to` is declared.
+ * mean two of one name, and only one would be renamed. `place` is where the
+ * one that is to be called `to` is declared.
  */
 function tried(
   ir: ProjectIR,
@@ -97,17 +97,7 @@ function tried(
     return refuse(
       "A part of this design cannot be read yet, and the name may be used there. Mend that first.",
     );
-  const [name, end] = lex(file, to).tokens;
-  if (
-    to &&
-    (name?.kind !== "id" ||
-      name.text !== to ||
-      end?.kind !== "eof" ||
-      to === "_")
-  )
-    return refuse(
-      "A name begins with a letter or _, and has only letters, digits and _.",
-    );
+  if (to && !isName(file, to)) return refuse(noName);
 
   const copy = copyWith(ir, source, edits),
     { moved, inOrder, unread } = copy;

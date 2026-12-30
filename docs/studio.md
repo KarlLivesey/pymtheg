@@ -222,10 +222,16 @@ resource actions. New steps go before a final return. Open menus and lifecycle
 cards stay open while checking.
 
 Undo works across Text and Steps. Edits stay unsaved until Save, and the same
-draft recovery applies. **View text** leads to the exact source. Rich data
-type/event-machine cards now edit existing field/payload types, state values,
-event conditions/updates and invariants. Structural additions/removals and finite
-state bounds still use Text.
+draft recovery applies. **View text** leads to the exact source. A machine
+is read the same way: what it keeps, what can happen, what must always hold and
+what must happen sooner or later, a sentence for each line of the text. Press one
+to change its values, its condition or from where to where it may go. Below its
+name stands how far it was tried. A rule has a tick only where it held in every
+state, never after samples alone. Each part ends with a link that adds one more
+line, and an open event with one that changes something else as well: what you
+have not said yet stays a question, and one Undo takes it back. A data shape
+opens to change the type of a field. Removing a line, and adding what must
+happen sooner or later, is done in Text.
 
 ## Say something, and answer a question
 
