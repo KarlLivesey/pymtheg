@@ -18,8 +18,6 @@ export function Few({
   onMore?: () => void;
   children: ReactNode[];
 }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? children : children.slice(0, atFirst);
   const count = total ?? children.length;
   return (
     <section aria-label={label} className="inspector-links">
@@ -27,6 +25,27 @@ export function Few({
         {label}
         {count > atFirst && <small> {count}</small>}
       </h3>
+      <FewLines count={count} onMore={onMore}>
+        {children}
+      </FewLines>
+    </section>
+  );
+}
+
+/** Its lines alone, where the heading is another. */
+export function FewLines({
+  count,
+  onMore,
+  children,
+}: {
+  count: number;
+  onMore?: (() => void) | undefined;
+  children: ReactNode[];
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? children : children.slice(0, atFirst);
+  return (
+    <>
       <ul>{shown}</ul>
       {shown.length < count && (
         <button
@@ -37,6 +56,6 @@ export function Few({
           {children.length < count ? "Show more" : `Show all ${count}`}
         </button>
       )}
-    </section>
+    </>
   );
 }

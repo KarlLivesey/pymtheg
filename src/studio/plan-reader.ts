@@ -119,7 +119,13 @@ export type PlanAsk =
   /** Everything the checks say about one record. */
   | { what: "issues"; id: string; revision?: string | undefined }
   /** How one record stands in the open version. */
-  | { what: "version"; id: string; revision?: string | undefined }
+  | {
+      what: "version";
+      id: string;
+      revision?: string | undefined;
+      /** Also how those stand that rest on it by way of others. */
+      withFurther?: boolean;
+    }
   /** Begins a look at these worktrees; without them it goes on to the next. */
   | { what: "elsewhere"; others?: readonly OtherCheckout[] }
   /** All records by what they belong to, and what goes with one of them. */

@@ -565,6 +565,29 @@ try {
   await expect(form).toHaveCount(0);
   await expect(opened("First record")).toBeVisible();
   await expect(opened("Second record")).toHaveCount(0);
+  // What needs it by way of another is told apart, and how that stands is read
+  // for whoever looks.
+  await changePlanVersion({
+    root,
+    action: "plan",
+    items: [
+      { item: "F1", title: "On the first", to: "R1" },
+      { item: "F2", title: "On that one", to: "F1" },
+    ].map(({ to, ...item }) => ({
+      ...item,
+      connections: [{ kind: "depends-on", to }],
+    })),
+  });
+  await page.goto("about:blank");
+  await page.goto(`${app.url}&view=plan&record=plan:R1`);
+  const needed = page.getByRole("region", { name: "Needed by" }),
+    further = page.locator(".needed-further");
+  await expect(needed.getByRole("listitem")).toHaveCount(1);
+  await expect(needed).toContainText("On the first");
+  await expect(further.getByRole("listitem")).toHaveCount(0);
+  await further.getByText("Needed further on 1").click();
+  await expect(further.getByRole("listitem")).toContainText("On that one");
+  await expect(further.locator(".state-mark")).toHaveCount(1);
   console.log(
     "Architecture navigation: unfinished form and pending save survive editor/planner switches using a held request handshake; Back, Forward, addresses, filter and keys.",
   );
