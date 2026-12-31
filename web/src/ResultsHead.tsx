@@ -25,6 +25,7 @@ export function ResultsHead({
   context,
   isBefore,
   isUnstarted,
+  isUnchecked,
   onNewer,
   isOlder,
   onFaults,
@@ -51,6 +52,8 @@ export function ResultsHead({
   isBefore: boolean;
   /** The check asked for last could not start: this is the one before it. */
   isUnstarted: boolean;
+  /** Of this file there is no result: what is shown is of another. */
+  isUnchecked: boolean;
   /** To the result that came while this one was read. */
   onNewer: (() => void) | undefined;
   /** That, or not of the text as it is now. */
@@ -69,13 +72,16 @@ export function ResultsHead({
     isEdited = !active && !isBefore && !!context?.isEdited,
     // An edit since then says of itself from when it is.
     inShort = !!active || isBefore || (isUnstarted && !isEdited);
+  /** Nobody is told of this file what was found in another. */
+  const isOfOther = isUnstarted && isUnchecked;
   const words =
-    stands &&
-    standingWords(
-      stands,
-      inShort ? "in-short" : isEdited ? "before-edit" : "now",
-      told,
-    );
+    stands && !isOfOther
+      ? standingWords(
+          stands,
+          inShort ? "in-short" : isEdited ? "before-edit" : "now",
+          told,
+        )
+      : null;
   const goals = {
     fault: onFaults,
     look: onLooks,
@@ -122,8 +128,9 @@ export function ResultsHead({
   // Beside something to put right it is only noise how it was looked for.
   const scope =
     stands?.faults || stands?.by === "stopped" ? "" : context?.scope;
-  const around =
-    !active && !isBefore && !isUnstarted && context && !hasFailed
+  const around = isOfOther
+    ? context?.file && `What stands below is of ${context.file}.`
+    : !active && !isBefore && !isUnstarted && context && !hasFailed
       ? [context.file !== file && context.file, context.detail || scope]
           .filter(Boolean)
           .join(" · ")
@@ -140,7 +147,7 @@ export function ResultsHead({
         {isUnstarted && (
           <strong className="faults">The check could not start. </strong>
         )}
-        {hasFailed ? (
+        {hasFailed && !isOfOther ? (
           <strong className="faults">The check did not finish</strong>
         ) : words ? (
           <span className={inShort ? "found before-run" : "found"}>
@@ -153,7 +160,10 @@ export function ResultsHead({
             {spoken(words.found)}
           </span>
         ) : (
-          !active && !isUnstarted && "Not checked yet"
+          !active &&
+          (isOfOther
+            ? "This file is not checked yet."
+            : !isUnstarted && "Not checked yet")
         )}
         {around && <span className="run-scope">{around}</span>}
         {onNewer ? (

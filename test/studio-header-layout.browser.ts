@@ -3,7 +3,7 @@
 // 320 to 1440 px. Those of Plan: studio-header-plan.
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ProjectView } from "../dist/studio/protocol.js";
 import {
@@ -15,7 +15,7 @@ import {
 } from "./browser-header.ts";
 import { interceptFirst } from "./browser-intercept.ts";
 import { resize } from "./browser-launch.ts";
-import { openView, showSide } from "./studio-places.ts";
+import { askBehaviour, openView, showSide } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   { root, app, browser, page, close } = await openHeader(),
   lines = linesOf(page);
@@ -361,6 +361,39 @@ try {
     "data-older",
   );
   await text.press("ControlOrMeta+z");
+  // "Try again" asks for what was asked for.
+  const refuse = () =>
+      interceptFirst(page, "**/api/run", (route) =>
+        route.fulfill({ status: 500, json: { error: "No worker left." } }),
+      ),
+    asksAgain = () =>
+      page.waitForRequest(
+        (request) =>
+          request.url().endsWith("/api/run") && request.method() === "POST",
+      );
+  await refuse();
+  await askBehaviour(page, "Verify");
+  const tryAgain = unstarted.getByRole("button", { name: "Try again" });
+  await expect(tryAgain).toBeVisible();
+  await refuse();
+  const second = asksAgain();
+  await tryAgain.click();
+  assert.equal(
+    ((await second).postDataJSON() as { kind: string }).kind,
+    "verify",
+  );
+  // A file that was never checked is given no result of another.
+  await writeFile(join(root, "never.pym"), "flow never() -> Unit {}\n");
+  await refuse();
+  await page.evaluate(() => {
+    location.hash = "view=designs&file=never.pym";
+  });
+  await expect(unstarted).toContainText(
+    "The check could not start. This file is not checked yet.",
+  );
+  await expect(unstarted).not.toContainText("Before that");
+  await page.goBack();
+  await expect(page.locator(".where")).toContainText(longFile);
   await page.route("**/api/run", (route) =>
     route.fulfill({
       json: { ...real, id: "held-layout-run", status: "running" },

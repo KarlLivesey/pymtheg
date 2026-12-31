@@ -53,6 +53,7 @@ export function EditorSetting({
       ? text.trim()
       : (known.find(([name]) => name === choice)?.[1] ?? "");
   const address = addressOf(choice);
+  const stillKept = chosenFor(lastEditorAddress());
   /** Only what came of the last thing one did here is said. */
   const turn = useRef(0);
   /** Written in since it was opened or kept: only then leaving it keeps it. */
@@ -137,6 +138,15 @@ export function EditorSetting({
           </small>
         </>
       )}
+      <small>
+        {choice === none
+          ? "With one chosen, Studio opens a file there, at its line."
+          : choice === another && !text.trim()
+            ? stillKept !== none &&
+              stillKept !== another &&
+              `Until you write its address, ${stillKept} stays your editor.`
+            : `Studio opens a file there${address.includes("{line}") ? ", at its line" : ""}.`}
+      </small>
       <small
         role="status"
         className={said?.isTrouble ? "settings-trouble" : undefined}

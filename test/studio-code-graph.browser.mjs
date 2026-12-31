@@ -114,6 +114,9 @@ try {
   // one before stays.
   await editor.selectOption("Another editor");
   await expect(status).toHaveText("");
+  await expect(settings).toContainText(
+    "Until you write its address, VS Code stays your editor.",
+  );
   await address.fill("javascript:{file}");
   await expect(tryIt).toHaveCount(0);
   await address.press("Enter");

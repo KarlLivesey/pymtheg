@@ -232,9 +232,9 @@ function App() {
   const lastRunRequest = useRef("");
   // Runs asked for: the first event can come before the reply that selects it.
   const [starting, setStarting] = useState(0);
-  /** The check that could not be started last, until another one is. */
   /** Checks someone asked for that Studio has not answered to yet. */
   const [awaited, setAwaited] = useState(0);
+  /** The check that could not be started last, until another one is. */
   const [notStarted, setNotStarted] = useState<NotStarted | null>(null);
   const setEntry = useCallback((name: string, file = "") => {
     setPreferred({ file, name });
@@ -472,7 +472,7 @@ function App() {
     } catch (e) {
       if (isLatest()) {
         setError(String(e));
-        setNotStarted({ kind, file: target, reason: String(e) });
+        setNotStarted({ kind, checks, file: target, reason: String(e) });
       }
     } finally {
       setStarting((n) => n - 1);
@@ -1537,6 +1537,13 @@ function App() {
                       importPreviousButton={importPreviousButton}
                       runCheck={runCheck}
                       onRecheck={() => {
+                        // What was asked for, and could not start.
+                        if (notStarted?.file === file)
+                          return void checkNow(
+                            notStarted.kind,
+                            file,
+                            notStarted.checks,
+                          );
                         // Changed on disk, it is read anew first: what is found
                         // is of the text that is shown.
                         if (current && changedNow?.[current.id]?.includes(file))

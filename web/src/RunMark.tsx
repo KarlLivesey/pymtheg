@@ -24,6 +24,8 @@ const kinds = {
 /** A check that could not be started, and why. */
 export interface NotStarted {
   kind: StudioRun["request"]["kind"];
+  /** What more a behaviour run was asked. */
+  checks: Pick<StudioRun["request"], "cover" | "deadlockFree"> | undefined;
   file: string;
   reason: string;
 }

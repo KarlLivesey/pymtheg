@@ -73,7 +73,7 @@ export function StatusBar({
       )}
       <span
         aria-live="polite"
-        className={isPlain || isStarting ? "sr-only" : "run-words"}
+        className={isPlain && !isStarting ? "sr-only" : "run-words"}
       >
         {isStarting
           ? "Starting…"
