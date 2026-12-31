@@ -253,7 +253,12 @@ export function Steps({
   document,
   block,
   findingsAt,
-}: Omit<Shown, "numbers"> & { block: DesignBlock }) {
+  under,
+}: Omit<Shown, "numbers"> & {
+  block: DesignBlock;
+  /** What stands right below its name. */
+  under: ReactNode;
+}) {
   const numbers = useMemo(() => numbersOf(block.sections), [block.sections]);
   const shown = { cards, document, numbers, findingsAt };
   const { props, editable, structure } = cards;
@@ -269,6 +274,7 @@ export function Steps({
       {isFlow ? (
         <>
           <h3>{block.title}</h3>
+          {under}
           <p className="muted">
             <Said document={document} step={block} />
           </p>

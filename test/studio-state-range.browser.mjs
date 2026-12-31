@@ -124,7 +124,9 @@ try {
   await rule.fill("count <= 3");
   await rule.press("Enter");
   await stepsAreRead(blocks);
-  await expect(stands).toHaveText("Its states have not been tried.");
+  // Until they are tried the line of the check above it says so.
+  await expect(blocks.getByText("has not been tried")).toBeVisible();
+  await expect(stands).toHaveCount(0);
   await page.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(stands).toHaveText(
     "One rule can be broken. Tried in all 5 states it can be in.",
