@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { writeKind } from "./written-to.js";
 import ts from "typescript";
 import type { LibraryTarget } from "../../types.js";
 import { toVirtual } from "./project.js";
@@ -24,7 +25,6 @@ import {
   type Lookup,
   type Meaning,
   requiredProperty,
-  syntax,
   type Targets,
 } from "./extract-context.js";
 
@@ -242,8 +242,7 @@ export function outsideTargets(state: ExtractionState) {
     const visit = (node: ts.Node): void => {
       if (ts.isIdentifier(node)) {
         const { text, parent } = node;
-        if (syntax.getAssignmentTargetKind(node) || text === "eval")
-          again.add(text);
+        if (writeKind(node) || text === "eval") again.add(text);
         if (
           (ts.isVariableDeclaration(parent) ||
             ts.isBindingElement(parent) ||

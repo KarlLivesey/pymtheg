@@ -21,6 +21,7 @@
  * own declaration positions (`rekey`). Anything the descriptions do not
  * cover makes them `undefined`: the caller then runs the full analysis.
  */
+import { writeKind } from "./written-to.js";
 import { bodiesWithin } from "./function-bodies.js";
 import ts from "typescript";
 import { parseWithinLimit, parsedWithinLimit } from "./nesting-limit.js";
@@ -40,7 +41,6 @@ export {
 } from "./scoped-readers.js";
 
 const syntax = ts as typeof ts & {
-  getAssignmentTargetKind(node: ts.Node): number;
   bindSourceFile?: (file: ts.SourceFile, options: ts.CompilerOptions) => void;
 };
 if (!syntax.bindSourceFile)
@@ -396,13 +396,9 @@ function surfaceParts(
       (ts.isIdentifier(node) ||
         ts.isPropertyAccessExpression(node) ||
         ts.isElementAccessExpression(node)) &&
-      syntax.getAssignmentTargetKind(node)
+      writeKind(node)
     )
-      addWrite(
-        "write",
-        `${syntax.getAssignmentTargetKind(node)} ${tokens(node, source)}`,
-        node,
-      );
+      addWrite("write", `${writeKind(node)} ${tokens(node, source)}`, node);
     // A direct `eval` may write any binding in scope (extract-targets.ts
     // provenLocalCall reads that from the declaring file).
     if (ts.isIdentifier(node) && node.text === "eval") add("write", "eval");

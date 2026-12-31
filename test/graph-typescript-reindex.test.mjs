@@ -1121,6 +1121,13 @@ made.b();
    * fails without the note of its search (read-notes.ts), but for the writes,
    * which count as such, and the implementation of overloads, which is read by nobody. */
   const searched = {
+    // The compiler reads a type in a comment in JavaScript only.
+    "a comment names a type that the compiler does not take": [
+      (body) =>
+        `/** @returns {string} */\nexport function make() {\n  void keep;\n  return ${body === "void keep;" ? '"".trim()' : body};\n}\n`,
+      'import { make } from "./lib";\nconst got = make();\ngot.run?.();\n',
+      ["{ run() {} }"],
+    ],
     "an array gets another element": [
       (body) =>
         `${from}const list = [one];\nexport const first = () => list[0]!;\nexport function add(): void {\n  ${body}\n}\n`,
@@ -1169,6 +1176,90 @@ made.b();
       'import { each } from "./lib";\neach((made) => made.run());\n',
       ["(each as unknown) = keep;", "keep(Made);", 'eval("each = 1");'],
     ],
+    // What a lookup follows, with no walk that reads the body (looked-bodies.ts):
+    // where a write with an open key leads, which can be the object asked for.
+    ...Object.fromEntries(
+      [
+        ["an open write", "", ""],
+        [
+          "an open write of a third file",
+          'import { where } from "./lib";\nexport function set(key: string): void {\n  where()[key] = 2;\n}\n',
+          "",
+        ],
+        ["an open write through a variable", "", "const at: any = table;"],
+      ].map(([name, far, local]) => [
+        `${name} comes to lead there`,
+        [
+          (body) =>
+            `${from}const table: any = {};\nexport const held = undefined ?? { run() {} };\nexport function where(): any {\n  ${local}\n  ${body}\n  return ${local ? "at" : "table"};\n}\n${far ? "" : "export function set(key: string): void {\n  where()[key] = 2;\n}\n"}`,
+          'import { held } from "./lib";\nheld.run();\n',
+          [
+            "const table: any = held;\n  if (Math.random()) return table;",
+            "if (Math.random()) return held;",
+          ],
+          far && { "src/far.ts": far },
+        ],
+      ]),
+    ),
+    // Which function returns what counts, and which variable is a constant.
+    "functions in a body exchange names": [
+      (body) =>
+        `${from}const table: any = {};\nexport const held = undefined ?? { run() {} };\nfunction where(): any {\n  ${body}\n  return table;\n}\nexport function set(key: string): void {\n  where()[key] = 2;\n}\n`,
+      'import { held } from "./lib";\nheld.run();\n',
+      ["function one(): any {", "const one = (): any => {"].flatMap((one) => {
+        const two = (first, second) =>
+          `${one.replace("one", first)}\n    return table;\n  }\n  ${one.replace("one", second)}\n    return held;\n  }\n  if (Math.random()) return current();`;
+        const deep = (first, second) =>
+          `function ${first}(): any {\n    const at: any = table;\n    return at;\n  }\n  function ${second}(): any {\n    const at: any = held;\n    return at;\n  }\n  if (Math.random()) return current();`;
+        return [two, deep].flatMap((text) => [
+          text("current", "next"),
+          text("next", "current"),
+        ]);
+      }),
+    ],
+    "a function in a body becomes async": [
+      (body) =>
+        `${from}const table: any = {};\nexport const held = undefined ?? { run() {} };\nfunction where(): any {\n  ${body}\n  return table;\n}\nexport function set(key: string): void {\n  where()[key] = 2;\n}\n`,
+      'import { held } from "./lib";\nheld.run();\n',
+      ["", "async "].map(
+        (kind) =>
+          `${kind}function pick(): any {\n    return held;\n  }\n  if (Math.random()) return pick();`,
+      ),
+    ],
+    "functions in place change what they are for": [
+      (body) =>
+        `${from}const table: any = {};\nexport const held = undefined ?? { run() {} };\nfunction where(): any {\n  ${body}\n  return table;\n}\nexport function set(key: string): void {\n  where()[key] = 2;\n}\n`,
+      'import { held } from "./lib";\nheld.run();\n',
+      ["if (Math.random()) return", "void"].map((first, at, both) => {
+        const run = (use, value) =>
+          `${use} (() => {\n    const at: any = ${value};\n    return at;\n  })();`;
+        return `${run(first, "table")}\n  ${run(both[1 - at], "held")}`;
+      }),
+    ],
+    "a written key is no constant any more": [
+      (body) =>
+        `${from}export const held = undefined ?? { run() {} };\nexport function set(): void {\n  ${body}\n}\n`,
+      'import { held } from "./lib";\nheld.run();\n',
+      ["const", "let"].map(
+        (kind) =>
+          `${kind} key = "other";\n  Object.defineProperty(held, key, { value: 2 });`,
+      ),
+    ],
+    "a value moves to where its name is another": [
+      (body) =>
+        `${from}const table: any = {};\nexport const held = undefined ?? { run() {} };\nfunction where(): any {\n  let at: any;\n  const first: any = table;\n  ${body}\n  return at;\n}\nexport function set(key: string): void {\n  where()[key] = 2;\n}\n`,
+      'import { held } from "./lib";\nheld.run();\n',
+      [
+        "{\n    const first: any = held;\n    void first;\n  }\n  at = first;",
+        "{\n    const first: any = held;\n    void first;\n    at = first;\n  }",
+      ],
+    ],
+    "an open write can be of another member by its type": [
+      (body) =>
+        `${from}declare const either: { a: 1 } | { run: 2 };\nexport const held = undefined ?? { run() {} };\nexport function set(key: string): void {\n  const at = either;\n  ${body}\n  at[key as never] = 2 as never;\n}\n`,
+      'import { held } from "./lib";\nheld.run();\n',
+      ['if ("a" in at) return;', 'if ("run" in at) return;'],
+    ],
     "an implementation gives something else": [
       (body) =>
         `import { one, merged, type Runs } from "./kinds";\nexport function give(x: string): Runs;\nexport function give(x: number): Runs;\nexport function give(x: string | number) {\n  ${body}\n  return one;\n}\n`,
@@ -1211,6 +1302,12 @@ made.b();
       'import { now } from "./lib";\nnow().run();\n',
       ["let current = one;"],
     ],
+    "a write behind an assertion": [
+      (body) =>
+        `${from}let current = one;\nexport const now = () => current;\nexport function add(): void {\n  ${body}\n  (current as unknown) = two;\n}\n`,
+      'import { now } from "./lib";\nnow().run();\n',
+      ["let current = one;"],
+    ],
     "a parameter inside takes the write": [
       (body) =>
         `${from}function same(__x = one) {\n  const set = () => {\n    ${body}\n    __x = two;\n  };\n  set();\n  return __x;\n}\nexport const given = () => same();\n`,
@@ -1228,30 +1325,33 @@ made.b();
     ],
   };
   await Promise.all(
-    Object.entries(searched).map(async ([name, [library, user, uses]]) => {
-      const text = (body) =>
-        `import { keep } from "./sinks";\n${library(body)}`;
-      await equalAfterEdits(
-        {
-          "tsconfig.json": tsconfig(),
-          "src/kinds.ts": kinds,
-          "src/sinks.ts": sinks,
-          "src/state.ts":
-            'import { one } from "./kinds";\nexport const state = { h: one };\n',
-          "src/lib.ts": text("void keep;"),
-          "src/user.ts": user,
-        },
-        // Each beside nothing, then one in place of the other.
-        [
-          ...uses.flatMap((use) => [use, "void keep;"]),
-          ...(uses.length > 1 ? [...uses, "void keep;"] : []),
-        ].map((use, at) => ({
-          name: `${name}: ${use} (${at})`,
-          edit: { "src/lib.ts": text(use) },
-        })),
-        typescriptModule(),
-      );
-    }),
+    Object.entries(searched).map(
+      async ([name, [library, user, uses, more]]) => {
+        const text = (body) =>
+          `import { keep } from "./sinks";\n${library(body)}`;
+        await equalAfterEdits(
+          {
+            "tsconfig.json": tsconfig(),
+            "src/kinds.ts": kinds,
+            "src/sinks.ts": sinks,
+            "src/state.ts":
+              'import { one } from "./kinds";\nexport const state = { h: one };\n',
+            "src/lib.ts": text("void keep;"),
+            "src/user.ts": user,
+            ...more,
+          },
+          // Each beside nothing, then one in place of the other.
+          [
+            ...uses.flatMap((use) => [use, "void keep;"]),
+            ...(uses.length > 1 ? [...uses, "void keep;"] : []),
+          ].map((use, at) => ({
+            name: `${name}: ${use} (${at})`,
+            edit: { "src/lib.ts": text(use) },
+          })),
+          typescriptModule(),
+        );
+      },
+    ),
   );
 });
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { writeKind } from "./written-to.js";
 import ts from "typescript";
 import { otherRuntime } from "./global-types.js";
 import { nodeMayDeclare } from "./node-type-globals.js";
@@ -29,7 +30,6 @@ import {
   insideWith,
   type Lookup,
   type Meaning,
-  syntax,
   type TargetFact,
   type Targets,
 } from "./extract-context.js";
@@ -485,7 +485,7 @@ export function checkedResolution(state: ExtractionState) {
       // program-reader: receiver-arms (scoped-readers.ts PROGRAM_READERS)
       let arms = receiverReaders.get(program);
       if (!arms) {
-        arms = receiverArms(checker, syntax.getAssignmentTargetKind, program);
+        arms = receiverArms(checker, writeKind, program);
         receiverReaders.set(program, arms);
       }
       let verdict = arms.verdict(receiver, found.name, found.symbol);
@@ -584,11 +584,7 @@ export function checkedResolution(state: ExtractionState) {
       // program-reader: object-producers (scoped-readers.ts PROGRAM_READERS)
       let writes = writesOf.get(program);
       if (!writes) {
-        writes = programWrites(
-          program,
-          checker,
-          syntax.getAssignmentTargetKind,
-        );
+        writes = programWrites(program, checker, writeKind);
         writesOf.set(program, writes);
       }
       producers ??= objectProducers(checker, writes);
@@ -696,7 +692,7 @@ export function checkedResolution(state: ExtractionState) {
     // program-reader: receiver-arms (scoped-readers.ts PROGRAM_READERS)
     let arms = receiverReaders.get(program);
     if (!arms) {
-      arms = receiverArms(checker, syntax.getAssignmentTargetKind, program);
+      arms = receiverArms(checker, writeKind, program);
       receiverReaders.set(program, arms);
     }
     return arms.flowed(receiver, name);

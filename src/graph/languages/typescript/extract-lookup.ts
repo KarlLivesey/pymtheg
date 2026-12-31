@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { writeKind } from "./written-to.js";
 import ts from "typescript";
 import type { Json } from "../../types.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
@@ -11,7 +12,6 @@ import {
   LIMIT,
   type Lookup,
   requiredProperty,
-  syntax,
 } from "./extract-context.js";
 
 /** Name lookups: the checker's symbol for a name, member or loader call. */
@@ -513,7 +513,7 @@ export function nameLookups(state: ExtractionState) {
         ts.isIdentifier(node) &&
         node.text === name &&
         node !== element.name &&
-        syntax.getAssignmentTargetKind(node) &&
+        writeKind(node) &&
         checker.getSymbolAtLocation(node) === symbol
       )
         found = true;
