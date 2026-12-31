@@ -433,6 +433,17 @@ try {
   await writeFile(rules, ".pymtheg/\n");
   await page.reload();
   await expect(whoReads).toContainText("Git leaves out .pymtheg here");
+  // Home says it with what one can do, until one has said that it is to be so.
+  const asking = page.url(),
+    onHome = page.locator(".home-left-out");
+  await page.goto(`${app.url}&view=home`);
+  await expect(onHome).toContainText("Git leaves out .pymtheg here");
+  await onHome.getByRole("button", { name: "Keep it this way" }).press("Enter");
+  await expect(onHome).toHaveCount(0);
+  await page.reload();
+  await expect(waits).toBeVisible();
+  await expect(onHome).toHaveCount(0);
+  await page.goto(asking);
   await writeFile(rules, "");
   await page.reload();
   await expect(whoReads).toContainText("All who have the project");

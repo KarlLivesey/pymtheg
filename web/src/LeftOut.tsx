@@ -53,6 +53,6 @@ export function useLeftOutUnsaid() {
 export const LeftOutOnHome = ({ onMeant }: { onMeant: () => void }) => (
   <div className="home-left-out">
     <LeftOutHere />
-    <Button onClick={onMeant}>This is meant</Button>
+    <Button onClick={onMeant}>Keep it this way</Button>
   </div>
 );
