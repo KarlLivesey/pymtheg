@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { TypeChoice } from "../../src/studio/type-choices";
+import { wordsIn } from "./file-names";
 import { InterfaceTypeEditor } from "./InterfaceTypeEditor";
 import { identifierProblem } from "../../src/shared/names";
 import { useState } from "react";
@@ -51,7 +52,7 @@ export interface RecipeDraft {
 }
 /** A design with what it is about as its first line. */
 export const aboutFirst = (about: string, source: string) =>
-  about.trim() ? `// ${about.trim()}\n\n${source}` : source;
+  wordsIn(about) ? `// ${wordsIn(about)}\n\n${source}` : source;
 export function RecipeFields({
   id,
   options,

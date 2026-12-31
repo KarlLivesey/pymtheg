@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // A document of one's own begins with what it is about.
 import { useId, useState, type Ref } from "react";
-import { fileNamed } from "../file-names";
+import { fileNamed, wordsIn } from "../file-names";
 import { SaveButton } from "../SaveButton";
 import { Button } from "../ui/Button";
 
@@ -20,7 +20,7 @@ export function WriteOne({
 }) {
   const [title, setTitle] = useState("");
   const field = useId();
-  const about = title.trim(),
+  const about = wordsIn(title),
     path = fileNamed(about, paths, ".md", "document");
   return (
     <form

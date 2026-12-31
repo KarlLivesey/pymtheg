@@ -3,6 +3,7 @@
 // is open, focus and Escape are useDialogFocus's.
 import { useId, type ReactNode } from "react";
 import { IconButton } from "./IconButton";
+import { isDialogHeld } from "./useStaysOpen";
 import "./dialog.css";
 
 export function Dialog({
@@ -26,11 +27,14 @@ export function Dialog({
   children: ReactNode;
 }) {
   const id = useId();
+  const leave = () => {
+    if (!isDialogHeld()) onClose();
+  };
   return (
     <div
       className="modal-backdrop"
       onClick={(event) => {
-        if (light && event.target === event.currentTarget) onClose();
+        if (light && event.target === event.currentTarget) leave();
       }}
     >
       <section
@@ -41,7 +45,7 @@ export function Dialog({
       >
         <header className="modal-head">
           <h2 id={id}>{title}</h2>
-          <IconButton label={closeLabel} onClick={onClose}>
+          <IconButton label={closeLabel} onClick={leave}>
             <span aria-hidden="true">×</span>
           </IconButton>
         </header>

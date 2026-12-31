@@ -127,6 +127,7 @@ import { session } from "./session";
 import { NoSession } from "./NoSession";
 import { tellDone } from "./ui/undo";
 import { UndoLine } from "./ui/UndoLine";
+import { isDialogHeld } from "./ui/useStaysOpen";
 import { useCheckAsIEdit } from "./useCheckAsIEdit";
 import { useChanged } from "./useChanged";
 
@@ -752,14 +753,16 @@ function App() {
     setPreferencesOpen(false);
     setVersionsOpen(false);
   };
-  const goOnFromDialog = useDialogFocus(openDialogs, closeDialogs);
+  /** By Escape or by Back: not while one is at something. */
+  const leaveDialogs = () => {
+    if (modalOpen && !isDialogHeld()) closeDialogs();
+  };
+  const goOnFromDialog = useDialogFocus(openDialogs, leaveDialogs);
   // Back and Forward leave a dialog as Escape does: its form is kept. In Designs
   // it is a step of its own (useDesignsAddress): one stays there.
-  const leaveDialogs = useEffectEvent(() => {
-    if (modalOpen) closeDialogs();
-  });
+  const onBrowsed = useEffectEvent(leaveDialogs);
   useEffect(() => {
-    const went = () => leaveDialogs();
+    const went = () => onBrowsed();
     window.addEventListener(browsed, went);
     return () => window.removeEventListener(browsed, went);
   }, []);

@@ -49,3 +49,7 @@
 .project-setup code {
   color: var(--ink-2);
 }
+.project-setup:focus,
+.new-design:focus {
+  outline: none;
+}

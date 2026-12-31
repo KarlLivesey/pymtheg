@@ -13,7 +13,7 @@ import {
 } from "../../src/editing/recipes";
 import type { InterfaceContext } from "../../src/editing/interface-builder";
 import { identity } from "../../src/shared/identity-values";
-import { fileNamed } from "./file-names";
+import { fileNamed, wordsIn } from "./file-names";
 import { aboutFirst, RecipeFields, type RecipeDraft } from "./RecipeForm";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
@@ -67,6 +67,8 @@ export function NewDesign({
 }) {
   const [id, setId] = useState<RecipeId>(initialDraft?.id ?? "blank");
   const [about, setAbout] = useState(initialDraft?.about ?? "");
+  /** Nothing was said of it when it was opened. */
+  const [isFresh] = useState(!wordsIn(about));
   const [options, setOptions, readOptions] = useDraftState<RecipeOptions>(
     initialDraft?.options ?? defaultRecipeOptions,
   );
@@ -157,6 +159,9 @@ export function NewDesign({
       <form
         id={form}
         className="new-design"
+        // One that is resumed has all it needs: Enter would send it.
+        data-wanted={isFresh ? undefined : true}
+        tabIndex={-1}
         data-type-catalogue={typeCatalogue.status}
         // A held Enter, from the button that led here, creates nothing.
         onKeyDown={(event) => {
@@ -173,11 +178,16 @@ export function NewDesign({
         >
           <input
             className="text-input"
-            autoFocus
+            data-wanted={isFresh || undefined}
             value={about}
             maxLength={aboutLongest}
             placeholder="for example: The money may be taken after the customer has cancelled."
             onChange={(event) => setAbout(event.target.value)}
+            onKeyDown={(event) => {
+              // Pressed once too often it creates nothing: the button does.
+              if (event.key === "Enter" && !wordsIn(about))
+                event.preventDefault();
+            }}
           />
         </Field>
         <FileName

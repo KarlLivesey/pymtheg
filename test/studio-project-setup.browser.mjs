@@ -5,14 +5,16 @@ import { browserExecutable, browserType } from "./browser-launch.ts";
 import AxeBuilder from "@axe-core/playwright";
 import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { agentWorksHere } from "../dist/project/agents-here.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
+import { interceptFirst } from "./browser-intercept.ts";
 import { openSetup } from "./studio-places.ts";
+import { readLocalTrust } from "../dist/project/local-trust.js";
 const root = await mkdtemp(join(tmpdir(), "pym-gui-setup-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -35,7 +37,20 @@ try {
   await dialog
     .getByLabel("What is it called?")
     .fill("NorthwindWarehouseBillingFulfilmentPlatformRedesign");
+  // It stays until it is done, however one would leave it.
+  const answered = Promise.withResolvers();
+  await interceptFirst(page, "**/api/project/initialize", async (route) => {
+    await answered.promise;
+    await route.continue();
+  });
   await dialog.getByRole("button", { name: "Set it up", exact: true }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Setting it up…" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Close this dialog" }).click();
+  await expect(dialog).toBeVisible();
+  answered.resolve();
   await expect(
     dialog.getByRole("region", { name: "Documents of the project" }),
   ).toContainText("1 document was found in it.");
@@ -192,6 +207,35 @@ try {
     files && files.width >= 100,
     `The design file list keeps its width beside a long project name at 850px: ${JSON.stringify(files)}`,
   );
+  // A project that binds everybody to source only: nothing is recorded here,
+  // and it is said where that comes from, also when it is opened again.
+  const bound = await mkdtemp(join(root, "bound-"));
+  await mkdir(join(bound, ".pymtheg"));
+  await writeFile(
+    join(bound, ".pymtheg/settings.json"),
+    JSON.stringify({
+      version: 1,
+      scenarios: {},
+      graph: { trust: "source-only" },
+    }),
+  );
+  const boundApp = await startStudio({ path: bound });
+  try {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(boundApp.url + "&view=editor");
+    await openSetup(page);
+    await expect(dialog.getByRole("radio")).toHaveCount(0);
+    await dialog
+      .getByRole("button", { name: "Set it up", exact: true })
+      .click();
+    await dialog.getByRole("button", { name: "Go on", exact: true }).click();
+    assert.equal(await readLocalTrust(bound), undefined);
+    await openSetup(page);
+    await expect(dialog).toContainText("only read, for everybody");
+    await expect(dialog).not.toContainText("--revoke");
+  } finally {
+    await boundApp.close();
+  }
   console.log(
     "GUI setup names the project, shows an import preview, rejects stale documents, imports a fresh preview, and stays reachable at narrow width.",
   );

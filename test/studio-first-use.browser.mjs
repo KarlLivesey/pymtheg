@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Studio opened on an empty folder: the first design, the first record, and a
 // question answered. What one says of all that: studio-first-use-said.
+import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 // Run the entire controller through pc-tools headless.
@@ -73,13 +74,32 @@ try {
   await expect(
     page.getByRole("button", { name: "Set up this project" }),
   ).toBeVisible();
+  // Pressed twice it asks, and does nothing yet: nobody has read the question.
+  const asked = page.getByRole("dialog");
+  await page
+    .getByRole("button", { name: "Set up this project" })
+    .press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(asked).toContainText("May the languages’ own tools run here?");
+  await expect(asked).not.toContainText("is set up");
+  await page.keyboard.press("Escape");
+  await expect(asked).toHaveCount(0);
   await page.getByRole("link", { name: "Designs", exact: true }).click();
   await mkdir(browserEvidence("product-audit"), { recursive: true });
   await page.screenshot({
     path: browserEvidence("product-audit/empty-project-after.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Start a design" }).click();
+  await page.getByRole("button", { name: "Start a design" }).press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(asked).toContainText("It is kept as my-design.pym.");
+  // A name is as long as a disk can keep it, in any letters.
+  await page
+    .getByLabel("In one sentence")
+    .fill("ग्राहक के रद्द करने के बाद भी पैसा लिया जा सकता है ".repeat(3));
+  const longName = await asked.locator("code").first().innerText();
+  assert.ok(Buffer.byteLength(longName) <= 255, longName);
+  await page.getByLabel("In one sentence").fill("");
   await beginWith(page, "What goes in");
   await page.getByLabel("Component name").fill("quote");
   await page.getByLabel("Input 1 name").fill("customer");

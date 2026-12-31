@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Setting up a project: what it is called, whether the languages' tools may run
 // on it, and the documents that were found in it.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 import { capacitySummary } from "../../src/architecture/import-policy";
 import type { importResolutionSchema } from "../../src/architecture/schema";
@@ -27,6 +27,7 @@ import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { Field } from "./ui/Field";
 import { tellDone } from "./ui/undo";
+import { useStaysOpen } from "./ui/useStaysOpen";
 import "./project-setup.css";
 
 type Resolutions = z.infer<typeof importResolutionSchema>[];
@@ -57,6 +58,13 @@ export function ProjectSetup({
   const [error, setError] = useState("");
   const [result, setResult] = useState<Setup | null>(null);
   const [areBrokenAllowed, allowBroken] = useState(false);
+  useStaysOpen(!!busy);
+  // What is asked is read first: one begins at the dialog, and not in a field
+  // or on a button that a second Enter would send. So after each answer.
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (result || error) body.current?.focus();
+  }, [result, error]);
   const isAsked = !result && (!workspace || answered === "unanswered");
 
   async function run(isAdding: boolean, resolutions?: Resolutions) {
@@ -68,7 +76,8 @@ export function ProjectSetup({
           name: called.trim(),
           importDocuments: isAdding,
           allowBrokenLinks: areBrokenAllowed,
-          ...(isAsked ? { trust } : {}),
+          // The settings of the project bind: there is no answer to keep.
+          ...(isAsked && !isBound ? { trust } : {}),
           ...(resolutions ? { resolutions } : {}),
           ...(isAdding || resolutions
             ? { previewToken: result?.documentation.previewToken }
@@ -114,9 +123,7 @@ export function ProjectSetup({
           ? "Set up this project"
           : `${result?.workspace.name ?? workspace?.name ?? called} is set up`
       }
-      onClose={() => {
-        if (!busy) onClose();
-      }}
+      onClose={onClose}
       actions={
         isAsked ? (
           <>
@@ -175,7 +182,7 @@ export function ProjectSetup({
         )
       }
     >
-      <div className="project-setup">
+      <div ref={body} className="project-setup" data-wanted tabIndex={-1}>
         {isAsked ? (
           <form
             id="project-setup"
@@ -196,7 +203,6 @@ export function ProjectSetup({
               <Field label="What is it called?" hint={<IntoGit />}>
                 <input
                   className="text-input"
-                  autoFocus
                   value={called}
                   maxLength={160}
                   disabled={!!busy}
@@ -212,7 +218,7 @@ export function ProjectSetup({
             />
           </form>
         ) : !result ? (
-          <TrustSaid trust={answered} />
+          <TrustSaid trust={answered} isBound={isBound} />
         ) : null}
         {error && <p role="alert">{error}</p>}
         {docs && (
@@ -232,9 +238,11 @@ export function ProjectSetup({
               </p>
             ) : (
               <p>
-                {docs.total
-                  ? "Its documents are here already, as they are in its files."
-                  : "No documents were found in it. The first thing to do is to say what you want to build."}
+                {!docs.total
+                  ? "No documents were found in it. The first thing to do is to say what you want to build."
+                  : counts?.stay.length
+                    ? `${documentsOf(counts.stay.length)} ${counts.stay.length === 1 ? "has" : "have"} other words here than in its files, and ${counts.stay.length === 1 ? "stays" : "stay"} so.`
+                    : "Its documents are here already, as they are in its files."}
               </p>
             )}
             {!!review?.conflicts.length && (
@@ -302,13 +310,7 @@ function MayToolsRun({
   onTrust: (trust: Trust) => void;
   isBusy: boolean;
 }) {
-  if (isBound)
-    return (
-      <p>
-        The project’s own settings say that it is only read, for everybody.{" "}
-        {trustInShort["source-only"]}
-      </p>
-    );
+  if (isBound) return <Bound />;
   return (
     <fieldset className="trust-question" disabled={isBusy}>
       <legend>May the languages’ own tools run here?</legend>
@@ -337,7 +339,22 @@ function MayToolsRun({
   );
 }
 
-function TrustSaid({ trust }: { trust: Trust | "unanswered" | null }) {
+/** Said by the project itself: nothing of it is kept on this machine. */
+const Bound = () => (
+  <p>
+    The project’s own settings say that it is only read, for everybody.{" "}
+    {trustInShort["source-only"]}
+  </p>
+);
+
+function TrustSaid({
+  trust,
+  isBound,
+}: {
+  trust: Trust | "unanswered" | null;
+  isBound: boolean;
+}) {
+  if (isBound) return <Bound />;
   if (trust !== "trusted" && trust !== "source-only") return null;
   return (
     <>
@@ -357,13 +374,14 @@ function TrustSaid({ trust }: { trust: Trust | "unanswered" | null }) {
 
 /** What was found, by what adding it does. */
 function FoundThere({
-  counts: { added, changed, removed },
+  counts: { added, changed, removed, stay },
   asked,
 }: {
   counts: Counts;
   asked: Conflict[];
 }) {
-  const isFirst = !changed.length && !removed.length && !asked.length;
+  const isFirst =
+    !changed.length && !removed.length && !asked.length && !stay.length;
   return (
     <>
       {isFirst && (
@@ -378,6 +396,7 @@ function FoundThere({
       )}
       <Names title="New" isAlone={isFirst} paths={added} />
       <Names title="Changed in its files, and replaced here" paths={changed} />
+      <Names title="With other words here, and they stay" paths={stay} />
       <Names
         title="No longer among its files, and taken out here too (the history keeps them)"
         paths={removed}
