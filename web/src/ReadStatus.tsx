@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
+import { Slot } from "./Slots";
 import "./read-status.css";
 
 /** Whoever pressed a button in it goes on with the page once it is gone. */
 function leaving(node: HTMLElement | null) {
-  const page = node?.closest("main");
   return () => {
     if (node?.contains(document.activeElement))
-      page?.focus({ preventScroll: true });
+      document.querySelector("main")?.focus({ preventScroll: true });
   };
 }
 
-/** Shared by inline reads and reads that can start far down a page. */
+/** Shared by inline reads and reads that can start far down a page: those have
+ * a `placement`, and stand with what else is at the edge (lower-edge.css). */
 export function ReadStatus({
   label,
   failure,
@@ -31,7 +32,7 @@ export function ReadStatus({
   onClose?: () => void;
   cancelLabel?: string;
 }) {
-  return (
+  const status = (
     <div
       ref={leaving}
       className="read-status"
@@ -75,4 +76,5 @@ export function ReadStatus({
         ))}
     </div>
   );
+  return placement ? <Slot name="lower">{status}</Slot> : status;
 }

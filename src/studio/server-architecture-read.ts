@@ -13,6 +13,7 @@ import {
   body,
   abortOnClose,
   sendCheck,
+  wholeNumber,
   type StudioRoute,
 } from "./server-http.js";
 import * as studio from "./service.js";
@@ -283,6 +284,21 @@ export async function architectureReadRoutes({
     return send(
       Object.fromEntries(
         await askPlan(service, { what: "documents" }, abortOnClose(res).signal),
+      ),
+    );
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/document-records"
+  )
+    return send(
+      await askPlan(
+        service,
+        {
+          what: "ofDocument",
+          path: url.searchParams.get("path") ?? "",
+          offset: wholeNumber(url, "offset", 0, Number.MAX_SAFE_INTEGER),
+        },
+        abortOnClose(res).signal,
       ),
     );
   if (

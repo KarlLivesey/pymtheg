@@ -39,10 +39,6 @@
 .document-editor[data-conflict] > textarea {
   height: 30vh;
 }
-/* What can be undone stands above Save and Cancel. */
-:root:has(.document-editor:not([data-conflict])) .undo-line {
-  margin-bottom: 57px;
-}
 @media (max-width: 700px) {
   .document-editor:not([data-conflict]) > .document-editor-end {
     position: sticky;

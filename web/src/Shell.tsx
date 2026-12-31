@@ -15,12 +15,14 @@ import type { Place } from "./address";
 import { IconButton } from "./ui/IconButton";
 import { footSigns, placeNames, Rail } from "./Rail";
 import { isFocusFree } from "./free-focus";
+import { ProjectName } from "./project-name";
 import { SlotsContext, type SlotElements } from "./Slots";
 import { NoticeLine } from "./ui/Notice";
 import { Sheet } from "./ui/Sheet";
 import { useToolsRoom } from "./tools-room";
 import { useStudioKeys } from "./useStudioKeys";
 import "./shell.css";
+import "./ui/lower-edge.css";
 import { StudioAway, WhileUnread, type Away } from "./StudioAway";
 
 export function Shell({
@@ -37,6 +39,7 @@ export function Shell({
   end,
   sheet,
   side,
+  lower,
   children,
   waits,
   runInDesigns,
@@ -67,6 +70,8 @@ export function Shell({
   sheet: Omit<Parameters<typeof Sheet>[0], "onElement"> | undefined;
   /** A list of its own beside the view (the design files). */
   side: ReactNode;
+  /** What stands at the lower edge for a while, the nearest to it last. */
+  lower: ReactNode;
   children: ReactNode;
   onGo: (place: Place) => void;
   onKeys: () => void;
@@ -83,6 +88,7 @@ export function Shell({
   const [group, setGroup] = useState<HTMLElement | null>(null);
   const [run, setRun] = useState<HTMLElement | null>(null);
   const [notices, setNotices] = useState<HTMLElement | null>(null);
+  const [reads, setReads] = useState<HTMLElement | null>(null);
   const slots = useMemo<SlotElements>(
     () => ({
       where,
@@ -94,8 +100,9 @@ export function Shell({
       sheet: group,
       run,
       notices,
+      lower: reads,
     }),
-    [where, views, filter, actions, last, more, group, run, notices],
+    [where, views, filter, actions, last, more, group, run, notices, reads],
   );
   // What lies over the view begins where the view does: the tools above it take
   // as many lines as they need, and the view gives up the room for them.
@@ -209,12 +216,18 @@ export function Shell({
               // No place says more of a project that was never open.
               <WhileUnread />
             ) : (
-              <SlotsContext value={slots}>{children}</SlotsContext>
+              <ProjectName value={project}>
+                <SlotsContext value={slots}>{children}</SlotsContext>
+              </ProjectName>
             )}
           </StudioAway>
         </main>
         {/* At the lower edge: it comes and goes and moves nothing above it. */}
         <NoticeLine onElement={setNotices} />
+      </div>
+      <div className="lower-edge">
+        <div className="lower-reads" ref={setReads} inert={blocked} />
+        {lower}
       </div>
     </div>
   );

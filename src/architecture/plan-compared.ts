@@ -6,6 +6,9 @@ import type { TakenBack } from "../shared/plan-changes.js";
 import type { DocumentChange, PlanCompared } from "../shared/plan-compared.js";
 import { object } from "../shared/guards.js";
 import { changedText } from "./diff.js";
+import { importedSaves } from "./imported-saves.js";
+import { savesFrom } from "./plan-changes-known.js";
+import { planLine } from "./saved-on.js";
 import { architectureDetail, compareArchitecture } from "./model.js";
 import { longestSent, mentions } from "./plan-changes-records.js";
 import { usesOf } from "./planning-integrity.js";
@@ -19,7 +22,7 @@ import {
 } from "./store.js";
 
 /** So many of each are sent: of more it is said how many. */
-const most = 200;
+const mostSent = 200;
 /** And of so many what is in them: those that are shown at once. */
 const mostInWords = 5;
 
@@ -28,11 +31,31 @@ export interface PlanComparedAsk {
   /** Else with the plan of today, as it is when this is read. */
   previous?: string | undefined;
   withRecords: boolean;
+  /** How many documents are sent with what is in them. */
+  most?: number;
+}
+/** The version of the plan that was the last one then. None before the first,
+ * and none where an import brought it: nobody knows when that came. */
+export function versionAt(
+  { db }: ArchitectureStore,
+  time: string,
+): string | undefined {
+  const save = db.prepare(
+      `SELECT c.id, c.created ${savesFrom} WHERE l.ordinal = ?`,
+    ),
+    imported = importedSaves(db);
+  // Beside the plan's own line lie those of others.
+  for (const ordinal of planLine(db).ordinals.toReversed()) {
+    const { id, created } = save.get(ordinal)!;
+    if (String(created) <= time)
+      return imported(ordinal) ? undefined : String(id);
+  }
+  return undefined;
 }
 /** None where one of them is no version of the plan. */
 export async function planCompared(
   store: ArchitectureStore,
-  { current, withRecords, ...ask }: PlanComparedAsk,
+  { current, withRecords, most = mostSent, ...ask }: PlanComparedAsk,
 ): Promise<PlanCompared | undefined> {
   const previous = ask.previous ?? storeActiveRevisionId(store) ?? "";
   const [now, was] = [current, previous].map((id) => hashesOf(store, id)) as [
@@ -174,7 +197,7 @@ async function recordsCompared(
   };
   const firstOf = (ids: string[], view: View) => ({
     count: ids.length,
-    first: ids.slice(0, most).map((id, i) => ({
+    first: ids.slice(0, mostSent).map((id, i) => ({
       id,
       title: titleIn(view, id) ?? id,
       ...(i < mostInWords ? inWords(id) : {}),
@@ -227,7 +250,10 @@ export async function takenBack(
     active,
     changed: beside.changed.filter(comes).length,
     back: beside.added.filter(comes).length,
-    gone: { count: removed.length, first: removed.slice(0, most).map(named) },
+    gone: {
+      count: removed.length,
+      first: removed.slice(0, mostSent).map(named),
+    },
     documents: new Set(written.map(({ path }) => path)).size,
     inUse: usesOf(store.db, removed).map(({ id }) => ({
       ...named(id),

@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { memo, useDeferredValue } from "react";
 import type { FolderRecords } from "../../../src/shared/code-folder";
-import { few } from "../../../src/shared/project-sentence";
-import { alongSlates, RecordSlates } from "../plan/RecordSlates";
-import { eachInOneLine, type IsYours } from "../plan/slates";
+import type { IsYours } from "../plan/slates";
 import { isOpeningRead, openingOf, wordsIn } from "../markdown-words";
-import { usePhone } from "../useCompactArchitecture";
+import { LocalMark } from "./LocalMark";
 import { saysMore, type ListedDocument } from "./documents-of";
-import "../plan/roof.css";
+import { RestingRecords } from "./RestingRecords";
 import "./document-rows.css";
 
 export interface DocumentRow extends ListedDocument {
@@ -32,6 +30,7 @@ export function DocumentRows({
   query,
   inPlan,
   changedUnder,
+  round,
   isFound,
   counts,
   selected,
@@ -49,6 +48,8 @@ export function DocumentRows({
   inPlan: InPlan;
   /** Empty while it is not known. */
   changedUnder: ChangedUnder;
+  /** Another whenever the plan is. */
+  round: number;
   isFound: boolean;
   /** How many each folder has, also of those that are not shown yet. */
   counts: ReadonlyMap<string, number>;
@@ -61,10 +62,9 @@ export function DocumentRows({
 }) {
   const beginningOf = (path: string) =>
     Object.hasOwn(beginnings, path) ? beginnings[path]! : "";
-  const isPhone = usePhone(),
-    // The others are read in steps between which the page answers, and stand
-    // here once they are: with their last height, so that nothing moves.
-    ready = useDeferredValue(rows, []),
+  // The others are read in steps between which the page answers, and stand
+  // here once they are: with their last height, so that nothing moves.
+  const ready = useDeferredValue(rows, []),
     end = rows.findIndex(
       ({ path }, i) =>
         i >= inView &&
@@ -74,24 +74,13 @@ export function DocumentRows({
     shown = end < 0 ? rows : rows.slice(0, end),
     planOf = (path: string) =>
       Object.hasOwn(inPlan, path) ? inPlan[path] : undefined;
-  // One measure for all rows: twice as long is twice as much.
-  const most = Math.max(1, ...rows.map(({ path }) => planOf(path)?.total ?? 0)),
-    each = eachInOneLine(most, isPhone),
-    longest = Math.ceil(most / each);
   return shown.map(({ path, title, folder, file, found }, i) => {
     const plan = planOf(path),
       changed = Object.hasOwn(changedUnder, path) ? changedUnder[path]! : 0;
     return (
-      <li
-        key={path}
-        style={{ "--longest": longest } as React.CSSProperties}
-        onKeyDown={(event) => {
-          if (!alongSlates(event)) return;
-          event.preventDefault();
-          event.stopPropagation();
-        }}
-      >
-        {!isFound && folder !== rows[i - 1]?.folder && (
+      <li key={path}>
+        {/* One folder has no need of a name. */}
+        {!isFound && counts.size > 1 && folder !== rows[i - 1]?.folder && (
           <h2 className="document-folder">
             {folder || "The project’s folder"}{" "}
             <small>{counts.get(folder)}</small>
@@ -111,14 +100,7 @@ export function DocumentRows({
             {(isFound ? path !== title : saysMore(file, title)) && (
               <code aria-hidden="true">{isFound ? path : file}</code>
             )}
-            {local.has(path) && (
-              <span
-                className="badge local-marker"
-                title="From a private source: kept on this machine, never committed or exported"
-              >
-                local
-              </span>
-            )}
+            {local.has(path) && <LocalMark />}
             {found && found.line !== title ? (
               <Found {...found} query={query} />
             ) : (
@@ -126,27 +108,15 @@ export function DocumentRows({
             )}
           </button>
           {plan && (
-            <div className="document-in-plan">
-              <div className="roof-lines">
-                <RecordSlates
-                  records={plan}
-                  where="in the plan"
-                  each={each}
-                  longest={longest}
-                  isYours={isYours}
-                  onOpen={onOpenRecord}
-                />
-              </div>
-              {changed > 0 && (
-                <small title="A section that a record is connected with has changed since. Attention, in the plan, says which.">
-                  {few(
-                    changed,
-                    "rests on an older text",
-                    "rest on an older text",
-                  )}
-                </small>
-              )}
-            </div>
+            <RestingRecords
+              path={path}
+              round={round}
+              records={plan}
+              changed={changed}
+              title={title}
+              isYours={isYours}
+              onOpen={onOpenRecord}
+            />
           )}
         </div>
       </li>

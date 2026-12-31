@@ -78,7 +78,12 @@ export async function folderPage(
  * page of them by name; none without a plan. */
 export async function folderRecords(
   service: StudioService,
-  { path, offset, id }: { path: string; offset: number; id?: string },
+  {
+    path,
+    offset,
+    id,
+    differs = false,
+  }: { path: string; offset: number; id?: string; differs?: boolean },
   signal: AbortSignal,
 ): Promise<RecordsAt> {
   try {
@@ -88,6 +93,7 @@ export async function folderRecords(
         what: "recordsAt",
         path: checkedPath(path),
         offset,
+        differs,
         ...(id ? { symbol: id } : {}),
       },
       signal,

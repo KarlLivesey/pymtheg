@@ -41,6 +41,7 @@ import {
   planCompared,
   takenBack,
   type PlanComparedAsk,
+  versionAt,
 } from "../architecture/plan-compared.js";
 import type { PlanCompared } from "../shared/plan-compared.js";
 import type { RecordInVersion } from "../shared/plan-list.js";
@@ -60,7 +61,11 @@ import type {
   PlanOfFolder,
   RecordsAt,
 } from "../shared/code-folder.js";
-import { changedUnderRecords, recordsOfDocuments } from "./plan-documents.js";
+import {
+  changedUnderRecords,
+  recordsOfDocument,
+  recordsOfDocuments,
+} from "./plan-documents.js";
 import { emptyMap, mapTies, planMap } from "./plan-map.js";
 import { storagePath } from "../storage/local.js";
 import type { Remarks } from "../shared/elsewhere.js";
@@ -105,12 +110,14 @@ export interface PlanAnswers {
   folder: PlanOfFolder | null;
   file: PlanOfFile | null;
   recordsAt: RecordsAt;
+  ofDocument: RecordsAt;
   changes: PlanChanges;
   changesOf: RecordHistory;
   /** None where that is no save of the plan. */
   takenBack: TakenBack | undefined;
   /** None where one of the two is no version of the plan. */
   compared: PlanCompared | undefined;
+  documentsSince: PlanCompared | undefined;
   documents: [path: string, records: FolderRecords][];
   changedUnder: [path: string, changed: number][];
 }
@@ -139,7 +146,13 @@ export type PlanAsk =
   | { what: "file"; path: string }
   /** The same by name, a page at a time; of one declaration, where that is
    * given. */
-  | { what: "recordsAt"; path: string; offset: number; symbol?: string }
+  | {
+      what: "recordsAt";
+      path: string;
+      offset: number;
+      symbol?: string;
+      differs?: boolean;
+    }
   /** What changed in a time, what happened to one record, and what going back
    * to a save would do. */
   | { what: "changes"; ask: PlanChangesAsk }
@@ -151,11 +164,19 @@ export type PlanAsk =
   | { what: "takenBack"; save: string }
   /** Two versions beside each other. */
   | { what: "compared"; ask: PlanComparedAsk }
+  /** What is different in the documents since then; none where the plan did not
+   * change, or was not there. */
+  | { what: "documentsSince"; time: string }
   /** The records of the plan as it is that rest on each document, and for how
    * many of them it changed since. `designs` as in the list of what needs
    * attention. */
   | { what: "documents" }
+  /** Of one of them those records, a page at a time. */
+  | { what: "ofDocument"; path: string; offset: number }
   | { what: "changedUnder"; designs: PlanListAsk["designs"] };
+
+/** Documents that changed since somebody was here, by name. */
+const namedSince = 40;
 
 /** A plan opened to be read. */
 export interface OpenPlan {
@@ -214,6 +235,15 @@ export function answerPlan(
       return takenBack(standing.store, asked.save);
     if (asked.what === "compared")
       return planCompared(standing.store, asked.ask);
+    if (asked.what === "documentsSince") {
+      const previous = versionAt(standing.store, asked.time),
+        current = storeActiveRevisionId(standing.store);
+      if (!previous || !current || previous === current) return undefined;
+      return planCompared(standing.store, {
+        ...{ current, previous, withRecords: false },
+        most: namedSince,
+      });
+    }
     // Before anything is judged: that reads the index, which may not be one yet.
     if (asked.what === "folder" && asked.ask.early)
       return storeActiveRevisionId(standing.store) ? unknownPlaces : null;
@@ -239,12 +269,15 @@ export function answerPlan(
       if (asked.what === "list") return planList(source, asked.ask, signal);
       if (asked.what === "outside")
         return recordsOutside(architecture, standing, asked.version);
-      if (asked.what === "documents") {
-        const revision = storeActiveRevisionId(standing.store);
-        if (!revision) return [];
+      if (asked.what === "documents" || asked.what === "ofDocument") {
+        const revision = storeActiveRevisionId(standing.store),
+          isOne = asked.what === "ofDocument";
+        if (!revision) return isOne ? { total: 0, offset: 0, items: [] } : [];
         await checkStanding(standing, true);
         await orderStanding(standing, signal);
-        return recordsOfDocuments(architecture, standing, revision);
+        return isOne
+          ? recordsOfDocument(architecture, standing, revision, asked)
+          : recordsOfDocuments(architecture, standing, revision);
       }
       if (asked.what === "changedUnder")
         return changedUnderRecords(source, asked.designs, signal);

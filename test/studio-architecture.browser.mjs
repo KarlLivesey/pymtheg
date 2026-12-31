@@ -177,7 +177,7 @@ try {
   await expect(written).toHaveValue("# Storage\n\nMine.\n");
   await expect(written).toBeFocused();
   // With the first key after it the way back goes: it would take that along.
-  await changedElsewhere("# Storage\r\n\r\nTheirs again.\r\n");
+  await changedElsewhere("# Storage\r\n\r\nTheirs\nagain.\r\nLast");
   await keep.click();
   await asked.getByRole("button", { name: "Take theirs" }).click();
   await expect(undo).toBeVisible();
@@ -185,17 +185,27 @@ try {
   await written.press("ControlOrMeta+a");
   await written.pressSequentially("x");
   await written.press("ControlOrMeta+z");
-  await expect(written).toHaveValue("# Storage\n\nTheirs again.\n");
-  await written.press("ControlOrMeta+End");
-  await written.pressSequentially("!");
+  await expect(written).toHaveValue("# Storage\n\nTheirs\nagain.\nLast");
+  // Each line keeps its own, also with two places changed.
+  await written.fill("# Storage\n\nTheirs\n\nagain.\nLast!");
   await expect(undo).toHaveCount(0);
   // Its lines go on ending as they did, though a field knows one ending only.
-  const kept = page.waitForRequest("**/api/architecture/document");
+  const kept = async () => {
+    const sent = page.waitForRequest("**/api/architecture/document");
+    await keep.click();
+    return (await sent).postDataJSON().text;
+  };
+  assert.equal(await kept(), "# Storage\r\n\r\nTheirs\n\nagain.\r\nLast!");
+  await expect(written).toHaveCount(0);
+  // Also where one goes on with one's own after somebody saved it with others.
+  await edit.click();
+  await written.fill("# Storage\n\nTheirs\n\nagain.\nMine");
+  await changedElsewhere("# Storage\n\nTheirs\n\nagain.\nLast?");
   await keep.click();
-  assert.match(
-    (await kept).postDataJSON().text,
-    /^# Storage\r\n\r\nTheirs again\.\r\n!$/,
-  );
+  await asked.getByRole("button", { name: "Go on with mine" }).click();
+  await written.press("ControlOrMeta+End");
+  await written.pressSequentially("!");
+  assert.equal(await kept(), "# Storage\r\n\r\nTheirs\n\nagain.\r\nMine!");
   await expect(written).toHaveCount(0);
   await edit.click();
   await written.fill(before);
@@ -374,8 +384,44 @@ try {
   await expect(kindOf).toHaveValue("data-store");
   await onPage.getByRole("button", { name: "Change status" }).click();
   await expect(statuses).not.toHaveCount(3);
+  // Each is seen from its first letter to its end: a press on its middle goes
+  // well too where the panel cuts off the words.
+  const cutOff = () =>
+    statuses.evaluateAll((choices) =>
+      choices
+        .filter((choice) => {
+          const { left, right, top, bottom } = choice.getBoundingClientRect();
+          return [left + 3, right - 3].some(
+            (x) =>
+              !choice.contains(
+                document.elementFromPoint(x, (top + bottom) / 2),
+              ),
+          );
+        })
+        .map((choice) => choice.textContent),
+    );
+  assert.deepEqual(await cutOff(), [], "choices of status that are cut off");
+  await page.keyboard.press("Escape");
+  // Opened before its state is read, it grows with what that adds.
+  const lists = "**/api/architecture/plan-list?*",
+    listed = Promise.withResolvers();
+  await page.route(lists, async (route) => {
+    const response = await route.fetch(),
+      json = await response.json();
+    for (const row of json.items) row.status = "planned";
+    await listed.promise;
+    await route.fulfill({ response, json });
+  });
+  await page.reload();
+  await onPage.getByRole("button", { name: "Change status" }).click();
+  await expect(statuses.first()).toBeVisible();
+  listed.resolve();
+  await expect(onPage.getByRole("menu")).toContainText("Shown as planned");
+  assert.deepEqual(await cutOff(), [], "cut off once it is wider");
+  await page.unroute(lists);
   await page.keyboard.press("Escape");
   await expect(statuses).toHaveCount(0);
+  await page.reload();
   await addTo("What it is part of");
   const partOf = onPage.getByLabel("What it is part of", { exact: true });
   await expect(partOf).toBeFocused();
@@ -408,7 +454,7 @@ try {
     await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();
   };
   await openCartStore();
-  const placed = page.locator(".inspector-facts");
+  const placed = page.locator(".inspector-facts:not(.inspector-state)");
   await expect(placed).toContainText(/Part of.*Keep accepted writes/);
   await expect(
     page.getByRole("region", { name: "Code", exact: true }),

@@ -8,11 +8,15 @@
   margin-inline: calc(-1 * var(--space-3));
   container: machine / inline-size;
 }
+/* Its parts stand beside each other by the room there is. */
+.steps-of.machine {
+  width: auto;
+}
 .machine > h3 {
   padding-left: var(--space-3);
 }
 /* How it stands, and what is said of it: below its name. */
-.steps-of.machine > :is(.machine-stands, .visual-note) {
+.steps-of.machine > :is(.machine-stands, .visual-note, .step-stands) {
   margin: var(--space-1) 0 0;
   padding-left: var(--space-3);
 }

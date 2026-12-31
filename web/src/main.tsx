@@ -917,6 +917,18 @@ function App() {
         }
       >
         <Shell
+          lower={
+            <>
+              <NewWaiting
+                news={newWaiting.news}
+                onGone={newWaiting.forget}
+                onLook={(question) =>
+                  places.open({ view: "plan", show: "questions", question })
+                }
+              />
+              <UndoLine blocked={modalOpen} />
+            </>
+          }
           sheet={
             phone && editorOpen && project
               ? {
@@ -947,12 +959,17 @@ function App() {
           onSay={say}
           away={away}
           foot={[
-            {
-              label: "Say something",
-              key: "F",
-              icon: footSigns.say,
-              onSelect: saySomething,
-            },
+            // A phone has it in its first row.
+            ...(phone
+              ? []
+              : [
+                  {
+                    label: "Say something",
+                    key: "F",
+                    icon: footSigns.say,
+                    onSelect: saySomething,
+                  },
+                ]),
             // On a phone the header has no room for it.
             ...(asksTrust && phone
               ? [
@@ -1545,14 +1562,6 @@ function App() {
             </>
           )}
         </Shell>
-        <UndoLine blocked={modalOpen} />
-        <NewWaiting
-          news={newWaiting.news}
-          onGone={newWaiting.forget}
-          onLook={(question) =>
-            places.open({ view: "plan", show: "questions", question })
-          }
-        />
         {saying && !modalOpen && (
           <SayPanel
             key={saying.opened}

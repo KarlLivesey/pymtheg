@@ -2307,8 +2307,10 @@
   margin-left: 0;
   padding-left: var(--space-4);
 }
+/* It moves to the side before a word in it breaks. */
 .document-table {
   overflow-x: auto;
+  overflow-wrap: break-word;
   margin: var(--space-4) 0;
 }
 .document-table table {

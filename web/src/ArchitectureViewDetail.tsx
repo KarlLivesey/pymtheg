@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { focusPage } from "./free-focus";
 import type { Likely } from "./search/RecordField";
 import type { OpenCode } from "./CodeLinkActions";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
@@ -37,6 +38,7 @@ export function ArchitectureViewDetail({
   documentQuery,
   titles,
   byId,
+  namesDue,
   need,
   impactCount,
   setImpactCount,
@@ -78,6 +80,8 @@ export function ArchitectureViewDetail({
   documentQuery: string;
   titles: Titles | null;
   byId: Map<string, ArchitectureEntity>;
+  /** Records whose names are still being read. */
+  namesDue: ReadonlySet<string>;
   /** Looks up the records the detail names. */
   need: (ids: Iterable<string | undefined>) => void;
   impactCount: number;
@@ -161,8 +165,19 @@ export function ArchitectureViewDetail({
       )}
       {stale && !reading && (
         <p className="muted" role="status">
-          Showing an earlier revision. Reopen this{" "}
-          {detail ? "record" : "document"} to edit the current copy.
+          The plan has changed since this was read, so it cannot be written in.{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={(event) => {
+              focusPage(event.currentTarget);
+              void (detail
+                ? inspect(detail.entity.id)
+                : openDocument(openedDocument!.path));
+            }}
+          >
+            Read it again
+          </button>
         </p>
       )}
       {detail?.entity.id.startsWith("plan:") ? (
@@ -172,6 +187,7 @@ export function ArchitectureViewDetail({
           drift={drifted}
           revision={index.id}
           byId={byId}
+          namesDue={namesDue}
           impactCount={impactCount}
           setImpactCount={setImpactCount}
           inspect={inspect}
@@ -183,7 +199,8 @@ export function ArchitectureViewDetail({
           blocked={planBlocked || isSaving || stale}
           // What is written in its place is checked against what stood there,
           // so it need not wait while the record is read again.
-          fieldsBlocked={planBlocked || (stale && !reading)}
+          fieldsBlocked={planBlocked}
+          isOld={stale && !reading}
           past={past}
           began={began}
           onAnswer={onAnswer}

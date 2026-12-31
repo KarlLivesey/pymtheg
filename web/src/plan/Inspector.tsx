@@ -95,6 +95,7 @@ export function Inspector({
   drift,
   revision,
   byId,
+  namesDue,
   impactCount,
   setImpactCount,
   inspect,
@@ -105,6 +106,7 @@ export function Inspector({
   changes,
   blocked,
   fieldsBlocked,
+  isOld,
   past,
   began,
   onAnswer,
@@ -124,6 +126,9 @@ export function Inspector({
   /** The revision shown; null when the record was read from another. */
   revision: string;
   byId: Map<string, ArchitectureEntity>;
+  /** Records whose names are still being read: until then their lines keep
+   * their room alone. */
+  namesDue: ReadonlySet<string>;
   impactCount: number;
   setImpactCount: React.Dispatch<React.SetStateAction<number>>;
   inspect: (id: string) => Promise<void>;
@@ -137,6 +142,8 @@ export function Inspector({
   blocked: boolean;
   /** The same for what is written in its place. */
   fieldsBlocked: boolean;
+  /** The plan is another by now, and this was not read again. */
+  isOld: boolean;
   /** An earlier version of the plan: changed by the form alone. */
   past: boolean;
   /** When the read began that found this to be the current version of it; 0
@@ -197,6 +204,8 @@ export function Inspector({
   const near = behind.filter((other) => detail.namedBy.has(other));
   const incoming = detail.incoming.filter(({ from }) => !led.has(from));
   const far = behind.filter((other) => !detail.namedBy.has(other));
+  const goesWith =
+    needs.length > 0 || parts.length > 0 || near.length > 0 || far.length > 0;
   const isPhone = usePhone();
   const savingWaits = useSavingWaits();
   const read = useRead<RecordInVersion>(
@@ -236,6 +245,12 @@ export function Inspector({
     takenOff.some((one) => one.target === target && read.began < one.at);
   const stands = read.value;
   const shown = stands?.shown;
+  // Before that only its own status is known, which can be another. Where that
+  // cannot be read, it is what was recorded that stands there.
+  const isRecordedOnly =
+      !past && !stands && !!read.error && status === entity.status,
+    isStateKnown =
+      past || !!stands || status !== entity.status || isRecordedOnly;
   const next = stands?.next;
   const issues = stands?.issues ?? [];
   // Said beside what they are about, or offered at the end: not twice.
@@ -302,7 +317,9 @@ export function Inspector({
       ? "This ID has two definitions. Edit changes one of them."
       : fieldsBlocked
         ? "Another edit, or a draft to recover, comes first."
-        : undefined;
+        : isOld
+          ? "The plan has changed since this was read. Read it again first."
+          : undefined;
   /** What a field shows, and keeps. */
   const field = (name: EditedField) => ({
     value: valueOf(name, own[name]),
@@ -486,6 +503,7 @@ export function Inspector({
         ref={leaving}
         type="button"
         className="text-link opens"
+        data-due={!byId.has(target) && namesDue.has(target) ? "" : undefined}
         onClick={() => void inspect(target)}
       >
         <Named id={target} record={byId.get(target)} apart={apart(target)} />
@@ -574,15 +592,29 @@ export function Inspector({
           </h2>
         </InPlace>
       </div>
-      <dl className="inspector-facts">
+      {/* As often asked as what it is: before any text, however long that is. */}
+      <dl className="inspector-facts inspector-state">
         {(!past || isStateKept(entity.status, entity.kind)) && (
           <div>
             <dt className="sr-only">State</dt>
             <dd>
-              <span className="record-state">
+              <span
+                className="record-state"
+                data-due={isStateKnown ? undefined : ""}
+              >
                 <StateMark
                   state={answer ? waitsForYou : drift ? drifted(state) : state}
-                />
+                >
+                  {answer && (
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => goTo(".next-step.waits .button")}
+                    >
+                      {waitsForYou.word}
+                    </button>
+                  )}
+                </StateMark>
               </span>
               {editable && !past && (
                 <span data-field="status">
@@ -620,14 +652,91 @@ export function Inspector({
                 </span>
               )}
               <small className="eyebrow">
-                {past
+                {past || isRecordedOnly
                   ? "as recorded"
-                  : !answer && !agreed?.previousDecision && whyThisState}
+                  : isStateKnown &&
+                    !answer &&
+                    !agreed?.previousDecision &&
+                    whyThisState}
               </small>
               {refused?.field !== "parent" && inVain}
             </dd>
           </div>
         )}
+      </dl>
+      {!past && setInVain(entity.status, shown) && (
+        <p className="muted">{setInVain(entity.status, shown)}</p>
+      )}
+      {unsure && (
+        <p role="alert" className="message error-message not-known">
+          {unsure.isKept
+            ? "That was kept, but the record could not be read again."
+            : new NotKnown().message}{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={unsure.lookAgain}
+          >
+            Look again
+          </button>
+        </p>
+      )}
+      {entity.conflictOf && (
+        <DefinedTwice id={entity.conflictOf} document={entity.document} />
+      )}
+      <div data-field="detail">
+        {!note && !written.detail ? (
+          add("detail", "Say what it is")
+        ) : (
+          <InPlace
+            label="what it is"
+            long
+            most={planTextLimit}
+            {...field("detail")}
+          >
+            <p className="record-summary">{note}</p>
+          </InPlace>
+        )}
+      </div>
+      {!past && (
+        <SaidAbout key={`said ${id}`} record={planId} round={said.round} />
+      )}
+      {!past && !question && (asked.why > 0 || !isAllTold(why, answer)) && (
+        <WhyPart
+          key={`why ${id}`}
+          read={withoutAnswer(why, answer && shownRecordId(answer.id))}
+          title={own.title}
+          about={{ of: "record", id }}
+          on={id}
+          askedFor={asked.why}
+          onAgain={() => setAgain((n) => n + 1)}
+        />
+      )}
+      {acceptance || written.acceptance ? (
+        <section data-field="acceptance">
+          <h3>Done when</h3>
+          <InPlace
+            label="when it is done"
+            long
+            most={planTextLimit}
+            {...field("acceptance")}
+          />
+        </section>
+      ) : (
+        !question && (
+          <div data-field="acceptance">
+            {add("acceptance", "Say when it is done")}
+          </div>
+        )
+      )}
+      {hasDesign && (
+        <HowItWorks
+          field={field}
+          isWritten={(name) => written[name]}
+          add={add}
+        />
+      )}
+      <dl className="inspector-facts">
         {place && (own.group || valueOf("group", "") || written.group) && (
           <div>
             <dt>Group</dt>
@@ -699,9 +808,6 @@ export function Inspector({
           </div>
         )}
       </dl>
-      {!past && setInVain(entity.status, shown) && (
-        <p className="muted">{setInVain(entity.status, shown)}</p>
-      )}
       {answer && (
         <p
           className={`next-step waits${isTakenOff(answer.id) ? " awaited" : ""}`}
@@ -723,20 +829,6 @@ export function Inspector({
           >
             Answer
           </a>
-        </p>
-      )}
-      {unsure && (
-        <p role="alert" className="message error-message not-known">
-          {unsure.isKept
-            ? "That was kept, but the record could not be read again."
-            : new NotKnown().message}{" "}
-          <button
-            type="button"
-            className="text-link"
-            onClick={unsure.lookAgain}
-          >
-            Look again
-          </button>
         </p>
       )}
       {agreed?.previousDecision && (
@@ -771,59 +863,15 @@ export function Inspector({
             isTakenOff={isTakenOff}
           />
         )}
-      {entity.conflictOf && (
-        <DefinedTwice id={entity.conflictOf} document={entity.document} />
-      )}
-      <div data-field="detail">
-        {!note && !written.detail ? (
-          add("detail", "Say what it is")
-        ) : (
-          <InPlace
-            label="what it is"
-            long
-            most={planTextLimit}
-            {...field("detail")}
-          >
-            <p className="record-summary">{note}</p>
-          </InPlace>
-        )}
-      </div>
-      {!past && (
-        <SaidAbout key={`said ${id}`} record={planId} round={said.round} />
-      )}
-      {!past && !question && (asked.why > 0 || !isAllTold(why, answer)) && (
-        <WhyPart
-          key={`why ${id}`}
-          read={withoutAnswer(why, answer && shownRecordId(answer.id))}
-          title={own.title}
-          about={{ of: "record", id }}
-          on={id}
-          askedFor={asked.why}
-          onAgain={() => setAgain((n) => n + 1)}
-        />
-      )}
-      {acceptance || written.acceptance ? (
-        <section data-field="acceptance">
-          <h3>Done when</h3>
-          <InPlace
-            label="when it is done"
-            long
-            most={planTextLimit}
-            {...field("acceptance")}
-          />
-        </section>
-      ) : (
-        !question && (
-          <div data-field="acceptance">
-            {add("acceptance", "Say when it is done")}
-          </div>
-        )
-      )}
-      {hasDesign && (
-        <HowItWorks
-          field={field}
-          isWritten={(name) => written[name]}
-          add={add}
+      {!past && (wrong.length > 0 || read.error) && (
+        <RecordIssues
+          read={{
+            issues: wrong,
+            error: read.error,
+            retry: () => setAgain((n) => n + 1),
+          }}
+          loud={false}
+          onOpenCopy={onOpenCopy}
         />
       )}
       {!past ? (
@@ -838,17 +886,6 @@ export function Inspector({
           />
         </section>
       ) : null}
-      {!past && (wrong.length > 0 || read.error) && (
-        <RecordIssues
-          read={{
-            issues: wrong,
-            error: read.error,
-            retry: () => setAgain((n) => n + 1),
-          }}
-          loud={false}
-          onOpenCopy={onOpenCopy}
-        />
-      )}
       {ofDesigns.length > 0 && (
         <DesignParts
           item={planEdit(detail).item}
@@ -870,6 +907,7 @@ export function Inspector({
           }
         />
       )}
+      {goesWith && <h3 className="record-part">What goes with it</h3>}
       <Connections
         edges={needs}
         all={edges}

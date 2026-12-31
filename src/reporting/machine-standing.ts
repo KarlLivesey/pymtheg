@@ -42,6 +42,8 @@ function howFar(search: AnalysisResult): string {
 const ruleOf = (machine: string, { propertyId }: AnalysisResult): string =>
   machine + propertyId.slice(machine.length).replace(/\(.*$/, "");
 
+/** Whether that is all there is to say. */
+export const isUntried = ({ rest }: MachineStanding) => rest === untried;
 /** Null where the report says nothing of how it behaves. */
 export function machineStanding(
   report: Report,

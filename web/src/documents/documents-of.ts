@@ -51,6 +51,21 @@ export function documentsOf(
     );
 }
 
+/** Where one begins, by a plain rule: the README, or else the index, nearest to
+ * the top. None where more than one is as near: that would be a guess. */
+export function beginningOf(
+  documents: readonly ListedDocument[],
+): ListedDocument | undefined {
+  for (const name of [/^readme(\.[a-z]+)?$/i, /^index\.[a-z]+$/i]) {
+    const all = documents.filter(({ file }) => name.test(file)),
+      depth = ({ path }: ListedDocument) => path.split("/").length,
+      nearest = Math.min(...all.map(depth)),
+      first = all.filter((one) => depth(one) === nearest);
+    if (first.length) return first.length === 1 ? first[0] : undefined;
+  }
+  return undefined;
+}
+
 /** Those whose title or path has these words, the titles first. */
 export function documentsNamed(
   documents: readonly ListedDocument[],

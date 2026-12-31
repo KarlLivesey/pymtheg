@@ -98,34 +98,64 @@ function counted(db: Database, these: string, values: Values) {
   }
   return found;
 }
+/** Names those of the groups that are `named`, all of them or only those that
+ * differ from their code. */
 function nameThem(
   db: Database,
   these: string,
   values: Values,
   found: ReadonlyMap<string, FolderRecords>,
+  named: Iterable<string> = found.keys(),
+  as: "slates" | "differing" = "slates",
+  most = namedAtMost,
 ) {
-  for (const row of db
-    .prepare(
-      `SELECT h.child, h.id, (SELECT r.title FROM plan_records AS r WHERE r.id = h.id LIMIT 1) AS title, ${kinds} ${standingOf(these)} ORDER BY 1, o.place, 2`,
-    )
-    .iterate(values))
-    (found.get(String(row.child))!.slates ??= []).push({
+  const which = JSON.stringify([...named]);
+  if (which === "[]") return;
+  const rows = db.prepare(
+    `SELECT * FROM (SELECT h.child, h.id, (SELECT r.title FROM plan_records AS r WHERE r.id = h.id LIMIT 1) AS title, ${kinds}, o.place,
+       row_number() OVER (PARTITION BY h.child ORDER BY o.place, h.id) AS nth ${standingOf(these)}
+       WHERE h.child IN (SELECT value FROM json_each(:named))${as === "differing" ? " AND t.id IS NOT NULL" : ""})
+     WHERE nth <= ${most} ORDER BY child, nth`,
+  );
+  rows.setAllowUnknownNamedParameters(true);
+  for (const row of rows.iterate({ ...values, named: which }))
+    (found.get(String(row.child))![as] ??= []).push({
       id: "plan:" + String(row.id),
       title: String(row.title ?? row.id),
       ...kindOf(row),
     });
 }
+/** Names each of the groups that are not too large, and of a larger one those
+ * that differ: how many there are leads to them. */
+function nameMost(
+  db: Database,
+  these: string,
+  values: Values,
+  found: ReadonlyMap<string, FolderRecords>,
+) {
+  const all = [...found],
+    isSmall = ([, { total }]: (typeof all)[number]) => total <= namedAtMost;
+  const names = (some: typeof all) => some.map(([child]) => child);
+  nameThem(db, these, values, found, names(all.filter(isSmall)));
+  nameThem(
+    db,
+    these,
+    values,
+    found,
+    names(all.filter((one) => !isSmall(one))),
+    "differing",
+  );
+}
 
-/** The records of `these` by their `child`, each named where none has too many
- * to be told apart. */
+/** The records of `these` by their `child`, of each the first page by name:
+ * how many another has says nothing of it. */
 export function recordsOf(
   db: Database,
   these: string,
   values: Values = {},
 ): ReadonlyMap<string, FolderRecords> {
   const found = counted(db, these, values);
-  if ([...found.values()].every(({ total }) => total <= namedAtMost))
-    nameThem(db, these, values, found);
+  nameThem(db, these, values, found, found.keys(), "slates", recordsListed);
   return found;
 }
 
@@ -153,11 +183,9 @@ export async function planOfFolder(
   const ofVersion = { version: version ?? "" };
   const without =
     version === undefined ? undefined : counted(db, waiting, ofVersion);
-  const rows = [...found.values(), ...(without?.values() ?? [])];
-  if (rows.every(({ total }) => total <= namedAtMost)) {
-    nameThem(db, inEntries, ofEntries, found);
-    if (without) nameThem(db, waiting, ofVersion, without);
-  }
+  nameMost(db, inEntries, ofEntries, found);
+  if ((without?.get("")?.total ?? Infinity) <= namedAtMost)
+    nameThem(db, waiting, ofVersion, without!);
   return {
     records: whole.get("") ?? none,
     noCode: without ? (without.get("") ?? none) : null,
@@ -187,7 +215,13 @@ export async function planOfFile(
 /** A page of the records with code in a folder or a file. */
 export async function recordsAt(
   standing: PlanStanding,
-  asked: { path: string; offset: number; symbol?: string | undefined },
+  asked: {
+    path: string;
+    offset: number;
+    symbol?: string | undefined;
+    /** Those alone that differ from their code. */
+    differs?: boolean | undefined;
+  },
   signal: AbortSignal,
 ): Promise<RecordsAt> {
   await placeRecords(standing, signal);
@@ -196,9 +230,22 @@ export async function recordsAt(
     { prefix = "", end = "" } = path ? folderRange(path) : {};
   const at = `SELECT DISTINCT '' AS child, id FROM temp.code_at ${symbol ? "WHERE symbol = :symbol" : path ? "WHERE path = :path OR (path >= :prefix AND path < :end)" : ""}`,
     values: Values = symbol ? { symbol } : path ? { path, prefix, end } : {};
+  const those = asked.differs
+    ? `SELECT child, id FROM (${at}) WHERE 'plan:' || id IN (SELECT id FROM temp.trouble WHERE drift = 1)`
+    : at;
+  return recordsPage(db, those, values, asked.offset);
+}
+/** Of the records of `at`, all with the one `child` "", a page by their order in
+ * the plan: the last there is where that one is gone. */
+export function recordsPage(
+  db: Database,
+  at: string,
+  values: Values,
+  from: number,
+): RecordsAt {
   const total = counted(db, at, values).get("")?.total ?? 0;
   const last = Math.floor(Math.max(0, total - 1) / recordsListed);
-  const offset = Math.min(asked.offset, last * recordsListed);
+  const offset = Math.min(from, last * recordsListed);
   const items = db
     .prepare(
       `SELECT h.id, r.title, substr(json_extract(r.body, '$.detail'), 1, 300) AS gist, ${kinds} ${standingOf(at)}

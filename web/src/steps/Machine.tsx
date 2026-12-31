@@ -8,7 +8,10 @@ import type {
 } from "../../../src/studio/block-document";
 import type { BlockCards } from "../BlockEditorContext";
 import { BlockEditorField, BlockEditorNote } from "../BlockEditorField";
-import { machineStanding } from "../../../src/reporting/machine-standing";
+import {
+  isUntried,
+  machineStanding,
+} from "../../../src/reporting/machine-standing";
 import { isLine, type LineParts } from "../../../src/reporting/sentence";
 import { Tick } from "../ui/Tick";
 import { AddLine, ChangeMore } from "./AddLine";
@@ -44,6 +47,7 @@ export function Machine({
   findingsAt,
   isCurrent,
   note,
+  isToldAbove,
 }: {
   cards: BlockCards;
   document: BlockDocument;
@@ -51,8 +55,11 @@ export function Machine({
   findingsAt: (id: string) => ReactNode;
   /** The report is of the text as it is now. */
   isCurrent: boolean;
-  /** What stands before it in the text. */
+  /** What stands right below its name: what is before it in the text, and for
+   * the first what the check found. */
   note: ReactNode;
+  /** That says already that its states have not been tried. */
+  isToldAbove: boolean;
 }) {
   const children = block.children ?? [],
     { report } = cards.props,
@@ -85,12 +92,12 @@ export function Machine({
       tabIndex={-1}
     >
       <h3>{block.title}</h3>
-      {stands && (
+      {note}
+      {stands && !(isToldAbove && isUntried(stands)) && (
         <p className="machine-stands">
           {stands.broken && <strong>{stands.broken}</strong>} {stands.rest}
         </p>
       )}
-      {note}
       {findingsAt(block.id)}
       {groups.map((group) => {
         const { words } = group,

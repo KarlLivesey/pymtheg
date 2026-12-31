@@ -92,7 +92,8 @@ export function QuestionsView({
     return (
       <Empty title="Nothing said yet">
         <p>What you notice, and what your agent asks you, stands here.</p>
-        <Button onClick={onAsk}>Say something</Button>
+        {/* Elsewhere the row of tools has it. */}
+        {phone && <Button onClick={onAsk}>Say something</Button>}
       </Empty>
     );
   if (isAway && !list.value && !one.value) return <WhileUnread />;

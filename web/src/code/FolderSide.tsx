@@ -5,18 +5,21 @@ import { useState, type ReactNode, type Ref } from "react";
 import {
   recordsListed,
   type FolderEntry,
+  type FolderRecords,
   type RecordsAt,
 } from "../../../src/shared/code-folder";
 import type { Level } from "../code-graph-draw";
 import { GraphReadError } from "../GraphReadError";
 import { RecordLink } from "../home/RecordLink";
+import { Awaited } from "../ui/Awaited";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
+import { Paging } from "../ui/Paging";
 import { drifted, shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { usePanelRead } from "../usePanelRead";
 import { EntryTies } from "./EntryTies";
-import { nameIn, sizeOf } from "./folder-words";
+import { differing, nameIn, sizeOf } from "./folder-words";
 
 export function FolderSide({
   ref,
@@ -104,6 +107,8 @@ export function BuiltFor({
   path,
   id,
   isBrief = false,
+  differs = false,
+  awaits,
   round,
   onOpen,
 }: {
@@ -111,12 +116,16 @@ export function BuiltFor({
   id?: string;
   /** What each says is told elsewhere. */
   isBrief?: boolean;
+  /** Only those that differ from it. */
+  differs?: boolean;
+  /** Said while it is first read, where it is all that was asked for. */
+  awaits?: string;
   round: string;
   onOpen: (record: string) => void;
 }) {
   const [asked, setAsked] = useState(0);
   const { last, error, retry } = usePanelRead<RecordsAt>(
-    `code-graph/folder-records?path=${encodeURIComponent(path)}&offset=${asked}${id ? `&id=${encodeURIComponent(id)}` : ""}`,
+    `code-graph/folder-records?path=${encodeURIComponent(path)}&offset=${asked}${id ? `&id=${encodeURIComponent(id)}` : ""}${differs ? "&differs=1" : ""}`,
     round,
     "",
     id ?? path,
@@ -126,27 +135,37 @@ export function BuiltFor({
       <GraphReadError
         error={error}
         label="Read its records again"
-        retry={retry}
+        retry={() => {
+          // The button goes with its press.
+          document.activeElement
+            ?.closest("aside")
+            ?.focus({ preventScroll: true });
+          retry();
+        }}
       />
     );
+  if (!last && awaits)
+    return <Awaited what={awaits} rows={3} error="" onRetry={retry} />;
   if (!last?.total) return null;
   // What stands there, while the next page is read as well.
   const { total, offset, items } = last,
-    end = offset + items.length;
+    called = differs ? "What differs here" : "Built for";
   return (
-    <section aria-label="Built for">
-      <h3>Built for</h3>
+    <section aria-label={called}>
+      <h3>{called}</h3>
       <ul role="list" className="folder-records">
         {items.map(({ id, title, state, kind, drift, gist }) => {
           const shown = shownItemState(state, kind);
           return (
             <li key={id}>
               <StateMark state={drift ? drifted(shown) : shown}>
-                <RecordLink id={id} className="folder-record" onOpen={onOpen}>
+                <RecordLink
+                  id={id}
+                  className="folder-record"
+                  onOpen={onOpen}
+                  label={`${title}, ${(drift ? drifted(shown) : shown).word}`}
+                >
                   {title}
-                  <span className="sr-only">
-                    , {drift ? drifted(shown).word : shown.word}
-                  </span>
                 </RecordLink>
               </StateMark>
               {gist && !isBrief && <small title={gist}>{gist}</small>}
@@ -154,33 +173,29 @@ export function BuiltFor({
           );
         })}
       </ul>
-      {total > recordsListed && (
-        <p className="muted">
-          {(offset + 1).toLocaleString("en")} to {end.toLocaleString("en")} of{" "}
-          {total.toLocaleString("en")}{" "}
-          {offset > 0 && (
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => setAsked(offset - recordsListed)}
-            >
-              Before
-            </button>
-          )}{" "}
-          {end < total && (
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => setAsked(offset + recordsListed)}
-            >
-              Next
-            </button>
-          )}
-        </p>
-      )}
+      <Paging
+        {...{ offset, total }}
+        shown={items.length}
+        size={recordsListed}
+        onAsk={setAsked}
+      />
     </section>
   );
 }
+
+/** Those of the entries whose code and plan have come apart, each once. */
+const apartIn = (entries: readonly FolderEntry[]) =>
+  new Map(
+    entries
+      .flatMap(({ records }) => records.slates ?? records.differing ?? [])
+      .filter(({ drift }) => drift)
+      .map((slate) => [slate.id, slate]),
+  );
+/** Whether the entries that are there name all that differ. */
+export const namesAllApart = (
+  entries: readonly FolderEntry[],
+  records: FolderRecords,
+) => apartIn(entries).size >= differing(records);
 
 /** The records whose code and plan have come apart, but for those `told`. */
 export function Differing({
@@ -192,17 +207,11 @@ export function Differing({
   told: ReadonlySet<string>;
   onOpen: (record: string) => void;
 }) {
-  const all = new Map(
-    entries
-      .flatMap((entry) => entry.records.slates ?? [])
-      .filter(({ id, drift }) => drift && !told.has(id))
-      .map((slate) => [slate.id, slate]),
-  );
-  // Where there are too many to be named, how many there are stands above.
-  if (!all.size) return null;
+  const all = [...apartIn(entries).values()].filter(({ id }) => !told.has(id));
+  if (!all.length) return null;
   return (
     <ul role="list" className="folder-differs">
-      {[...all.values()].map(({ id, title, state, kind }) => (
+      {all.map(({ id, title, state, kind }) => (
         <li key={id}>
           <StateMark state={drifted(shownItemState(state, kind))}>
             <RecordLink id={id} className="text-link" onOpen={onOpen}>

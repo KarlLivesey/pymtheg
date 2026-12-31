@@ -15,20 +15,36 @@ interface Asked {
   order: FolderOrder;
 }
 const kept = new Map<string, Asked>();
+interface Read {
+  /** Of which folder, and after which change. */
+  dir: string;
+  round: string;
+  page: FolderPage;
+  entries: readonly FolderEntry[];
+}
+/** The one read last, of which round: whoever goes into a folder that was shown
+ * on the page before has it at once. */
+let last: Read | undefined;
 
-export function useFolderPages(dir: string, round: string, onRead: () => void) {
+export function useFolderPages(
+  /** None while there is nothing to read. */
+  dir: string | null,
+  round: string,
+  onRead: () => void,
+) {
   const told = useEffectEvent(onRead);
   const [asked, setAsked] = useState<Asked>(
-    () => kept.get(dir) ?? { pages: 1, order: "size" },
+    () => kept.get(dir ?? "") ?? { pages: 1, order: "size" },
   );
-  const [read, setRead] = useState<{
-    page: FolderPage;
-    entries: readonly FolderEntry[];
-  }>();
-  const [error, setError] = useState("");
+  const [read, setRead] = useState<Read | undefined>(() =>
+    last?.dir === dir && last?.round === round ? last : undefined,
+  );
+  const [failure, setFailure] = useState({ of: "", why: "" });
   const [tries, setTries] = useState(0);
-  const { pages, order } = asked;
+  const { pages, order } = asked,
+    of = `${dir} ${round}`;
   useEffect(() => {
+    if (dir === null) return;
     const request = new AbortController();
     Promise.all(
       Array.from({ length: pages }, (_, i) =>
@@ -46,24 +62,35 @@ export function useFolderPages(dir: string, round: string, onRead: () => void) {
         const entries = new Map(
           all.flatMap((one) => one.entries.map((entry) => [entry.id, entry])),
         );
-        setError("");
-        setRead({ page, entries: inOrder([...entries.values()], page) });
+        setFailure({ of: "", why: "" });
+        last = {
+          dir,
+          round,
+          page,
+          entries: inOrder([...entries.values()], page),
+        };
+        setRead(last);
         told();
       })
       .catch((reason: unknown) => {
         if (!request.signal.aborted)
-          setError(reason instanceof Error ? reason.message : String(reason));
+          setFailure({
+            of,
+            why: reason instanceof Error ? reason.message : String(reason),
+          });
       });
     return () => request.abort();
-  }, [dir, round, pages, order, tries]);
+  }, [dir, round, of, pages, order, tries]);
   const ask = (change: Partial<Asked>) => {
     const next = { ...asked, ...change };
-    kept.set(dir, next);
+    kept.set(dir ?? "", next);
     setAsked(next);
   };
   return {
     read,
-    error,
+    error: failure.why,
+    /** What was asked for last could not be read; else that is still to come. */
+    hasFailed: failure.of === of,
     order,
     retry: () => setTries((n) => n + 1),
     more: () => ask({ pages: pages + 1 }),
