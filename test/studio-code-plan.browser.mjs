@@ -439,7 +439,18 @@ try {
   );
   await page.keyboard.press("Escape");
   await expect(says.getByRole("button", { name: "All of them" })).toBeFocused();
+  // Until those that differ are read, none stands there as one.
+  const apart = Promise.withResolvers();
+  await interceptFirst(page, "**/folder-records?*differs=1", async (route) => {
+    await apart.promise;
+    await route.continue();
+  });
+  await says.getByRole("button", { name: "All of them" }).press("Enter");
+  await expect(aside).toContainText("Compute the total");
   await says.getByRole("button", { name: "Look at it" }).press("Enter");
+  await expect(aside).toContainText("Reading what differs here…");
+  await expect(aside.locator(".folder-records")).toHaveCount(0);
+  apart.resolve();
   await expect(
     aside.getByRole("region", { name: "What differs here" }).getByRole("link"),
   ).toHaveText(["Compute the total"]);

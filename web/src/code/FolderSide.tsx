@@ -11,6 +11,7 @@ import {
 import type { Level } from "../code-graph-draw";
 import { GraphReadError } from "../GraphReadError";
 import { RecordLink } from "../home/RecordLink";
+import { Awaited } from "../ui/Awaited";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { Paging } from "../ui/Paging";
@@ -107,6 +108,7 @@ export function BuiltFor({
   id,
   isBrief = false,
   differs = false,
+  awaits,
   round,
   onOpen,
 }: {
@@ -116,6 +118,8 @@ export function BuiltFor({
   isBrief?: boolean;
   /** Only those that differ from it. */
   differs?: boolean;
+  /** Said while it is first read, where it is all that was asked for. */
+  awaits?: string;
   round: string;
   onOpen: (record: string) => void;
 }) {
@@ -134,6 +138,8 @@ export function BuiltFor({
         retry={retry}
       />
     );
+  if (!last && awaits)
+    return <Awaited what={awaits} rows={3} error="" onRetry={retry} />;
   if (!last?.total) return null;
   // What stands there, while the next page is read as well.
   const { total, offset, items } = last,

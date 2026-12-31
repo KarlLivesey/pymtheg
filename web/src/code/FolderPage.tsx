@@ -207,7 +207,13 @@ export function FolderPage({
   // Of a large folder not all of its entries are there, nor each name in them.
   const isAllNamed = namesAllApart(entries, page.records),
     apartAt = (path: string) => (
-      <BuiltFor key={path} differs {...{ path, round }} onOpen={openRecord} />
+      <BuiltFor
+        key={`${differs}/${path}`}
+        differs
+        awaits="what differs here"
+        {...{ path, round }}
+        onOpen={openRecord}
+      />
     );
   const all = [...entries, ...(inside?.entries ?? [])],
     chosen = all.find(({ id }) => id === selected),
@@ -307,8 +313,9 @@ export function FolderPage({
                     <>
                       <h2>What has code here</h2>
                       <BuiltFor
-                        key={dir}
+                        key={`${withCode}/${dir}`}
                         path={dir}
+                        awaits="what has code here"
                         round={round}
                         onOpen={openRecord}
                       />
