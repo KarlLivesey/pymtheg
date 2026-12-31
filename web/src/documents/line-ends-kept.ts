@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** What a text field says of a text it was given, with the line ends that the
- * text had: a field knows LF alone. A line keeps its own, whatever is written in it;
+ * text had: a field knows LF alone. `before` is the text as it was opened, so
+ * that what is taken back in the field has them again. A line keeps its own, whatever is written in it;
  * a new one ends as the one before it, or as the one after it. */
 export function withLineEndsOf(before: string, now: string): string {
   const ends = before.match(/\r\n?|\n/g) ?? [],

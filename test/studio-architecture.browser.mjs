@@ -181,7 +181,12 @@ try {
   await keep.click();
   await asked.getByRole("button", { name: "Take theirs" }).click();
   await expect(undo).toBeVisible();
-  await written.press("End");
+  // Also when all of it was written over, and that was taken back.
+  await written.press("ControlOrMeta+a");
+  await written.pressSequentially("x");
+  await written.press("ControlOrMeta+z");
+  await expect(written).toHaveValue("# Storage\n\nTheirs again.\n");
+  await written.press("ControlOrMeta+End");
   await written.pressSequentially("!");
   await expect(undo).toHaveCount(0);
   // Its lines go on ending as they did, though a field knows one ending only.
@@ -189,7 +194,7 @@ try {
   await keep.click();
   assert.match(
     (await kept).postDataJSON().text,
-    /^# Storage\r\n\r\nTheirs again\.(!\r\n|\r\n!)$/,
+    /^# Storage\r\n\r\nTheirs again\.\r\n!$/,
   );
   await expect(written).toHaveCount(0);
   await edit.click();
