@@ -6,6 +6,7 @@
  * Part of the receiver walk (receiver-arms.ts); steps in other files are
  * called through `w`.
  */
+import { valueGiven, wrapped } from "./written-to.js";
 import ts from "typescript";
 import { staticName, writingNodes } from "./object-producers.js";
 import {
@@ -57,18 +58,7 @@ export function memberWriteSteps(w: Walk) {
                 ts.isNumericLiteral(node.argumentExpression)
               ? node.argumentExpression.text
               : undefined;
-          const parent = node.parent;
-          const value =
-            ts.isBinaryExpression(parent) &&
-            parent.left === node &&
-            (parent.operatorToken.kind === ts.SyntaxKind.EqualsToken ||
-              parent.operatorToken.kind ===
-                ts.SyntaxKind.QuestionQuestionEqualsToken ||
-              parent.operatorToken.kind === ts.SyntaxKind.BarBarEqualsToken ||
-              parent.operatorToken.kind ===
-                ts.SyntaxKind.AmpersandAmpersandEqualsToken)
-              ? parent.right
-              : undefined;
+          const value = valueGiven(node);
           // A computed key: kept with its receiver, which decides below
           // whether the member could be the one written.
           const list = found.get(key ?? "\0") ?? [];
@@ -300,7 +290,7 @@ export function memberWriteSteps(w: Walk) {
     const canBorrowThroughClass =
       classUses &&
       [...classUses].some((ref) => {
-        const use = outerOf(ref);
+        const use = wrapped(ref);
         const parent = use.parent;
         return (
           (ts.isPropertyAccessExpression(parent) &&
@@ -321,7 +311,7 @@ export function memberWriteSteps(w: Walk) {
       !canBorrowThroughClass &&
       (accessor ||
         [...refs].every((ref) => {
-          const use = outerOf(ref);
+          const use = wrapped(ref);
           const access = use.parent;
           let key: string;
           if (
@@ -344,7 +334,7 @@ export function memberWriteSteps(w: Walk) {
                 ts.isObjectBindingPattern(access.name))
             );
           if (key !== name || isWrite(access)) return true;
-          const callee = outerOf(access);
+          const callee = wrapped(access);
           return (
             ts.isCallExpression(callee.parent) &&
             callee.parent.expression === callee
@@ -394,19 +384,11 @@ export function memberWriteSteps(w: Walk) {
     return value;
   }
 
-  /** The outermost expression that is `node` through parentheses and assertions. */
-  function outerOf(node: ts.Node): ts.Node {
-    let at = node;
-    while (
-      ts.isParenthesizedExpression(at.parent) ||
-      ts.isAsExpression(at.parent) ||
-      ts.isSatisfiesExpression(at.parent) ||
-      ts.isNonNullExpression(at.parent) ||
-      ts.isTypeAssertionExpression(at.parent)
-    )
-      at = at.parent;
-    return at;
-  }
-
-  return { memberWrites, thisOwner, outerOf, skipParentheses, baseClasses };
+  return {
+    memberWrites,
+    thisOwner,
+    outerOf: wrapped,
+    skipParentheses,
+    baseClasses,
+  };
 }

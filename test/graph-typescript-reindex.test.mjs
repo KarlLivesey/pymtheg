@@ -1211,6 +1211,12 @@ made.b();
       'import { now } from "./lib";\nnow().run();\n',
       ["let current = one;"],
     ],
+    "a write behind an assertion": [
+      (body) =>
+        `${from}let current = one;\nexport const now = () => current;\nexport function add(): void {\n  ${body}\n  (current as unknown) = two;\n}\n`,
+      'import { now } from "./lib";\nnow().run();\n',
+      ["let current = one;"],
+    ],
     "a parameter inside takes the write": [
       (body) =>
         `${from}function same(__x = one) {\n  const set = () => {\n    ${body}\n    __x = two;\n  };\n  set();\n  return __x;\n}\nexport const given = () => same();\n`,

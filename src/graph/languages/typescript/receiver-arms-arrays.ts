@@ -6,6 +6,7 @@
  * Part of the receiver walk (receiver-arms.ts); steps in other files are
  * called through `w`.
  */
+import { valueAssigned } from "./written-to.js";
 import ts from "typescript";
 import { identifiersNamed } from "./identifier-index.js";
 import {
@@ -203,12 +204,8 @@ export function arraySteps(w: Walk) {
     }
     if (ts.isElementAccessExpression(parent) && parent.expression === child) {
       if (!isWrite(parent)) return none;
-      const assignment = parent.parent;
-      return ts.isBinaryExpression(assignment) &&
-        assignment.left === parent &&
-        assignment.operatorToken.kind === ts.SyntaxKind.EqualsToken
-        ? { values: [assignment.right], reorders: true }
-        : undefined;
+      const value = valueAssigned(parent);
+      return value && { values: [value], reorders: true };
     }
     // Read whole: iterated, spread, destructured from.
     if (ts.isForOfStatement(parent) && parent.expression === child) return none;

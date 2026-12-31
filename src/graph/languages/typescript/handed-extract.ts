@@ -5,11 +5,12 @@
 // Only this file's syntax is described: of another file nothing is taken but
 // what its declarations say, so an edit there that keeps those changes
 // nothing here.
+import { writeKind } from "./written-to.js";
 import ts from "typescript";
 import type { Json } from "../../types.js";
 import type { ExtractionState, Extraction } from "./extract-context.js";
 import { isCompilerAssertion } from "./analysis-common.js";
-import { CheckerLimit, syntax } from "./extract-context.js";
+import { CheckerLimit } from "./extract-context.js";
 import { exportedNames } from "./entry-exports.js";
 import {
   exportPlace,
@@ -377,7 +378,7 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
       writes.set(
         name,
         (found = identifiersNamed(file, [name]).filter((use) =>
-          syntax.getAssignmentTargetKind(use),
+          writeKind(use),
         )),
       );
     return found;

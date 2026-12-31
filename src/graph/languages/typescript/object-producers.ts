@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { valueAssigned, wrapped } from "./written-to.js";
 import ts from "typescript";
 import {
   closeRead,
@@ -136,7 +137,8 @@ export function propertyWrite(
     ts.isPropertyAccessExpression(node) ||
     ts.isElementAccessExpression(node)
   ) {
-    if (!isWrite(node) && !ts.isDeleteExpression(node.parent)) return undefined;
+    if (!isWrite(node) && !ts.isDeleteExpression(wrapped(node).parent))
+      return undefined;
     return {
       receivers: [node.expression],
       key: ts.isPropertyAccessExpression(node)
@@ -279,13 +281,7 @@ export function programWrites(
           ? checker.getShorthandAssignmentValueSymbol(node.parent)
           : checker.getSymbolAtLocation(node);
         if (symbol) {
-          const assignment = node.parent;
-          const value =
-            ts.isBinaryExpression(assignment) &&
-            assignment.left === node &&
-            assignment.operatorToken.kind === ts.SyntaxKind.EqualsToken
-              ? assignment.right
-              : null;
+          const value = valueAssigned(node) ?? null;
           const previous = bindings.get(symbol);
           if (previous) previous.push(value);
           else bindings.set(symbol, [value]);

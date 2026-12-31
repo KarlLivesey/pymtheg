@@ -107,6 +107,14 @@ test("writes to a module binding withhold only the affected member names", async
         const again: any = made;
         again[key] = 1; again.shift = () => 'b';
         made.pop(); made.shift();`,
+      // An assertion around it hides no write.
+      "asserted.ts": `const one = { run() {} }, two = { run() {} };
+        let now = one, then = one, loop = one;
+        (now as unknown) = two; (<unknown>then) = two;
+        for ((loop as unknown) of [two]) void 0;
+        const get = () => now, last = () => then, each = () => loop;
+        get().run(); last().run(); each().run();
+        export {};`,
       "types/patched-fs/package.json":
         '{"name":"patched-fs","types":"index.d.ts"}',
       "types/patched-fs/index.d.ts": `declare module 'patched-fs' {
@@ -114,12 +122,22 @@ test("writes to a module binding withhold only the affected member names", async
         export function existsSync(path: string): boolean;
       }`,
       "tsconfig.json":
-        '{"compilerOptions":{"typeRoots":["./types"],"types":["patched-fs"]},"files":["typed.ts","plain.ts"]}',
+        '{"compilerOptions":{"typeRoots":["./types"],"types":["patched-fs"]},"files":["typed.ts","plain.ts","asserted.ts"]}',
       "jsconfig.json": '{"files":["use.cjs"]}',
     },
     async (graph, report) => {
       clean(report);
       const call = (file, name) => graph.link(file, name, "calls");
+      assert.deepEqual(
+        graphStore
+          .linksForFile(graph.store, "asserted.ts")
+          .filter(
+            ({ kind, targetName }) =>
+              kind === "calls" && targetName.endsWith("run"),
+          )
+          .map(({ data }) => data.reason ?? data.targets.length),
+        [2, 2, "receiver-unverified"],
+      );
       for (const name of [
         "readFileSync",
         "statSync",

@@ -10,8 +10,8 @@
 // It is about types. What a body adds to the program itself, an import or a
 // write to another's object, is not told here: `syntacticSurface` and
 // `sameOutsideBodies` (scoped.ts) do, and a caller compares those first.
+import { writeKind } from "./written-to.js";
 import ts from "typescript";
-import { syntax } from "./extract-context.js";
 import { calledInPlace, closed, inModule } from "./scoped-contained.js";
 
 /** What the checker is asked, of the text before and of the one after: calls
@@ -233,7 +233,7 @@ const isWritten = (node: ts.Node): boolean =>
   (ts.isIdentifier(node) ||
     ts.isPropertyAccessExpression(node) ||
     ts.isElementAccessExpression(node)) &&
-  !!syntax.getAssignmentTargetKind(node);
+  !!writeKind(node);
 
 /**
  * The variables from around a function that its body assigns, in order: one

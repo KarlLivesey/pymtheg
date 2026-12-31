@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { writeKind } from "./written-to.js";
 import ts from "typescript";
 import type { LibraryTarget } from "../../types.js";
 import { NAMED_BY_COMPILER } from "../../target-lists.js";
@@ -13,7 +14,6 @@ import {
   LIMIT,
   type Lookup,
   type Meaning,
-  syntax,
   type TargetFact,
   type Targets,
 } from "./extract-context.js";
@@ -60,9 +60,8 @@ export function targetResolution(state: ExtractionState) {
     const visit = (node: ts.Node): void => {
       const [name, value] = ts.isVariableDeclaration(node)
         ? [node.name, node.initializer]
-        : ts.isBinaryExpression(node) &&
-            syntax.getAssignmentTargetKind(node.left)
-          ? [node.left, node.right]
+        : ts.isBinaryExpression(node) && writeKind(node.left)
+          ? [unwrap(node.left), node.right]
           : [];
       const source = value && unwrap(value);
       if (name && source && ts.isIdentifier(name) && ts.isIdentifier(source)) {
@@ -147,7 +146,7 @@ export function targetResolution(state: ExtractionState) {
         }
         if (
           (source !== file || scopedNames.has(node.text)) &&
-          syntax.getAssignmentTargetKind(node)
+          writeKind(node)
         ) {
           const symbol = ts.isShorthandPropertyAssignment(node.parent)
             ? checker.getShorthandAssignmentValueSymbol(node.parent)

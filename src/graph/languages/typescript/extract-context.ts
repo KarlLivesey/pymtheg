@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { writeKind } from "./written-to.js";
 import { typesAsked, type TypesAsked } from "./endless-types.js";
 import ts from "typescript";
 import { globalTypeAvailability } from "./global-types.js";
@@ -101,10 +102,9 @@ export const NODE_NAMES: ReadonlySet<string> = new Set([
   "__filename",
 ]);
 
-// These syntax classifiers are exported by the pinned compiler alongside its
-// checker. Assignment targets include updates, destructuring and for-in/of.
+// This syntax classifier is exported by the pinned compiler alongside its
+// checker.
 export const syntax = ts as typeof ts & {
-  getAssignmentTargetKind: (node: ts.Node) => number;
   isInExpressionContext: (node: ts.Node) => boolean;
 };
 
@@ -331,7 +331,7 @@ export function extractionState(
       node.kind === ts.SyntaxKind.ElementAccessExpression ||
       node.kind === ts.SyntaxKind.CallExpression
     ) {
-      const written = propertyWrite(node, syntax.getAssignmentTargetKind);
+      const written = propertyWrite(node, writeKind);
       if (written) propertyWrites.push(written);
     }
     if (ts.isCallExpression(node) && isLoad(node)) loads.push(node);
