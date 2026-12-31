@@ -420,18 +420,22 @@ function readShared(
       askedBy: new Map(),
       namedBy: new Map(),
     };
+    let isRead = false;
     try {
       extractGroup(
         { ...run, ...own, deliver: (...event) => void events.push(event) },
         group,
         { ...open, session: viewedSession(session, group) },
       );
+      isRead = true;
     } catch (error) {
       if (!(error instanceof SharedProgramGivenUp)) throw error;
       if (error.atFault) atFault.set(...error.atFault);
     }
-    if (atFault.size || !asIntended()) return givenUp(members.slice(at + 1));
-    held.set(group, heldResults(run, group, own, events));
+    const results = isRead && heldResults(run, group, own, events);
+    if (!results || atFault.size || !asIntended())
+      return givenUp(members.slice(at + 1));
+    held.set(group, results);
   }
   return { isWhole: true, left: [], atFault };
 }
@@ -444,14 +448,17 @@ function heldResults(
   group: ProjectGroup,
   own: Programs,
   events: readonly Parameters<GroupRun["deliver"]>[],
-): Held {
-  const loaded = own.loadedBy.get(group)!;
+): Held | undefined {
+  const loaded = own.loadedBy.get(group),
+    asked = own.askedBy.get(group);
+  // It was left before its program was read to the end.
+  if (!loaded || !asked) return undefined;
   return {
     isStillSo: () =>
       ![...loaded].some((path) => run.model.parseFailures.has(path)),
     deliver: () => {
       run.loadedBy.set(group, loaded);
-      run.askedBy.set(group, own.askedBy.get(group)!);
+      run.askedBy.set(group, asked);
       const names = own.namedBy.get(group);
       if (names) run.namedBy.set(group, names);
       for (const event of events) run.deliver(...event);

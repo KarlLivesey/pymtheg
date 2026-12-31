@@ -971,6 +971,36 @@ test("a file the compiler throws on costs its own projects a shared program, and
     typescriptModule(),
     eachItsOwn,
   );
+  // The checker's stack runs over in one project: the others are as they were.
+  const checkerFault = (_method, node) => {
+    if (node?.getSourceFile()?.fileName.endsWith("/p4/use.ts"))
+      throw RangeError("Maximum call stack size exceeded");
+  };
+  await equalAfterEdits(
+    files,
+    [
+      {
+        name: "a stack that runs over",
+        edit: { "p1/more.ts": "export const more = 1;\n" },
+        check: (store) => {
+          for (const { path, result } of graphStore.files(store))
+            assert.notEqual(result?.status, "failed", path);
+          const limited = graphStore
+            .links(store)
+            .filter(({ data }) => data.reason === "compiler-limit");
+          assert.deepEqual(
+            [...new Set(limited.map(({ file }) => file))],
+            ["p4/use.ts"],
+          );
+        },
+      },
+    ],
+    // A hook that is not listed leaves the projects in one program.
+    typescriptModule(
+      Object.defineProperty({}, "checkerFault", { value: checkerFault }),
+    ),
+    languageRegistry([typescriptModule({ checkerFault })]),
+  );
   // One program for all, one without the file, and its own project's.
   const before = statistics.programs;
   await project({ ...files, ...with_(1) }, (graph, report) => {
