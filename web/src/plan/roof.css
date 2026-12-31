@@ -5,12 +5,11 @@
   grid-template-columns: minmax(0, 880px);
   gap: var(--space-3);
 }
-.roof,
-.folder-rows {
+.roof {
   --line-high: 26px;
   --apart: 2px;
 }
-:is(.roof, .folder-rows)[data-narrow] {
+.roof[data-narrow] {
   --apart: 1px;
 }
 .roof-courses {
@@ -80,7 +79,7 @@
     border-color var(--calm),
     transform var(--quick);
 }
-:is(.roof, .folder-rows)[data-narrow] .roof-line .roof-slate {
+.roof[data-narrow] .roof-line .roof-slate {
   border-width: 1px;
   border-radius: 0 0 2px 2px;
 }
@@ -109,7 +108,7 @@
     var(--tone);
   background-origin: border-box;
 }
-:is(.roof, .folder-rows)[data-narrow] .roof-line .roof-slate.waits {
+.roof[data-narrow] .roof-line .roof-slate.waits {
   --hole: 1px;
 }
 .roof-legend .roof-slate.waits {

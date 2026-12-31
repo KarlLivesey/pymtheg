@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: MIT
-// How a folder of the code stands, in one sentence, with what asks to be looked
-// at below it and what can be done here beside it.
+// What a folder of the code is called and how large it is, with what can be done
+// here beside it.
 import { useRef, type ReactNode } from "react";
 import type { FolderOrder, FolderPage } from "../../../src/shared/code-folder";
 import { capital, few } from "../../../src/shared/project-sentence";
 import { Menu } from "../ui/Menu";
-import { drifted, shownItemState } from "../ui/state";
-import { StateMark } from "../ui/StateMark";
 import { usePhone } from "../useCompactArchitecture";
 import {
   amountInWords,
   besideInWords,
-  differInWords,
-  folderInWords,
+  calledIn,
+  holdsInWords,
 } from "./folder-words";
 
 export function FolderHead({
@@ -21,7 +19,6 @@ export function FolderHead({
   planHere,
   onOrder,
   onNotRead,
-  onDiffers,
   onItself,
   onDraw,
 }: {
@@ -32,14 +29,11 @@ export function FolderHead({
   onOrder: (order: FolderOrder) => void;
   /** To the files that could not be read whole. */
   onNotRead: () => void;
-  /** To the records that differ from their code. */
-  onDiffers: () => void;
   /** To who uses the folder, and what it uses. */
   onItself: () => void;
   onDraw: () => void;
 }) {
   const { dir, notRead } = page,
-    differ = differInWords(page),
     beside = besideInWords(page),
     amount = amountInWords(page);
   const isPhone = usePhone();
@@ -56,7 +50,8 @@ export function FolderHead({
   return (
     <header>
       <div className="folder-says">
-        <h2>{folderInWords(page)}</h2>
+        <h2>{calledIn(dir)}</h2>
+        <p>{amount ?? holdsInWords(page)}</p>
         {notRead > 0 && (
           <p className="folder-look">
             {capital(few(notRead, "file could not", "files could not"))} be read
@@ -67,19 +62,9 @@ export function FolderHead({
           </p>
         )}
         {beside && <p>{beside}</p>}
-        {differ && (
-          <p>
-            <StateMark state={drifted(shownItemState("built"))}>
-              {differ}
-            </StateMark>{" "}
-            <button type="button" className="text-link" onClick={onDiffers}>
-              Look at them
-            </button>
-          </p>
-        )}
         {amount !== null && (
           <p>
-            {amount} {bySize ? "The largest come first." : "Sorted by name."}{" "}
+            {bySize ? "The largest come first." : "Sorted by name."}{" "}
             <button
               type="button"
               className="text-link"

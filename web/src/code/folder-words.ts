@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: MIT
 // How a folder of the code stands, in words.
-import type { FolderEntry, FolderPage } from "../../../src/shared/code-folder";
+import type {
+  FolderEntry,
+  FolderPage,
+  FolderRecords,
+} from "../../../src/shared/code-folder";
 import { capital, few } from "../../../src/shared/project-sentence";
 import { FOLDER_PAGE_SIZE } from "../../../src/shared/graph-pages";
+import { countLooks, type IsYours } from "../plan/slates";
 import { counted } from "./tie-words";
 
 const nameOf = (dir: string) => dir.slice(dir.lastIndexOf("/") + 1);
 
-/** The first thing one reads. */
-export function folderInWords({
-  dir,
-  files,
-  folders,
-  records,
-}: FolderPage): string {
-  const name = nameOf(dir) || "The project";
-  if (records.total)
-    return `${name} is built for ${counted(records.total, "record")} of the plan`;
-  if (!files) return `${name} has no code that Studio reads`;
-  return `${name} has ${counted(files, "file")}${folders ? ` in ${counted(folders, "folder")}` : ""}`;
-}
+/** What it is called. */
+export const calledIn = (dir: string) =>
+  dir ? `${nameOf(dir)}/` : "The project";
+/** How large it is. */
+export const holdsInWords = ({ files, folders }: FolderPage): string =>
+  files
+    ? `${counted(files, "file")}${folders ? ` in ${counted(folders, "folder")}` : ""}.`
+    : "No code that Studio reads.";
 
 /** Below it, where there is more to say. */
 export function besideInWords({
@@ -36,11 +36,10 @@ export function besideInWords({
 }
 
 /** How many records have come apart from their code. */
+export const differing = ({ counts }: FolderRecords) =>
+  counts.reduce((sum, { drift, count }) => sum + (drift ? count : 0), 0);
 export function differInWords({ records }: FolderPage): string {
-  const n = records.counts.reduce(
-    (sum, { drift, count }) => sum + (drift ? count : 0),
-    0,
-  );
+  const n = differing(records);
   if (!n) return "";
   return n === records.total
     ? n === 1
@@ -49,21 +48,15 @@ export function differInWords({ records }: FolderPage): string {
     : `${capital(few(n, "of them differs", "of them differ"))} from ${n === 1 ? "its" : "their"} code.`;
 }
 
-/** What there is of each, where the title says it not: only where not all of
- * it is there at once, and has an order. */
-export function amountInWords({
-  total,
-  folders,
-  records,
-}: FolderPage): string | null {
+/** What there is of each: only where not all of it is there at once, and has an
+ * order. */
+export function amountInWords({ total, folders }: FolderPage): string | null {
   if (total <= FOLDER_PAGE_SIZE) return null;
   const files = total - folders;
-  return records.total
-    ? `${[
-        ...(folders ? [counted(folders, "folder")] : []),
-        ...(files ? [counted(files, "file")] : []),
-      ].join(" and ")}.`
-    : "";
+  return `${[
+    ...(folders ? [counted(folders, "folder")] : []),
+    ...(files ? [counted(files, "file")] : []),
+  ].join(" and ")} in it.`;
 }
 
 /** As it is called in the folder it is in. */
@@ -87,4 +80,19 @@ export function usedInWords(
   const names = usedBy.map(({ path }) => from(dir, path)),
     more = usedByTotal - names.length;
   return `used by ${names.join(", ")}${more > 0 ? ` and ${more.toLocaleString("en")} more` : ""}`;
+}
+
+/** How many of them wait for whoever looks. */
+export function waitInWords(
+  { counts }: FolderRecords,
+  isYours: IsYours,
+): string {
+  const { waits } = countLooks(counts, isYours);
+  if (!waits) return "";
+  const answers = new Set(
+    counts.flatMap(
+      ({ waitsForAnswers }) => waitsForAnswers?.filter(isYours) ?? [],
+    ),
+  ).size;
+  return `${capital(few(waits, "waits", "wait"))} for ${few(answers, "answer", "answers")} from you.`;
 }

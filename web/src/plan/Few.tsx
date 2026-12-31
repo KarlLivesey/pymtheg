@@ -47,7 +47,10 @@ export function FewLines({
   // The button goes with its press: on to the first that it brought.
   const list = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
-    if (all) list.current?.children[atFirst]?.querySelector("button")?.focus();
+    if (all)
+      list.current?.children[atFirst]
+        ?.querySelector<HTMLElement>("a, button")
+        ?.focus();
   }, [all]);
   return (
     <>

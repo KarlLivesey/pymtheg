@@ -62,7 +62,7 @@ try {
       .locator('[data-row^="plan:"], .code-graph-node.type-planned')
       .filter({ hasText: name })
       .or(withoutCode(name));
-  // At the project a record without code is a slate in the last row.
+  // At the project a record without code is named beside what is in it.
   const withoutCode = (name) =>
     graph
       .locator(".folder-no-code")
@@ -110,14 +110,10 @@ try {
     await here.getByRole("button", { name: "Add to the plan" }).click();
     await expect(plannedNode(name)).toBeVisible();
   };
-  // By the arrows one comes to those without code, and into them.
+  // After the one row that Tab comes to it goes on to those without code.
   await node("service").focus();
-  await page.keyboard.press("End");
-  await expect(graph.getByText("No code yet")).toBeFocused();
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Tab");
   await expect(withoutCode("Refunds")).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await expect(graph.getByText("No code yet")).toBeFocused();
   // What is planned goes into the folder that is shown, also while the other
   // request for it is not answered yet.
   let letFolders;
@@ -127,7 +123,7 @@ try {
     await route.continue().catch(() => {});
   });
   await open("tools");
-  await expect(graph.getByRole("heading", { name: /^only has/ })).toBeVisible();
+  await expect(graph.getByRole("heading", { name: "only/" })).toBeVisible();
   await expect(
     page.locator(".code-graph-plan-form form").first(),
   ).toContainText("It goes into tools/only,");
@@ -417,7 +413,7 @@ try {
   // Code comes back as it was left; pressed again it shows the project.
   await page.getByRole("link", { name: "Code", exact: true }).click();
   // One line says that something differs; what, stands beside the rows then.
-  const says = page.locator(".folder-says");
+  const says = page.getByRole("region", { name: "In the plan" });
   await expect(says).toContainText("One of them differs from its code.");
   await says.getByRole("button", { name: "Look at them" }).click();
   await expect(aside).toBeFocused();

@@ -50,8 +50,7 @@
   margin: var(--space-1) 0 0;
   color: var(--ink-2);
 }
-.folder-says .folder-look,
-.folder-in .folder-look {
+.folder-says .folder-look {
   color: var(--lichen);
 }
 .folder-tools {
@@ -100,39 +99,90 @@
   box-shadow: var(--shadow);
 }
 
+/* What is in it, and beside that what the plan has there. */
+.folder-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8) 64px;
+  align-items: start;
+}
+.folder-page:not([data-beside]) .folder-body:has(> .folder-plan) {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+}
+.folder-plan {
+  display: grid;
+  gap: var(--space-8);
+}
+.folder-plan h3 {
+  margin: 0;
+  font-family: var(--title);
+  font-size: var(--text-group);
+}
+.folder-plan h3 small,
+.folder-plan p {
+  color: var(--ink-2);
+}
+.folder-plan h3 small {
+  font-family: var(--sans);
+  font-size: var(--text-body);
+  font-weight: 400;
+}
+.folder-plan p {
+  margin: var(--space-1) 0 0;
+}
+.folder-plan p:empty {
+  display: none;
+}
+.folder-plan ul {
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+.folder-plan li {
+  padding: 5px 0;
+}
+/* A long name goes on beside its sign. */
+.folder-plan li > .state-mark {
+  display: flex;
+  align-items: flex-start;
+}
+.folder-plan .slate {
+  flex: none;
+  margin-top: 3px;
+}
+
 .folder-rows {
   min-width: 0;
 }
-.folder-rows > ul {
+.folder-list {
   display: grid;
-  grid-template-columns:
-    fit-content(17rem) max-content
-    /* As wide as its slates need, so that who uses it stands near. */
-    minmax(0, max(var(--words), var(--longest) * 52px + 16px))
-    minmax(15.5rem, 1fr);
-  gap: 0 var(--space-4);
+  grid-template-columns: fit-content(17rem) minmax(0, 1fr) max-content;
+  gap: 0 var(--space-6);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-/* Nobody uses any of it: the rows have the whole width. */
-.folder-rows[data-unused] > ul {
-  grid-template-columns: fit-content(17rem) max-content minmax(0, 1fr) 0;
-  column-gap: var(--space-4);
-}
-.folder-rows > ul > li {
+/* Two lines: what it is called and holds, and below how large it is and who
+   uses it. */
+.folder-list > li {
   position: relative;
   display: grid;
   grid-template-columns: subgrid;
+  grid-template-areas:
+    "name what built"
+    "size used built";
   grid-column: 1 / -1;
-  align-items: center;
-  height: 42px;
+  align-content: center;
+  min-height: 58px;
   margin: 0 calc(-1 * var(--space-3));
-  padding: 0 var(--space-3);
-  border-radius: var(--corner);
+  padding: 7px var(--space-3);
+  line-height: 1.5;
 }
-/* The whole row is pressed, but for its slates. */
-.folder-rows > ul > li > button {
+.folder-list > li + li {
+  border-top: 1px solid var(--line);
+}
+/* The whole row is pressed. */
+.folder-list > li > button {
   overflow: hidden;
   padding: 0;
   border: 0;
@@ -144,23 +194,23 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.folder-rows > ul > li > button::after {
+.folder-list > li > button::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: var(--corner);
 }
-.folder-rows > ul > li > button:focus-visible {
+.folder-list > li > button:focus-visible {
   outline: none;
 }
-.folder-rows > ul > li > button:focus-visible::after {
+.folder-list > li > button:focus-visible::after {
   outline: 2px solid var(--action);
   outline-offset: -2px;
 }
-.folder-rows > ul > li:has(> button:hover) {
+.folder-list > li:has(> button:hover) {
   background: var(--surface-2);
 }
-.folder-rows > ul > li:has(> button[aria-current]) {
+.folder-list > li:has(> button[aria-current]) {
   background: var(--selection);
 }
 .folder-rows small {
@@ -168,42 +218,53 @@
   font-size: var(--text-body);
   font-variant-numeric: tabular-nums;
 }
-.folder-in p,
+.folder-list > li > button {
+  grid-area: name;
+}
+.folder-size {
+  grid-area: size;
+}
+.folder-holds {
+  grid-area: what;
+}
+.folder-used {
+  grid-area: used;
+}
+.folder-built {
+  grid-area: built;
+  text-align: right;
+}
+/* It is pressed itself, over the row. */
+.folder-built > .text-link {
+  display: block;
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
+  color: var(--lichen);
+  font-weight: 600;
+}
+.folder-rows h3 {
+  margin: var(--space-8) 0 var(--space-2);
+  font-family: var(--title);
+  font-size: var(--text-group);
+}
+.folder-rows .folder-look {
+  color: var(--lichen);
+}
+.folder-holds,
 .folder-used {
   overflow: hidden;
   margin: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.folder-in p {
-  color: var(--ink-2);
-}
-.folder-in code {
+.folder-holds code {
   color: var(--ink);
   font-size: var(--text-caption);
-}
-.folder-in .roof-slate {
-  z-index: 1;
 }
 .folder-used[data-goes] {
   color: var(--action);
   font-weight: 600;
-}
-.folder-rows > ul > li.folder-no-code {
-  height: 58px;
-  margin-top: var(--space-2);
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-  margin-inline: 0;
-  padding-inline: 0;
-}
-.folder-no-code > span {
-  font-weight: 600;
-}
-.folder-no-code > span:focus-visible {
-  outline: 2px solid var(--action);
-  outline-offset: 4px;
-  border-radius: 2px;
 }
 .folder-planned {
   margin-top: var(--space-6);
@@ -330,22 +391,14 @@
 .folder-differs li {
   margin-bottom: var(--space-2);
 }
-/* Beside something chosen the rows have less room: who uses them stands there. */
-@media (max-width: 1380px) {
-  .folder-page[data-beside] .folder-rows > ul {
-    grid-template-columns:
-      fit-content(14rem) max-content minmax(0, 1fr)
-      max-content;
-  }
-  .folder-page[data-beside] .folder-used:not([data-goes]) {
-    display: none;
-  }
-}
 /* No room beside the rows: it stands in their place, with the way back. */
 .folder-back {
   display: none;
 }
 @media (max-width: 1100px) {
+  .folder-page:not([data-beside]) .folder-body:has(> .folder-plan) {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .folder-page[data-beside] {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -393,28 +446,29 @@
   .folder-says h2 {
     font-size: 1.625rem;
   }
-  .folder-rows > ul {
+  .folder-list {
     display: block;
   }
-  .folder-rows > ul > li,
-  .folder-rows > ul > li.folder-no-code {
+  .folder-list > li {
     grid-template-columns: minmax(0, 1fr) max-content;
-    gap: var(--space-1) var(--space-3);
-    height: auto;
-    min-height: 44px;
+    grid-template-areas:
+      "name built"
+      "what what"
+      "used used";
+    gap: 0 var(--space-3);
     margin-inline: calc(-1 * var(--space-2));
     padding: 10px var(--space-2);
   }
-  .folder-in {
-    grid-column: 1 / -1;
-  }
-  .folder-in:empty,
-  .folder-used {
+  .folder-size,
+  .folder-used:empty {
     display: none;
   }
-  .folder-no-code .folder-used {
-    display: block;
-    grid-column: 1 / -1;
+  .folder-built > .text-link {
+    display: inline;
+    margin-left: var(--space-2);
+  }
+  .folder-used {
+    white-space: normal;
   }
 }
 /* What was said of a file is read whole. */

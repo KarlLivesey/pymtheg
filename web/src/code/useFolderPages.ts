@@ -15,20 +15,32 @@ interface Asked {
   order: FolderOrder;
 }
 const kept = new Map<string, Asked>();
+interface Read {
+  page: FolderPage;
+  entries: readonly FolderEntry[];
+}
+/** The one read last, of which round: whoever goes into a folder that was shown
+ * on the page before has it at once. */
+let last: { dir: string; round: string; read: Read } | undefined;
 
-export function useFolderPages(dir: string, round: string, onRead: () => void) {
+export function useFolderPages(
+  /** None while there is nothing to read. */
+  dir: string | null,
+  round: string,
+  onRead: () => void,
+) {
   const told = useEffectEvent(onRead);
   const [asked, setAsked] = useState<Asked>(
-    () => kept.get(dir) ?? { pages: 1, order: "size" },
+    () => kept.get(dir ?? "") ?? { pages: 1, order: "size" },
   );
-  const [read, setRead] = useState<{
-    page: FolderPage;
-    entries: readonly FolderEntry[];
-  }>();
+  const [read, setRead] = useState<Read | undefined>(() =>
+    last && last.dir === dir && last.round === round ? last.read : undefined,
+  );
   const [error, setError] = useState("");
   const [tries, setTries] = useState(0);
   const { pages, order } = asked;
   useEffect(() => {
+    if (dir === null) return;
     const request = new AbortController();
     Promise.all(
       Array.from({ length: pages }, (_, i) =>
@@ -47,7 +59,9 @@ export function useFolderPages(dir: string, round: string, onRead: () => void) {
           all.flatMap((one) => one.entries.map((entry) => [entry.id, entry])),
         );
         setError("");
-        setRead({ page, entries: inOrder([...entries.values()], page) });
+        const read = { page, entries: inOrder([...entries.values()], page) };
+        last = { dir, round, read };
+        setRead(read);
         told();
       })
       .catch((reason: unknown) => {
@@ -58,7 +72,7 @@ export function useFolderPages(dir: string, round: string, onRead: () => void) {
   }, [dir, round, pages, order, tries]);
   const ask = (change: Partial<Asked>) => {
     const next = { ...asked, ...change };
-    kept.set(dir, next);
+    kept.set(dir ?? "", next);
     setAsked(next);
   };
   return {

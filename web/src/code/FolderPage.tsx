@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// A folder of the code: one sentence that says how it stands (FolderHead.tsx),
-// a row for each folder and file in it (FolderRows.tsx), and beside them what
-// is chosen, and nothing else (FolderSide.tsx).
+// A folder of the code: what it is called (FolderHead.tsx), a row for each
+// folder and file in it (FolderRows.tsx), and beside them what the plan has
+// there (FolderPlan.tsx), or what is chosen (FolderSide.tsx).
 import { useEffect, useRef, type ReactNode } from "react";
 import type { FolderEntry } from "../../../src/shared/code-folder";
 import type { FolderView, Level } from "../code-graph-draw";
@@ -13,6 +13,7 @@ import { useRowKeys } from "../ui/useRowKeys";
 import { PlannedHere } from "./PlannedHere";
 import { EntryTies } from "./EntryTies";
 import { FolderHead } from "./FolderHead";
+import { FolderPlan } from "./FolderPlan";
 import { FolderRows } from "./FolderRows";
 import { AboutEntry, Differing, FolderSide } from "./FolderSide";
 import { NotReadFiles } from "./NotReadFiles";
@@ -25,6 +26,12 @@ import "./folder-page.css";
 const differs = "@differs",
   itself = "@itself",
   notRead = "@not-read";
+/** Where a project has no more than so many of them, what is in the largest is
+ * shown below, up to as many rows. */
+const few = 4,
+  mostInside = 12;
+const nothing = () => {},
+  noneTold: ReadonlySet<string> = new Set();
 
 export function FolderPage({
   dir: askedFor,
@@ -89,8 +96,30 @@ export function FolderPage({
     round,
     onRead,
   );
+  const largest =
+      !askedFor && read && read.page.total <= few
+        ? read.entries.reduce<FolderEntry | undefined>(
+            (most, one) =>
+              one.type === "dir" && one.files > (most?.files ?? 1) ? one : most,
+            undefined,
+          )
+        : undefined,
+    below = useFolderPages(largest?.path ?? null, round, nothing).read;
+  // What it is called there begins with the folder it is in.
+  const inside =
+    largest && below
+      ? {
+          of: largest,
+          entries: below.entries
+            .slice(0, mostInside)
+            .map((one) => ({ ...one, id: `${largest.id}/${one.id}` })),
+          more: below.page.total - mostInside,
+        }
+      : null;
   const isAsked =
-    selected === differs || selected === itself || selected === notRead;
+    !!selected?.startsWith(differs) ||
+    selected === itself ||
+    selected === notRead;
   const list = useRef<HTMLDivElement>(null),
     side = useRef<HTMLElement>(null);
   /** What was pressed for what stands beside the rows. */
@@ -106,7 +135,8 @@ export function FolderPage({
     follows: true,
   });
   // One comes back from what is in it: its row has the focus.
-  const isRead = !!read;
+  const isRead = !!read,
+    isInsideRead = !!inside;
   useEffect(() => {
     if (!isRead || !anchor) return;
     const row = list.current?.querySelector<HTMLElement>(
@@ -114,7 +144,7 @@ export function FolderPage({
     );
     const now = document.activeElement;
     if (row && (now === document.body || now?.contains(row))) row.focus();
-  }, [isRead, anchor]);
+  }, [isRead, anchor, isInsideRead]);
   // The focus goes to what one asked for, and back to what was pressed.
   useEffect(() => {
     if (isAsked) side.current?.focus();
@@ -154,7 +184,10 @@ export function FolderPage({
       id,
     );
   const openRecord = (id: string) => onOpenRecord(id.replace(/^plan:/, ""));
-  const chosen = entries.find(({ id }) => id === selected);
+  const all = [...entries, ...(inside?.entries ?? [])],
+    chosen = all.find(({ id }) => id === selected),
+    /** One whose records that differ were asked for. */
+    differsIn = all.find(({ id }) => selected === `${differs}/${id}`);
   const inSide: { name: string; shows: ReactNode } | null = chosen
     ? {
         name: `About ${nameIn(dir, chosen)}`,
@@ -182,49 +215,75 @@ export function FolderPage({
             </>
           ),
         }
-      : selected === differs
+      : differsIn
         ? {
             name: "What differs",
             shows: (
               <>
-                <h2>What differs</h2>
-                {drift((told) => (
-                  <Differing
-                    entries={entries}
-                    told={told}
-                    onOpen={openRecord}
-                  />
-                ))}
+                <h2>
+                  What differs in{" "}
+                  <span className="folder-called">
+                    {nameIn(dir, differsIn)}
+                  </span>
+                </h2>
+                <Differing
+                  entries={[differsIn]}
+                  told={noneTold}
+                  onOpen={openRecord}
+                />
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => ask(differs)}
+                >
+                  What to do about it
+                </button>
               </>
             ),
           }
-        : selected === notRead
+        : selected === differs
           ? {
-              name: "What could not be read whole",
+              name: "What differs",
               shows: (
-                <NotReadFiles
-                  dir={dir}
-                  codeChanges={codeChanges}
-                  onOpen={onProblem}
-                />
+                <>
+                  <h2>What differs</h2>
+                  {drift((told) => (
+                    <Differing
+                      entries={entries}
+                      told={told}
+                      onOpen={openRecord}
+                    />
+                  ))}
+                </>
               ),
             }
-          : selected === itself
+          : selected === notRead
             ? {
-                name: "What goes with it",
+                name: "What could not be read whole",
                 shows: (
-                  <>
-                    <h2 className="folder-called">{called}/</h2>
-                    <EntryTies
-                      type="dir"
-                      path={dir}
-                      onGo={(level) => onGo(level)}
-                      codeChanges={codeChanges}
-                    />
-                  </>
+                  <NotReadFiles
+                    dir={dir}
+                    codeChanges={codeChanges}
+                    onOpen={onProblem}
+                  />
                 ),
               }
-            : null;
+            : selected === itself
+              ? {
+                  name: "What goes with it",
+                  shows: (
+                    <>
+                      <h2 className="folder-called">{called}/</h2>
+                      <EntryTies
+                        type="dir"
+                        path={dir}
+                        onGo={(level) => onGo(level)}
+                        codeChanges={codeChanges}
+                      />
+                    </>
+                  ),
+                }
+              : null;
   return (
     <div className="folder-page" data-beside={inSide ? "" : undefined}>
       <div ref={main} className="folder-main">
@@ -239,7 +298,6 @@ export function FolderPage({
           planHere={planHere(dir)}
           onOrder={orderBy}
           onNotRead={() => ask(notRead)}
-          onDiffers={() => ask(differs)}
           onItself={() => ask(itself)}
           onDraw={() =>
             onDraw(
@@ -249,32 +307,41 @@ export function FolderPage({
             )
           }
         />
-        <FolderRows
-          page={page}
-          entries={entries}
-          selected={selected}
-          goes={goingWith(linked?.edges ?? [], chosen?.id ?? null)}
-          isYours={isYours}
-          list={list}
-          keys={keys}
-          planned={
-            // At the top of the project they are among those without code.
-            !noCode && (
-              <div className="file-inside folder-planned">
-                <PlannedHere
-                  overlay={linked && overlay}
-                  selected={selected}
-                  onSelect={onSelect}
-                  onOpen={onParts}
-                />
-              </div>
-            )
-          }
-          onChoose={onSelect}
-          onInto={goInto}
-          onOpen={openRecord}
-          onMore={more}
-        />
+        <div className="folder-body">
+          <FolderRows
+            page={page}
+            entries={entries}
+            selected={selected}
+            goes={goingWith(linked?.edges ?? [], chosen?.id ?? null)}
+            list={list}
+            keys={keys}
+            planned={
+              // At the top of the project they are among those without code.
+              !noCode && (
+                <div className="file-inside folder-planned">
+                  <PlannedHere
+                    overlay={linked && overlay}
+                    selected={selected}
+                    onSelect={onSelect}
+                    onOpen={onParts}
+                  />
+                </div>
+              )
+            }
+            inside={inside}
+            onDiffers={(id) => ask(`${differs}/${id}`)}
+            onChoose={onSelect}
+            onInto={goInto}
+            onMore={more}
+          />
+          <FolderPlan
+            page={page}
+            entries={entries}
+            isYours={isYours}
+            onDiffers={() => ask(differs)}
+            onOpen={openRecord}
+          />
+        </div>
         <div className="folder-foot">{foot}</div>
       </div>
       {inSide && (
