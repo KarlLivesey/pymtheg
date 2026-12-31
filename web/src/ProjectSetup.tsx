@@ -7,12 +7,55 @@ import {
 } from "../../src/shared/project-setup";
 import type { WorkspaceIdentity } from "../../src/shared/workspace";
 import { api, ApiError } from "./api";
-import { ImportConflicts } from "./ImportConflicts";
 import { ImportPaths } from "./ImportPaths";
+import type { Choice, Conflict } from "./documents/useBringing";
+import { WhichStays } from "./documents/WhichStays";
+import { Button } from "./ui/Button";
 import type { z } from "zod";
 import type { importResolutionSchema } from "../../src/architecture/schema";
 import { Dialog } from "./ui/Dialog";
 import { Field } from "./ui/Field";
+
+/** Documents that are here with other words than in the project's files. */
+function TwoVersions({
+  conflicts,
+  busy,
+  onSaid,
+}: {
+  conflicts: Conflict[];
+  busy: boolean;
+  onSaid: (choices: z.infer<typeof importResolutionSchema>[]) => void;
+}) {
+  const [choices, setChoices] = useState<Record<string, Choice>>({});
+  const said = conflicts.flatMap(({ path, localHash, incomingHash }) => {
+    const choice = choices[path];
+    return choice ? [{ path, localHash, incomingHash, choice }] : [];
+  });
+  return (
+    <section aria-label="Documents with two versions">
+      <WhichStays
+        conflicts={conflicts}
+        choices={choices}
+        onChoose={(more) => setChoices({ ...choices, ...more })}
+        isRenewed
+      />
+      <Button
+        look="primary"
+        disabled={busy}
+        reason={
+          said.length < conflicts.length
+            ? conflicts.length === 1
+              ? "First say which one stays"
+              : "First say which ones stay"
+            : undefined
+        }
+        onClick={() => onSaid(said)}
+      >
+        See what that does
+      </Button>
+    </section>
+  );
+}
 
 function SetupPaths({ title, paths }: { title: string; paths: string[] }) {
   if (!paths.length) return null;
@@ -243,11 +286,11 @@ export function ProjectSetup({
                   <p key={line}>{line}</p>
                 ))}
               {!!docs.review?.conflicts.length && (
-                <ImportConflicts
+                <TwoVersions
                   key={docs.previewToken}
                   conflicts={docs.review.conflicts}
                   busy={busy}
-                  onReview={(choices) => void run(false, choices)}
+                  onSaid={(choices) => void run(false, choices)}
                 />
               )}
               {!!docs.review?.newlyBrokenAuthoredLinks.length && (

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useAnalysisPage } from "../AnalysisList";
 import { headingOf } from "../markdown-words";
 import type { Choice, Conflict } from "./useBringing";
+import "./which-stays.css";
 
 const planned = /^(?:architecture\/plan(?:\/|\.json$)|\.pymtheg)/;
 

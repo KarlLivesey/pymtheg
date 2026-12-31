@@ -81,49 +81,6 @@
 .bring-more textarea {
   width: 100%;
 }
-.which-stays,
-.which-stays fieldset {
-  display: grid;
-  gap: var(--space-2);
-}
-.which-stays {
-  gap: var(--space-6);
-}
-.which-stays fieldset {
-  padding: 0;
-  margin: 0;
-  border: 0;
-}
-.which-stays legend {
-  padding: 0;
-  margin-bottom: var(--space-2);
-}
-.which-stays label {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 2px var(--space-2);
-  align-items: center;
-  padding: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--corner);
-}
-.which-stays label:has(:checked) {
-  border-color: var(--action);
-  background: var(--selection);
-}
-.which-stays label > span {
-  grid-column: 2;
-  color: var(--ink-2);
-}
-.which-stays pre {
-  max-height: 24rem;
-  overflow: auto;
-  white-space: pre-wrap;
-}
-.which-stays h3 {
-  margin: var(--space-3) 0 var(--space-1);
-  font-size: inherit;
-}
 /* Why not stands above what it is about; the buttons stay side by side. */
 .bring-end {
   display: flex;
