@@ -148,7 +148,7 @@ try {
   await whatItIs.fill("All that is to say of it.");
   await whatItIs.press("Enter");
   await expect(page.locator(".architecture-detail")).toContainText(
-    /Say it in full[^]*Group\s*later[^]*All that is to say of it\./,
+    /Say it in full[^]*All that is to say of it\.[^]*Group\s*later/,
   );
   others.push(await idOf("Say it in full"));
   // Its group is changed there. The answer is lost, and somebody else changes it
