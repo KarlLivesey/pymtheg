@@ -1121,6 +1121,13 @@ made.b();
    * fails without the note of its search (read-notes.ts), but for the writes,
    * which count as such, and the implementation of overloads, which is read by nobody. */
   const searched = {
+    // The compiler reads a type in a comment in JavaScript only.
+    "a comment names a type that the compiler does not take": [
+      (body) =>
+        `/** @returns {string} */\nexport function make() {\n  void keep;\n  return ${body === "void keep;" ? '"".trim()' : body};\n}\n`,
+      'import { make } from "./lib";\nconst got = make();\ngot.run?.();\n',
+      ["{ run() {} }"],
+    ],
     "an array gets another element": [
       (body) =>
         `${from}const list = [one];\nexport const first = () => list[0]!;\nexport function add(): void {\n  ${body}\n}\n`,
