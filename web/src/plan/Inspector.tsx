@@ -347,13 +347,18 @@ export function Inspector({
     status === entity.status ? ownStatus : status,
     entity.kind,
   );
-  const whyThisState = whyShown(
-    status === entity.status ? ownStatus : status,
-    entity.kind,
-    shown,
-    next?.do === "read-code",
-  );
-  const shownWord = state.word;
+  const seen = drift ? drifted(state) : state;
+  // What it is besides was not taken back: only the two have come apart.
+  const whyThisState =
+    seen !== state
+      ? `${state.word}, but it and its code differ`
+      : whyShown(
+          status === entity.status ? ownStatus : status,
+          entity.kind,
+          shown,
+          next?.do === "read-code",
+        );
+  const shownWord = seen.word;
   const setWord = shownState(ownStatus).word;
   type Added =
     | "detail"
@@ -602,9 +607,7 @@ export function Inspector({
                 className="record-state"
                 data-due={isStateKnown ? undefined : ""}
               >
-                <StateMark
-                  state={answer ? waitsForYou : drift ? drifted(state) : state}
-                >
+                <StateMark state={answer ? waitsForYou : seen}>
                   {answer && (
                     <button
                       type="button"
