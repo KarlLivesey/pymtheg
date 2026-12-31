@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: MIT */
 /* The steps of a design: sentences, one under the other, and no boxes. */
+/* As wide as its longest line, and so are the lines between them. */
 .steps-of {
-  max-width: 62rem;
+  width: fit-content;
+  min-width: min(100%, 34rem);
+  max-width: min(100%, 62rem);
   margin-bottom: var(--space-6);
 }
 .steps-of:not(.is-flow) {
@@ -193,9 +196,25 @@
   max-width: 62rem;
   margin-bottom: var(--space-4);
 }
+/* In one line, as long as it fits. */
+.step-stands,
+.step-stands .results-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+}
 .step-stands .results-head {
   padding: 0;
   border: 0;
+}
+.steps-of .step-stands p {
+  margin: 0;
+}
+.steps-of > h3 + .visual-note,
+.steps-of.machine > h3 + .visual-note {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-body);
 }
 .step-add summary {
   text-decoration: underline;

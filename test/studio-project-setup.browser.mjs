@@ -174,7 +174,7 @@ try {
     await page.setViewportSize({ width, height: 1000 });
     const phone = width === 390;
     if (phone)
-      await page.getByRole("button", { name: "Menu", exact: true }).click();
+      await page.getByRole("button", { name: "More of Studio" }).click();
     for (const name of ["Connect agent", "Settings", "Guide"]) {
       const item = page.getByRole(phone ? "menuitem" : "button", {
         name,

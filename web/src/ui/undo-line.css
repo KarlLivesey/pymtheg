@@ -1,22 +1,18 @@
 /* SPDX-License-Identifier: MIT */
 .undo-line {
-  position: fixed;
-  left: 50%;
-  bottom: calc(var(--space-6) + var(--bar-below, 0px));
   z-index: 40;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  max-width: calc(100vw - 16px);
   min-height: 40px;
   padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
   border-radius: var(--corner-panel);
   background: var(--rail);
   color: var(--rail-ink-strong);
   box-shadow: var(--shadow);
-  transform: translateX(-50%);
 }
 .undo-line:not([data-shown]) {
+  position: absolute;
   clip-path: inset(50%);
   pointer-events: none;
 }
@@ -70,20 +66,11 @@
 }
 @media (max-width: 700px) {
   .undo-line {
-    right: var(--space-2);
-    bottom: calc(var(--space-2) + var(--bar-below, 0px));
-    left: var(--space-2);
-    max-width: none;
-    transform: none;
+    align-self: stretch;
   }
   .undo-line > span {
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
   }
-}
-/* What one writes in stands at the lower edge: its buttons stay free. */
-body:has(.say) .undo-line {
-  top: var(--space-2);
-  bottom: auto;
 }

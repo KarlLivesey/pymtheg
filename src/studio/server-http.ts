@@ -215,3 +215,19 @@ export function sendError(res: ServerResponse, error: unknown): void {
   res.setHeader("Content-Type", "application/json");
   res.end(json(failure));
 }
+
+export function wholeNumber(
+  url: URL,
+  name: string,
+  least: number,
+  most: number,
+  usual = least,
+) {
+  const value = Number(url.searchParams.get(name) ?? usual);
+  if (!Number.isInteger(value) || value < least || value > most)
+    throw new StudioError(
+      400,
+      `Choose a whole number of ${name} from ${least} to ${most}`,
+    );
+  return value;
+}

@@ -164,15 +164,21 @@ export function Rail({
       </div>
       <Menu
         className="rail-more"
+        hasArrow={false}
         label={
-          foot.some(({ asks }) => asks) ? (
-            <>
-              Menu <span className="asks">!</span>
-              <span className="sr-only">, a question waits for you</span>
-            </>
-          ) : (
-            "Menu"
-          )
+          <>
+            {sign(<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />)}
+            <span>
+              More<span className="sr-only"> of Studio</span>
+              {foot.some(({ asks }) => asks) && (
+                <>
+                  {" "}
+                  <span className="asks">!</span>
+                  <span className="sr-only">, a question waits for you</span>
+                </>
+              )}
+            </span>
+          </>
         }
         items={foot.map(({ label, onSelect }) => ({ label, onSelect }))}
       />

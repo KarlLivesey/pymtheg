@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: MIT */
+/* What stands at the lower edge for a while, one above the other: what is being
+   read, what is new, and at the edge what was just done. None covers another,
+   whichever comes first, and what goes soonest moves nothing below it. */
+.lower-edge {
+  /* Above the status bar of a design. */
+  --free-below: calc(var(--space-4) + 28px);
+  /* Without a layer of its own: each line in it keeps its own, as before and
+     behind a dialog. For that it is not fixed, where the page does not scroll. */
+  position: absolute;
+  inset: auto var(--space-4) calc(var(--free-below) + var(--bar-below, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+.lower-edge > *,
+.lower-reads > * {
+  max-width: 100%;
+  pointer-events: auto;
+}
+.lower-reads {
+  display: contents;
+}
+.lower-reads > .read-status {
+  z-index: 16;
+  max-width: min(36rem, 100%);
+  box-shadow: var(--shadow);
+}
+/* Above Save and Cancel of a document. */
+:root:has(.document-editor:not([data-conflict])) .lower-edge {
+  --free-below: calc(var(--space-6) + 57px);
+}
+@media (max-width: 700px) {
+  .lower-edge {
+    --free-below: var(--space-2);
+    position: fixed;
+    inset-inline: var(--space-2);
+    z-index: 16;
+  }
+  :root:has(.document-editor:not([data-conflict])) .lower-edge {
+    --free-below: calc(var(--space-2) + 57px);
+  }
+}
+/* Clear of what was pressed in the lower half of the page. */
+.lower-reads > .read-status[data-placement="top"] {
+  position: fixed;
+  top: 100px;
+  inset-inline: 0;
+  width: fit-content;
+  /* On a phone the sign of something new is beside it while one types. */
+  max-width: min(36rem, 100% - 112px);
+  margin-inline: auto;
+}
+/* What one writes in stands at the lower edge: its buttons stay free. */
+body:has(.say) .lower-edge {
+  top: var(--space-2);
+  bottom: auto;
+
+  & .read-status {
+    position: static;
+  }
+}

@@ -131,8 +131,8 @@ try {
   assert.notEqual(await page.evaluate(() => `${getSelection()}`), "");
   await expect(side).toHaveCount(0);
   await page.goBack();
-  // The text that had the focus is gone: the page of the code has it.
-  await expect(page.locator(".code-graph-view")).toBeFocused();
+  // The text that had the focus is gone: the row that led to it has it again.
+  await expect(node("busy.ts")).toBeFocused();
   // What one chooses is shown beside the list, first what it says of itself.
   await node("sample.ts").press("Space");
   await expect(

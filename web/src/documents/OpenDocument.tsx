@@ -64,7 +64,9 @@ export function OpenDocument({
   return (
     <>
       <div className="document-top">
-        <code title={path}>{path}</code>
+        <code title={path}>
+          <bdi>{path}</bdi>
+        </code>
         {!isOwn && (
           <Button bar reason={editWaits ?? waits} onClick={onEdit}>
             Edit

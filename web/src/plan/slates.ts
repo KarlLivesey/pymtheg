@@ -85,9 +85,6 @@ export function layingOf(
   const most = Math.max(...courses.map(({ total }) => total));
   return { perLine: narrow, each: round(most / narrow) };
 }
-/** How many records a slate stands for where each row has one line. */
-export const eachInOneLine = (most: number, isPhone: boolean) =>
-  round(most / (isPhone ? 60 : 120));
 /** The next of 1, 2, 5, 10, 20, 50 … */
 function round(n: number): number {
   const ten = 10 ** Math.floor(Math.log10(Math.max(1, n)));

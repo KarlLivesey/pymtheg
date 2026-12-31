@@ -90,9 +90,13 @@ export function UndoLine({
       data-shown={last ? true : undefined}
       inert={blocked}
       onPointerEnter={() => holdDone(true)}
-      onPointerLeave={() => holdDone(false)}
+      onPointerLeave={({ currentTarget }) => {
+        if (!currentTarget.contains(document.activeElement)) holdDone(false);
+      }}
       onFocus={() => holdDone(true)}
-      onBlur={() => holdDone(false)}
+      onBlur={({ currentTarget }) => {
+        if (!currentTarget.matches(":hover")) holdDone(false);
+      }}
     >
       {/* Always in the page, so that what comes into it is read out. */}
       <span role="status">

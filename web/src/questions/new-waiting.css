@@ -1,14 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 .new-waiting {
-  position: fixed;
-  right: var(--space-4);
-  /* Above the status bar of a design. */
-  bottom: calc(var(--space-4) + 28px);
+  align-self: flex-end;
   z-index: 15;
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  max-width: min(560px, calc(100vw - 16px));
+  max-width: 560px;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--lichen-line);
   border-radius: var(--corner-panel);
@@ -16,6 +13,7 @@
   box-shadow: var(--shadow);
 }
 .new-waiting:not([data-shown]) {
+  position: absolute;
   clip-path: inset(50%);
   pointer-events: none;
 }
@@ -38,17 +36,10 @@
 .new-look > .question-sign {
   display: none;
 }
-/* Above the line about what was just done, where both have no room. */
-@media (max-width: 1600px) {
-  :root:has(.undo-line[data-shown]) .new-waiting {
-    bottom: calc(var(--space-6) + var(--bar-below, 0px) + 56px);
-  }
-}
 @media (max-width: 700px) {
   .new-waiting {
-    right: var(--space-2);
-    bottom: calc(var(--space-2) + var(--bar-below, 0px));
-    left: var(--space-2);
+    align-self: stretch;
+    max-width: none;
     flex-wrap: wrap;
     justify-content: flex-end;
   }
@@ -65,12 +56,18 @@
       ):focus
     )
     .new-waiting[data-shown] {
+    position: fixed;
     inset: 104px var(--space-2) auto auto;
     padding: 0;
     border: 0;
     background: none;
     box-shadow: none;
 
+    /* The others are up there then. */
+    body:has(.say) & {
+      position: static;
+      align-self: flex-end;
+    }
     & > .question-sign,
     & > .new-later {
       display: none;

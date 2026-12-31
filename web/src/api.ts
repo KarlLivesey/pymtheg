@@ -443,7 +443,8 @@ export async function events(
         "Could not connect to the workspace event stream.",
       );
     // It is read as it comes, also while what came before is still worked on:
-    // a sign of life counts when it is there.
+    // a sign of life counts when it is there. What waits has an end: past it
+    // nothing more is read, and after the silence all is begun anew.
     const heardOf = new TransformStream<Uint8Array, Uint8Array>(
       {
         transform(part, on) {
@@ -452,7 +453,7 @@ export async function events(
         },
       },
       undefined,
-      { highWaterMark: Infinity },
+      new ByteLengthQueuingStrategy({ highWaterMark: 16 * 1024 * 1024 }),
     );
     await eventsFrom(
       response.body.pipeThrough(heardOf),

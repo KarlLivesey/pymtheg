@@ -112,9 +112,7 @@ export function NextStep({
           case "done":
             return faults ? (
               <>It is done, but {toFaults("something needs attention")}.</>
-            ) : (
-              "Nothing to do: it is done."
-            );
+            ) : null;
           case "superseded":
             return "Nothing to do: it has been replaced.";
           case "dropped":
@@ -295,13 +293,16 @@ export function NextStep({
     next.do === "wait"
       ? waitsFor.some(({ id }) => isTakenOff(id))
       : next.do === "look-at-connections" && isTakenOff(next.first.id);
+  const words = said();
+  // Its state says it: there is nothing to do.
+  if (!words) return null;
   return (
     <p
       className={`next-step ${wrong.has(next.do) ? "wrong" : next.do === "nothing" ? "quiet" : ""} ${isPast ? "awaited" : ""}`.trim()}
       role="group"
       aria-label="What to do next"
     >
-      {said()}
+      {words}
     </p>
   );
 }

@@ -36,7 +36,6 @@ export function ArchitectureViewHeader({
   setView,
   onCopyId,
   onAsk,
-  isAsked,
   isNew,
   onNew,
 }: {
@@ -77,8 +76,6 @@ export function ArchitectureViewHeader({
   /** Copies the ID of the version that is shown. */
   onCopyId: () => void;
   onAsk: () => void;
-  /** One question is open, in the place of the list on a phone. */
-  isAsked: boolean;
 }) {
   const [review, setReview] = useState<"space" | { revision?: string }>();
   const phone = usePhone();
@@ -206,8 +203,8 @@ export function ArchitectureViewHeader({
               {label}
             </SaveButton>
           ))}
-        {/* A phone has it in the first row too, everywhere. */}
-        {view === "questions" && !(phone && isAsked) && (
+        {/* A phone has it in its first row, everywhere. */}
+        {view === "questions" && !phone && (
           <SaveButton bar look="primary" onClick={onAsk}>
             Say something
           </SaveButton>

@@ -394,6 +394,26 @@ export function BlockEditor(props: BlockEditorProps) {
         to={block.span.start}
       />
     );
+  // What the file is about and what the check found of it stand under the name
+  // of what comes first, where that has one.
+  const stands = <div className="step-stands" ref={standsAt} />,
+    named = document && current ? shownBlocks[0] : undefined,
+    isUnderName = !!named && ["flow", "machine"].includes(named.kind);
+  const about = document && !isOneMachine && (
+    <BlockEditorNote
+      document={document}
+      from={0}
+      to={document.blocks[0]?.span.start ?? 0}
+    />
+  );
+  const under = (block: DesignBlock) =>
+    isUnderName &&
+    block === named && (
+      <>
+        {about}
+        {stands}
+      </>
+    );
   return (
     <div
       className="block-editor"
@@ -409,7 +429,7 @@ export function BlockEditor(props: BlockEditorProps) {
       }}
       onKeyDown={keys.onKeyDown}
     >
-      <div className="step-stands" ref={standsAt} />
+      {!isUnderName && stands}
       <div className="step-status" role="status" tabIndex={-1}>
         {structuring
           ? "Preparing the change…"
@@ -480,13 +500,7 @@ export function BlockEditor(props: BlockEditorProps) {
           ))}
       {document && current && (
         <>
-          {!isOneMachine && (
-            <BlockEditorNote
-              document={document}
-              from={0}
-              to={document.blocks[0]?.span.start ?? 0}
-            />
-          )}
+          {!isUnderName && about}
           {shownBlocks.map((b) => {
             return (
               <div key={b.id}>
@@ -497,6 +511,7 @@ export function BlockEditor(props: BlockEditorProps) {
                     document={document}
                     block={b}
                     findingsAt={findingsAt}
+                    under={under(b)}
                   />
                 ) : b.kind === "machine" ? (
                   <Machine
@@ -505,7 +520,13 @@ export function BlockEditor(props: BlockEditorProps) {
                     block={b}
                     findingsAt={findingsAt}
                     isCurrent={current}
-                    note={noteOf(b)}
+                    isToldAbove={isUnderName && b === named}
+                    note={
+                      <>
+                        {noteOf(b)}
+                        {under(b)}
+                      </>
+                    }
                   />
                 ) : (
                   <>

@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { open } from "../architecture/access.js";
 import type { PlanChanges, RecordHistory } from "../shared/plan-changes.js";
+import type { PlanCompared } from "../shared/plan-compared.js";
 import { askPlan } from "./plan-reader.js";
 import { abortOnClose, type StudioRoute } from "./server-http.js";
 import { StudioError } from "./service.js";
@@ -12,6 +13,14 @@ import { here } from "./visit.js";
 export interface PlanChangesRead extends PlanChanges {
   /** When somebody was here before, as on Home; null where nobody was. */
   visit: string | null;
+}
+
+/** What changed in the documents since somebody was here before. */
+export interface DocumentsSinceVisit {
+  /** When that was; null where nobody was. */
+  visit: string | null;
+  /** Null where there is no version of the plan from then, or no other. */
+  documents: PlanCompared["documents"] | null;
 }
 
 const number = z.coerce.number().int().nonnegative().optional();
@@ -55,9 +64,10 @@ export async function planChangesRoute({
   service,
   send,
 }: StudioRoute): Promise<boolean> {
-  const what = /^\/api\/plan-changes(\/record|\/back|\/compared)?$/.exec(
-    url.pathname,
-  );
+  const what =
+    /^\/api\/plan-changes(\/record|\/back|\/compared|\/documents)?$/.exec(
+      url.pathname,
+    );
   if (req.method !== "GET" || !what) return false;
   const given = Object.fromEntries(url.searchParams),
     isThere = !!(await open(service.architecture)),
@@ -67,6 +77,16 @@ export async function planChangesRoute({
     const visit = here(service.root);
     return { visit, since: since === "visit" ? visit : since };
   };
+  if (what[1] === "/documents") {
+    const { visit } = timeOf("visit"),
+      ask = { what: "documentsSince", time: visit ?? "" } as const,
+      found =
+        isThere && visit ? await askPlan(service, ask, signal) : undefined;
+    return send({
+      visit,
+      documents: found?.documents ?? null,
+    } satisfies DocumentsSinceVisit);
+  }
   if (what[1] === "/back") {
     const { to } = read(backSchema, given),
       found =

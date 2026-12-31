@@ -1434,6 +1434,26 @@ test("the code graph shows a folder's children with their links counted, a file'
       (await get("folder-page?dir=deep")).entries.map((e) => stands(e.records)),
       [["R4 built drift"], ["R3 built drift"]],
     );
+    // Those that differ are found by themselves, wherever their code is.
+    const apart = await get("folder-records?path=&differs=1");
+    assert.deepEqual(
+      [apart.total, apart.items.map(({ id }) => id).sort()],
+      [2, ["plan:R3", "plan:R4"]],
+    );
+    // However many there are without code, those with code are named.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: Array.from({ length: 121 }, (_, i) => ({
+        item: `W${i}`,
+        title: `Wish ${i}`,
+      })),
+    });
+    const many = await get("folder-page?dir=");
+    assert.deepEqual(
+      [stands(many.entries[2].records).sort(), many.noCode.slates],
+      [["R3 built drift", "R4 built drift"], undefined],
+    );
     // Without its index a Studio that is open knows no more than one that is
     // started then: not which records have code.
     const withoutIndex = async () => {
