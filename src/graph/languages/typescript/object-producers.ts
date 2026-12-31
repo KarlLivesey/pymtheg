@@ -204,6 +204,31 @@ export interface KnownWrites {
    * files that use it are analysed again with it. */
   namedKeys: Set<ts.SourceFile>;
 }
+/** The nodes of a file that write to a name or a member, by its syntax alone.
+ * Many programs hold the same parsed file, and each asks its own checker what
+ * they mean: walked once, it is left with the file. */
+const writesIn = new WeakMap<ts.SourceFile, readonly ts.Node[]>();
+const noKey = () => undefined;
+export function writingNodes(
+  file: ts.SourceFile,
+  isWrite: (node: ts.Node) => number,
+): readonly ts.Node[] {
+  const known = writesIn.get(file);
+  if (known) return known;
+  const found: ts.Node[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isIdentifier(node)
+        ? isWrite(node)
+        : propertyWrite(node, isWrite, noKey)
+    )
+      found.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  writesIn.set(file, found);
+  return found;
+}
 /** Read when it is first asked for, once for a program's files. */
 export function programWrites(
   program: ts.Program,
@@ -248,8 +273,8 @@ export function programWrites(
       ))
         addProperty(member.getName(), target);
     };
-    const scan = (node: ts.Node): void => {
-      if (ts.isIdentifier(node) && isWrite(node)) {
+    const add = (node: ts.Node): void => {
+      if (ts.isIdentifier(node)) {
         const symbol = ts.isShorthandPropertyAssignment(node.parent)
           ? checker.getShorthandAssignmentValueSymbol(node.parent)
           : checker.getSymbolAtLocation(node);
@@ -273,11 +298,11 @@ export function programWrites(
             else addProperty(write.key, written);
           }
       }
-      ts.forEachChild(node, scan);
     };
     // program-reader: object-producers (scoped-readers.ts PROGRAM_READERS)
     for (const file of program.getSourceFiles())
-      if (!file.isDeclarationFile) scan(file);
+      if (!file.isDeclarationFile)
+        for (const node of writingNodes(file, isWrite)) add(node);
     return { bindings, properties, openProperties, namedKeys };
   }
   return () => (writes ??= scanned());

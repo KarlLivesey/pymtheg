@@ -64,7 +64,7 @@ import {
   dependentFiles,
 } from "./analysis-workspace.js";
 import { count } from "../../work.js";
-import type { Scope } from "./analysis-session.js";
+import type { Scope, Session } from "./analysis-session.js";
 
 /** What a scoped attempt reads of the analysis it is part of. */
 export interface ScopedAttempt {
@@ -756,14 +756,18 @@ export async function scopedAnalysis(
   }
   if (tooMuch(also)) return declined(TOO_MUCH);
   let changedHere: string | undefined;
+  const analysedIn = new Set<ProjectGroup>();
+  /** The project analysed last, while its program is there. */
+  let open: { group: ProjectGroup; session: Session } | undefined;
   const scope: Scope = {
     path,
     also,
-    sessions: new Map(),
     broken: false,
-    // A type that changed shows in the file's own project.
-    goesOn() {
-      changedHere = dependents ? undefined : changeHere(false);
+    analysed(group, session) {
+      analysedIn.add(group);
+      open = { group, session };
+      if (here.delete(group)) changedHere = judge(compare(group));
+      open = undefined;
       return !changedHere;
     },
   };
@@ -786,7 +790,7 @@ export async function scopedAnalysis(
     instantiations: describable(everything, inOrder.length),
   };
   const compare = programComparison(model, edit, (group) =>
-    scope.sessions.get(group),
+    open?.group === group ? open.session : undefined,
   );
   /** Why the edit is not scoped after one comparison, if it is not. */
   const judge = ({ changed, asked }: Comparison) =>
@@ -827,7 +831,7 @@ export async function scopedAnalysis(
     const result = analyseAgain();
     if (!result) return undefined;
     const changed =
-      changeHere(true) ??
+      changeInRest() ??
       (await workers.finish(compareTogether(model, edit, compare)));
     if (changed) return declined(changed);
     return finished(result);
@@ -835,11 +839,9 @@ export async function scopedAnalysis(
     workers.release();
   }
 
-  /** Compares, of those left here, the ones already analysed; or `all`. */
-  function changeHere(all: boolean): string | undefined {
+  /** Compares those left here, which nothing was analysed in. */
+  function changeInRest(): string | undefined {
     for (const group of here) {
-      if (!all && !scope.sessions.has(group)) continue;
-      here.delete(group);
       const changed = judge(compare(group));
       if (changed) return changed;
     }
@@ -852,7 +854,7 @@ export async function scopedAnalysis(
     const item = analysed.find((entry) => entry.path === path);
     if (
       scope.broken ||
-      owners.some((owner) => !scope.sessions.has(owner)) ||
+      owners.some((owner) => !analysedIn.has(owner)) ||
       !item ||
       !complete(item.result)
     )

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyDatabase, storagePath } from "../storage/local.js";
 import { previewHistoryWriter } from "../storage/writer.js";
+import { authorHere } from "./recorded-author.js";
 import { historyPolicy, reclaimHistory } from "./history-space.js";
 import { loadPreviewStore } from "./preview-store.js";
 import { historyHeadroom, storedVersion } from "./store-accounting.js";
@@ -81,7 +82,9 @@ export async function previewCapacity(
       await copyDatabase(store.db, storagePath(dir, "planning", true), signal);
     signal.throwIfAborted();
     const copy = await openArchitectureStore(dir, {
-      writer: store?.recorded?.writer ?? previewHistoryWriter(root),
+      writer:
+        store?.recorded?.writer ??
+        previewHistoryWriter(root, await authorHere(root)),
     });
     try {
       copy.projectRoot = root;

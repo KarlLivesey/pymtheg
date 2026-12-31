@@ -11,16 +11,17 @@ import {
   unlinkSync,
 } from "node:fs";
 import { join } from "node:path";
-import { userInfo } from "node:os";
 import { storageDirectory } from "./local.js";
 import type { HistoryWriter, Origin } from "./recorded-history.js";
-/** Local writer identity is durable but deliberately outside shared/exported data. */
+/** Who a change is by where Git has no name for whoever works here. */
+export const unknownAuthor = "Unknown author";
+/** This machine's numbers with `author`, who is asked for at each write. The
+ * file keeps the numbers alone: it has an author too, as versions before
+ * 0.10.0 read one there, and they put the account's login name in it. That
+ * goes into Git with the design, so it is never used. */
 export function localHistoryWriter(
   root: string,
-  options: {
-    lookupAuthor?: () => string;
-    environment?: { USER?: string; LOGNAME?: string };
-  } = {},
+  author: string,
 ): HistoryWriter {
   const directory = join(storageDirectory(root, "marker", true), "local");
   try {
@@ -53,11 +54,7 @@ export function localHistoryWriter(
   }
   const candidates: [string, () => string][] = [
     [".gitignore", () => "*\n"],
-    [
-      "writer.json",
-      () =>
-        JSON.stringify(newOrigin(options.lookupAuthor, options.environment)),
-    ],
+    ["writer.json", () => JSON.stringify(newOrigin())],
   ];
   for (const [name, text] of candidates) {
     try {
@@ -76,36 +73,48 @@ export function localHistoryWriter(
       unlinkSync(staged);
     }
   }
-  return readWriter(directory);
+  return writerOf(readIdentity(directory), author);
 }
 
 /** Use the same receipt sizes as a save without creating a local identity. */
-export function previewHistoryWriter(root: string): HistoryWriter {
+export function previewHistoryWriter(
+  root: string,
+  author: string,
+): HistoryWriter {
   const directory = join(storageDirectory(root, "marker"), "local");
   if (existsSync(directory)) {
     if (!lstatSync(directory).isDirectory())
       throw Error("Local identity directory must be real");
     if (existsSync(join(directory, "writer.json")))
-      return readWriter(directory);
+      return writerOf(readIdentity(directory), author);
   }
-  return {
-    origin: newOrigin(),
-    now: () => new Date().toISOString(),
-  };
+  return writerOf(newOrigin(), author);
 }
 
-function newOrigin(
-  lookup = () => userInfo().username,
-  environment: { USER?: string; LOGNAME?: string } = process.env,
-): Origin {
-  return {
-    machine: randomUUID(),
-    actor: randomUUID(),
-    author: defaultAuthor(lookup, environment),
-  };
+/** The origin changes were recorded with before 0.10.0, with the login name;
+ * null where this machine never had one. */
+export function originWithLoginName(root: string): Origin | null {
+  const directory = join(storageDirectory(root, "marker"), "local");
+  if (!existsSync(join(directory, "writer.json"))) return null;
+  const { machine, actor, author } = readIdentity(directory);
+  return author === unknownAuthor ? null : { machine, actor, author };
 }
 
-function readWriter(directory: string): HistoryWriter {
+const writerOf = (
+  { machine, actor }: Origin,
+  author: string,
+): HistoryWriter => ({
+  origin: { machine, actor, author },
+  now: () => new Date().toISOString(),
+});
+
+const newOrigin = (): Origin => ({
+  machine: randomUUID(),
+  actor: randomUUID(),
+  author: unknownAuthor,
+});
+
+function readIdentity(directory: string): Origin {
   const file = join(directory, "writer.json");
   const info = lstatSync(file);
   if (!info.isFile() || info.isSymbolicLink() || info.size > 4096)
@@ -113,20 +122,5 @@ function readWriter(directory: string): HistoryWriter {
   const origin = JSON.parse(readFileSync(file, "utf8")) as Origin;
   if (!origin || Object.keys(origin).sort().join() !== "actor,author,machine")
     throw Error("Invalid local writer identity");
-  return { origin, now: () => new Date().toISOString() };
-}
-
-function defaultAuthor(
-  lookup: () => string,
-  environment: { USER?: string; LOGNAME?: string },
-): string {
-  try {
-    const name = lookup().trim();
-    if (name) return name;
-  } catch {
-    /* UID may have no passwd entry. */
-  }
-  return (
-    environment.USER?.trim() || environment.LOGNAME?.trim() || "Unknown author"
-  );
+  return origin;
 }

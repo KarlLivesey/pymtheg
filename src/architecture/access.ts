@@ -24,6 +24,7 @@ import {
 } from "./request-scope.js";
 import { clearFailedWriteMark, markDesignWrite } from "./design-marks.js";
 import { loadDesignTextForRead } from "./design-read.js";
+import { authorHere } from "./recorded-author.js";
 import { loadDesignTextForWrite, saveWrittenDesign } from "./design-write.js";
 import { initializeBeforeWrite } from "../project/workspace.js";
 import type { ProjectTrust } from "../shared/config.js";
@@ -231,6 +232,8 @@ export async function open(
       () => (access.architectureStore = null),
     ));
     if (designWrite) {
+      // Studio keeps its store open: Git's name can be another by now.
+      store.recorded!.writer.origin.author = await authorHere(access.root);
       access.lookNoMore ??= lookBeforeCommits(
         store.db,
         () => lookAtTouched(store),

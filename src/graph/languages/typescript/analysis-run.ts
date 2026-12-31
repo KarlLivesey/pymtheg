@@ -145,8 +145,8 @@ export function runAnalysis(
   return analysis.close();
 }
 
-/** Analyses the groups of a scope: the edited file's own first, then, unless
- * `goesOn` says that it is in vain, the others. */
+/** Analyses the groups of a scope: the edited file's own first, where a type
+ * that changed shows, then the others. */
 function analyzeScope(run: GroupRun, model: ProjectModel, scope: Scope): void {
   const root = toVirtual(scope.path);
   const paths = [scope.path, ...(scope.also ?? [])];
@@ -159,11 +159,11 @@ function analyzeScope(run: GroupRun, model: ProjectModel, scope: Scope): void {
   const inOrder = paths.some((path) => model.ties.has(path))
     ? groups
     : [...own, ...groups.filter((group) => !owns(group))];
-  for (const [at, group] of inOrder.entries()) {
+  for (const group of inOrder) {
     // One that broke is not used: its other groups need not run.
     if (scope.broken) break;
-    if (at === own.length && inOrder !== groups && !scope.goesOn()) break;
     analyzeGroup(run, group);
+    model.finished(group);
   }
 }
 

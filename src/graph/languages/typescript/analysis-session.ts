@@ -80,12 +80,11 @@ export interface Scope {
   /** Other files extracted with it: those whose receiver walks read it
    * (C-41), which an edit of its tokens can change. */
   also?: ReadonlySet<string>;
-  /** The session of each project that owns the file (several when tied). */
-  sessions: Map<ProjectGroup, Session>;
   broken: boolean;
-  /** Asked once the edited file's own projects are analysed, before those of
-   * other files: whether they are of any use. */
-  readonly goesOn: () => boolean;
+  /** Called with each project once it is analysed: false when the others are
+   * in vain. Its session is let go of then, as a full analysis does: held to
+   * the end, all of them together do not fit in memory. */
+  readonly analysed: (group: ProjectGroup, session: Session) => boolean;
 }
 
 /** Whether a scoped analysis extracts `path`. */

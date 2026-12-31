@@ -241,7 +241,6 @@ function extractGroup(
   if (scope) {
     // Anything that makes this project's answers depend on the files
     // extracted with it: no scoped result.
-    scope.sessions.set(group, session);
     if (
       session.drops ||
       session.rebuilds ||
@@ -291,6 +290,7 @@ function extractGroup(
       };
     deliver(path, final);
   }
+  if (scope && !scope.analysed(group, session)) scope.broken = true;
 }
 
 /**
@@ -307,8 +307,7 @@ export function analyzeProjects(
 ): void {
   const done = (group: ProjectGroup) => {
     delivered(group);
-    // A scoped run goes on asking its open programs.
-    if (!run.scope) run.model.finished(group);
+    run.model.finished(group);
   };
   const separately = (each: readonly ProjectGroup[]) => {
     for (const group of each) {
