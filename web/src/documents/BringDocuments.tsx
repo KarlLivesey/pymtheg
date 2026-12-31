@@ -145,9 +145,8 @@ export function BringDocuments({
         </div>
       )}
       {archive && <ArchiveReview archive={archive} />}
-      {!archive && (hasRead || !stage) && (
-        <More bring={bring} sources={sources} />
-      )}
+      {/* What one opened in it stays open while the files are read. */}
+      {!archive && <More bring={bring} sources={sources} />}
       <div className="bring-end">
         <p className="muted">
           {undecided

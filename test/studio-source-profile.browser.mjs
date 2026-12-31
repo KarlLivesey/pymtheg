@@ -171,13 +171,15 @@ try {
   await not.press("Tab");
   await expect(reasons).toContainText("Left out by a pattern (1)");
   // What was found stays while a name is written, and goes under it.
+  await writeFile(join(root, "docs/extra.md"), "# Extra\n");
+  await page.getByLabel("Folder to add", { exact: true }).setInputFiles(root);
+  const add = form.getByRole("button", { name: "Add 1 document", exact: true });
+  await expect(add).toBeEnabled();
   await form.getByLabel("A name for where they come from").fill("Ours");
-  await expect(
-    form.getByRole("button", { name: /^Add \d+ doc/ }),
-  ).toBeEnabled();
+  await expect(add).toBeEnabled();
   await form.getByLabel("A name for where they come from").fill("");
   // Added, and chosen again: the same folder, as something of it came before.
-  await form.getByRole("button", { name: /^Add \d+ document/ }).click();
+  await add.click();
   await expect(form).toHaveCount(0);
   await openImport(page);
   await page.getByLabel("Folder to add", { exact: true }).setInputFiles(root);
@@ -185,8 +187,8 @@ try {
     form.getByRole("heading", { name: /as before: nothing changed$/ }),
   ).toBeVisible();
   await form.getByRole("button", { name: "It is another folder" }).click();
-  await expect(form).toContainText("There is nothing to add.");
   await expect(form).not.toContainText("as before");
+  await expect(form).toContainText("here already");
   console.log(
     "Studio folder refresh respects the init selection, preserves CLI source location and creates no unnecessary checkpoint.",
   );
