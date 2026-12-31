@@ -13,6 +13,7 @@ import { useRead } from "../home/useRead";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { withMod } from "../ui/keys";
+import { useRoomBelow } from "../ui/useRoomBelow";
 import { Segmented } from "../ui/Segmented";
 import { AskForm, type AskedNow } from "./AskForm";
 import { asked, askDrafts, isBegun, isOnlyWords, notBegun } from "./ask-draft";
@@ -108,6 +109,7 @@ export function SayPanel({
   onFailed: (why: string) => void;
 }) {
   const panel = useRef<HTMLElement>(null);
+  useRoomBelow(panel, "--say-height");
   // Where the declaration stands is told only if that is certain.
   const place = useRead<WhyPage>(
     symbol ? `questions/why?about=${encodeURIComponent(symbol)}` : null,
