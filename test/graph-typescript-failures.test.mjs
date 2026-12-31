@@ -2,6 +2,7 @@
 // Failed TypeScript files: what fails, with which reason, that the rest of
 // the project is still read, and that links depending on a failed file are
 // never given a definite target.
+import { endlessTesting } from "../dist/graph/languages/typescript/endless-types.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
@@ -16,6 +17,7 @@ import typescript, {
   injectedExtractionFaults,
   statistics,
 } from "../dist/graph/languages/typescript/index.js";
+import { project } from "./graph-typescript-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 /**
@@ -382,4 +384,56 @@ test("members of a namespace inside a block belong to the next container out", a
     linkOn(result, "other.ts", "unrelated-call", "helper").target,
     "other.ts#helper",
   );
+});
+
+test("a file whose types the compiler gives up on keeps what it has, asks for no more, and costs the others nothing", async () => {
+  // As if the compiler gave up after one type it makes by an argument.
+  const { givesUp } = endlessTesting;
+  endlessTesting.givesUp = 1;
+  try {
+    const calls = ["a", "b", "c", "d"].map(
+      (key) => `box({ ${key}: new One() }).get().${key}.run();\n`,
+    );
+    await project(
+      {
+        "tsconfig.json": '{"compilerOptions":{"types":[],"lib":["es5"]}}',
+        "one.ts": "export class One {\n  run() {}\n}\nexport const last = 1;\n",
+        "endless.ts": `import { last, One } from "./one";\ninterface Box<T> {\n  get(): T;\n}\ndeclare function box<T>(x: T): Box<T>;\n${calls.join("")}void last;\n`,
+        "other.ts": 'import { One } from "./one";\nnew One().run();\n',
+      },
+      async (graph, report) => {
+        assert.deepEqual(report.failed, []);
+        const linksOf = (path) =>
+          graphStore.getFile(graph.store, path).result.links;
+        const runs = (path) => {
+          const { text } = graphStore.getFile(graph.store, path);
+          return linksOf(path)
+            .filter(
+              ({ range, kind }) =>
+                kind === "calls" &&
+                /\brun$/.test(text.slice(range.start, range.end)),
+            )
+            .map(({ data }) => data.reason ?? data.targets[0].key);
+        };
+        const answers = runs("endless.ts");
+        assert.equal(answers.length, 4);
+        assert.match(answers[0], /One\.run/);
+        assert.equal(answers.at(-1), "compiler-limit");
+        // A name alone needs no type.
+        const named = graph.links("endless.ts", "last");
+        assert.ok(named.length);
+        for (const { data } of named) assert.match(data.targets[0].key, /last/);
+        assert.match(
+          graphStore
+            .getFile(graph.store, "endless.ts")
+            .result.diagnostics.map(({ message }) => message)
+            .join(),
+          /gave up on some types/,
+        );
+        assert.match(runs("other.ts")[0], /One\.run/);
+      },
+    );
+  } finally {
+    endlessTesting.givesUp = givesUp;
+  }
 });

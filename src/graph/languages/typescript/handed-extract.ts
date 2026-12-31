@@ -124,7 +124,7 @@ const FACTS = "facts";
  * these questions the file keeps its links, and says that it is not read. */
 export function handedFacts(state: ExtractionState): { [key: string]: Json } {
   const { context } = state;
-  if (context.skip.has(FACTS)) return {};
+  if (context.skip.has(FACTS) || state.types.any()) return {};
   try {
     return factsOf(state);
   } catch (error) {

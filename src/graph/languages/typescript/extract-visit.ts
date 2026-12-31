@@ -446,10 +446,10 @@ export function nodeVisitor(state: ExtractionState) {
   function visit(node: ts.Node, owner: string): void {
     if (leavesOut && isLeftOut(node)) return;
     const key = `${node.kind}@${node.getStart(file)}`;
-    ex.limited = context.skip.has(key);
+    ex.limited = context.skip.has(key) || ex.types.isLeft(node);
     let next: string | null;
     try {
-      next = handle(node, owner);
+      next = ex.types.watch(() => handle(node, owner));
     } catch (error) {
       if (isStackLimit(error)) throw new CheckerLimit(key);
       throw error;

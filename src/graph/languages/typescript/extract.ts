@@ -297,7 +297,12 @@ export function extractFile(
       },
     });
   }
-  if (ex.limitHit)
+  if (ex.types.any())
+    diagnostics.push({
+      message:
+        "The TypeScript compiler gave up on some types of this file: they have no end, or nearly (TS2589). Calls and members that need more of them are unresolved (compiler-limit)",
+    });
+  else if (ex.limitHit)
     diagnostics.push({
       message:
         "The TypeScript checker exhausted its stack on some lookups; those links are unresolved (compiler-limit)",
