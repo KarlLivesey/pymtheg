@@ -440,7 +440,7 @@ export function ArchitectureViewBrowser({
           aria-label="Back to documents"
           onClick={returnToList}
         >
-          ← Documents
+          ← <span className="back-words">Documents</span>
         </button>
       )}
       {children}

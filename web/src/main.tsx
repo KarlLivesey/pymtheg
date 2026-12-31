@@ -959,12 +959,17 @@ function App() {
           onSay={say}
           away={away}
           foot={[
-            {
-              label: "Say something",
-              key: "F",
-              icon: footSigns.say,
-              onSelect: saySomething,
-            },
+            // A phone has it in its first row.
+            ...(phone
+              ? []
+              : [
+                  {
+                    label: "Say something",
+                    key: "F",
+                    icon: footSigns.say,
+                    onSelect: saySomething,
+                  },
+                ]),
             // On a phone the header has no room for it.
             ...(asksTrust && phone
               ? [
