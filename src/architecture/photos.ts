@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** What one does with a photo of a talk, of a question or of feedback: look at
  * it, take it into the design, remove it. The files are photo-files.ts. */
-import { decideEntry, loadSourceFilter } from "../graph/source-filter.js";
+import { leftOutAt } from "./left-out.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { feedbackNamed } from "./feedback-read.js";
 import {
@@ -140,7 +140,7 @@ export const takePhotoIntoDesign = (
         `Photo ${photo.photo} has ${weight(bytes.length)}; at most ${weight(mostInDesign)} goes with the design. Add a smaller one. ${nothing}`,
       );
     const goesTo = `${inDesign}/${folder}/${file}`;
-    if (isLeftOut(root, goesTo))
+    if (leftOutAt(root, goesTo) !== undefined)
       throw refusePhoto(
         `Git ignores ${goesTo} here, so nobody would get it. ${nothing}`,
       );
@@ -170,23 +170,6 @@ export const takePhotoIntoDesign = (
       inDesign: inIt,
     };
   });
-/** Whether the project's own ignore rules leave a new file out. */
-function isLeftOut(root: string, path: string) {
-  const filter = loadSourceFilter(root),
-    parts = path.split("/");
-  let ignored = false;
-  parts.forEach((_, index) => {
-    const isFolder = index < parts.length - 1;
-    ({ ignored } = decideEntry(
-      filter,
-      parts.slice(0, index + 1).join("/"),
-      isFolder,
-      ignored,
-    ));
-  });
-  return ignored;
-}
-
 /** Removes a photo from this machine, in whichever worktrees it lies, and from
  * the design here; its message stays. An agent removes only one that it added,
  * and none that goes with the design. */

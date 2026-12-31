@@ -3,6 +3,7 @@
  * document whose path ends in `.json` (any case) and whose text, a
  * byte-order mark aside, parses as a `pymtheg.plan/v1` plan. The planning
  * rows, the heading readers and the plan-version reads use this one rule. */
+import { jsonProblem } from "../shared/json-problem.js";
 import { parseArchitectureJson, readArchitectureJson } from "./json.js";
 import { mayBePlan, planSchema, type PlanItem } from "./schema.js";
 
@@ -52,22 +53,6 @@ export function invalidPlanProblem(path: string, text: string): string | null {
     ? `record ${typeof record.id === "string" ? record.id : `at position ${Number(at) + 1}`}${field.length ? `, ${field.join(".")}` : ""}`
     : issue.path.join(".");
   return `${path} is not a valid plan: ${where ? `${where}: ` : ""}${issue.message}.`;
-}
-
-/** Why `JSON.parse` refused `text`, as " at line L, column C: reason":
- * the reason without the parser's own position wording, so a message that
- * names a file reads as that file's problem wherever it is shown. */
-export function jsonProblem(text: string, error: unknown): string {
-  const message = String((error as Error)?.message ?? error);
-  const reason = message
-    .replace(/\s*in JSON at position \d+.*$/s, "")
-    .replace(/\s*\(line \d+ column \d+\)/, "");
-  const at = /position (\d+)/.exec(message);
-  if (!at) return `: ${reason}`;
-  const before = text.replace(/^\uFEFF/, "").slice(0, Number(at[1]));
-  const line = before.split("\n").length;
-  const column = before.length - before.lastIndexOf("\n");
-  return ` at line ${line}, column ${column}: ${reason}`;
 }
 
 /** `invalidPlanProblem` of the first of `documents` that has one. */

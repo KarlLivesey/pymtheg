@@ -12,8 +12,10 @@ import {
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { designLeftOut } from "../dist/architecture/left-out.js";
 import {
   answerQuestion,
   askQuestion,
@@ -424,6 +426,61 @@ try {
       return button.contains(document.elementFromPoint(left + 9, bottom - 3));
     }),
   );
+  // Where Git leaves out what is written, nobody is told that others read it;
+  // once the rule is gone, that is said again.
+  const rules = join(root, ".gitignore"),
+    whoReads = page.locator(".answer-actions").first();
+  await expect(whoReads).toContainText("All who have the project");
+  await mkdir(join(root, ".git"));
+  await writeFile(rules, ".pymtheg/\n");
+  await page.reload();
+  await expect(whoReads).toContainText(
+    "It stays on this machine: Git leaves out .pymtheg here",
+  );
+  // The rules can change while the page is open: it is asked again when
+  // somebody writes. A question is written in the plan too: where only its talk
+  // is left out, it is not said to stay.
+  const writesAgain = async () => {
+    await inWords.blur();
+    await inWords.focus();
+  };
+  await writeFile(rules, ".pymtheg/design/talk/\n");
+  await writesAgain();
+  await expect(whoReads).toContainText(
+    "Git leaves out a part of what is written here: .pymtheg/design/talk.",
+  );
+  await expect(whoReads).not.toContainText("stays on this machine");
+  await writeFile(rules, "");
+  await writesAgain();
+  await expect(whoReads).toContainText("All who have the project");
+  // Of a project that lies itself in a folder Git leaves out, all stays.
+  const outer = await mkdtemp(join(tmpdir(), "pym-left-out-")),
+    inner = join(outer, "app");
+  try {
+    await mkdir(join(outer, ".git"));
+    await mkdir(inner);
+    await writeFile(join(outer, ".gitignore"), "/app/\n");
+    assert.deepEqual(designLeftOut(inner), { all: "app" });
+    await writeFile(join(outer, ".gitignore"), "*.json\n!talk/**\n");
+    assert.ok(designLeftOut(inner).parts.length > 2);
+  } finally {
+    await rm(outer, { recursive: true, force: true });
+  }
+  await writeFile(rules, ".pymtheg/\n");
+  // Home says it with what one can do, until one has said that it is to be so.
+  const asking = page.url(),
+    onHome = page.locator(".home-left-out");
+  await page.goto(`${app.url}&view=home`);
+  await expect(onHome).toContainText("Git leaves out .pymtheg here");
+  await onHome.getByRole("button", { name: "Keep it this way" }).press("Enter");
+  await expect(onHome).toHaveCount(0);
+  await page.reload();
+  await expect(waits).toBeVisible();
+  await expect(onHome).toHaveCount(0);
+  await page.goto(asking);
+  await writeFile(rules, "");
+  await page.reload();
+  await expect(whoReads).toContainText("All who have the project");
   console.log(
     "Asking GUI: asked from a record and from the search, taken back, refused and sent again, and found again; accessibility passed.",
   );

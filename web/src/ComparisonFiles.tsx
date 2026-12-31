@@ -280,7 +280,7 @@ export function ComparisonFiles({
                   onInspect(run, firstDifference(file, text, other))
                 }
               >
-                {label} source ↗
+                {label} source
               </button>
             );
           }

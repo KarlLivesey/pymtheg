@@ -331,7 +331,9 @@
   :root {
     --places: calc(52px + env(safe-area-inset-bottom));
     --bar-below: calc(var(--places) + var(--notices-height, 0px));
-    scroll-padding: 56px 0 var(--bar-below);
+    /* What is said of the page stands over it for a while (SayPanel). */
+    --covered-below: calc(var(--bar-below) + var(--say-height, 0px));
+    scroll-padding: 56px 0 var(--covered-below);
   }
   .notice-line {
     position: fixed;
@@ -344,7 +346,7 @@
     display: block;
     height: auto;
     min-height: 100dvh;
-    padding-bottom: var(--bar-below);
+    padding-bottom: var(--covered-below);
   }
   .rail {
     position: fixed;

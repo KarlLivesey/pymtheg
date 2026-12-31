@@ -7,6 +7,7 @@ import type {
   SignatureEdit,
 } from "../../src/editing/interface-data";
 import { describeDraftType } from "../../src/editing/interface-description";
+import { Button } from "./ui/Button";
 function signature(value: SignatureEdit | undefined) {
   if (!value) return "No saved contract baseline is available.";
   const type = describeDraftType;
@@ -164,9 +165,7 @@ export function InterfaceConflict({
           </section>
         )}
         <div className="modal-actions">
-          <button className="button secondary" onClick={onClose}>
-            Keep saved form and close
-          </button>
+          <Button onClick={onClose}>Keep saved form and close</Button>
           <button
             className="button primary"
             disabled={!merge || !!merge.unresolved.length || busy}

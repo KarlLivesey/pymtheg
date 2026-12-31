@@ -8,7 +8,8 @@ import { writeAddress } from "../address";
 import { shownRecordId } from "../display";
 import { moment } from "../home/moment";
 import { sentPhotos, usePhotos } from "../photos/chosen-photos";
-import { PhotoField, whoReads } from "../photos/PhotoField";
+import { PhotoField } from "../photos/PhotoField";
+import { WhoReads } from "./WhoReads";
 import { PhotoDeedsOf } from "../photos/PhotoDeeds";
 import { PhotosShown } from "../photos/PhotosShown";
 import { Button } from "../ui/Button";
@@ -261,7 +262,9 @@ export function FeedbackDetail({
             </PhotoField>
             <SaveTrouble trouble={trouble} />
             <div className="answer-actions">
-              <span>{whoReads(photos.photos.length)}</span>
+              <span>
+                <WhoReads photos={photos.photos.length} />
+              </span>
               {isResolved ? (
                 <Button
                   look={isBegun ? "primary" : "secondary"}

@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -91,9 +92,7 @@ try {
   await dialog
     .getByRole("button", { name: "Look for documents", exact: true })
     .click();
-  const accessibility = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const accessibility = await new AxeBuilder({ page }).withTags(wcag).analyze();
   assert.deepEqual(accessibility.violations, []);
   await page.screenshot({
     path: browserEvidence("product-audit/project-setup-found.png"),

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Setting up a project: what it is called, whether the languages' tools may run
 // on it, and the documents that were found in it.
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { LeftOut, LeftOutHere } from "./LeftOut";
 import type { z } from "zod";
 import { capacitySummary } from "../../src/architecture/import-policy";
 import type { importResolutionSchema } from "../../src/architecture/schema";
@@ -58,7 +59,7 @@ export function ProjectSetup({
   const [error, setError] = useState("");
   const [result, setResult] = useState<Setup | null>(null);
   const [areBrokenAllowed, allowBroken] = useState(false);
-  useStaysOpen(!!busy);
+  const { close } = useStaysOpen(!!busy, onClose);
   // What is asked is read first: one begins at the dialog, and not in a field
   // or on a button that a second Enter would send. So after each answer.
   const body = useRef<HTMLDivElement>(null);
@@ -127,7 +128,7 @@ export function ProjectSetup({
       actions={
         isAsked ? (
           <>
-            <Button disabled={!!busy} onClick={onClose}>
+            <Button disabled={!!busy} onClick={close}>
               Cancel
             </Button>
             <Button
@@ -142,7 +143,7 @@ export function ProjectSetup({
           </>
         ) : !result ? (
           <>
-            <Button disabled={!!busy} onClick={onClose}>
+            <Button disabled={!!busy} onClick={close}>
               Close
             </Button>
             <Button
@@ -155,7 +156,7 @@ export function ProjectSetup({
           </>
         ) : canAdd ? (
           <>
-            <Button disabled={!!busy} onClick={onClose}>
+            <Button disabled={!!busy} onClick={close}>
               Not now
             </Button>
             <Button
@@ -175,7 +176,7 @@ export function ProjectSetup({
           <Button
             look={review?.conflicts.length ? "secondary" : "primary"}
             disabled={!!busy}
-            onClick={onClose}
+            onClick={close}
           >
             {review?.conflicts.length ? "Not now" : "Go on"}
           </Button>
@@ -291,15 +292,20 @@ export function ProjectSetup({
 }
 
 /** Whoever reads it decides by it what they write. */
-const IntoGit = () => (
-  <>
-    Into Git with the project go its name, the plan and its versions, its
-    documents, and what is asked, answered and said. Whoever says or changes
-    something is named there, by the name Git has for them or the one they give
-    here. Drafts, private documents and what is said “only here” stay on this
-    machine.
-  </>
-);
+function IntoGit() {
+  const leftOut = useContext(LeftOut);
+  if (leftOut?.all !== undefined) return <LeftOutHere />;
+  return (
+    <>
+      <LeftOutHere />
+      Into Git with the project go its name, the plan and its versions, its
+      documents, and what is asked, answered and said. Whoever says or changes
+      something is named there, by the name Git has for them or the one they
+      give here. Drafts, private documents and what is said “only here” stay on
+      this machine.
+    </>
+  );
+}
 
 function MayToolsRun({
   isBound,

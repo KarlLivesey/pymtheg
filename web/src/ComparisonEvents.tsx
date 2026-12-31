@@ -206,7 +206,7 @@ function EventResult({
           aria-label={`${label} source for ${row.name} · ${location.label}`}
           onClick={() => onOpen(row.span)}
         >
-          {label} source ↗
+          {label} source
         </button>
       )}
     </div>

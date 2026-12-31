@@ -2,6 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -161,9 +162,7 @@ try {
     dialog.getByRole("region", { name: "Data-shape changes", exact: true }),
   ).toContainText("create");
   await expect(dialog).toContainText("tag: String");
-  const audit = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const audit = await new AxeBuilder({ page }).withTags(wcag).analyze();
   assert.deepEqual(
     audit.violations.map((entry) => ({
       id: entry.id,

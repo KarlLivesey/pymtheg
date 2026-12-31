@@ -12,7 +12,7 @@ import { z } from "zod";
 import { designFolder } from "../storage/layout.js";
 import { identity } from "../shared/identity.js";
 import { ArchitectureConflict } from "./import-merge.js";
-import { jsonProblem } from "./plan-text.js";
+import { jsonProblem } from "../shared/json-problem.js";
 
 export const formatFile = "format.json";
 const readable = 1;

@@ -32,7 +32,8 @@ import { hash } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { compareRecordedChanges } from "../storage/recorded-history.js";
 import { designDataSchema, type DesignData } from "./history.js";
-import { invalidPlanProblem, jsonProblem } from "./plan-text.js";
+import { jsonProblem } from "../shared/json-problem.js";
+import { invalidPlanProblem } from "./plan-text.js";
 import { designFolder, designFolderFiles } from "../storage/layout.js";
 import { fileDigest, folderDigest, readFolderText } from "./design-folder.js";
 import {

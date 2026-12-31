@@ -266,7 +266,7 @@ function FindingRows({
             <span>
               {location.label} ·{" "}
               {location.available
-                ? `View ${side} source ↗`
+                ? `View ${side} source`
                 : `${side} source unavailable`}
             </span>
           </>

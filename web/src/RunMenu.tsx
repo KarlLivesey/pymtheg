@@ -11,6 +11,8 @@ import { ActionGroup } from "./ui/Sheet";
 
 export interface RunQuestions {
   entry: SymbolView | undefined;
+  /** The design was read, and has neither a flow nor a machine. */
+  hasNone: boolean;
   /** There is an entry, a file and a connection. */
   canRun: boolean;
   scopes: {
@@ -30,6 +32,7 @@ export interface RunQuestions {
 /** All that can be asked of it, for a menu or a sheet. */
 export function runActions({
   entry,
+  hasNone,
   canRun,
   scopes: { saved, needsScope },
   scopeName,
@@ -41,7 +44,9 @@ export function runActions({
   onScenario,
 }: RunQuestions) {
   const reason = !entry
-    ? "Choose a flow or a machine first"
+    ? hasNone
+      ? "This design has no flow or machine to run"
+      : "Choose a flow or a machine first"
     : needsScope
       ? "Choose a scope below first"
       : canRun
@@ -57,7 +62,11 @@ export function runActions({
   const trial: MenuAction = {
     label: "Try inputs",
     reason:
-      entry?.kind === "flow" ? undefined : "Choose a flow to try inputs on.",
+      entry?.kind === "flow"
+        ? undefined
+        : hasNone
+          ? "This design has no flow to try inputs on."
+          : "Choose a flow to try inputs on.",
     onSelect: onTryToggle,
   };
   return {

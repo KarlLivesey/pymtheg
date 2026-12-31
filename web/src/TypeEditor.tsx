@@ -17,6 +17,7 @@ import {
   type TypeDefinitionDescription,
 } from "../../src/editing/interface-data";
 import { Button } from "./ui/Button";
+import { useStaysOpen } from "./ui/useStaysOpen";
 
 function conflictText(value: unknown): string {
   if (value === undefined) return "Removed";
@@ -40,6 +41,8 @@ function conflictText(value: unknown): string {
   }
   return displayValue(value);
 }
+
+const applying = "Applying…";
 
 export function TypeEditor({
   description,
@@ -80,6 +83,8 @@ export function TypeEditor({
   const [error, setError] = useState("");
   /** What is under way, in words. */
   const [busy, setBusy] = useState("");
+  // A preview only reads: one can leave meanwhile, and the form is kept.
+  const { close, waits } = useStaysOpen(busy === applying, onClose);
   function change(edit: TypeDefinition | DraftEdit<TypeDefinition>) {
     const next = typeof edit === "function" ? edit(readDefinition()) : edit;
     setDefinition(next);
@@ -119,7 +124,7 @@ export function TypeEditor({
     }
   }
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={close}>
       <section
         className="modal interface-modal"
         role="dialog"
@@ -129,7 +134,7 @@ export function TypeEditor({
       >
         <div className="modal-heading">
           <h2>Edit {description.name}</h2>
-          <button className="text-link" onClick={onClose}>
+          <button className="text-link" onClick={close}>
             Close
           </button>
         </div>
@@ -246,9 +251,9 @@ export function TypeEditor({
           </section>
         )}
         <div className="modal-actions">
-          <button className="button secondary" onClick={onClose}>
+          <Button reason={waits} onClick={close}>
             Close and keep form
-          </button>
+          </Button>
           <button
             className="button secondary"
             disabled={reviewing}
@@ -273,7 +278,7 @@ export function TypeEditor({
             }
             onClick={() => {
               if (!preview) return;
-              setBusy("Applying…");
+              setBusy(applying);
               setError("");
               void onApply(preview)
                 .catch((error) => setError(String(error)))

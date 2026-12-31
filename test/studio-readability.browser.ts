@@ -5,6 +5,7 @@ import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -81,9 +82,7 @@ try {
   await page.emulateMedia({ colorScheme: "light" });
   for (const choice of ["light", "dark"]) {
     await settings(() => theme.selectOption(choice));
-    const emptyAudit = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-      .analyze();
+    const emptyAudit = await new AxeBuilder({ page }).withTags(wcag).analyze();
     assert.deepEqual(
       emptyAudit.violations.map((v) => ({
         id: v.id,

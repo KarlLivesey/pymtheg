@@ -88,7 +88,7 @@ export function DependencyMap({
             Explore {root.name}
           </button>{" "}
           <button className="text-link" onClick={() => onOpen(root)}>
-            Open {root.name} source ↗
+            Open {root.name} source
           </button>
         </p>
       </section>
@@ -100,7 +100,7 @@ export function DependencyMap({
           <h3>How {root.name} fits into the design</h3>
         </div>
         <button className="text-link" onClick={() => onOpen(root)}>
-          Open {root.name} source ↗
+          Open {root.name} source
         </button>
       </div>
       {incoming}

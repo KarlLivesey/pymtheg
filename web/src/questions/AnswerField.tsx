@@ -13,7 +13,8 @@ import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import type { Shared } from "../../../src/architecture/questions-drafts";
 import type { PhotosUnder } from "../../../src/architecture/photos-under";
 import { sentPhotos, usePhotos } from "../photos/chosen-photos";
-import { PhotoField, whoReads } from "../photos/PhotoField";
+import { PhotoField } from "../photos/PhotoField";
+import { WhoReads } from "./WhoReads";
 import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
 import {
@@ -299,12 +300,15 @@ export function AnswerField({
       {trouble}
       <div className="answer-actions">
         <span>
-          {isSaving
-            ? "Saving…"
-            : whoReads(many, {
-                isYetTo: !!notes,
-                withChoice: !!offer && isBegun,
-              })}
+          {isSaving ? (
+            "Saving…"
+          ) : (
+            <WhoReads
+              photos={many}
+              isYetTo={!!notes}
+              withChoice={!!offer && isBegun}
+            />
+          )}
         </span>
         {onKeep && (
           <Button

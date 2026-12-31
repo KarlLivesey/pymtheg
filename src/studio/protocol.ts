@@ -118,6 +118,8 @@ export interface ProjectView {
   inventoryWarnings?: string[];
   outputTargets?: { id: string; label: string; builtin: boolean }[];
   root: string;
+  /** Read again by itself (`/api/left-out`): the rules can change. */
+  leftOut?: import("../shared/left-out.js").LeftOut;
   architectureAvailable?: boolean;
   files: StudioFile[];
   /** When it began to list them: what the list lacks was not there then. */

@@ -2,6 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -158,11 +159,9 @@ try {
     dialog.getByRole("region", { name: "New declaration preview" }),
   ).toContainText("List<Nat>");
   assert.deepEqual(
-    (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-        .analyze()
-    ).violations.map((v) => v.id),
+    (await new AxeBuilder({ page }).withTags(wcag).analyze()).violations.map(
+      (v) => v.id,
+    ),
     [],
   );
   await dialog

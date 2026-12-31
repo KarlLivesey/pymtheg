@@ -3,6 +3,7 @@
 // here, what to build next, what is wrong and what happened. Each part is read
 // by itself; one that cannot be read says why, and the others stay. What was
 // read before stands until it is read again, also when one comes back.
+import { LeftOutOnHome } from "../LeftOut";
 import { useState } from "react";
 import type { PlanList } from "../../../src/shared/plan-list";
 import type { DesignKnown } from "../../../src/studio/protocol";
@@ -247,6 +248,7 @@ export function Home({
         </div>
       )}
       <div className="home-main">
+        {begins && <LeftOutOnHome />}
         {begins && old}
         <WaitsForYou
           waiting={waiting}
@@ -276,6 +278,7 @@ export function Home({
       {!begins && (
         <div className="home-beside">
           {/* What is wrong comes first, where something is. */}
+          <LeftOutOnHome />
           {(wrong.value || wrong.error) && (
             <>
               <NeedsAttention
