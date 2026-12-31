@@ -30,9 +30,6 @@ export function Found({
   const { added, changed, removed, same, stay, elsewhere } = counts;
   const texts = bring.read?.texts;
   const broken = preview.newlyBrokenAuthoredLinks;
-  const noticed = preview.warnings.filter(
-    (one) => one !== claimsNotice && one !== noRecordsNotice,
-  );
   /** What was decided above is told there. */
   const others = (paths: string[]) => paths.filter((path) => !asked.has(path));
   return (
@@ -82,15 +79,24 @@ export function Found({
           </ul>
         </div>
       )}
-      {noticed.length > 0 && (
-        <details open={noticed.length <= 3}>
-          <summary>Noticed while reading ({n(noticed.length)})</summary>
-          <AnalysisList label="Import notices" rows={noticed}>
-            {(warning, i) => <p key={i}>{warning}</p>}
-          </AnalysisList>
-        </details>
-      )}
+      <Noticed warnings={preview.warnings} />
     </>
+  );
+}
+
+/** What was noticed in the files, without what is said of every plan. */
+export function Noticed({ warnings }: { warnings: readonly string[] }) {
+  const noticed = warnings.filter(
+    (one) => one !== claimsNotice && one !== noRecordsNotice,
+  );
+  if (!noticed.length) return null;
+  return (
+    <details open={noticed.length <= 3}>
+      <summary>Noticed while reading ({n(noticed.length)})</summary>
+      <AnalysisList label="Import notices" rows={noticed}>
+        {(warning, i) => <p key={i}>{warning}</p>}
+      </AnalysisList>
+    </details>
   );
 }
 

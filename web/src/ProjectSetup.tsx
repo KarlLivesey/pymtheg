@@ -20,7 +20,7 @@ import {
   documentsOf,
   type Counts,
 } from "./documents/bringing";
-import { Names } from "./documents/Found";
+import { Names, Noticed } from "./documents/Found";
 import type { Conflict } from "./documents/useBringing";
 import { WhichStays } from "./documents/WhichStays";
 import { Button } from "./ui/Button";
@@ -221,6 +221,15 @@ export function ProjectSetup({
               <p>Its documents could not be looked for. {docs.message}</p>
             ) : counts && (canAdd || review?.conflicts.length) ? (
               <FoundThere counts={counts} asked={review?.conflicts ?? []} />
+            ) : review?.capacity?.blockedBy ? (
+              <p>
+                <strong>
+                  {documentsOf(docs.total ?? 0)}{" "}
+                  {docs.total === 1 ? "was" : "were"} found in it, and{" "}
+                  {docs.total === 1 ? "does" : "do"} not fit in the plan.
+                </strong>{" "}
+                Nothing was added.
+              </p>
             ) : (
               <p>
                 {docs.total
@@ -260,6 +269,7 @@ export function ProjectSetup({
                 </label>
               </section>
             )}
+            <Noticed warnings={docs.warnings ?? []} />
             {canAdd && (
               <p className="muted">
                 Later you find them under Documents, Add documents.

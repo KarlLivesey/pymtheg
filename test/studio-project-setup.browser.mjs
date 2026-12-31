@@ -50,6 +50,29 @@ try {
   await expect(dialog.getByRole("alert")).toContainText(
     "changed after this preview",
   );
+  // What does not fit is not said to be there, and what was noticed is told.
+  const setup = "**/api/project/initialize";
+  await page.route(setup, async (route) => {
+    const response = await route.fetch(),
+      json = await response.json(),
+      { review } = json.documentation;
+    review.capacity.blockedBy = "live";
+    review.capacity.live.remaining = -1;
+    json.documentation.warnings.push("R1 is there twice.");
+    await route.fulfill({ response, json });
+  });
+  await dialog
+    .getByRole("button", { name: "Look for documents", exact: true })
+    .click();
+  await expect(dialog).toContainText(
+    "1 document was found in it, and does not fit in the plan.",
+  );
+  await expect(dialog).toContainText("Noticed while reading (1)");
+  await expect(dialog).toContainText("R1 is there twice.");
+  await expect(dialog.getByRole("button", { name: /^Add/ })).toHaveCount(0);
+  await page.unroute(setup);
+  await dialog.getByRole("button", { name: "Go on", exact: true }).click();
+  await openSetup(page);
   await dialog
     .getByRole("button", { name: "Look for documents", exact: true })
     .click();
