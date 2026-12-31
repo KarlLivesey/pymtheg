@@ -532,7 +532,8 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     if (!ts.isPropertyAccessExpression(access)) return;
     const used = standing(access.name);
     if (!isCallee(used)) return;
-    const untyped = ex.types.isLeft(access)
+    const isLeft = ex.types.isLeft(access);
+    const untyped = isLeft
       ? used.parent.arguments.map(() => true)
       : checker
           .getTypeAtLocation(access)
@@ -541,10 +542,11 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
             (parameter) =>
               !!(checker.getTypeOfSymbol(parameter).flags & ts.TypeFlags.Any),
           );
-    if (untyped?.includes(true))
+    // One that is not asked about is a caller too, whatever it hands over.
+    if (isLeft || untyped?.includes(true))
       (about(holder).calls ??= []).push({
         in: within(name),
-        args: given(used.parent, untyped),
+        args: given(used.parent, untyped ?? []),
         member: access.name.text,
       });
   }

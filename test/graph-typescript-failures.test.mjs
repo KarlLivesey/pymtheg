@@ -5,6 +5,7 @@
 import { endlessTesting } from "../dist/graph/languages/typescript/endless-types.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -406,10 +407,10 @@ test("a file whose types the compiler gives up on keeps what it has, asks for no
           "export class One {\n  run() {}\n}\nexport class Two {\n  run() {}\n}\nexport const last = 1;\n",
         // As dear, and each has its answer.
         "dear.ts": `import { One } from "./one";\n${box}${dear}`,
-        "endless.ts": `import { last, One, Two } from "./one";\nimport { start, stop } from "./start";\n${box}${each((key) => `type Endless${key}<T> = T extends object ? Endless${key}<{ in: T }> : never;\ndeclare function endless${key}<T>(x: T): Endless${key}<T>;`)}start(new Two());\n${dear}${each((key) => `endless${key}({ in: 1 }).more.run();`)}box({ e: new One() }).get().e.run();\nstop(new Two());\nvoid last;\n`,
+        "endless.ts": `import { last, One, Two } from "./one";\nimport { kit, start, stop } from "./start";\n${box}${each((key) => `type Endless${key}<T> = T extends object ? Endless${key}<{ in: T }> : never;\ndeclare function endless${key}<T>(x: T): Endless${key}<T>;`)}start(new Two());\n${dear}${each((key) => `endless${key}({ in: 1 }).more.run();`)}box({ e: new One() }).get().e.run();\nstop(new Two());\nkit.go();\nvoid last;\n`,
         // What it is given, only its callers say.
         "start.ts":
-          "export function start(x) {\n  x.run();\n}\nexport function stop(x) {\n  x.run();\n}\n",
+          "export function start(x) {\n  x.run();\n}\nexport function stop(x) {\n  x.run();\n}\nfunction go(x) {\n  x?.run();\n}\nexport const kit = { go };\n",
         "other.ts": 'import { One } from "./one";\nnew One().run();\n',
       },
       async (graph, report) => {
@@ -457,7 +458,20 @@ test("a file whose types the compiler gives up on keeps what it has, asks for no
           .filter(({ file, kind }) => file === "start.ts" && kind === "calls")
           .sort((a, b) => a.range.start - b.range.start)
           .map(({ data }) => data.targets?.map(({ key }) => key));
-        assert.deepEqual(kept, [["method:Two.run"], undefined]);
+        assert.deepEqual(kept, [["method:Two.run"], undefined, undefined]);
+        // A call without arguments is one of its callers too.
+        const db = new DatabaseSync(graph.database, { readOnly: true });
+        const about = db
+          .prepare(
+            "SELECT k.key FROM fact_key k JOIN file f ON f.id = k.file WHERE f.path = 'endless.ts'",
+          )
+          .all()
+          .map(({ key }) => key);
+        db.close();
+        assert.ok(
+          about.some((key) => key.includes("kit")),
+          about.join(),
+        );
         assert.equal(runs("other.ts")[0][1], "one.ts#One.run");
       },
     );

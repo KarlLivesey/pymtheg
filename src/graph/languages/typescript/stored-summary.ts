@@ -5,7 +5,7 @@
 // - `linkPaths`: the module's files named by any string in the links, so
 //   the files whose facts name an edited or failed file are known without
 //   reading every link;
-// - `compilerLimit`: whether a link records a compiler limit (`complete`).
+// - `compilerLimit`: whether it met a limit of the compiler (`complete`).
 // Each is recorded only when present, so a failed result stays as stored.
 // Under the test suite, every decision taken from the recorded data is
 // also taken from the complete records, and a difference fails the run
@@ -15,13 +15,23 @@ import type { GraphFile, Json, ParseResult } from "../../types.js";
 type Data = { [key: string]: Json };
 const dataOf = (result: ParseResult) => (result.data ?? {}) as Data;
 
-/** Whether a result's links record a compiler limit (links or data). */
-export const compilerLimited = (result: ParseResult): boolean =>
-  result.links.some(
-    (link) =>
-      (link.data as { reason?: unknown } | undefined)?.reason ===
-      "compiler-limit",
-  ) || dataOf(result).compilerLimit === true;
+/** Whether a result met a limit of the compiler: a link says so, or the file
+ * has types without end (endless-types.ts), for one of its projects too. */
+export const compilerLimited = (result: ParseResult): boolean => {
+  const data = dataOf(result);
+  return (
+    data.compilerLimit === true ||
+    data.endlessTypes === true ||
+    Object.values((data.byProject ?? {}) as Record<string, Data>).some(
+      ({ endlessTypes }) => endlessTypes === true,
+    ) ||
+    result.links.some(
+      (link) =>
+        (link.data as { reason?: unknown } | undefined)?.reason ===
+        "compiler-limit",
+    )
+  );
+};
 
 /** The module's files named by any string value of `links`, sorted. */
 function namedPaths(links: Json, paths: ReadonlySet<string>): string[] {

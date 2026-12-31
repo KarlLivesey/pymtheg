@@ -324,7 +324,7 @@ export function extractFile(
   Object.assign(data, handedFacts(ex));
   // What the checker says after it depends on what it was asked before.
   if (ex.types.any()) {
-    data.compilerLimit = true;
+    data.endlessTypes = true;
     diagnostics.push({
       message:
         "The TypeScript compiler gave up on some types of this file: they have no end, or nearly (TS2589). Calls and members that need more of them can be unresolved (compiler-limit)",

@@ -1606,6 +1606,16 @@ test("TypeScript re-index equals cold: types that cost much, with an answer and 
           name: "beside it",
           edit: { "src/one.ts": body("void 1;") },
           scoped: false,
+          check: (store) => {
+            const { data, links } = graphStore.getFile(
+              store,
+              "src/dear.ts",
+            ).result;
+            assert.equal(data.compilerLimit, true);
+            assert.ok(
+              links.every((link) => link.data.reason !== "compiler-limit"),
+            );
+          },
         },
         {
           name: "three",
