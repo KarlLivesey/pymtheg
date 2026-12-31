@@ -418,7 +418,7 @@ try {
     await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();
   };
   await openCartStore();
-  const placed = page.locator(".inspector-facts");
+  const placed = page.locator(".inspector-facts:not(.inspector-state)");
   await expect(placed).toContainText(/Part of.*Keep accepted writes/);
   await expect(
     page.getByRole("region", { name: "Code", exact: true }),

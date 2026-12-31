@@ -583,6 +583,71 @@ export function Inspector({
           </h2>
         </InPlace>
       </div>
+      {/* As often asked as what it is: before any text, however long that is. */}
+      <dl className="inspector-facts inspector-state">
+        {(!past || isStateKept(entity.status, entity.kind)) && (
+          <div>
+            <dt className="sr-only">State</dt>
+            <dd>
+              <span
+                className="record-state"
+                data-due={isStateKnown ? undefined : ""}
+              >
+                <StateMark
+                  state={answer ? waitsForYou : drift ? drifted(state) : state}
+                />
+              </span>
+              {editable && !past && (
+                <span data-field="status">
+                  <Menu
+                    className="in-place-menu"
+                    label="Change"
+                    ariaLabel="Change status"
+                    title={
+                      savingWaits ??
+                      notNow ??
+                      `Its own status: ${shownState(ownStatus).word}`
+                    }
+                    disabled={!!(savingWaits ?? notNow)}
+                    intro={
+                      setWord === shownWord
+                        ? undefined
+                        : `Set to ${setWord}. Shown as ${shownWord}${whyThisState && `: ${whyThisState}`}.`
+                    }
+                    items={planItemSchema.shape.status.options
+                      .filter(
+                        (word) =>
+                          !codeKinds.has(entity.kind) ||
+                          keptCodeStatuses.has(word),
+                      )
+                      .map((word) => ({
+                        id: word,
+                        label: shownState(word).word,
+                        isChosen: word === ownStatus,
+                        onSelect: () => {
+                          if (word !== ownStatus)
+                            keep("status", word, ownStatus);
+                        },
+                      }))}
+                  />
+                </span>
+              )}
+              <small className="eyebrow">
+                {past
+                  ? "as recorded"
+                  : isStateKnown &&
+                    !answer &&
+                    !agreed?.previousDecision &&
+                    whyThisState}
+              </small>
+              {refused?.field !== "parent" && inVain}
+            </dd>
+          </div>
+        )}
+      </dl>
+      {!past && setInVain(entity.status, shown) && (
+        <p className="muted">{setInVain(entity.status, shown)}</p>
+      )}
       {unsure && (
         <p role="alert" className="message error-message not-known">
           {unsure.isKept
@@ -653,65 +718,6 @@ export function Inspector({
         />
       )}
       <dl className="inspector-facts">
-        {(!past || isStateKept(entity.status, entity.kind)) && (
-          <div>
-            <dt className="sr-only">State</dt>
-            <dd>
-              <span
-                className="record-state"
-                data-due={isStateKnown ? undefined : ""}
-              >
-                <StateMark
-                  state={answer ? waitsForYou : drift ? drifted(state) : state}
-                />
-              </span>
-              {editable && !past && (
-                <span data-field="status">
-                  <Menu
-                    className="in-place-menu"
-                    label="Change"
-                    ariaLabel="Change status"
-                    title={
-                      savingWaits ??
-                      notNow ??
-                      `Its own status: ${shownState(ownStatus).word}`
-                    }
-                    disabled={!!(savingWaits ?? notNow)}
-                    intro={
-                      setWord === shownWord
-                        ? undefined
-                        : `Set to ${setWord}. Shown as ${shownWord}${whyThisState && `: ${whyThisState}`}.`
-                    }
-                    items={planItemSchema.shape.status.options
-                      .filter(
-                        (word) =>
-                          !codeKinds.has(entity.kind) ||
-                          keptCodeStatuses.has(word),
-                      )
-                      .map((word) => ({
-                        id: word,
-                        label: shownState(word).word,
-                        isChosen: word === ownStatus,
-                        onSelect: () => {
-                          if (word !== ownStatus)
-                            keep("status", word, ownStatus);
-                        },
-                      }))}
-                  />
-                </span>
-              )}
-              <small className="eyebrow">
-                {past
-                  ? "as recorded"
-                  : isStateKnown &&
-                    !answer &&
-                    !agreed?.previousDecision &&
-                    whyThisState}
-              </small>
-              {refused?.field !== "parent" && inVain}
-            </dd>
-          </div>
-        )}
         {place && (own.group || valueOf("group", "") || written.group) && (
           <div>
             <dt>Group</dt>
@@ -783,9 +789,6 @@ export function Inspector({
           </div>
         )}
       </dl>
-      {!past && setInVain(entity.status, shown) && (
-        <p className="muted">{setInVain(entity.status, shown)}</p>
-      )}
       {answer && (
         <p
           className={`next-step waits${isTakenOff(answer.id) ? " awaited" : ""}`}

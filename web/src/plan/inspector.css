@@ -57,7 +57,7 @@
 }
 /* What it is has no name but its own; how it stands begins with a line, its
    code and what goes with it with a name of weight. */
-.architecture-detail > .inspector-top ~ .inspector-facts {
+.architecture-detail > .inspector-top ~ .inspector-facts:not(.inspector-state) {
   margin-top: var(--space-6);
   padding-top: var(--space-4);
   border-top: 1px solid var(--line);
@@ -110,6 +110,9 @@
 }
 .architecture-detail dl.inspector-facts + [data-field="detail"] {
   margin-top: var(--space-3);
+}
+.inspector-facts:empty {
+  display: none;
 }
 .inspector-facts dt {
   flex: none;
