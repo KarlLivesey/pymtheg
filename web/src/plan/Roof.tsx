@@ -20,7 +20,6 @@ import {
   severalOf,
   type IsYours,
   type Look,
-  toneOf,
 } from "./slates";
 import "./roof.css";
 
@@ -166,9 +165,7 @@ function Course({
               />
             ))
           : inLines(severalOf(countLooks(counts, isYours), each), perLine).map(
-              (line, i) => (
-                <LookLine key={i} looks={line} of={`${name} ${i}`} />
-              ),
+              (line, i) => <LookLine key={i} looks={line} />,
             )}
       </div>
     </div>
@@ -210,21 +207,11 @@ export function SlateLine({
   );
 }
 /** One slate for several: how they stand, and not which they are. */
-export function LookLine({
-  looks,
-  of,
-}: {
-  looks: readonly Look[];
-  of: string;
-}) {
+export function LookLine({ looks }: { looks: readonly Look[] }) {
   return (
     <div className="roof-line" aria-hidden="true">
       {looks.map((look, place) => (
-        <span
-          key={place}
-          className={`roof-slate ${look}`}
-          style={toneOf(`${of} ${place}`)}
-        />
+        <span key={place} className={`roof-slate ${look}`} />
       ))}
     </div>
   );
@@ -253,7 +240,6 @@ function Slate({
     <a
       href={writeAddress({ view: "plan", record: id })}
       className={`roof-slate ${look}`}
-      style={toneOf(id)}
       tabIndex={isStop ? 0 : -1}
       aria-label={says}
       data-says={says}

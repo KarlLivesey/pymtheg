@@ -130,7 +130,6 @@ export function DocumentRows({
               <div className="roof-lines">
                 <RecordSlates
                   records={plan}
-                  of={title}
                   where="in the plan"
                   each={each}
                   longest={longest}

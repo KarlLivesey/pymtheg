@@ -8,7 +8,6 @@ import { countLooks, severalOf, type IsYours } from "./slates";
 /** Its records in one line, each a slate, or a slate for several. */
 export function RecordSlates({
   records: { total, slates, counts },
-  of,
   where,
   each,
   longest,
@@ -16,7 +15,6 @@ export function RecordSlates({
   onOpen,
 }: {
   records: FolderRecords;
-  of: string;
   /** Said after how many they are, where their row does not tell it. */
   where?: string;
   each: number;
@@ -37,10 +35,7 @@ export function RecordSlates({
           onOpen={onOpen}
         />
       ) : (
-        <LookLine
-          looks={severalOf(countLooks(counts, isYours), each)}
-          of={of}
-        />
+        <LookLine looks={severalOf(countLooks(counts, isYours), each)} />
       )}
     </div>
   );

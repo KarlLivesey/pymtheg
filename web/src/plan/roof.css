@@ -93,7 +93,7 @@
 }
 .roof-slate.waits {
   --laid: 100%;
-  --tone: var(--slate-waits) !important;
+  --tone: var(--slate-waits);
   --edge: var(--slate-waits-edge);
 }
 /* With the hole for its nail, as the small one has: known without colour. */
