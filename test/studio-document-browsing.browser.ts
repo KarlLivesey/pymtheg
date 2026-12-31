@@ -622,9 +622,11 @@ try {
       }),
     ),
   );
-  await failed.getByRole("button", { name: "Try again" }).click();
+  await failed.getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(page.locator("main")).toBeFocused();
   await expect(since.getByRole("listitem")).toHaveCount(4);
-  await since.getByRole("button", { name: "Show 6 of 7" }).click();
+  await since.getByRole("button", { name: "Show 6 of 7" }).press("Enter");
+  await expect(since.locator("summary").nth(4)).toBeFocused();
   await expect(since.getByRole("listitem").last()).toHaveText(
     "gone.md taken out",
   );

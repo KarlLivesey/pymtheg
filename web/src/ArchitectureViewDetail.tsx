@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { focusPage } from "./free-focus";
 import type { Likely } from "./search/RecordField";
 import type { OpenCode } from "./CodeLinkActions";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
@@ -169,10 +170,7 @@ export function ArchitectureViewDetail({
             type="button"
             className="text-link"
             onClick={(event) => {
-              // It goes with the sentence.
-              event.currentTarget
-                .closest("main")
-                ?.focus({ preventScroll: true });
+              focusPage(event.currentTarget);
               void (detail
                 ? inspect(detail.entity.id)
                 : openDocument(openedDocument!.path));

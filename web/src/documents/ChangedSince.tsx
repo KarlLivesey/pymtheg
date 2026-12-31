@@ -2,9 +2,10 @@
 // What changed in the documents since somebody was here before, by what
 // Pymtheg has: each opens to what is different in it. Nothing is said where
 // none did: a file on the disk may be newer than what was taken in.
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { DocumentChange } from "../../../src/shared/plan-compared";
 import type { DocumentsSinceVisit } from "../../../src/studio/server-plan-changes";
+import { focusPage } from "../free-focus";
 import { moment } from "../home/moment";
 import { useRead } from "../home/useRead";
 import { ChangedLines } from "../plan/ChangedLines";
@@ -25,7 +26,14 @@ export function ChangedSince({
   onOpen: (path: string, from: HTMLButtonElement) => void;
 }) {
   const [again, setAgain] = useState(0),
-    [isAll, setAll] = useState(false);
+    [isAll, setAll] = useState(false),
+    list = useRef<HTMLUListElement>(null);
+  // The button goes with its press: on to the first that it brought.
+  useLayoutEffect(() => {
+    if (!isAll) return;
+    const next = list.current?.children[atOnce];
+    (next?.querySelector("summary") ?? list.current)?.focus();
+  }, [isAll]);
   const { last, error } = useRead<DocumentsSinceVisit>(
     "plan-changes/documents",
     `${round} ${again}`,
@@ -38,7 +46,10 @@ export function ChangedSince({
         <button
           type="button"
           className="text-link"
-          onClick={() => setAgain(again + 1)}
+          onClick={(event) => {
+            focusPage(event.currentTarget);
+            setAgain(again + 1);
+          }}
         >
           Try again
         </button>
@@ -72,7 +83,9 @@ export function ChangedSince({
         Changed since you were here <small>{moment(visit)}</small>
       </h2>
       {failure}
-      <ul role="list">{isAll ? lines : lines.slice(0, atOnce)}</ul>
+      <ul role="list" ref={list} tabIndex={-1}>
+        {isAll ? lines : lines.slice(0, atOnce)}
+      </ul>
       {!isAll && lines.length > atOnce && (
         <button
           type="button"
