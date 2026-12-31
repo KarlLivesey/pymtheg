@@ -35,6 +35,7 @@ import {
   type SourceEditPreview,
 } from "../../src/editing/interface-data";
 import { Button } from "./ui/Button";
+import { useStaysOpen } from "./ui/useStaysOpen";
 
 export function DeclarationEditor({
   file,
@@ -81,6 +82,7 @@ export function DeclarationEditor({
   const [error, setError] = useState("");
   /** What is under way, in words. */
   const [busy, setBusy] = useState("");
+  useStaysOpen(!!busy);
   const generation = useRef(0),
     mounted = useRef(true);
   useEffect(() => {

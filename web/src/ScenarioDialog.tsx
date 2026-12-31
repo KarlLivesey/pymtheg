@@ -30,6 +30,7 @@ import {
   settingsOf,
   type ScenarioState,
 } from "./useScenarioSettings";
+import { useStaysOpen } from "./ui/useStaysOpen";
 
 // Keep invalid input in the draft. scenario() reports the offending limit.
 function limit(text: string) {
@@ -118,6 +119,8 @@ export function ScenarioDialog({
     return () => window.removeEventListener(browsed, back);
   }, []);
   const [settingsError, setSettingsError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  useStaysOpen(isSaving);
   const selection = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState<{ path: string; name?: string }>();
   const [imported, setImported] = useState("");
@@ -229,6 +232,7 @@ export function ScenarioDialog({
   }
   async function saveScenario() {
     if (invalid) return;
+    setIsSaving(true);
     try {
       const problems = scopeProblems(selectedEntry, scenarioOperations, scope);
       if (problems.length) throw Error(problems.join(" "));
@@ -254,6 +258,8 @@ export function ScenarioDialog({
       setSettingsError("");
     } catch (e) {
       setSettingsError(String(e));
+    } finally {
+      setIsSaving(false);
     }
   }
   const saved =

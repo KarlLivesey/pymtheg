@@ -7,6 +7,7 @@ import type {
   SignatureEdit,
 } from "../../src/editing/interface-data";
 import { describeDraftType } from "../../src/editing/interface-description";
+import { useStaysOpen } from "./ui/useStaysOpen";
 function signature(value: SignatureEdit | undefined) {
   if (!value) return "No saved contract baseline is available.";
   const type = describeDraftType;
@@ -53,6 +54,7 @@ export function InterfaceConflict({
   onContinue: (edit: SignatureEdit) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  useStaysOpen(busy);
   const [choices, setChoices] = useState<Record<string, "saved" | "current">>(
     {},
   );

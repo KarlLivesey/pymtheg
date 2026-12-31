@@ -21,6 +21,7 @@ import {
   type SourceEditPreview,
 } from "../../src/editing/interface-data";
 import { Button } from "./ui/Button";
+import { useStaysOpen } from "./ui/useStaysOpen";
 
 export function OperationContractEditor(props: {
   file: string;
@@ -46,6 +47,7 @@ export function OperationContractEditor(props: {
   const [error, setError] = useState("");
   /** What is under way, in words. */
   const [busy, setBusy] = useState("");
+  useStaysOpen(!!busy);
   const root = useRef<HTMLElement>(null);
   const focus = useRef<string | null>(null);
   useLayoutEffect(() => {

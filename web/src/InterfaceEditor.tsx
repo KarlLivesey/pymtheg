@@ -20,6 +20,7 @@ import {
   type SourceEditPreview,
 } from "../../src/editing/interface-data";
 import { Button } from "./ui/Button";
+import { useStaysOpen } from "./ui/useStaysOpen";
 export function InterfaceEditor({
   description,
   projectRoot,
@@ -57,6 +58,7 @@ export function InterfaceEditor({
     [error, setError] = useState(""),
     /** What is under way, in words. */
     [busy, setBusy] = useState("");
+  useStaysOpen(!!busy);
   const types = useMemo(
     () =>
       description.types.filter(

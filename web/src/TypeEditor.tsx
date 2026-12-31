@@ -17,6 +17,7 @@ import {
   type TypeDefinitionDescription,
 } from "../../src/editing/interface-data";
 import { Button } from "./ui/Button";
+import { useStaysOpen } from "./ui/useStaysOpen";
 
 function conflictText(value: unknown): string {
   if (value === undefined) return "Removed";
@@ -80,6 +81,7 @@ export function TypeEditor({
   const [error, setError] = useState("");
   /** What is under way, in words. */
   const [busy, setBusy] = useState("");
+  useStaysOpen(!!busy);
   function change(edit: TypeDefinition | DraftEdit<TypeDefinition>) {
     const next = typeof edit === "function" ? edit(readDefinition()) : edit;
     setDefinition(next);
