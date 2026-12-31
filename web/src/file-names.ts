@@ -2,8 +2,9 @@
 // What a file is called after what it is about.
 const signs = new Intl.Segmenter(undefined, { granularity: "grapheme" }),
   longest = 80,
-  /** What a name can have on a disk, with room for "-999". */
-  mostBytes = 255 - 4,
+  /** A disk keeps names of 255 bytes: with room for "-999", and for the longer
+   * one that a file is first written under (src/reporting/publish.ts). */
+  mostBytes = 200,
   bytesOf = new TextEncoder();
 
 /** What somebody wrote, or nothing where it has no letter and no number. */

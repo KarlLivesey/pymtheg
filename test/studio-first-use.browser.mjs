@@ -93,12 +93,12 @@ try {
   await page.getByRole("button", { name: "Start a design" }).press("Enter");
   await page.keyboard.press("Enter");
   await expect(asked).toContainText("It is kept as my-design.pym.");
-  // A name is as long as a disk can keep it, in any letters.
+  // A name is as long as a disk can keep it while it is written, in any letters.
   await page
     .getByLabel("In one sentence")
     .fill("ग्राहक के रद्द करने के बाद भी पैसा लिया जा सकता है ".repeat(3));
   const longName = await asked.locator("code").first().innerText();
-  assert.ok(Buffer.byteLength(longName) <= 255, longName);
+  assert.ok(Buffer.byteLength(longName) <= 200, longName);
   await page.getByLabel("In one sentence").fill("");
   await beginWith(page, "What goes in");
   await page.getByLabel("Component name").fill("quote");
