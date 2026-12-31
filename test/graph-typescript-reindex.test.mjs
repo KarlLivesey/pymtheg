@@ -1194,6 +1194,46 @@ made.b();
         ],
       ]),
     ),
+    // Which function returns what counts, and which variable is a constant.
+    "functions in a body exchange names": [
+      (body) =>
+        `${from}const table: any = {};\nexport const held = undefined ?? { run() {} };\nfunction where(): any {\n  ${body}\n  return table;\n}\nexport function set(key: string): void {\n  where()[key] = 2;\n}\n`,
+      'import { held } from "./lib";\nheld.run();\n',
+      ["function one(): any {", "const one = (): any => {"].flatMap((one) => {
+        const two = (first, second) =>
+          `${one.replace("one", first)}\n    return table;\n  }\n  ${one.replace("one", second)}\n    return held;\n  }\n  if (Math.random()) return current();`;
+        const deep = (first, second) =>
+          `function ${first}(): any {\n    const at: any = table;\n    return at;\n  }\n  function ${second}(): any {\n    const at: any = held;\n    return at;\n  }\n  if (Math.random()) return current();`;
+        return [two, deep].flatMap((text) => [
+          text("current", "next"),
+          text("next", "current"),
+        ]);
+      }),
+    ],
+    "a function in a body becomes async": [
+      (body) =>
+        `${from}const table: any = {};\nexport const held = undefined ?? { run() {} };\nfunction where(): any {\n  ${body}\n  return table;\n}\nexport function set(key: string): void {\n  where()[key] = 2;\n}\n`,
+      'import { held } from "./lib";\nheld.run();\n',
+      ["", "async "].map(
+        (kind) =>
+          `${kind}function pick(): any {\n    return held;\n  }\n  if (Math.random()) return pick();`,
+      ),
+    ],
+    "a function in place gives a variable outside something else": [
+      (body) =>
+        `${from}let at: any = {};\nexport const held = undefined ?? { run() {} };\nexport function give(): void {\n  at = (() => {\n    ${body}\n    return { a: 1 };\n  })();\n}\nexport function set(key: string): void {\n  at[key] = 2;\n}\n`,
+      'import { held } from "./lib";\nheld.run();\n',
+      ["if (Math.random()) return held;"],
+    ],
+    "a written key is no constant any more": [
+      (body) =>
+        `${from}export const held = undefined ?? { run() {} };\nexport function set(): void {\n  ${body}\n}\n`,
+      'import { held } from "./lib";\nheld.run();\n',
+      ["const", "let"].map(
+        (kind) =>
+          `${kind} key = "other";\n  Object.defineProperty(held, key, { value: 2 });`,
+      ),
+    ],
     "a value moves to where its name is another": [
       (body) =>
         `${from}const table: any = {};\nexport const held = undefined ?? { run() {} };\nfunction where(): any {\n  let at: any;\n  const first: any = table;\n  ${body}\n  return at;\n}\nexport function set(key: string): void {\n  where()[key] = 2;\n}\n`,

@@ -2,7 +2,7 @@
 // The scoped re-index (C-38): when only one file was edited and nothing
 // another file's analysis reads of it changed, only that file is extracted.
 import { changedBodies, type ChangedBodies } from "./function-bodies.js";
-import { changedItems, type ChangedItems } from "./looked-bodies.js";
+import { changedItems, type ChangedItems } from "./looked-changes.js";
 import { writesOtherMembers } from "./open-writes.js";
 import ts from "typescript";
 import type {
@@ -194,7 +194,7 @@ export function mayRead(
   return !reads || reads.some((read, at) => paths.has(read) && touched(at));
 }
 /** The same for its lookups of object producers: with `items`, all that
- * changed there of what one can rest on (looked-bodies.ts). */
+ * changed there of what one can rest on (looked-changes.ts). */
 export function mayLook(
   result: ParseResult,
   project: string,
@@ -434,8 +434,17 @@ export function scopedCandidate(attempt: ScopedAttempt):
     dependents || scanned || currentSource.flags & ts.NodeFlags.JavaScriptFile
       ? undefined
       : changedBodies(previousSource, currentSource);
+  // Asked of every edit: the surface leaves out what changes no type and still
+  // counts for a lookup, as `async` in a body. Where it is the same, what is
+  // outside is too.
   const items =
-    bodies && inside ? changedItems(previousSource, currentSource) : undefined;
+    dependents || scanned || (inside && !bodies)
+      ? undefined
+      : changedItems(
+          previousSource,
+          currentSource,
+          sameSyntax() ? new Set() : bodies?.numbers,
+        );
   if (!hooks.trustSurface)
     for (const file of files) {
       if (file.path === path) continue;
@@ -460,7 +469,7 @@ export function scopedCandidate(attempt: ScopedAttempt):
   // An object-producer lookup follows values from any file, imported or not:
   // those that read this one, or may newly find a write in it.
   const lookups = new Set(
-    inside || dependents
+    !hooks.trustSurface
       ? files
           .filter(
             (file) =>

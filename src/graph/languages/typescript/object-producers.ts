@@ -91,6 +91,22 @@ function ownMember(
     : null;
 }
 
+/** The values a function's body can end with: undefined where it says none. */
+export function returnedBy(body: ts.Block): ReturnValues {
+  const values: (ts.Expression | undefined)[] = [];
+  // The pinned compiler's binder marks a reachable end of the body,
+  // including for async functions and with strictNullChecks disabled.
+  if (body.parent.flags & ts.NodeFlags.HasImplicitReturn)
+    values.push(undefined);
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (ts.isReturnStatement(node)) values.push(node.expression);
+    else ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(body, visit);
+  return values;
+}
+
 const MAX_PRODUCERS = 32;
 const MAX_DEPTH = 32;
 
@@ -198,8 +214,8 @@ export interface KnownWrites {
   bindings: Map<ts.Symbol, (ts.Expression | null)[]>;
   properties: Map<string, Set<ts.Expression>>;
   openProperties: Set<ts.Expression>;
-  /** The files with a write whose key is a name: which member it writes, that
-   * constant's value says. One of another file is exported from there, and the
+  /** The keys that are names: which member such a write is of, that constant's
+   * value says. One of another file is exported from there, and the
    * files that use it are analysed again with it. */
   namedKeys: Set<ts.Identifier>;
 }
@@ -359,18 +375,7 @@ export function objectProducers(
     if (known) return known;
     const body = fn.body;
     if (!body || ("asteriskToken" in fn && fn.asteriskToken)) return [];
-    const values: (ts.Expression | undefined)[] = [];
-    if (ts.isBlock(body)) {
-      // The pinned compiler's binder marks a reachable end of the body,
-      // including for async functions and with strictNullChecks disabled.
-      if (fn.flags & ts.NodeFlags.HasImplicitReturn) values.push(undefined);
-      const visit = (node: ts.Node) => {
-        if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
-        if (ts.isReturnStatement(node)) values.push(node.expression);
-        else ts.forEachChild(node, visit);
-      };
-      ts.forEachChild(body, visit);
-    } else values.push(body);
+    const values = ts.isBlock(body) ? returnedBy(body) : [body];
     returns.set(fn, values);
     return values;
   }
