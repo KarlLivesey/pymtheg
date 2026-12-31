@@ -40,6 +40,10 @@ const ariaKeys = (keys: string | undefined) =>
 
 /** Between a menu and what would cut it off. */
 const edge = 8;
+/** Between it and its button, as its style has it. */
+const gap = 4;
+/** It is never lower than two of its actions. */
+const least = 88;
 
 /** Opens below its button, moves with the arrow keys over the actions it
  * offers now, closes with Escape, Tab or a click outside, and returns focus
@@ -87,16 +91,35 @@ export function Menu({
     const right = isLeft ? at.left + width : at.right,
       left = right - width;
     // What scrolls or is cut off around it is an edge as the window's is.
+    // What stands over the page's own edges is named by its `scroll-padding`.
+    const page = document.documentElement,
+      kept = getComputedStyle(page);
     let from = 0,
-      to = document.documentElement.clientWidth;
+      to = page.clientWidth,
+      top = parseFloat(kept.scrollPaddingTop) || 0,
+      foot = page.clientHeight - (parseFloat(kept.scrollPaddingBottom) || 0);
     for (let box = list.parentElement; box; box = box.parentElement) {
-      if (getComputedStyle(box).overflowX === "visible") continue;
-      const start = box.getBoundingClientRect().left + box.clientLeft;
-      from = Math.max(from, start);
-      to = Math.min(to, start + box.clientWidth);
+      if (box === page || getComputedStyle(box).overflowX === "visible")
+        continue;
+      const { left, top: start } = box.getBoundingClientRect();
+      from = Math.max(from, left + box.clientLeft);
+      to = Math.min(to, left + box.clientLeft + box.clientWidth);
+      top = Math.max(top, start + box.clientTop);
+      foot = Math.min(foot, start + box.clientTop + box.clientHeight);
     }
     const shift = Math.max(from + edge - left, Math.min(0, to - edge - right));
     list.style.translate = `${shift}px`;
+    // Below its button, or above it where there is more room; and where it has
+    // too little in both it scrolls.
+    const scrolled = list.scrollTop;
+    list.style.maxHeight = "";
+    const below = foot - at.bottom - gap - edge,
+      above = at.top - top - gap - edge,
+      isUp = list.offsetHeight > below && above > below;
+    list.classList.toggle("from-above", isUp);
+    if (list.offsetHeight > (isUp ? above : below))
+      list.style.maxHeight = `${Math.max(least, isUp ? above : below)}px`;
+    list.scrollTop = scrolled;
   });
   useEffect(() => {
     if (!open) return;

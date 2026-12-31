@@ -18,9 +18,15 @@
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow);
+  overflow: hidden auto;
   outline: 1px solid var(--line);
   transform-origin: top right;
   animation: menu-in var(--quick);
+}
+.menu-list.from-above {
+  top: auto;
+  bottom: calc(100% + 4px);
+  transform-origin: bottom right;
 }
 .menu-list.from-left {
   right: auto;
