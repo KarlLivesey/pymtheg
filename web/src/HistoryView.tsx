@@ -297,7 +297,7 @@ function SnapshotPaths({
                     aria-label={`Open source: ${displayName(file.file)}`}
                     onClick={() => onOpenSnapshot(file.file)}
                   >
-                    Open source ↗
+                    Open source
                   </button>
                 </>
               )}

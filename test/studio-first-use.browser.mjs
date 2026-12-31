@@ -58,7 +58,7 @@ try {
   // A folder that is no project yet: Home begins with that.
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Set up this project" }),
+    page.getByRole("button", { name: "Set up", exact: true }),
   ).toBeVisible();
   // Where Studio cannot open the project nobody knows whether it is one.
   await page.route("**/api/project", (route) =>
@@ -76,12 +76,12 @@ try {
   await page.goto("about:blank");
   await page.goto(app.url + "&view=home");
   await expect(
-    page.getByRole("button", { name: "Set up this project" }),
+    page.getByRole("button", { name: "Set up", exact: true }),
   ).toBeVisible();
   // Pressed twice it asks, and does nothing yet: nobody has read the question.
   const asked = page.getByRole("dialog");
   await page
-    .getByRole("button", { name: "Set up this project" })
+    .getByRole("button", { name: "Set up", exact: true })
     .press("Enter");
   await page.keyboard.press("Enter");
   await expect(asked).toContainText("May the languages’ own tools run here?");

@@ -40,7 +40,7 @@ try {
   await expect(page.locator(".project-title")).toBeVisible();
   await expect(page.locator(".workspace-name")).toContainText("0 design files");
   await expect(
-    page.getByRole("button", { name: "Set up this project" }),
+    page.getByRole("button", { name: "Set up", exact: true }),
   ).toHaveCount(0);
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(
