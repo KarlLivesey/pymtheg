@@ -920,8 +920,15 @@ export function ArchitectureView({
   const openTarget = opening?.target;
   /** The ID that more than one was given, where that was to be opened. */
   const several = opening?.several;
+  /** By its title, where that is on the page: some only have its ID. */
   const openName =
-    openTarget?.kind === "record" ? openTarget.label : openTarget?.path;
+    openTarget?.kind !== "record"
+      ? openTarget?.path
+      : openTarget.label !== openTarget.id
+        ? openTarget.label
+        : detail?.entity.id === openTarget.id
+          ? detail.entity.name
+          : shownRecordId(openTarget.id);
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   /** Its own document is on the page, or what is said in its place. */
   const isKeptOpen =

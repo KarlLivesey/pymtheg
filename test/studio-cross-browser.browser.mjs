@@ -99,6 +99,9 @@ try {
     "Test",
   );
   await expect(cancel).toBeVisible();
+  await expect(
+    page.getByText("Opening record “Keep one customer record”…"),
+  ).toBeVisible();
   // With the focus on it, it stays wherever one points.
   await undo.focus();
   const audit = await new AxeBuilder({ page }).withTags(wcag).analyze();
