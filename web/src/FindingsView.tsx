@@ -345,7 +345,7 @@ export function FindingsView({
         </Empty>
       )}
       {!report && !isChecking && (
-        <Empty title="Not checked yet">
+        <Empty title="No result to show">
           <p>
             A check says what is wrong in this design, and what it leaves open.
           </p>

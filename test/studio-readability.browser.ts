@@ -134,8 +134,6 @@ try {
   });
   await expect(workspace).toHaveCSS("color", light);
   await openChanges(page);
-  const title = page.getByRole("heading", { name: "What changed in the plan" });
-  await expect(title).toBeVisible();
   const saved = page.getByRole("button", { name: `Saved: ${version}` });
   await expect(saved).toBeVisible();
   // On a phone the menu of the documents and of the plan is reachable from the

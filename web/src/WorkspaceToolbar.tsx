@@ -112,6 +112,7 @@ export function WorkspaceToolbar({
   scopeName,
   onScope,
   isStale,
+  isStarting,
   hasFailed,
   onSave,
   onCompare,
@@ -141,6 +142,8 @@ export function WorkspaceToolbar({
   onScope: (name: string | undefined) => void;
   /** The file on disk changed since these edits began. */
   isStale: boolean;
+  /** A check was asked for that is not under way yet. */
+  isStarting: boolean;
   hasFailed: boolean;
   onSave: () => void;
   onCompare: () => void;
@@ -292,6 +295,7 @@ export function WorkspaceToolbar({
             <button
               className="button primary check-design"
               aria-label="Check design"
+              aria-busy={isStarting || undefined}
               title={`Check design (${withMod("Enter")})`}
               onClick={() => onRun()}
               disabled={!file || !connected}

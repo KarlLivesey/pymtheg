@@ -26,20 +26,57 @@ export async function interceptFirst(
  */
 export async function switchedRoute(
   page: Page,
-  url: string | RegExp,
+  url: Parameters<Page["route"]>[0],
   handle: (route: Route) => unknown,
 ) {
-  let isOn = false;
+  let isOn = false,
+    isOver = () => Promise.resolve(false);
   await page.route(url, async (route) => {
-    if (!isOn) return route.fallback();
+    if (!isOn || (await isOver())) return route.fallback();
     await handle(route);
   });
   return {
     on: () => {
       isOn = true;
+      isOver = () => Promise.resolve(false);
     },
     off: () => {
       isOn = false;
     },
+    /** From the moment that `over` says so. */
+    offOnce: (over: () => Promise<boolean>) => {
+      isOver = over;
+    },
   };
+}
+
+/**
+ * Presses "Try again", and only what is asked for after that press is answered
+ * again. The page also reads again by itself: were the way open before, its own
+ * read could take the button away, and the press would wait for ever.
+ */
+export async function tryAgain(
+  page: Page,
+  ways: readonly Awaited<ReturnType<typeof switchedRoute>>[],
+  press: () => Promise<unknown>,
+) {
+  await page.evaluate(() => {
+    const at = window as { hasTriedAgain?: boolean };
+    at.hasTriedAgain = false;
+    const pressed = ({ target }: Event) => {
+      if (!(target as Element).closest("button")) return;
+      at.hasTriedAgain = true;
+      removeEventListener("click", pressed, true);
+    };
+    addEventListener("click", pressed, true);
+  });
+  const hasPressed = () =>
+    page.evaluate(
+      () => !!(window as { hasTriedAgain?: boolean }).hasTriedAgain,
+    );
+  for (const way of ways) way.offOnce(hasPressed);
+  // A key can be too late for a button that goes as it comes.
+  do await press();
+  while (!(await hasPressed()));
+  for (const way of ways) way.off();
 }

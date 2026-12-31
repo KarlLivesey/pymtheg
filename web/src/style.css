@@ -151,6 +151,31 @@
   color: inherit;
   font-weight: 400;
 }
+/* Pressed, and not under way yet: a line that moves, and no other width. */
+.check-design[aria-busy] {
+  position: relative;
+  overflow: hidden;
+}
+.check-design[aria-busy]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .check-design[aria-busy]::after {
+    animation: check-starts 1s ease-in-out infinite alternate;
+  }
+}
+@keyframes check-starts {
+  from {
+    translate: -70% 0;
+  }
+  to {
+    translate: 70% 0;
+  }
+}
 .muted {
   color: var(--ink-2);
   font-size: var(--text-body);

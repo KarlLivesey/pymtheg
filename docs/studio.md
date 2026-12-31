@@ -30,8 +30,8 @@ The colour theme is in **Settings** and follows your system by default. Choose
 the same Studio address and port when local storage is available.
 
 To go from a place in the code to your own editor, set **Your editor** in
-**Settings**: the address that opens a file there, with `{file}` and `{line}` in
-it. Some can be pressed, and any other works too. **Open in your editor** then
+**Settings**. For **Another editor**, write the address that opens a file there,
+with `{file}` and `{line}` in it. **Open in your editor** then
 stands beside a declaration. Studio keeps the address with your own settings; a
 project cannot set it.
 

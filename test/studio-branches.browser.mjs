@@ -20,7 +20,7 @@ import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as imports from "../dist/architecture/imports.js";
-import { switchedRoute } from "./browser-intercept.ts";
+import { switchedRoute, tryAgain } from "./browser-intercept.ts";
 import { openVersion } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-branches-ui-"));
@@ -284,8 +284,9 @@ try {
     exact: true,
   });
   await expect(keepIt).toHaveAttribute("aria-disabled", "true");
-  unread.off();
-  await differs.getByRole("button", { name: "Try again" }).click();
+  await tryAgain(page, [unread], () =>
+    differs.getByRole("button", { name: "Try again" }).click(),
+  );
   await expect(differs).toContainText("later.md");
   await expect(differs.getByRole("alert")).toHaveCount(0);
   await expect(why).toHaveValue("Half a rea");

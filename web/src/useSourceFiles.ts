@@ -47,6 +47,7 @@ export function useSourceFiles({
   setError,
   setAppliedFocus,
   report,
+  onOpen,
   runCheck,
 }: {
   frozen: boolean;
@@ -60,6 +61,8 @@ export function useSourceFiles({
     focus: { file: string; text: string; name?: string | undefined } | null,
   ) => void;
   report: Report | null;
+  /** This file is opened, and not only a place in it gone to. */
+  onOpen: (path: string) => void;
   runCheck: RunCheck;
 }) {
   const [project, setProject] = useState<ProjectView | null>(null),
@@ -297,6 +300,7 @@ export function useSourceFiles({
       finish();
     }
     selectFile(path);
+    onOpen(path);
     setEntry("");
     setSettings((old) => ({ ...old, scope: "{}" }));
     setRange(null);

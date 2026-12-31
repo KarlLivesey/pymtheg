@@ -132,8 +132,8 @@
 .settings-list small:empty {
   margin: 0;
 }
-.settings-known {
-  white-space: nowrap;
+.settings-list select + input.text-input {
+  margin-top: var(--space-2);
 }
 .settings-list .settings-trouble {
   color: var(--danger);

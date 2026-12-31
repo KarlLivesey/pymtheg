@@ -12,7 +12,7 @@ import {
   placeAfter,
   sideSeen,
 } from "../dist/studio/designs-layout.js";
-import { filesAfter, runToShow } from "../dist/studio/state.js";
+import { chosenRun, filesAfter, runToShow } from "../dist/studio/state.js";
 import { unsavedBuffers } from "../dist/studio/unsaved-buffers.js";
 
 // ---- buffers
@@ -194,6 +194,34 @@ test("while a run goes on, the last one of the same file that ended is shown", (
     [null, last, false],
   ])
     assert.equal(runToShow(now, before), isLast ? before : now);
+});
+
+test("no file is given the result of another, unless that was chosen since", () => {
+  const run = (id, file, status = "completed", report = {}) => ({
+    ...{ id, status, report },
+    request: { file, clientId: id === "sent" ? "imported" : "me" },
+  });
+  const runs = [
+    run("clean", "clean.pym"),
+    run("lost", "faulty.pym", "failed", null),
+    run("sent", "faulty.pym"),
+    run("fault", "faulty.pym"),
+  ];
+  for (const [choice, id] of [
+    // It was picked, or a finding of it leads to another file.
+    [{ run: "clean", isPicked: true, of: "faulty.pym" }, "clean"],
+    [{ run: "sent", isPicked: true, of: "faulty.pym" }, "sent"],
+    // The other file was opened or checked since.
+    [{ run: "clean", of: "faulty.pym" }, "fault"],
+    [{ run: "clean", of: "never.pym" }, undefined],
+    [{ run: "lost", of: "faulty.pym" }, "lost"],
+    // Nothing was chosen, or it is no longer kept.
+    [{ run: "" }, undefined],
+    [{ run: "gone", isPicked: true, of: "faulty.pym" }, "fault"],
+  ])
+    assert.equal(chosenRun(runs, choice)?.id, id);
+  const now = run("now", "faulty.pym", "running", null);
+  assert.equal(chosenRun([now, ...runs], { run: "", of: "faulty.pym" }), now);
 });
 
 // ---- Designs by the width of the window
