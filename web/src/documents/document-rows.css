@@ -57,7 +57,7 @@
   content: "";
   grid-column: 1 / -1;
   height: 1px;
-  margin: 0 var(--space-4) 0 38px;
+  margin: 0 var(--space-4) 0 var(--row-edge, 38px);
   background: var(--line);
 }
 .document-in-plan {
@@ -275,7 +275,7 @@
   .documents-top:not([hidden]) {
     padding-inline: var(--space-4);
   }
-  .architecture-rows > li > .document-line::before {
-    margin-inline: var(--space-4);
+  .documents-mode {
+    --row-edge: var(--space-4);
   }
 }
