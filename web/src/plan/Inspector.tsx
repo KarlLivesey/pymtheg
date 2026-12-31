@@ -95,6 +95,7 @@ export function Inspector({
   drift,
   revision,
   byId,
+  namesDue,
   impactCount,
   setImpactCount,
   inspect,
@@ -124,6 +125,9 @@ export function Inspector({
   /** The revision shown; null when the record was read from another. */
   revision: string;
   byId: Map<string, ArchitectureEntity>;
+  /** Records whose names are still being read: until then their lines keep
+   * their room alone. */
+  namesDue: ReadonlySet<string>;
   impactCount: number;
   setImpactCount: React.Dispatch<React.SetStateAction<number>>;
   inspect: (id: string) => Promise<void>;
@@ -238,6 +242,8 @@ export function Inspector({
     takenOff.some((one) => one.target === target && read.began < one.at);
   const stands = read.value;
   const shown = stands?.shown;
+  // Before that only its own status is known, which can be another.
+  const isStateKnown = past || !!stands || status !== entity.status;
   const next = stands?.next;
   const issues = stands?.issues ?? [];
   // Said beside what they are about, or offered at the end: not twice.
@@ -488,6 +494,7 @@ export function Inspector({
         ref={leaving}
         type="button"
         className="text-link opens"
+        data-due={!byId.has(target) && namesDue.has(target) ? "" : undefined}
         onClick={() => void inspect(target)}
       >
         <Named id={target} record={byId.get(target)} apart={apart(target)} />
@@ -650,7 +657,10 @@ export function Inspector({
           <div>
             <dt className="sr-only">State</dt>
             <dd>
-              <span className="record-state">
+              <span
+                className="record-state"
+                data-due={isStateKnown ? undefined : ""}
+              >
                 <StateMark
                   state={answer ? waitsForYou : drift ? drifted(state) : state}
                 />
@@ -693,7 +703,10 @@ export function Inspector({
               <small className="eyebrow">
                 {past
                   ? "as recorded"
-                  : !answer && !agreed?.previousDecision && whyThisState}
+                  : isStateKnown &&
+                    !answer &&
+                    !agreed?.previousDecision &&
+                    whyThisState}
               </small>
               {refused?.field !== "parent" && inVain}
             </dd>

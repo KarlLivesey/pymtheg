@@ -15,6 +15,7 @@ import type { Place } from "./address";
 import { IconButton } from "./ui/IconButton";
 import { footSigns, placeNames, Rail } from "./Rail";
 import { isFocusFree } from "./free-focus";
+import { ProjectName } from "./project-name";
 import { SlotsContext, type SlotElements } from "./Slots";
 import { NoticeLine } from "./ui/Notice";
 import { Sheet } from "./ui/Sheet";
@@ -209,7 +210,9 @@ export function Shell({
               // No place says more of a project that was never open.
               <WhileUnread />
             ) : (
-              <SlotsContext value={slots}>{children}</SlotsContext>
+              <ProjectName value={project}>
+                <SlotsContext value={slots}>{children}</SlotsContext>
+              </ProjectName>
             )}
           </StudioAway>
         </main>

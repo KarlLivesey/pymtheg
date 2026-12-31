@@ -1687,6 +1687,7 @@ export function ArchitectureView({
                     titles={titles}
                     documentQuery={view === "documents" ? query : ""}
                     byId={byId}
+                    namesDue={lookup.waits}
                     need={lookup.need}
                     impactCount={impactCount}
                     setImpactCount={setImpactCount}

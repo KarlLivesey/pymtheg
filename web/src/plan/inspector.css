@@ -131,6 +131,10 @@
   display: flex;
   margin: 0;
 }
+/* It is not known yet: its room alone. */
+.architecture-detail [data-due] {
+  visibility: hidden;
+}
 .inspector-facts .eyebrow {
   margin: 0 0 0 var(--space-3);
   color: var(--ink-2);

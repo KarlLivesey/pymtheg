@@ -37,6 +37,7 @@ export function ArchitectureViewDetail({
   documentQuery,
   titles,
   byId,
+  namesDue,
   need,
   impactCount,
   setImpactCount,
@@ -78,6 +79,8 @@ export function ArchitectureViewDetail({
   documentQuery: string;
   titles: Titles | null;
   byId: Map<string, ArchitectureEntity>;
+  /** Records whose names are still being read. */
+  namesDue: ReadonlySet<string>;
   /** Looks up the records the detail names. */
   need: (ids: Iterable<string | undefined>) => void;
   impactCount: number;
@@ -172,6 +175,7 @@ export function ArchitectureViewDetail({
           drift={drifted}
           revision={index.id}
           byId={byId}
+          namesDue={namesDue}
           impactCount={impactCount}
           setImpactCount={setImpactCount}
           inspect={inspect}

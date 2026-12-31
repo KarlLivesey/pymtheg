@@ -12,9 +12,9 @@ import { counted } from "./tie-words";
 
 const nameOf = (dir: string) => dir.slice(dir.lastIndexOf("/") + 1);
 
-/** What it is called. */
-export const calledIn = (dir: string) =>
-  dir ? `${nameOf(dir)}/` : "The project";
+/** What it is called: at the top, as the project is. */
+export const calledIn = (dir: string, project: string) =>
+  dir ? `${nameOf(dir)}/` : project || "The project";
 /** How large it is. */
 export const holdsInWords = ({ files, folders }: FolderPage): string =>
   files

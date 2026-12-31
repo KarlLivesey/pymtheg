@@ -2,7 +2,7 @@
 // A folder of the code: what it is called (FolderHead.tsx), a row for each
 // folder and file in it (FolderRows.tsx), and beside them what the plan has
 // there (FolderPlan.tsx), or what is chosen (FolderSide.tsx).
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FolderEntry } from "../../../src/shared/code-folder";
 import type { FolderView, Level } from "../code-graph-draw";
 import type { PlanOverlay } from "../code-graph-plan";
@@ -137,14 +137,16 @@ export function FolderPage({
   // One comes back from what is in it: its row has the focus.
   const isRead = !!read,
     isInsideRead = !!inside;
+  const [chosenThen] = useState(selected),
+    from = anchor ?? chosenThen;
   useEffect(() => {
-    if (!isRead || !anchor) return;
+    if (!isRead || !from) return;
     const row = list.current?.querySelector<HTMLElement>(
-      `[data-row="${CSS.escape(anchor)}"]`,
+      `[data-row="${CSS.escape(from)}"]`,
     );
     const now = document.activeElement;
     if (row && (now === document.body || now?.contains(row))) row.focus();
-  }, [isRead, anchor, isInsideRead]);
+  }, [isRead, from, isInsideRead]);
   // The focus goes to what one asked for, and back to what was pressed.
   useEffect(() => {
     if (isAsked) side.current?.focus();

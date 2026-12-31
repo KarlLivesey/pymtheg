@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 // What a folder of the code is called and how large it is, with what can be done
 // here beside it.
-import { useRef, type ReactNode } from "react";
+import { useContext, useRef, type ReactNode } from "react";
 import type { FolderOrder, FolderPage } from "../../../src/shared/code-folder";
 import { capital, few } from "../../../src/shared/project-sentence";
+import { ProjectName } from "../project-name";
 import { Menu } from "../ui/Menu";
 import { usePhone } from "../useCompactArchitecture";
 import {
@@ -50,7 +51,7 @@ export function FolderHead({
   return (
     <header>
       <div className="folder-says">
-        <h2>{calledIn(dir)}</h2>
+        <h2>{calledIn(dir, useContext(ProjectName))}</h2>
         <p>{amount ?? holdsInWords(page)}</p>
         {notRead > 0 && (
           <p className="folder-look">

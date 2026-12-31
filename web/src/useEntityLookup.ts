@@ -9,6 +9,8 @@ import { api } from "./api";
 export interface EntityLookup {
   /** The records looked up so far, and those that claim their identities. */
   byId: Map<string, ArchitectureEntity>;
+  /** Those asked for whose answer is still to come. */
+  waits: ReadonlySet<string>;
   /** Asks for these records (those not asked before). */
   need: (ids: Iterable<string | undefined>) => void;
 }
@@ -55,6 +57,7 @@ export function useEntityLookup(revision: string | undefined): EntityLookup {
     revision: string | undefined;
     byId: Map<string, ArchitectureEntity>;
   }>({ revision, byId: none });
+  const [waits, setWaits] = useState<ReadonlySet<string>>(new Set());
   const asked = useRef<{ revision: string | undefined; ids: Set<string> }>({
     revision: undefined,
     ids: new Set(),
@@ -69,9 +72,11 @@ export function useEntityLookup(revision: string | undefined): EntityLookup {
         (id): id is string => !!id && !known.has(id),
       );
       for (const id of missing) known.add(id);
+      if (missing.length) setWaits((old) => new Set([...old, ...missing]));
       for (let i = 0; i < missing.length; i += 200) {
+        const part = missing.slice(i, i + 200);
         const query = new URLSearchParams({ revision });
-        for (const id of missing.slice(i, i + 200)) query.append("id", id);
+        for (const id of part) query.append("id", id);
         api("architecture/entities?" + query.toString())
           .then((raw) => {
             const answer = raw as {
@@ -87,11 +92,16 @@ export function useEntityLookup(revision: string | undefined): EntityLookup {
           })
           .catch(() => {
             // A failed lookup leaves the IDs shown as they are.
-          });
+          })
+          .finally(() =>
+            setWaits(
+              (old) => new Set([...old].filter((id) => !part.includes(id))),
+            ),
+          );
       }
     },
     [revision],
   );
   // The names of the revision before stay until those of this one are there.
-  return { byId: found.byId, need };
+  return { byId: found.byId, waits, need };
 }
