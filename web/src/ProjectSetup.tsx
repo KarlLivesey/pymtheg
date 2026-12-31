@@ -8,7 +8,8 @@ import {
 import type { WorkspaceIdentity } from "../../src/shared/workspace";
 import { api, ApiError } from "./api";
 import { ImportPaths } from "./ImportPaths";
-import type { Choice, Conflict } from "./documents/useBringing";
+import { answerFor, type Said } from "./documents/answers";
+import type { Conflict } from "./documents/useBringing";
 import { WhichStays } from "./documents/WhichStays";
 import { Button } from "./ui/Button";
 import type { z } from "zod";
@@ -26,9 +27,10 @@ function TwoVersions({
   busy: boolean;
   onSaid: (choices: z.infer<typeof importResolutionSchema>[]) => void;
 }) {
-  const [choices, setChoices] = useState<Record<string, Choice>>({});
-  const said = conflicts.flatMap(({ path, localHash, incomingHash }) => {
-    const choice = choices[path];
+  const [choices, setChoices] = useState<Record<string, Said>>({});
+  const said = conflicts.flatMap((one) => {
+    const { path, localHash, incomingHash } = one,
+      choice = answerFor(one, choices[path]);
     return choice ? [{ path, localHash, incomingHash, choice }] : [];
   });
   return (

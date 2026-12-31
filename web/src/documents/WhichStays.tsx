@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useAnalysisPage } from "../AnalysisList";
 import { headingOf } from "../markdown-words";
+import { answerFor, saidOfAll, type Said } from "./answers";
 import type { Choice, Conflict } from "./useBringing";
 import "./which-stays.css";
 
@@ -34,20 +35,13 @@ export function WhichStays({
   isRenewed,
 }: {
   conflicts: Conflict[];
-  choices: Record<string, Choice>;
-  onChoose: (more: Record<string, Choice>) => void;
+  choices: Record<string, Said>;
+  onChoose: (more: Record<string, Said>) => void;
   isRenewed: boolean;
 }) {
   const [isOfEach, setIsOfEach] = useState(false);
-  /** What an answer for all is for one of them. */
-  const forOne = (one: Conflict, choice: Choice) =>
-    one.choices.includes(choice) ? choice : "keep-local";
   // It shows what was said, and nothing once one of them is open again.
-  const ofAll = isOfEach
-    ? "each"
-    : (["keep-local", "take-incoming"] as const).find((choice) =>
-        conflicts.every((one) => choices[one.path] === forOne(one, choice)),
-      );
+  const ofAll = isOfEach ? "each" : saidOfAll(conflicts, choices);
   const isOne = conflicts.length === 1;
   const { page, pager } = useAnalysisPage({
     label: "Documents with two versions",
@@ -61,7 +55,7 @@ export function WhichStays({
     setIsOfEach(false);
     onChoose(
       Object.fromEntries(
-        conflicts.map((one) => [one.path, forOne(one, choice)]),
+        conflicts.map(({ path }) => [path, { choice, ofAll: true }]),
       ),
     );
   }
@@ -117,8 +111,8 @@ export function WhichStays({
                   <input
                     type="radio"
                     name={`which-stays ${one.path}`}
-                    checked={choices[one.path] === choice}
-                    onChange={() => onChoose({ [one.path]: choice })}
+                    checked={answerFor(one, choices[one.path]) === choice}
+                    onChange={() => onChoose({ [one.path]: { choice } })}
                   />
                   <strong>{said[choice](one)}</strong>
                   {choice === "keep-both" && (

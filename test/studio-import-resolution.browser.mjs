@@ -157,6 +157,42 @@ try {
   await expect(add).toHaveText("Replace 1 document");
   await add.click();
   await expect(form).toHaveCount(0);
+  // An answer for all is held as it was meant: pressed straight from the name,
+  // it counts for what its source offers, and not for what was offered before.
+  await openImport(page);
+  await more.click();
+  await called.fill("Pair");
+  await files.setInputFiles([part("left.md", "L"), part("right.md", "R")]);
+  await add.click();
+  await expect(form).toHaveCount(0);
+  await openImport(page);
+  await files.setInputFiles([
+    part("left.md", "L, changed"),
+    part("right.md", "R, changed"),
+    part("middle.md", "M"),
+  ]);
+  const all = form.getByRole("group", { name: /Which ones stay/ }),
+    theirs = all.getByRole("radio", { name: /The ones from your/ });
+  await expect(all).toContainText("2 cannot be replaced, and stay.");
+  await more.click();
+  await called.fill("Pair");
+  await theirs.click();
+  await expect(add).toHaveText("Add 1, replace 2");
+  await expect(theirs).toBeChecked();
+  await expect(all).not.toContainText("cannot be replaced");
+  await add.click();
+  await expect(form).toHaveCount(0);
+  const now = (await queries.architectureOverview(app.service.architecture))
+    .index;
+  for (const [path, text] of [
+    ["left.md", "L, changed"],
+    ["right.md", "R, changed"],
+    ["middle.md", "M"],
+  ])
+    assert.equal(
+      (await architectureDocument(app.service.architecture, now.id, path)).text,
+      text,
+    );
   // Somebody else saves while the form is open: all is compared anew, and it
   // is asked what was not to be asked before.
   await openImport(page);

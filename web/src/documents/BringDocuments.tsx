@@ -7,6 +7,7 @@ import { identity } from "../../../src/shared/identity-values";
 import { SaveButton } from "../SaveButton";
 import { Button } from "../ui/Button";
 import { usePhone } from "../useCompactArchitecture";
+import { answerFor } from "./answers";
 import { ArchiveReview } from "./ArchiveReview";
 import { addWords, countsOf, documentsOf, foundWords } from "./bringing";
 import { Found, StaysOut } from "./Found";
@@ -49,8 +50,10 @@ export function BringDocuments({
     );
   const { preview, archive, stage, trouble, read, asked, choices } = bring;
   const counts = preview && countsOf(preview);
-  const isDecided = asked.every(({ path }) => choices[path]);
-  const undecided = asked.filter(({ path }) => !choices[path]).length;
+  const undecided = asked.filter(
+    (one) => !answerFor(one, choices[one.path]),
+  ).length;
+  const isDecided = !undecided;
   const isBlocked = !!preview?.capacity?.blockedBy;
   const does = counts && isDecided ? addWords(counts) : "";
   /** Of a source that is brought again: what was decided is not asked anew. */

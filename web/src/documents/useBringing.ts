@@ -12,6 +12,7 @@ import {
 import { api, ApiError, apiJson } from "../api";
 import { tellDone } from "../ui/undo";
 import { useChanged } from "../useChanged";
+import { answerFor, type Said } from "./answers";
 import { addedWords, addWords, countsOf } from "./bringing";
 import {
   folderOf,
@@ -85,9 +86,9 @@ export function useBringing({
   const [preview, setPreview] = useState<Preview | null>(null);
   /** Those that two versions were found of, and what was said of each. */
   const [asked, setAsked] = useState<Conflict[]>([]);
-  const [choices, setChoices] = useState<Record<string, Choice>>({});
+  const [choices, setChoices] = useState<Record<string, Said>>({});
   /** The same, for an answer that comes while something newer is read. */
-  const said = useRef<Record<string, Choice>>({});
+  const said = useRef<Record<string, Said>>({});
   /** The source that they were asked for. */
   const [askedInto, setAskedInto] = useState<string>();
   const [read, setRead] = useState<Read | null>(null);
@@ -144,7 +145,7 @@ export function useBringing({
   /** What adding them would do, with what was said of each that has two
    * versions. */
   async function look(
-    answers: Record<string, Choice> = {},
+    answers: Record<string, Said> = {},
     of = asked,
     /** Because somebody else saved. */
     anew = false,
@@ -217,8 +218,9 @@ export function useBringing({
             ...now.body,
             source: from,
             mode: source ? "refresh" : "add",
-            resolutions: of.flatMap(({ path, localHash, incomingHash }) => {
-              const choice = answers[path];
+            resolutions: of.flatMap((one) => {
+              const { path, localHash, incomingHash } = one,
+                choice = answerFor(one, answers[path]);
               return choice ? [{ path, localHash, incomingHash, choice }] : [];
             }),
           },
@@ -238,14 +240,13 @@ export function useBringing({
         // An answer is about two texts, and holds as long as both are these.
         const held = Object.fromEntries(
           found.conflicts.flatMap((one) => {
-            const { path, localHash, incomingHash, choices: may } = one;
-            const before = asked.find((other) => other.path === path),
-              choice = said.current[path];
-            return choice &&
-              may.includes(choice) &&
-              before?.localHash === localHash &&
-              before.incomingHash === incomingHash
-              ? [[path, choice]]
+            const before = asked.find(({ path }) => path === one.path),
+              answer = said.current[one.path];
+            return answer &&
+              answerFor(one, answer) &&
+              before?.localHash === one.localHash &&
+              before.incomingHash === one.incomingHash
+              ? [[one.path, answer]]
               : [];
           }),
         );
@@ -297,14 +298,14 @@ export function useBringing({
     setFiles(chosen);
   }
   /** Which version stays; once it is said of all, what that does is read. */
-  function decide(more: Record<string, Choice>) {
+  function decide(more: Record<string, Said>) {
     const all = { ...said.current, ...more };
     said.current = all;
     setChoices(all);
-    if (!asked.every(({ path }) => all[path])) return;
-    // What they were asked for may be another source by now: then what can be
-    // chosen is to be known first.
-    void (askedInto === joined?.id ? look(all) : look());
+    if (!asked.every((one) => answerFor(one, all[one.path]))) return;
+    // Where something newer is being read, or they were asked for another
+    // source, what can be chosen is to be known first.
+    void (askedInto === joined?.id && !running.current ? look(all) : look());
   }
   function close() {
     running.current?.abort();
