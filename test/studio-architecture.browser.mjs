@@ -4,6 +4,7 @@ import { browserEvidence } from "./browser-evidence.ts";
 // Browser readiness and intercepted request completion determine ordering; no startup sleeps.
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import * as edits from "../dist/architecture/edits.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
@@ -325,9 +326,7 @@ try {
   await expect(page.locator(".architecture-row")).toContainText(
     "power failure",
   );
-  const audit = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const audit = await new AxeBuilder({ page }).withTags(wcag).analyze();
   if (audit.violations.length) throw Error(JSON.stringify(audit.violations));
   await page.reload();
   await expect(

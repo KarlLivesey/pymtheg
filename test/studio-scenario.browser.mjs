@@ -2,6 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 // Run only inside pc-tools headless.
 import { spawn } from "node:child_process";
 import { expect as baseExpect } from "@playwright/test";
@@ -216,9 +217,7 @@ try {
     path: browserEvidence("product-audit/post-eighth/guided-scenario.png"),
     fullPage: true,
   });
-  const audit = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const audit = await new AxeBuilder({ page }).withTags(wcag).analyze();
   if (audit.violations.length) throw Error(JSON.stringify(audit.violations));
   const config = JSON.parse(
     await readFile(join(root, ".pymtheg/settings.json"), "utf8"),

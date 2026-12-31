@@ -8,6 +8,7 @@ import { browserExecutable, browserType } from "./browser-launch.ts";
 import { switchedRoute } from "./browser-intercept.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -176,7 +177,7 @@ try {
   await expect(fromBefore).toHaveCount(0);
   const audit = await new AxeBuilder({ page })
     .include('[aria-label="Home"]')
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .withTags(wcag)
     .analyze();
   assert.deepEqual(
     audit.violations.map((v) => v.id),

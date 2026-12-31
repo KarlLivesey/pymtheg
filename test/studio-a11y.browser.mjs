@@ -8,6 +8,7 @@ import { join } from "node:path";
 // Run only through pc-tools headless.
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import { startStudio } from "../dist/studio/server.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import {
@@ -134,9 +135,7 @@ try {
   ];
   for (const [view, open] of views) {
     await open();
-    const audit = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-      .analyze();
+    const audit = await new AxeBuilder({ page }).withTags(wcag).analyze();
     results.push({
       view,
       violations: audit.violations.map((v) => ({
@@ -241,9 +240,7 @@ try {
     await page.setViewportSize({ width, height: 844 });
     if (width === 390) await showSide(page, "Text");
     await expect(page.locator(".cm-activeLine")).toContainText("Int");
-    const audit = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-      .analyze();
+    const audit = await new AxeBuilder({ page }).withTags(wcag).analyze();
     results.push({
       view: `typed-current-line-${width}`,
       violations: audit.violations,
@@ -265,11 +262,8 @@ try {
   await expect(source).toBeFocused();
   results.push({
     view: "typing",
-    violations: (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-        .analyze()
-    ).violations,
+    violations: (await new AxeBuilder({ page }).withTags(wcag).analyze())
+      .violations,
   });
   await inLine("Undo").click();
   await expect(source).not.toContainText("a wrong touch");

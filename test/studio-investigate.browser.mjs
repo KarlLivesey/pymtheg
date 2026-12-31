@@ -2,6 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 // Run only through pc-tools headless.
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
@@ -204,9 +205,7 @@ try {
       exact: true,
     }),
   ).toBeVisible();
-  const audit = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const audit = await new AxeBuilder({ page }).withTags(wcag).analyze();
   if (audit.violations.length) throw Error(JSON.stringify(audit.violations));
   await mkdir(browserEvidence("recovery"), { recursive: true });
   await page.screenshot({

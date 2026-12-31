@@ -2,6 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -143,11 +144,9 @@ try {
   });
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   assert.deepEqual(
-    (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-        .analyze()
-    ).violations.map((v) => v.id),
+    (await new AxeBuilder({ page }).withTags(wcag).analyze()).violations.map(
+      (v) => v.id,
+    ),
     [],
   );
   await page.setViewportSize({ width: 390, height: 900 });

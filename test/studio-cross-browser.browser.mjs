@@ -7,6 +7,7 @@ import {
   expect as baseExpect,
 } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -71,9 +72,7 @@ try {
     "when it is done",
     "A repeated import keeps one record.",
   );
-  const audit = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const audit = await new AxeBuilder({ page }).withTags(wcag).analyze();
   assert.deepEqual(
     audit.violations.map((v) => ({
       id: v.id,

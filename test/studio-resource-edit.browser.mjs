@@ -2,6 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,9 +75,7 @@ try {
   await expect(
     dialog.getByRole("region", { name: "Lifecycle edit preview" }),
   ).toContainText("no uses are silently rewritten");
-  const a11y = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const a11y = await new AxeBuilder({ page }).withTags(wcag).analyze();
   assert.deepEqual(
     a11y.violations.map((v) => ({
       id: v.id,

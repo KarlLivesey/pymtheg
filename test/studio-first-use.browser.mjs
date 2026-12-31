@@ -7,6 +7,7 @@ import { browserEvidence } from "./browser-evidence.ts";
 // Run the entire controller through pc-tools headless.
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import { startStudio } from "../dist/studio/server.js";
 import { askQuestion } from "../dist/architecture/questions-change.js";
 import { execFileSync } from "node:child_process";
@@ -169,9 +170,7 @@ try {
     path: browserEvidence("product-audit/guided-work.png"),
     fullPage: true,
   });
-  const audit = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const audit = await new AxeBuilder({ page }).withTags(wcag).analyze();
   if (audit.violations.length) throw Error(JSON.stringify(audit.violations));
   await page.getByRole("button", { name: "New design file" }).click();
   await page.getByLabel("In one sentence").fill("Work Budget!");

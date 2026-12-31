@@ -2,6 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -91,9 +92,7 @@ try {
   await expect(page.locator(".cm-content")).toContainText(
     'unknown "Choose amount"',
   );
-  const axe = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const axe = await new AxeBuilder({ page }).withTags(wcag).analyze();
   assert.deepEqual(
     axe.violations.map((v) => v.id),
     [],

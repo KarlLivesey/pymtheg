@@ -3,6 +3,7 @@ import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import { waitForRecovery } from "./recovery-ack.ts";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 // Entire controller must run through pc-tools headless.
 import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
@@ -150,9 +151,7 @@ try {
       .evaluate((node) => node.scrollWidth <= node.clientWidth))
   )
     throw Error("Recovery dialog content overflows horizontally");
-  const audit = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const audit = await new AxeBuilder({ page }).withTags(wcag).analyze();
   if (audit.violations.length) throw Error(JSON.stringify(audit.violations));
   await page
     .getByRole("button", { name: "Use this window for recovery" })
