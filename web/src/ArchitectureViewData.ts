@@ -486,9 +486,11 @@ export function useArchitectureOverview({
     const { signal } = request;
     underWay.current = target;
     setError("");
-    // Keep the message clear of the focused result on a long page.
+    // The message stands at the foot of the page, but not over what has the
+    // focus there.
     const above =
-      !!opener && opener.getBoundingClientRect().top > window.innerHeight / 2;
+      !!opener &&
+      opener.getBoundingClientRect().bottom > window.innerHeight - 200;
     let pending = { target, opener, above };
     // That another could not be opened stays said.
     const says = (next: typeof opening) =>
