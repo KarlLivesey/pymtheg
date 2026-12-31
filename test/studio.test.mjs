@@ -1434,6 +1434,12 @@ test("the code graph shows a folder's children with their links counted, a file'
       (await get("folder-page?dir=deep")).entries.map((e) => stands(e.records)),
       [["R4 built drift"], ["R3 built drift"]],
     );
+    // Those that differ are found by themselves, wherever their code is.
+    const apart = await get("folder-records?path=&differs=1");
+    assert.deepEqual(
+      [apart.total, apart.items.map(({ id }) => id).sort()],
+      [2, ["plan:R3", "plan:R4"]],
+    );
     // However many there are without code: how many differ leads to them.
     await changePlanVersion({
       ...options,

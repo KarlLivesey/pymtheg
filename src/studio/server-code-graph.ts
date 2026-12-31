@@ -330,6 +330,7 @@ export function codeGraphRoutes(
             path: parameter(url, "path"),
             offset: wholeNumber(url, "offset", 0, Number.MAX_SAFE_INTEGER),
             id: parameter(url, "id"),
+            differs: url.searchParams.get("differs") === "1",
           },
           abortOnClose(res).signal,
         ),

@@ -15,7 +15,13 @@ import { EntryTies } from "./EntryTies";
 import { FolderHead } from "./FolderHead";
 import { FolderPlan } from "./FolderPlan";
 import { FolderRows } from "./FolderRows";
-import { AboutEntry, BuiltFor, Differing, FolderSide } from "./FolderSide";
+import {
+  AboutEntry,
+  BuiltFor,
+  Differing,
+  FolderSide,
+  namesAllApart,
+} from "./FolderSide";
 import { NotReadFiles } from "./NotReadFiles";
 import { nameIn } from "./folder-words";
 import { goingWith } from "./tie-words";
@@ -198,6 +204,11 @@ export function FolderPage({
     );
   };
   const openRecord = (id: string) => onOpenRecord(id.replace(/^plan:/, ""));
+  // Of a large folder not all of its entries are there, nor each name in them.
+  const isAllNamed = namesAllApart(entries, page.records),
+    apartAt = (path: string) => (
+      <BuiltFor key={path} differs {...{ path, round }} onOpen={openRecord} />
+    );
   const all = [...entries, ...(inside?.entries ?? [])],
     chosen = all.find(({ id }) => id === selected),
     /** One whose records that differ were asked for. */
@@ -240,11 +251,15 @@ export function FolderPage({
                     {nameIn(dir, differsIn)}
                   </span>
                 </h2>
-                <Differing
-                  entries={[differsIn]}
-                  told={noneTold}
-                  onOpen={openRecord}
-                />
+                {namesAllApart([differsIn], differsIn.records) ? (
+                  <Differing
+                    entries={[differsIn]}
+                    told={noneTold}
+                    onOpen={openRecord}
+                  />
+                ) : (
+                  apartAt(differsIn.path)
+                )}
                 <button
                   type="button"
                   className="text-link"
@@ -261,13 +276,16 @@ export function FolderPage({
               shows: (
                 <>
                   <h2>What differs</h2>
-                  {drift((told) => (
-                    <Differing
-                      entries={entries}
-                      told={told}
-                      onOpen={openRecord}
-                    />
-                  ))}
+                  {!isAllNamed && apartAt(dir)}
+                  {drift((told) =>
+                    isAllNamed ? (
+                      <Differing
+                        entries={entries}
+                        told={told}
+                        onOpen={openRecord}
+                      />
+                    ) : null,
+                  )}
                 </>
               ),
             }

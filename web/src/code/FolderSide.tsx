@@ -5,6 +5,7 @@ import { useState, type ReactNode, type Ref } from "react";
 import {
   recordsListed,
   type FolderEntry,
+  type FolderRecords,
   type RecordsAt,
 } from "../../../src/shared/code-folder";
 import type { Level } from "../code-graph-draw";
@@ -17,7 +18,7 @@ import { drifted, shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { usePanelRead } from "../usePanelRead";
 import { EntryTies } from "./EntryTies";
-import { nameIn, sizeOf } from "./folder-words";
+import { differing, nameIn, sizeOf } from "./folder-words";
 
 export function FolderSide({
   ref,
@@ -105,6 +106,7 @@ export function BuiltFor({
   path,
   id,
   isBrief = false,
+  differs = false,
   round,
   onOpen,
 }: {
@@ -112,12 +114,14 @@ export function BuiltFor({
   id?: string;
   /** What each says is told elsewhere. */
   isBrief?: boolean;
+  /** Only those that differ from it. */
+  differs?: boolean;
   round: string;
   onOpen: (record: string) => void;
 }) {
   const [asked, setAsked] = useState(0);
   const { last, error, retry } = usePanelRead<RecordsAt>(
-    `code-graph/folder-records?path=${encodeURIComponent(path)}&offset=${asked}${id ? `&id=${encodeURIComponent(id)}` : ""}`,
+    `code-graph/folder-records?path=${encodeURIComponent(path)}&offset=${asked}${id ? `&id=${encodeURIComponent(id)}` : ""}${differs ? "&differs=1" : ""}`,
     round,
     "",
     id ?? path,
@@ -132,10 +136,11 @@ export function BuiltFor({
     );
   if (!last?.total) return null;
   // What stands there, while the next page is read as well.
-  const { total, offset, items } = last;
+  const { total, offset, items } = last,
+    called = differs ? "What differs here" : "Built for";
   return (
-    <section aria-label="Built for">
-      <h3>Built for</h3>
+    <section aria-label={called}>
+      <h3>{called}</h3>
       <ul role="list" className="folder-records">
         {items.map(({ id, title, state, kind, drift, gist }) => {
           const shown = shownItemState(state, kind);
@@ -166,6 +171,20 @@ export function BuiltFor({
   );
 }
 
+/** Those of the entries whose code and plan have come apart, each once. */
+const apartIn = (entries: readonly FolderEntry[]) =>
+  new Map(
+    entries
+      .flatMap(({ records }) => records.slates ?? records.differing ?? [])
+      .filter(({ drift }) => drift)
+      .map((slate) => [slate.id, slate]),
+  );
+/** Whether the entries that are there name all that differ. */
+export const namesAllApart = (
+  entries: readonly FolderEntry[],
+  records: FolderRecords,
+) => apartIn(entries).size >= differing(records);
+
 /** The records whose code and plan have come apart, but for those `told`. */
 export function Differing({
   entries,
@@ -176,17 +195,11 @@ export function Differing({
   told: ReadonlySet<string>;
   onOpen: (record: string) => void;
 }) {
-  const all = new Map(
-    entries
-      .flatMap(({ records }) => records.slates ?? records.differing ?? [])
-      .filter(({ id, drift }) => drift && !told.has(id))
-      .map((slate) => [slate.id, slate]),
-  );
-  // Where there are too many to be named, how many there are stands above.
-  if (!all.size) return null;
+  const all = [...apartIn(entries).values()].filter(({ id }) => !told.has(id));
+  if (!all.length) return null;
   return (
     <ul role="list" className="folder-differs">
-      {[...all.values()].map(({ id, title, state, kind }) => (
+      {all.map(({ id, title, state, kind }) => (
         <li key={id}>
           <StateMark state={drifted(shownItemState(state, kind))}>
             <RecordLink id={id} className="text-link" onOpen={onOpen}>

@@ -146,7 +146,13 @@ export type PlanAsk =
   | { what: "file"; path: string }
   /** The same by name, a page at a time; of one declaration, where that is
    * given. */
-  | { what: "recordsAt"; path: string; offset: number; symbol?: string }
+  | {
+      what: "recordsAt";
+      path: string;
+      offset: number;
+      symbol?: string;
+      differs?: boolean;
+    }
   /** What changed in a time, what happened to one record, and what going back
    * to a save would do. */
   | { what: "changes"; ask: PlanChangesAsk }

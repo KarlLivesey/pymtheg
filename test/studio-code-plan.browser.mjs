@@ -439,6 +439,10 @@ try {
   );
   await page.keyboard.press("Escape");
   await expect(says.getByRole("button", { name: "All of them" })).toBeFocused();
+  await says.getByRole("button", { name: "Look at it" }).press("Enter");
+  await expect(
+    aside.getByRole("region", { name: "What differs here" }).getByRole("link"),
+  ).toHaveText(["Compute the total"]);
   await page.unroute(folders);
   await page.reload();
   await says.getByRole("button", { name: "Look at it" }).click();

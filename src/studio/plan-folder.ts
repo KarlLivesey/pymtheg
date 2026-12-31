@@ -214,7 +214,13 @@ export async function planOfFile(
 /** A page of the records with code in a folder or a file. */
 export async function recordsAt(
   standing: PlanStanding,
-  asked: { path: string; offset: number; symbol?: string | undefined },
+  asked: {
+    path: string;
+    offset: number;
+    symbol?: string | undefined;
+    /** Those alone that differ from their code. */
+    differs?: boolean | undefined;
+  },
   signal: AbortSignal,
 ): Promise<RecordsAt> {
   await placeRecords(standing, signal);
@@ -223,7 +229,10 @@ export async function recordsAt(
     { prefix = "", end = "" } = path ? folderRange(path) : {};
   const at = `SELECT DISTINCT '' AS child, id FROM temp.code_at ${symbol ? "WHERE symbol = :symbol" : path ? "WHERE path = :path OR (path >= :prefix AND path < :end)" : ""}`,
     values: Values = symbol ? { symbol } : path ? { path, prefix, end } : {};
-  return recordsPage(db, at, values, asked.offset);
+  const those = asked.differs
+    ? `SELECT child, id FROM (${at}) WHERE 'plan:' || id IN (SELECT id FROM temp.trouble WHERE drift = 1)`
+    : at;
+  return recordsPage(db, those, values, asked.offset);
 }
 /** Of the records of `at`, all with the one `child` "", a page by their order in
  * the plan: the last there is where that one is gone. */
