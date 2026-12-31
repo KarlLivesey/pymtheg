@@ -549,7 +549,7 @@ try {
     "Retain the decision in log.db, e.g. per entry.",
   );
   await expect(
-    design.getByRole("group", { name: "1 record in the plan" }),
+    design.getByRole("link", { name: /^Keep history, / }),
   ).toBeVisible();
   for (const [path, [, first]] of Object.entries(said)) {
     const row = page.locator(`[data-row="first/${path}"]`);
@@ -577,8 +577,7 @@ try {
   );
   await page.reload();
   await expect(design).toContainText("older text");
-  await design.locator("[data-row]").press("ArrowRight");
-  await page.keyboard.press("Enter");
+  await design.getByRole("link", { name: /^Keep history, / }).press("Enter");
   await expect(page).toHaveURL(/record=plan:keep-history/);
   // Its reader leaves nothing out, whatever stands above the text.
   const prose = page.locator(".document-prose");

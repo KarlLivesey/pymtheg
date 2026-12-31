@@ -4,11 +4,9 @@
 // the project those that have none yet.
 import type { FolderEntry, FolderPage } from "../../../src/shared/code-folder";
 import type { PlanSlate } from "../../../src/shared/plan-list";
-import { RecordLink } from "../home/RecordLink";
 import { FewLines } from "../plan/Few";
+import { recordNames } from "../plan/RecordNames";
 import type { IsYours } from "../plan/slates";
-import { drifted, shownItemState, waitsForYou } from "../ui/state";
-import { StateMark } from "../ui/StateMark";
 import { differInWords, waitInWords } from "./folder-words";
 import { counted } from "./tie-words";
 
@@ -41,25 +39,7 @@ export function FolderPlan({
   const waits = ({ waitsForAnswers }: PlanSlate) =>
     !!waitsForAnswers?.some(isYours);
   const lines = (slates: readonly PlanSlate[]) =>
-    slates.map((slate) => {
-      const { id, title, state, kind, drift } = slate,
-        own = shownItemState(state, kind),
-        shown = waits(slate) ? waitsForYou : drift ? drifted(own) : own;
-      return (
-        <li key={id}>
-          <StateMark state={shown}>
-            <RecordLink
-              id={id}
-              className="folder-record"
-              onOpen={onOpen}
-              label={`${title}, ${shown.word}`}
-            >
-              {title}
-            </RecordLink>
-          </StateMark>
-        </li>
-      );
-    });
+    recordNames(slates, isYours, onOpen);
   const first = (is: (slate: PlanSlate) => boolean, all: Iterable<PlanSlate>) =>
     [...all].toSorted((a, b) => Number(is(b)) - Number(is(a)));
   return (

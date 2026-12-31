@@ -42,55 +42,68 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* What it is, and beside it what of the plan rests on it. */
-.document-line,
-.document-key {
+/* What it is called, what it says first, and what of the plan rests on it. */
+.document-line {
   display: grid;
-  grid-template-columns: minmax(0, 46rem) minmax(0, 30rem);
-  gap: 0 var(--space-4);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+  gap: 0 var(--space-6);
+  align-items: baseline;
+}
+.architecture-rows > li + li > .document-line {
+  border-top: 1px solid var(--line);
+}
+.architecture-rows > li > .document-folder + .document-line {
+  border-top: 0;
 }
 .document-in-plan {
-  --line-high: 20px;
-  --apart: 2px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  align-items: center;
+  padding: var(--space-2) var(--space-4) var(--space-2) 0;
 }
-.document-in-plan > .roof-lines {
-  flex: 0 1 calc(min(var(--longest), 12) * 40px + 16px);
+.document-in-plan > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.document-in-plan > .text-link + ul {
+  margin-top: var(--space-1);
+}
+.document-in-plan li > .state-mark {
+  display: flex;
+  align-items: flex-start;
+}
+.document-in-plan .slate {
+  flex: none;
+  margin-top: 3px;
+}
+.document-in-plan .record-name {
+  color: var(--ink);
+  font-weight: 400;
+  text-decoration: none;
+}
+.document-in-plan .record-name:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.document-more {
+  color: var(--ink-2);
 }
 .document-in-plan > small {
+  display: block;
   color: var(--lichen);
   font-size: var(--text-caption);
 }
-/* What the slates are, once: over them, or on a phone, where they stand below
- * each document, after a slate as its sign. */
-.document-key {
-  padding-top: var(--space-3);
-  /* Into the space above what comes first. */
-  margin: 0 0 calc(-1 * var(--space-4));
-  color: var(--ink-2);
-  font-size: var(--text-caption);
-}
-.document-key[data-empty] {
-  visibility: hidden;
-}
-.document-key > :last-child {
-  grid-column: 2;
-}
-.document-key > .roof-slate {
-  display: none;
-  --line-high: 12px;
-  --wide: 20px;
-  --apart: 0px;
-}
-/* Beside an open document there is room for what it is alone. */
 @media (min-width: 701px) {
-  .documents-mode:not([data-alone]) .document-key {
-    display: none;
+  .documents-mode[data-alone] .document-row {
+    display: grid;
+    grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
+    gap: 0 var(--space-6);
   }
+  .documents-mode[data-alone] .document-row > code {
+    grid-row: 2;
+  }
+  .documents-mode[data-alone] .document-says {
+    grid-area: 1 / 2 / span 2;
+    white-space: normal;
+  }
+  /* Beside an open document there is room for what it is alone. */
   .documents-mode:not([data-alone]) .document-line {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -172,15 +185,6 @@
   }
   .document-line {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .document-key {
-    display: flex;
-    gap: var(--space-2);
-    align-items: center;
-    margin: 0 var(--space-4);
-  }
-  .document-key > .roof-slate {
-    display: block;
   }
   .document-in-plan {
     padding: 0 var(--space-4) var(--space-2);

@@ -341,12 +341,12 @@
 .not-read li {
   margin-bottom: var(--space-3);
 }
-.folder-record {
+:is(.folder-record, .record-name) {
   color: var(--ink);
   font-weight: 600;
   text-decoration: none;
 }
-.folder-record:is(:hover, :focus-visible) {
+:is(.folder-record, .record-name):is(:hover, :focus-visible) {
   text-decoration: underline;
 }
 .folder-records small {

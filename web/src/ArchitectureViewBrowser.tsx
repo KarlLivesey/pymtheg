@@ -271,23 +271,6 @@ export function ArchitectureViewBrowser({
                 </Button>
               </Empty>
             )}
-        {visibleDocuments.length > 0 && !past && (
-          // It has its place before the slates are there: nothing moves then.
-          <p
-            className="document-key"
-            aria-hidden="true"
-            data-empty={
-              visibleDocuments.some(({ path }) =>
-                Object.hasOwn(inPlanNow, path),
-              )
-                ? undefined
-                : ""
-            }
-          >
-            <span className="roof-slate" />
-            <span>Records in the plan</span>
-          </p>
-        )}
         <ul
           className="architecture-rows"
           ref={results}

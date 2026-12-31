@@ -107,6 +107,7 @@ function nameThem(
   found: ReadonlyMap<string, FolderRecords>,
   named: Iterable<string> = found.keys(),
   as: "slates" | "differing" = "slates",
+  most = namedAtMost,
 ) {
   const which = JSON.stringify([...named]);
   if (which === "[]") return;
@@ -114,7 +115,7 @@ function nameThem(
     `SELECT * FROM (SELECT h.child, h.id, (SELECT r.title FROM plan_records AS r WHERE r.id = h.id LIMIT 1) AS title, ${kinds}, o.place,
        row_number() OVER (PARTITION BY h.child ORDER BY o.place, h.id) AS nth ${standingOf(these)}
        WHERE h.child IN (SELECT value FROM json_each(:named))${as === "differing" ? " AND t.id IS NOT NULL" : ""})
-     WHERE nth <= ${namedAtMost} ORDER BY child, nth`,
+     WHERE nth <= ${most} ORDER BY child, nth`,
   );
   rows.setAllowUnknownNamedParameters(true);
   for (const row of rows.iterate({ ...values, named: which }))
@@ -146,16 +147,17 @@ function nameMost(
   );
 }
 
-/** The records of `these` by their `child`, each named where none has too many
- * to be told apart. */
+/** The records of `these` by their `child`, of each the first by name: how many
+ * another has says nothing of it. */
+/** Of so many the names go along with a line of something else. */
+const namedBeside = 20;
 export function recordsOf(
   db: Database,
   these: string,
   values: Values = {},
 ): ReadonlyMap<string, FolderRecords> {
   const found = counted(db, these, values);
-  if ([...found.values()].every(({ total }) => total <= namedAtMost))
-    nameThem(db, these, values, found);
+  nameThem(db, these, values, found, found.keys(), "slates", namedBeside);
   return found;
 }
 
