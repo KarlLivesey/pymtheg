@@ -133,18 +133,24 @@ export function useSourceFiles({
     [unsaved],
   );
   // Save acknowledgements can advance the base without replacing the buffer.
+  /** Whether somebody wrote in it. A text whose file is gone has nothing on
+   * disk to go by, so it is told by the version it was read as. */
+  const isWritten = (path: string, text: string, hash: string | null) =>
+    textHash(text) !== bufferBase.expected(bufferBases, path, hash);
   const unsavedDrafts = project
-    ? unsaved.map(([path, text]) => {
-        const file = sourceByPath.get(path);
-        return {
-          path,
-          text,
-          baseHash: bufferBase.expected(
-            bufferBases,
-            path,
-            file?.exists === false ? null : (file?.hash ?? null),
-          ),
-        };
+    ? unsaved.flatMap(([path, text]) => {
+        const disk = sourceByPath.get(path),
+          hash = disk?.exists === false ? null : (disk?.hash ?? null);
+        // What is open stays, whatever became of its file.
+        return path === file || isWritten(path, text, hash)
+          ? [
+              {
+                path,
+                text,
+                baseHash: bufferBase.expected(bufferBases, path, hash),
+              },
+            ]
+          : [];
       })
     : [];
   function replaceBuffer(path: string, text: string) {
@@ -203,11 +209,10 @@ export function useSourceFiles({
   /** Somebody wrote in it what is not on disk; that it was only looked at
    * keeps no file. */
   function hasDraft(path: string) {
-    const text = buffersRef.current[path],
-      hash = currentSource(path)?.hash ?? null;
+    const text = buffersRef.current[path];
     return (
       text !== undefined &&
-      textHash(text) !== bufferBase.expected(bufferBases, path, hash)
+      isWritten(path, text, currentSource(path)?.hash ?? null)
     );
   }
   /** What the list lacks was not there, unless it was seen later. What is open

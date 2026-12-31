@@ -349,7 +349,7 @@ export function ScenarioDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (loading || unavailable || invalid) return;
+            if (loading || unavailable || invalid || isSaving) return;
             try {
               const problems = scopeProblems(
                 selectedEntry,
@@ -518,12 +518,14 @@ export function ScenarioDialog({
             <Button reason={waits} onClick={close}>
               Close
             </Button>
-            <button
-              className="button primary"
+            <Button
+              type="submit"
+              look="primary"
+              reason={waits}
               disabled={!!loading || unavailable || invalid}
             >
               Apply scenario
-            </button>
+            </Button>
           </div>
         </form>
       </div>

@@ -387,6 +387,14 @@ try {
   ).toBeVisible();
   await expect(rows.filter({ hasText: "moved.pym" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "gone.pym" })).toHaveCount(0);
+  // It was only read: nothing of it is kept for after a reload.
+  await page.goForward();
+  await expect(rows.filter({ hasText: design })).toHaveClass(/selected/);
+  await expect(page.locator(".statusbar")).toContainText("No unsaved draft");
+  await page.reload();
+  await expect(rows.filter({ hasText: "moved.pym" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "gone.pym" })).toHaveCount(0);
+  await expect(page.getByText(/Recovered \d+ unsaved/)).toHaveCount(0);
   await page.goto(
     new URL(`/#view=designs&file=${design}&side=text`, app.url).href,
   );

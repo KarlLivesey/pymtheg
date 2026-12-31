@@ -323,6 +323,10 @@ try {
   await save.click();
   await expect(leave).toHaveAttribute("aria-disabled", "true");
   await leave.click({ force: true });
+  // Applying leads out of it too.
+  await dialog
+    .getByRole("button", { name: "Apply scenario" })
+    .click({ force: true });
   answer.resolve();
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(most).toHaveValue("37");
