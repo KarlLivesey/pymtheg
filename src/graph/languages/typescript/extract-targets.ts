@@ -5,7 +5,6 @@ import type { LibraryTarget } from "../../types.js";
 import { NAMED_BY_COMPILER } from "../../target-lists.js";
 import { LIB_ROOT } from "./project.js";
 import { propertyWriteKeys } from "./object-producers.js";
-import { noteRead } from "./read-notes.js";
 import { bindingSpecifier, unwrap } from "./symbols.js";
 import {
   type Extraction,
@@ -190,7 +189,6 @@ export function targetResolution(state: ExtractionState) {
     )
       return true;
     // program-reader: object-producers (scoped-readers.ts PROGRAM_READERS)
-    if (source !== file) noteRead(declaration);
     const { writes, eval: mayEval } = localMutations(source);
     return !writes.has(symbol) && !mayEval;
   }

@@ -349,8 +349,8 @@ export function groupExtractor(env: GroupExtraction) {
       statistics.extracted++;
       // Record calls into caches shared across files.
       const objectProducers = producerStatistics.lookups !== lookups;
-      // A function's own name that another file calls is noted without a walk
-      // (extract-targets.ts `provenLocalCall`).
+      // A name in a function that another file calls is noted without a walk
+      // (extract-checked.ts `record`).
       const places = readPlaces(reads, path);
       const receiverWalk =
         receiverStatistics.calls !== receiverCalls ||

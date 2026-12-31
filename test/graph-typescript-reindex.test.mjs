@@ -1244,9 +1244,11 @@ made.b();
     // Only the type leads there: no walk or lookup comes into the function.
     "a function's own name that another file calls is written": [
       (body) =>
-        `export function give() {\n  let reset = () => 1;\n  void keep;\n  ${body}\n  return { reset };\n}\n`,
+        `export function give() {\n  ${body === "void keep;" ? "const reset = () => 1;" : body}\n  void keep;\n  return { reset };\n}\n`,
       'import { give } from "./lib";\ndeclare const made: ReturnType<typeof give>;\nmade.reset();\n',
-      ["reset = () => 2;", "[reset] = [() => 2];"],
+      ["", "\n  reset = () => 2;", "\n  [reset] = [() => 2];"].map(
+        (write) => `let reset = () => 1;${write}`,
+      ),
     ],
     "a written key is no constant any more": [
       (body) =>
