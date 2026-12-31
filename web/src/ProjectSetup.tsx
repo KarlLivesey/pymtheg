@@ -294,8 +294,9 @@ export function ProjectSetup({
 const IntoGit = () => (
   <>
     Into Git with the project go its name, the plan and its versions, its
-    documents, and what is asked, answered and said, with the names of who said
-    it. Drafts, private documents and what is said “only here” stay on this
+    documents, and what is asked, answered and said. Whoever says or changes
+    something is named there, by the name Git has for them or the one they give
+    here. Drafts, private documents and what is said “only here” stay on this
     machine.
   </>
 );
