@@ -5,7 +5,11 @@ import { expect as baseExpect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { browserEvidence } from "./browser-evidence.ts";
-import { interceptFirst, switchedRoute } from "./browser-intercept.ts";
+import {
+  interceptFirst,
+  switchedRoute,
+  tryAgain,
+} from "./browser-intercept.ts";
 import { openCodeGraph } from "./browser-code-graph.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   {
@@ -332,8 +336,7 @@ try {
   const again = graph.getByRole("button", { name: "Try again" });
   await expect(again).toHaveCount(1);
   await expect(graph.getByText("Not now")).toHaveCount(1);
-  unread.off();
-  await again.press("Enter");
+  await tryAgain(page, [unread], () => again.press("Enter"));
   await expect(row).toBeVisible();
   await expect(again).toHaveCount(0);
   // With a file open, how the code stands and what is planned there fail: one
@@ -354,9 +357,8 @@ try {
   await page.reload();
   await refused;
   await expect(again).toHaveCount(1);
-  both.off();
   const planned = page.waitForResponse("**/api/code-graph/plan-level*");
-  await again.press("Enter");
+  await tryAgain(page, [both], () => again.press("Enter"));
   await planned;
   await expect(again).toHaveCount(0);
   await expect(graph.getByText("Not now")).toHaveCount(0);

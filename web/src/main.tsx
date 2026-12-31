@@ -168,7 +168,7 @@ function App() {
     at: 0,
   });
   const runSelection = useRunSelection();
-  const { selectedRun, setSelectedRun, beginRun } = runSelection;
+  const { choice, setSelectedRun, showResultOf, beginRun } = runSelection;
   const [runs, setRuns] = useState<StudioRun[]>([]),
     [frozen, setFrozen] = useState(false),
     [range, setRangeState] = useState<SourceRange | null>(null),
@@ -232,6 +232,8 @@ function App() {
   const lastRunRequest = useRef("");
   // Runs asked for: the first event can come before the reply that selects it.
   const [starting, setStarting] = useState(0);
+  /** Checks someone asked for that Studio has not answered to yet. */
+  const [awaited, setAwaited] = useState(0);
   /** The check that could not be started last, until another one is. */
   const [notStarted, setNotStarted] = useState<NotStarted | null>(null);
   const setEntry = useCallback((name: string, file = "") => {
@@ -247,6 +249,7 @@ function App() {
     setError,
     setAppliedFocus,
     report,
+    onOpen: showResultOf,
     runCheck,
   });
   const {
@@ -363,7 +366,7 @@ function App() {
       editorMode,
       settings,
       cursor: editorCursor,
-      selectedRun,
+      selectedRun: chosen?.id === choice.run ? choice.run : "",
       frozen,
       interfaceDraft,
       typeDraft,
@@ -400,6 +403,7 @@ function App() {
     (active.id !== chosen?.id || active.request.file !== file)
       ? active
       : undefined;
+  const isStarting = awaited > 0 && !active;
   const cancellation = useRunCancellation(active);
   const outgoingCalls = useMemo(() => callGraph(report), [report]);
   const scenarioOperations = useMemo(
@@ -434,6 +438,7 @@ function App() {
     target = fileRef.current,
     checks?: Pick<RunRequest, "cover" | "deadlockFree">,
   ) {
+    showResultOf(target);
     const isLatest = beginRun();
     setStarting((n) => n + 1);
     setError("");
@@ -469,7 +474,7 @@ function App() {
     } catch (e) {
       if (isLatest()) {
         setError(String(e));
-        setNotStarted({ kind, file: target, reason: String(e) });
+        setNotStarted({ kind, checks, file: target, reason: String(e) });
       }
     } finally {
       setStarting((n) => n - 1);
@@ -477,7 +482,9 @@ function App() {
   }
   /** A check someone waits for: what it finds is shown at once. */
   async function checkNow(...request: Parameters<typeof runCheck>) {
+    setAwaited((n) => n + 1);
     const run = await runCheck(...request);
+    setAwaited((n) => n - 1);
     if (run) setAsked({ id: run.id, isShown: false });
   }
   const isAsked = !!current && current.id === asked?.id;
@@ -568,6 +575,7 @@ function App() {
     setRuns,
     setRecoveryNotice,
     setSelectedRun,
+    showResultOf,
     setFrozen,
     showArchitecture: () => places.openRecords("records"),
     restoreContext: (context) => {
@@ -881,6 +889,7 @@ function App() {
     <StatusBar
       current={current}
       active={active}
+      isStarting={isStarting}
       previous={!!evidence?.warning && !isBefore}
       recovery={recovery}
       hasUnsavedWork={hasUnsavedWork}
@@ -1335,6 +1344,7 @@ function App() {
                     );
                   }}
                   isStale={source.staleBuffer}
+                  isStarting={isStarting}
                   hasFailed={source.hasFailedSave}
                   onSave={() => void save()}
                   onCompare={() => void reloadFile()}
@@ -1425,6 +1435,7 @@ function App() {
                       frozen={frozen}
                       checkedText={checkedText}
                       checkedCurrent={checkedCurrent}
+                      isUnstarted={notStarted?.file === file}
                       editorMode={editorMode}
                       cursor={cursor}
                       setCursor={external ? setSnapshotCursor : setEditorCursor}
@@ -1502,6 +1513,7 @@ function App() {
                       current={current}
                       chosen={chosen}
                       isBefore={isBefore}
+                      isUnstarted={notStarted?.file === file}
                       onNewer={
                         isHeld
                           ? () => {
@@ -1528,6 +1540,13 @@ function App() {
                       importPreviousButton={importPreviousButton}
                       runCheck={runCheck}
                       onRecheck={() => {
+                        // What was asked for, and could not start.
+                        if (notStarted?.file === file)
+                          return void checkNow(
+                            notStarted.kind,
+                            file,
+                            notStarted.checks,
+                          );
                         // Changed on disk, it is read anew first: what is found
                         // is of the text that is shown.
                         if (current && changedNow?.[current.id]?.includes(file))

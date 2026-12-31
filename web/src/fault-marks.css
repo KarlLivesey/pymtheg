@@ -11,7 +11,8 @@
   text-decoration-color: var(--lichen);
   text-decoration-style: dotted;
 }
-.fault-mark.old {
+.fault-mark.old,
+[data-older] .fault-mark {
   text-decoration-color: var(--line-control);
   text-decoration-style: dotted;
 }
@@ -48,7 +49,8 @@
   transform: rotate(45deg);
 }
 /* Older, each keeps its shape. */
-.fault-sign.old {
+.fault-sign.old,
+[data-older] .fault-sign {
   border: 2px solid var(--line-control);
   background: none;
 }

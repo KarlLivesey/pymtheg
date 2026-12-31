@@ -18,9 +18,9 @@ const isFor: Record<Place, string> = {
 };
 const slates = [
   [shownState("planned"), "to build"],
-  [shownState("built"), "built"],
+  [shownState("built"), "done"],
   [waitsForYou, "waits for you"],
-  [shownState("changed"), "its code changed since"],
+  [shownState("changed"), "drifted: its code changed since"],
 ] as const;
 
 export function GuideDialog({

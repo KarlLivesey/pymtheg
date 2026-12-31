@@ -422,6 +422,24 @@ try {
   await page.keyboard.press("Escape");
   await expect(statuses).toHaveCount(0);
   await page.reload();
+  // One near the foot opens where there is room, or scrolls: its last action
+  // is seen once the keys come to it.
+  const size = page.viewportSize();
+  for (const height of [900, 470]) {
+    await page.setViewportSize({ ...size, height });
+    const adds = onPage.getByRole("button", { name: "Add to this record" });
+    await adds.scrollIntoViewIfNeeded();
+    await adds.click();
+    const menu = onPage.getByRole("menu", { name: "Add to this record" });
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("ArrowUp");
+    await expect(menu.getByRole("menuitem").last()).toBeFocused();
+    await expect(menu.getByRole("menuitem").last()).toBeInViewport({
+      ratio: 1,
+    });
+    await page.keyboard.press("Escape");
+  }
+  await page.setViewportSize(size);
   await addTo("What it is part of");
   const partOf = onPage.getByLabel("What it is part of", { exact: true });
   await expect(partOf).toBeFocused();

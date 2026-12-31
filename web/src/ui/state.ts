@@ -113,7 +113,7 @@ export const sameWord = (state: string, names: readonly string[]) =>
 
 /** Done, but its code and the plan have come apart since. */
 export const drifted = (state: ShownState): ShownState =>
-  state.tone === "good" ? { ...state, mark: "drifted", tone: "look" } : state;
+  state.tone === "good" ? shown("drifted", "drifted", "look") : state;
 
 /** It cannot be built before an answer of whoever looks. */
 export const waitsForYou: ShownState = shown("waits", "waits for you", "look");

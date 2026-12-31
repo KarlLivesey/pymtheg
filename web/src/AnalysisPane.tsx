@@ -77,6 +77,7 @@ export function AnalysisPane({
   current,
   chosen,
   isBefore,
+  isUnstarted,
   onNewer,
   active,
   evidence,
@@ -125,6 +126,8 @@ export function AnalysisPane({
   chosen: StudioRun | null;
   /** `current` is the one before, while the chosen one goes on. */
   isBefore: boolean;
+  /** The check asked for last could not start. */
+  isUnstarted: boolean;
   /** Shows the result that came while the text of this one was read. */
   onNewer: (() => void) | undefined;
   active: StudioRun | undefined;
@@ -352,6 +355,7 @@ export function AnalysisPane({
       active={ownActive}
       context={evidence}
       isBefore={isBefore}
+      isUnstarted={isUnstarted && !ownActive}
       onNewer={onNewer}
       isOlder={isOlder}
       onFaults={() => goTo("error")}
