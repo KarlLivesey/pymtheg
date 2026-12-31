@@ -217,6 +217,9 @@
   margin: 0;
   color: var(--ink-2);
 }
+.begin-here .document-in-plan {
+  padding-inline: 0;
+}
 .begin-here h2 {
   margin: 0;
   font-size: var(--text-display);
