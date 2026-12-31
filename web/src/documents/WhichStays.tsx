@@ -38,7 +38,16 @@ export function WhichStays({
   onChoose: (more: Record<string, Choice>) => void;
   isRenewed: boolean;
 }) {
-  const [ofAll, setOfAll] = useState<"" | Choice | "each">("");
+  const [isOfEach, setIsOfEach] = useState(false);
+  /** What an answer for all is for one of them. */
+  const forOne = (one: Conflict, choice: Choice) =>
+    one.choices.includes(choice) ? choice : "keep-local";
+  // It shows what was said, and nothing once one of them is open again.
+  const ofAll = isOfEach
+    ? "each"
+    : (["keep-local", "take-incoming"] as const).find((choice) =>
+        conflicts.every((one) => choices[one.path] === forOne(one, choice)),
+      );
   const isOne = conflicts.length === 1;
   const { page, pager } = useAnalysisPage({
     label: "Documents with two versions",
@@ -49,13 +58,10 @@ export function WhichStays({
     (one) => !one.choices.includes("take-incoming"),
   ).length;
   function sayOfAll(choice: Choice) {
-    setOfAll(choice);
+    setIsOfEach(false);
     onChoose(
       Object.fromEntries(
-        conflicts.map((one) => [
-          one.path,
-          one.choices.includes(choice) ? choice : "keep-local",
-        ]),
+        conflicts.map((one) => [one.path, forOne(one, choice)]),
       ),
     );
   }
@@ -80,7 +86,7 @@ export function WhichStays({
                 name="which-stay"
                 checked={ofAll === value}
                 onChange={() =>
-                  value === "each" ? setOfAll("each") : sayOfAll(value)
+                  value === "each" ? setIsOfEach(true) : sayOfAll(value)
                 }
               />
               <strong>{words}</strong>

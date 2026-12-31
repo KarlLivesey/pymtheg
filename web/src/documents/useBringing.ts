@@ -87,8 +87,13 @@ export function useBringing({
   const [asked, setAsked] = useState<Conflict[]>([]);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [read, setRead] = useState<Read | null>(null);
-  /** The patterns and the name that what is shown was read with. */
-  const [readWith, setReadWith] = useState({ patterns, name });
+  /** What that which is shown was read with: the patterns, the name, and the
+   * source they go to by it. */
+  const [readWith, setReadWith] = useState<{
+    patterns: typeof noPatterns;
+    name: string;
+    into: string | undefined;
+  }>({ patterns, name, into: undefined });
   const running = useRef<AbortController>(undefined);
   useEffect(() => () => running.current?.abort(), []);
 
@@ -100,6 +105,16 @@ export function useBringing({
   );
   const recognised = renewed || isOther ? undefined : known[passed];
   const source = sources.find(({ id }) => id === renewed) ?? recognised;
+  // Files gather in one source, or in the one of that name: those that came
+  // before can be replaced then, and what is not among them stays.
+  const called = name.trim() || root || "Files",
+    joined =
+      source ??
+      (isFolderChosen
+        ? undefined
+        : sources.find(
+            ({ kind, label }) => kind === "upload" && label === called,
+          ));
   const needsFolder = !!(source?.include || source?.exclude || source?.attach);
   const isFolder = isFolderChosen || needsFolder;
 
@@ -161,7 +176,7 @@ export function useBringing({
         signal.throwIfAborted();
         setRead(now);
       }
-      setReadWith({ patterns, name });
+      setReadWith({ patterns, name, into: joined?.id });
       if (now.archive) {
         setStage("Reading the archive…");
         // The whole archive is what is sent: not taken apart and put together
@@ -178,16 +193,6 @@ export function useBringing({
       if ("documents" in now.body && !now.body.documents.length)
         return void setPreview(null);
       setStage("Comparing them with what is here…");
-      // Files gather in one source, or in the one of that name: those that came
-      // before can be replaced then, and what is not among them stays.
-      const called = name.trim() || root || "Files",
-        joined =
-          source ??
-          (isFolder
-            ? undefined
-            : sources.find(
-                ({ kind, label }) => kind === "upload" && label === called,
-              ));
       const from = joined
         ? {
             id: joined.id,
@@ -225,10 +230,12 @@ export function useBringing({
       if (found.conflicts.length) {
         // An answer is about two texts, and holds as long as both are these.
         const held = Object.fromEntries(
-          found.conflicts.flatMap(({ path, localHash, incomingHash }) => {
-            const before = asked.find((one) => one.path === path),
+          found.conflicts.flatMap((one) => {
+            const { path, localHash, incomingHash, choices: may } = one;
+            const before = asked.find((other) => other.path === path),
               choice = choices[path];
             return choice &&
+              may.includes(choice) &&
               before?.localHash === localHash &&
               before.incomingHash === incomingHash
               ? [[path, choice]]
@@ -367,6 +374,11 @@ export function useBringing({
     setName,
     patterns: written,
     setPatterns: setWritten,
+    /** One is done with writing the name: where it leads to another source, what
+     * can be replaced is another too. */
+    takeName: () => {
+      if (files.length && !archive && joined?.id !== readWith.into) void look();
+    },
     /** One is done with writing the patterns. */
     takePatterns: () => {
       if (

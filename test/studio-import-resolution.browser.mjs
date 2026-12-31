@@ -125,6 +125,34 @@ try {
   await expect(add).toHaveText("Replace 1 document");
   await add.click();
   await expect(form).toHaveCount(0);
+  // A name that is said only after the file was chosen leads to its source too:
+  // the first one there can be replaced then.
+  const part = (name, text) => ({
+    ...upstream,
+    name,
+    buffer: Buffer.from(text),
+  });
+  const more = form.locator("summary").filter({ hasText: /^More$/ }),
+    called = form.getByLabel("A name for where they come from");
+  await openImport(page);
+  await more.click();
+  await called.fill("Book");
+  await files.setInputFiles([part("part.md", "One"), part("rest.md", "Two")]);
+  await expect(add).toHaveText("Add 2 documents");
+  await add.click();
+  await expect(form).toHaveCount(0);
+  await openImport(page);
+  await files.setInputFiles(part("part.md", "One, changed"));
+  const ofPart = form.getByRole("group", { name: /part\.md/ });
+  await expect(ofPart).toContainText("came from somewhere else");
+  await more.click();
+  await called.fill("Book");
+  await expect(ofPart).toContainText("came from somewhere else");
+  await called.press("Tab");
+  await ofPart.getByRole("radio", { name: /The one from your/ }).check();
+  await expect(add).toHaveText("Replace 1 document");
+  await add.click();
+  await expect(form).toHaveCount(0);
   // Somebody else saves while the form is open: all is compared anew, and it
   // is asked what was not to be asked before.
   await openImport(page);

@@ -333,6 +333,7 @@ function More({ bring, sources }: { bring: Bringing; sources: Source[] }) {
             maxLength={160}
             placeholder={bring.root || "Files"}
             onChange={(event) => bring.setName(event.target.value)}
+            onBlur={bring.takeName}
           />
         </label>
       )}

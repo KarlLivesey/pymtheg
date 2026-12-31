@@ -42,6 +42,20 @@ test("a design says what it is about in the comment it begins with", () => {
     ["\uFEFF\n/// A\n\n// Another\n", "A"],
     ["op a();\n// Of the next.\nop b();", undefined],
     ["// ---\nop a();", undefined],
+    [
+      "// Copyright 2026 Corner Shop\n// Licensed under MIT.\n\n// Prices.\n",
+      "Prices.",
+    ],
+    ["// Licensed under MIT.\nop a();", undefined],
+    ["// This file is licensed under MIT.\n\n// Prices.\n", "Prices."],
+    [
+      "// A picture licensed under a plan ends with it.\n",
+      "A picture licensed under a plan ends with it.",
+    ],
+    [
+      "// Copyright of a picture stays with whoever took it.\n",
+      "Copyright of a picture stays with whoever took it.",
+    ],
     ["", undefined],
   ])
     assert.equal(aboutDesign(source), about, JSON.stringify(source));
