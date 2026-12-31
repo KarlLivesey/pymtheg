@@ -1,5 +1,33 @@
 # Changes
 
+## 0.11.0
+
+Studio's pages for code and documents now say what is in them, how it hangs together and what changed since you were last there. Updating the index is much faster after many edits inside a TypeScript function.
+
+Upgrading from 0.10.2 does not change your planning database. The next time Pymtheg updates its index, it reads your TypeScript and JavaScript files again, once. Go and Rust files keep their index.
+
+### What's new
+
+- Code lists each folder with what is in it and which folders use it, and which records of the plan have code there. In a very large folder it names only the records that differ from their code, and "All of them" lists the rest. If there are at most four folders and files at the top, the first entries of the largest folder stand below them. "5 differ" leads to the records that differ (#3010).
+- Documents begins with your README or index, if it is clear which one. Below it, each document has one line: its title, how it begins and the records that rest on it. If there are more than three, it shows how many, and the number opens the list (#3010).
+- "Changed since you were here" in Documents lists the documents that were added, changed or taken out in Pymtheg since your last visit, your own changes too. A new visit begins once Studio has been closed for 30 minutes. Open a changed one to see what is different (#3010).
+- A record begins with how it stands, then says what it is, what code it has and what goes with it. "Waits for you" leads to the answer (#3010).
+- A design whose file begins with a flow or a state machine shows its name first, then what it is for, if the file says so, then the result of the check (#3010).
+- On a phone, a document has one row of buttons above its title instead of two, and the menu at the bottom is called "More". "Say something" is no longer in that menu: use the flag at the top. Tables in documents no longer break words, on a phone or a computer (#3010).
+- The small slates that stood for records are gone from the lists in Code and Documents. Names and numbers stand there instead (#3010).
+- After an edit inside a TypeScript function that adds no assignment, Pymtheg reads other files again only where their links rest on what the function returns or what its variables are given. In five of the slowest functions of Pymtheg's own code, on a computer that was otherwise idle, such an edit took about 5 to 10 seconds instead of more than a minute. Adding an assignment or changing what a function returns can still take long. The first index may take a little more processor time (#3009).
+
+### Fixes
+
+- A change made through a cast, such as `(current as any) = two`, was not seen: Pymtheg could name one target as certain where there are two (#3009).
+- The default in a pattern such as `({ a: x = one } = given)` was taken for the value. Pymtheg now leaves such a link open (#3009).
+- In a TypeScript file, a type in a comment, such as `@returns {string}`, was taken for the function's real type. After an edit that changed what the function returns, links in other files could stay as they were. Pymtheg now goes by the code (#3009).
+- While something was loading slowly, the message with "Undo" could cover the "Cancel" of the loading line. What stands at the foot of the page now stands one above the other (#3010).
+- If you stopped a record from loading again, Studio told you to reopen it, but pressing it again did nothing. There is now a "Read it again" button (#3010).
+- A document with both Windows and Unix line endings keeps them when you edit it in several places, and yours stay when somebody else saved it meanwhile (#3010).
+- A record that is built no longer says "proposed" for a moment while its page loads (#3010).
+- On a wide screen, the menu to change a record's status was cut off at the left, so its choices could not be read (#3010).
+
 ## 0.10.2
 
 Updating the index after an edit inside a TypeScript function can be much faster. Three pages of Studio are easier to read.
