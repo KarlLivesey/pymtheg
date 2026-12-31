@@ -908,6 +908,32 @@ test("history remove-login-name gives this machine's old changes Git's name, in 
     assert.match(run("--all-copies").said, /1 of them was recorded in another/);
     assert.deepEqual(await authors(), ["Ada", "Bob", "Ada", "Ada"]);
     assert.match(run("--all-copies").said, /Nothing to do/);
+    // A branch whose design has no history yet: what the store still holds is
+    // the other branch's, and a removal says what it did itself.
+    const pymtheg = (...args) => {
+      const { status, stderr } = spawnSync(
+        process.execPath,
+        [resolve("dist/cli/main.js"), ...args],
+        { encoding: "utf8", cwd: project },
+      );
+      assert.equal(status, 0, stderr);
+    };
+    await writeFile(join(project, "notes.md"), "# Notes\n");
+    pymtheg("import-architecture", "notes.md", "--into", ".");
+    for (const [file, text] of Object.entries(before))
+      await writeFile(join(folder, file), text);
+    pymtheg("plan", "status", "--no-sync");
+    const loaded = await open("project");
+    assert.ok(
+      exportStoreRecordedHistory(loaded).changes.some(
+        ({ origin }) => origin.author === "zqxlogin",
+      ),
+    );
+    closeArchitectureStore(loaded);
+    for (const kept of ["history", "links"])
+      await rm(join(project, ".pymtheg/design", kept), { recursive: true });
+    for (const args of [["--preview"], []])
+      assert.match(run(...args, "--all-copies").said, /Nothing to do/);
   }));
 
 test("history from before recorded changes is read without migration", () =>

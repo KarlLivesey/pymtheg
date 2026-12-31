@@ -4,7 +4,7 @@
 // it. It is never shown here: people paste what a command says.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { userInfo } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { readLocalTrust } from "../project/local-trust.js";
 import { designFolder } from "../storage/layout.js";
 import type { Origin } from "../storage/recorded-history.js";
@@ -76,8 +76,7 @@ export async function previewLoginNameRemoval(
   if (login !== undefined) {
     const history = join(root, designFolder, "history");
     // The folder first: of a branch or a pull, the store can hold less or more.
-    const there = existsSync(history) ? readdirSync(history) : undefined;
-    for (const file of there ?? []) {
+    for (const file of existsSync(history) ? readdirSync(history) : []) {
       if (!file.endsWith(".json")) continue;
       const origin = originIn(readFileSync(join(history, file), "utf8"));
       if (origin?.author !== login) continue;
@@ -87,7 +86,8 @@ export async function previewLoginNameRemoval(
     }
     if (await planningExists(root))
       await withHistoryStore(root, false, signal, ({ db }) => {
-        const inFolder = there
+        // A design kept in the folder can have no history there yet.
+        const inFolder = existsSync(join(root, designFolder))
           ? new Set(exportDesignData(db).changes.map(({ id }) => id))
           : undefined;
         const ids = everyChange(db).filter((id) => !inFolder?.has(id));
@@ -127,16 +127,18 @@ export async function removeLoginName(
     old = originWithLoginName(root),
     login = loginName(old);
   if (name === undefined) return before;
+  const isOwn = (origin: Origin) => !!old && isSameOrigin(origin, old);
   const is = (origin: Origin) =>
-    options.allCopies
-      ? origin.author === login
-      : !!old && isSameOrigin(origin, old);
+    options.allCopies ? origin.author === login : isOwn(origin);
+  /** The changes given the name, by their file's name: whether each is one of
+   * this copy. */
+  const done = new Map<string, boolean>();
   // Also with nothing left: a save that was cut off is finished by this one.
-  const changes = await withWriteStore(root, { signal }, async (store) => {
-    if (!store) return 0;
+  await withWriteStore(root, { signal }, async (store) => {
+    if (!store) return;
     const { db } = store;
     const rows = rowsWith(db, is, everyChange(db));
-    if (!rows.length) return 0;
+    if (!rows.length) return;
     if (before.noName && !options.mayHaveNoName)
       throw Error(
         "More was found than before the design was loaded. Nothing was changed; run the command again.",
@@ -148,7 +150,28 @@ export async function removeLoginName(
       );
       for (const { id } of rows) track.run(id);
     });
-    return rows.length;
+    for (const { id, text } of rows)
+      done.set(`${fileName(id)}.json`, isOwn(originIn(text)!));
   });
-  return { ...before, changes: changes || before.changes, applied: true };
+  const history = join(root, designFolder, "history");
+  // The files of a save that was cut off carried it before, and do not now.
+  for (const path of before.files) {
+    const file = basename(path);
+    if (done.has(file) || !existsSync(join(history, file))) continue;
+    const origin = originIn(readFileSync(join(history, file), "utf8"));
+    if (origin && login !== undefined && origin.author !== login)
+      done.set(file, isOwn({ ...origin, author: login }));
+  }
+  return {
+    ...before,
+    changes: done.size,
+    files: [...done.keys()]
+      .filter((file) => existsSync(join(history, file)))
+      .map((file) => `${designFolder}/history/${file}`)
+      .sort(),
+    ...(options.allCopies && {
+      otherCopies: [...done.values()].filter((isOfThis) => !isOfThis).length,
+    }),
+    applied: true,
+  };
 }

@@ -127,7 +127,9 @@ function loginNameLines(
       ? [
           `${files.length} of them ${files.length === 1 ? "has a file" : "have files"} in the design folder${applied ? ", for you to commit" : ""}:`,
         ]
-      : []),
+      : [
+          `${changes === 1 ? "It is" : "They are"} only in this copy's own store, so there is nothing to commit.`,
+        ]),
     ...files.slice(0, NAMED).map((file) => `  ${file}`),
     ...(more > 0 ? [`  and ${more} more (--json names all)`] : []),
     ...(applied ? [] : noNameLines(result)),
