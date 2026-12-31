@@ -126,7 +126,11 @@ try {
   await page.unroute(recordPath);
   await page.getByRole("button", { name: /^Close; what you wrote/ }).click();
   await resize(page, { width: 1440, height: 1000 });
-  // What was not read again cannot be written in, and leads on from there.
+  // What was not read again cannot be written in, says so, and leads on from
+  // there.
+  await expect(
+    page.getByRole("button", { name: "Change title" }),
+  ).toHaveAttribute("title", /^The plan has changed since this was read/);
   await page.getByRole("button", { name: "Read it again" }).click();
   await page.getByRole("button", { name: "Change title" }).click();
   await expect(page.getByLabel("title", { exact: true })).toHaveValue(

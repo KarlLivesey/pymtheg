@@ -106,6 +106,7 @@ export function Inspector({
   changes,
   blocked,
   fieldsBlocked,
+  isOld,
   past,
   began,
   onAnswer,
@@ -141,6 +142,8 @@ export function Inspector({
   blocked: boolean;
   /** The same for what is written in its place. */
   fieldsBlocked: boolean;
+  /** The plan is another by now, and this was not read again. */
+  isOld: boolean;
   /** An earlier version of the plan: changed by the form alone. */
   past: boolean;
   /** When the read began that found this to be the current version of it; 0
@@ -314,7 +317,9 @@ export function Inspector({
       ? "This ID has two definitions. Edit changes one of them."
       : fieldsBlocked
         ? "Another edit, or a draft to recover, comes first."
-        : undefined;
+        : isOld
+          ? "The plan has changed since this was read. Read it again first."
+          : undefined;
   /** What a field shows, and keeps. */
   const field = (name: EditedField) => ({
     value: valueOf(name, own[name]),

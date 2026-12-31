@@ -199,7 +199,8 @@ export function ArchitectureViewDetail({
           blocked={planBlocked || isSaving || stale}
           // What is written in its place is checked against what stood there,
           // so it need not wait while the record is read again.
-          fieldsBlocked={planBlocked || (stale && !reading)}
+          fieldsBlocked={planBlocked}
+          isOld={stale && !reading}
           past={past}
           began={began}
           onAnswer={onAnswer}
