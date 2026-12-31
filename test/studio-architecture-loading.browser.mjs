@@ -165,6 +165,24 @@ try {
   await page.goto("about:blank");
   await page.goto(`${app.url}&view=home`);
   await expect(page.locator(".home-none")).toBeVisible();
+  // Studio gives no sign of life for a minute, as after a sleep: what was asked
+  // has an end, and is asked again by itself.
+  const quiet = await browser.newPage(),
+    unanswered = Promise.withResolvers();
+  await quiet.clock.install();
+  let hasAsked = false;
+  await quiet.route("**/api/architecture/plan-list?*", async (route) => {
+    if (hasAsked) return route.continue();
+    hasAsked = true;
+    unanswered.resolve();
+  });
+  await quiet.goto(`${app.url}&view=plan`);
+  await unanswered.promise;
+  await expect(quiet.locator(".plan-row")).toHaveCount(0);
+  await quiet.clock.fastForward(61_000);
+  await quiet.clock.runFor(5_000);
+  await expect(quiet.locator(".plan-row")).not.toHaveCount(0);
+  await quiet.close();
   // Studio is ended: a place that was not read yet says so, also one whose part
   // of the page was never shown. Nobody is told to load the page again.
   const port = Number(new URL(app.url).port);

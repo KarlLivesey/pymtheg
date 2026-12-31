@@ -181,14 +181,32 @@ export const notKept = (error: unknown) =>
   error instanceof NotKnown
     ? error.message
     : `Not kept: ${error instanceof Error ? error.message : String(error)}`;
-async function reach(path: string, options: RequestInit) {
+/** Studio sends a sign of life every 15 seconds (server.ts). After so long
+ * without any it is away, also where nobody said that the connection broke: a
+ * computer slept, a tunnel ended. */
+const longestSilence = 60_000;
+/** Everything asked of Studio since it was last heard of anew. */
+let asked = new AbortController();
+/** It is not there: what was asked of it gets no answer any more. */
+function endAsked() {
+  const before = asked;
+  asked = new AbortController();
+  before.abort(new NoAnswer());
+}
+async function reach(path: string, { signal, ...options }: RequestInit) {
+  const ends = asked.signal;
   try {
-    const response = await fetch(path, options);
+    const response = await fetch(path, {
+      ...options,
+      signal: signal ? AbortSignal.any([signal, ends]) : ends,
+    });
     noteLastPlan(response.headers.get(lastPlanHeader));
     return response;
   } catch (error) {
     // The browser's own words for it differ and say less.
-    throw error instanceof TypeError ? new NoAnswer() : error;
+    throw error instanceof TypeError || (ends.aborted && !signal?.aborted)
+      ? new NoAnswer()
+      : error;
   }
 }
 /** The workspace's events come in: Studio is there. */
@@ -377,24 +395,35 @@ export async function events(
   signal: AbortSignal,
   onConnected: () => Promise<void>,
 ): Promise<void> {
-  const response = await reach("/api/events", {
-    // Firefox can queue another tab's GET behind this never-ending one
-    // before it sees the server's no-store response.
-    cache: "no-store",
-    headers: {
-      Authorization: "Bearer " + session,
-      [runBuffersHeader]: "omit",
-    },
-    signal,
-  });
-  if (!response.ok || !response.body)
-    throw new ApiError(
-      response.status,
-      "Could not connect to the workspace event stream.",
-    );
+  let heard = performance.now(),
+    timer: ReturnType<typeof setTimeout> | undefined;
+  const listen = () => {
+    const left = heard + longestSilence - performance.now();
+    if (left <= 0) endAsked();
+    else timer = setTimeout(listen, left);
+  };
+  listen();
   try {
-    await eventsFrom(response.body, onEvent, onConnected, signal);
+    const response = await reach("/api/events", {
+      // Firefox can queue another tab's GET behind this never-ending one
+      // before it sees the server's no-store response.
+      cache: "no-store",
+      headers: {
+        Authorization: "Bearer " + session,
+        [runBuffersHeader]: "omit",
+      },
+      signal,
+    });
+    if (!response.ok || !response.body)
+      throw new ApiError(
+        response.status,
+        "Could not connect to the workspace event stream.",
+      );
+    await eventsFrom(response.body, onEvent, onConnected, signal, () => {
+      heard = performance.now();
+    });
   } finally {
+    clearTimeout(timer);
     isConnected = false;
   }
 }
@@ -403,8 +432,11 @@ async function eventsFrom(
   onEvent: (event: StudioEvent) => void,
   onConnected: () => Promise<void>,
   signal: AbortSignal,
+  /** With each line, a mere sign of life too. */
+  onHeard: () => void,
 ) {
   for await (const value of lines(body)) {
+    onHeard();
     if (record(value) && value.kind === "connected") {
       isConnected = true;
       for (const read of [...waiting]) read();
