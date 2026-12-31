@@ -109,6 +109,11 @@ export interface Session {
   renew(): void;
   /** Programs built so far. */
   readonly builds: number;
+  /** The same program and a new checker, without what the compiler made for
+   * types it gave up on (endless-types.ts): that would stay to the end. */
+  release(): void;
+  /** How often that was done. */
+  readonly releases: number;
   /** Fresh checkers needed after optional source-order checks. */
   readonly renewals: number;
   /**
@@ -223,6 +228,7 @@ export function openSession(
     }
   };
   let renewals = 0;
+  let releases = 0;
   /** Off once the compiler threw at it: the program is then built without. */
   let namesFirst = true;
   /** Files this session failed for compiler exceptions. */
@@ -417,6 +423,14 @@ export function openSession(
     rebuild() {
       session.rebuilds++;
       // The old program is not needed while the next one is built.
+      current = undefined;
+      current = build();
+    },
+    get releases() {
+      return releases;
+    },
+    release() {
+      releases++;
       current = undefined;
       current = build();
     },

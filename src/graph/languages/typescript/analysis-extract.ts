@@ -2,6 +2,7 @@
 // One project's extraction: each file once, with the session rebuilt after
 // checker overflows and compiler exceptions, and the failed files its
 // program would include.
+import { endlessTypes } from "./endless-types.js";
 import { absentBaseAssumption } from "./absent-base.js";
 import ts from "typescript";
 import { validSourceRange } from "../../identity.js";
@@ -328,6 +329,7 @@ export function groupExtractor(env: GroupExtraction) {
       );
     const skip = new Set<string>();
     for (let attempt = 0; ; attempt++) {
+      const endless = endlessTypes.files;
       const outcome = extractOnce(
         session,
         path,
@@ -336,6 +338,7 @@ export function groupExtractor(env: GroupExtraction) {
         renamed,
         skip,
       );
+      if (endlessTypes.files > endless) session.release();
       if ("result" in outcome) return outcome.result;
       if ("limit" in outcome) {
         if (

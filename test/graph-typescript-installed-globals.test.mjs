@@ -272,6 +272,145 @@ test("a global whose variable declarations disagree on the type is not a merged 
   assert.equal(agree.data.mergedGlobal, true);
 });
 
+test("projects of the same typings ask once whether these contradict each other, and any other for itself", async () => {
+  // Names of its own: answers are kept for the whole process.
+  const says = (type) => `declare var shared: ${type};\n`;
+  const same = "() => void",
+    other = "(x?: number) => string";
+  const main = "shared();\nexport {};\n";
+  const settings = (name, types, more) =>
+    JSON.stringify({
+      // Each leads other names elsewhere: no two of them are one program.
+      compilerOptions: {
+        ...{ strict: true, lib: ["es2022"], types },
+        paths: { [`${name}/*`]: ["./*"] },
+        ...more,
+      },
+      include: ["."],
+    });
+  const files = {
+    ...typesPackage("said-a", says(same)),
+    ...typesPackage("said-b", says(same)),
+    ...typesPackage("said-c", says(other)),
+    ...Object.fromEntries(
+      [
+        ["one", ["said-a", "said-b"], {}],
+        ["again", ["said-a", "said-b"], { outDir: "out" }],
+        ["third", ["said-a", "said-b"], { rootDir: "." }],
+        ["contrary", ["said-a", "said-c"], {}],
+        ["target", ["said-a", "said-b"], { target: "es2020" }],
+        ["own", ["said-a", "said-b"], {}],
+      ].flatMap(([name, types, more]) => [
+        [`${name}/tsconfig.json`, settings(name, types, more)],
+        [`${name}/main.ts`, main],
+      ]),
+    ),
+    // One of its own files says something for all.
+    "own/more.d.ts": "interface Said { here: number }\n",
+  };
+  const { request, read, write } = await project();
+  for (const [path, text] of Object.entries(files)) await write(path, text);
+  resetGraphWork();
+  await request("index");
+  const marks = () => {
+    const found = {};
+    read((store) => {
+      for (const { file, targetName, data } of graphStore.links(store))
+        if (targetName === "shared")
+          found[file.split("/")[0]] = data.mergedGlobal ?? false;
+    });
+    return found;
+  };
+  const expected = {
+    one: true,
+    again: true,
+    third: true,
+    contrary: false,
+    target: true,
+    own: true,
+  };
+  assert.deepEqual(marks(), expected);
+  assert.equal(graphWork.counts["typescript.conflictScans"], 4);
+  // The same paths with another content: nothing of before is taken.
+  await write("node_modules/said-b/index.d.ts", says(other));
+  await request("index");
+  assert.deepEqual(
+    marks(),
+    Object.fromEntries(Object.keys(expected).map((name) => [name, false])),
+  );
+  // What a file that is heard by all takes from another one takes part too: by
+  // an edit of that one, and where two projects lead one name to two files.
+  const value = (type) => `export interface Foo {\n  value: ${type};\n}\n`;
+  const heard =
+    'import type { Foo } from "./foo";\ndeclare global {\n  interface X extends Foo {}\n}\n';
+  for (const [path, text] of Object.entries({
+    ...typesPackage("said-x", 'declare var shared: () => X["value"];\n'),
+    ...typesPackage("said-s", "declare var shared: () => string;\n"),
+    "node_modules/said-c/index.d.ts": says(other),
+    "heard/tsconfig.json": settings("heard", ["said-x", "said-s"], {}),
+    "heard/main.ts": main,
+    "heard/global.d.ts": heard,
+    "heard/foo.ts": value("string"),
+    // One `foo.ts` for both, which gives on what `model` leads to.
+    "both/global.d.ts": heard,
+    "both/foo.ts": 'export type { Foo } from "model";\n',
+    "text/model.ts": value("string"),
+    "count/model.ts": value("number"),
+    ...Object.fromEntries(
+      ["text", "count"].flatMap((name) => [
+        [
+          `${name}/tsconfig.json`,
+          JSON.stringify({
+            compilerOptions: {
+              ...{ strict: true, lib: ["es2022"] },
+              types: ["said-x", "said-s"],
+              paths: { model: ["./model.ts"] },
+            },
+            include: [".", "../both"],
+          }),
+        ],
+        [`${name}/main.ts`, main],
+      ]),
+    ),
+  }))
+    await write(path, text);
+  await request("index");
+  const { heard: before, text, count } = marks();
+  assert.deepEqual(
+    { before, text, count },
+    { before: true, text: true, count: false },
+  );
+  await write("heard/foo.ts", value("number"));
+  await request("index");
+  assert.equal(marks().heard, false);
+  // Whether a package's file is an ES module says its package.json alone.
+  const choice = (more) =>
+    JSON.stringify({
+      name: "choice",
+      version: "1.0.0",
+      types: "index.d.ts",
+      ...more,
+    });
+  for (const [path, text] of Object.entries({
+    "node_modules/choice/package.json": choice({}),
+    "node_modules/choice/index.d.ts": "export type Value = string;\n",
+    ...typesPackage(
+      "said-v",
+      'declare var shared: () => import("choice").Value;\n',
+    ),
+    "format/tsconfig.json": settings("format", ["said-v", "said-s"], {
+      ...{ module: "node16", moduleResolution: "node16" },
+    }),
+    "format/main.ts": main,
+  }))
+    await write(path, text);
+  await request("index");
+  assert.equal(marks().format, true);
+  await write("node_modules/choice/package.json", choice({ type: "module" }));
+  await request("index");
+  assert.equal(marks().format, false);
+});
+
 test("an interface that adds nothing is no conflict and is not checked; one that brings another base is", async () => {
   // `shared` agrees: only what is said of `Thing` can set the two apart.
   const says = "declare var shared: () => void;\n";

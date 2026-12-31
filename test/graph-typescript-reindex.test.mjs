@@ -4,6 +4,7 @@
 // a declaration another file uses. Imports, exports and project layouts are
 // in graph-typescript-reindex-modules.test.mjs; the harness is
 // typescript-reindex-harness.ts.
+import { endlessTesting } from "../dist/graph/languages/typescript/endless-types.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as graphStore from "../dist/graph/store.js";
@@ -1562,4 +1563,74 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
     typescriptModule(),
   );
   assert.ok(spent[0] < 20_000 && spent[1] < 20_000, spent.join());
+});
+
+// The checker of a full index was asked more before than the one of an edit.
+test("TypeScript re-index equals cold: types that cost much, with an answer and without", async () => {
+  const { givesUp } = endlessTesting;
+  endlessTesting.givesUp = 1;
+  const box =
+    'import { One, take } from "./one";\ninterface Box<T> {\n  get(): T;\n}\ndeclare function box<T>(x: T): Box<T>;\n';
+  const calls = [1, 2, 3]
+    .map((n) => `box({ n${n}: new One() }).get().n${n}.run();\n`)
+    .join("");
+  const endless = (n) =>
+    `type E${n}<T> = T extends object ? E${n}<{ in: T }> : never;\ndeclare function e${n}<T>(x: T): E${n}<T>;\ne${n}({ in: 1 }).more.run();\n`;
+  const body = (text) =>
+    `export class One {\n  run() {\n    ${text}\n  }\n}\nexport function take(x) {\n  x.run();\n}\n`;
+  try {
+    await equalAfterEdits(
+      {
+        "tsconfig.json": tsconfig(),
+        "src/one.ts": body(""),
+        "src/dear.ts": `${box}${calls}take(new One());\n`,
+        "src/same.ts": `${box}${calls}`,
+      },
+      [
+        {
+          name: "a line in what they call",
+          edit: { "src/one.ts": body("void 0;") },
+          scoped: true,
+        },
+        {
+          name: "a call more",
+          edit: { "src/dear.ts": `${box}${calls}${calls}take(new One());\n` },
+        },
+        {
+          name: "one without an answer",
+          edit: {
+            "src/dear.ts": `${box}${endless(1)}${calls}take(new One());\n`,
+          },
+        },
+        {
+          name: "beside it",
+          edit: { "src/one.ts": body("void 1;") },
+          scoped: false,
+          check: (store) => {
+            const { data, links } = graphStore.getFile(
+              store,
+              "src/dear.ts",
+            ).result;
+            assert.equal(data.compilerLimit, true);
+            assert.ok(
+              links.every((link) => link.data.reason !== "compiler-limit"),
+            );
+          },
+        },
+        {
+          name: "three",
+          edit: {
+            "src/dear.ts": `${box}${endless(1)}${endless(2)}${endless(3)}${calls}take(new One());\n`,
+          },
+        },
+        {
+          name: "and none again",
+          edit: { "src/dear.ts": `${box}${calls}take(new One());\n` },
+        },
+      ],
+      typescriptModule(),
+    );
+  } finally {
+    endlessTesting.givesUp = givesUp;
+  }
 });

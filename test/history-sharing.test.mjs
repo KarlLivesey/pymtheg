@@ -4,7 +4,14 @@
 // exports that carry no machine-local paths.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -35,6 +42,8 @@ import { newPlanItem } from "../dist/architecture/planning.js";
 import { openDatabase, storagePath } from "../dist/storage/local.js";
 import { sharedProjectPath } from "../dist/storage/paths.js";
 import { compareRecordedChanges } from "../dist/storage/recorded-history.js";
+import { packedText } from "../dist/storage/packed-text.js";
+import { saveDesignText } from "../dist/architecture/design-save.js";
 import { setupProject } from "../dist/project/setup.js";
 import * as studio from "../dist/studio/service.js";
 import {
@@ -684,26 +693,44 @@ test("a change is recorded with the name Git has, never the login name", () =>
       await mkdir(folder, { recursive: true });
       await writeFile(join(folder, `${first.id}.json`), JSON.stringify(first));
       await link(old);
+      // As a long history keeps it.
+      const [, second] = exportStoreRecordedHistory(old).changes;
+      old.db
+        .prepare("UPDATE recorded_changes SET body = ? WHERE id = ?")
+        .run(packedText(JSON.stringify(second)), second.id);
       closeArchitectureStore(old);
       await nameIs("Ada");
       let store = await open("project");
-      assert.deepEqual(authors(store), ["login-name", "Ada"]);
       await link(store);
       assert.deepEqual(
         exportStoreRecordedHistory(store).changes.at(-1).origin,
         { ...own, author: "Ada" },
       );
+      // What has a file keeps its name; what gets one now, or once the folder
+      // was deleted, has Git's.
+      await saveDesignText(store, true);
+      assert.deepEqual(authors(store), ["login-name", "Ada", "Ada"]);
+      await rm(join(project, ".pymtheg/design"), { recursive: true });
+      await saveDesignText(store);
+      assert.deepEqual(authors(store), ["Ada", "Ada", "Ada"]);
+      for (const file of await readdir(folder))
+        assert.doesNotMatch(
+          await readFile(join(folder, file), "utf8"),
+          /login-name/,
+        );
       closeArchitectureStore(store);
       await nameIs("");
       store = await open("project");
       await link(store);
-      assert.deepEqual(authors(store).slice(1), [
-        "Ada",
-        "Ada",
-        "Unknown author",
-      ]);
+      assert.equal(authors(store).at(-1), "Unknown author");
+      // One more of that time, for the archive below.
       closeArchitectureStore(store);
-      await rm(folder, { recursive: true });
+      store = await open("project", {
+        writer: { origin: own, now: () => "2040-01-01T00:00:00.000Z" },
+      });
+      await link(store);
+      const late = exportStoreRecordedHistory(store).changes.at(-1);
+      closeArchitectureStore(store);
       // A store that stays open asks at each write.
       const kept = await openForWrite(studioProject, true);
       assert.equal(kept.recorded.writer.origin.author, "Unknown author");
@@ -717,15 +744,18 @@ test("a change is recorded with the name Git has, never the login name", () =>
       studioProject.architectureStore = Promise.resolve(last);
       await saveStoreCheckpoint(last, "plan", "saved", plan());
       const { archive } = await exportArchitectureHistory(studioProject);
-      assert.deepEqual(archive.design.changes[0].origin, {
-        ...own,
-        author: "Grace",
-      });
+      assert.deepEqual(
+        archive.design.changes.find((c) => c.id === late.id).origin,
+        {
+          ...own,
+          author: "Grace",
+        },
+      );
       assert.doesNotMatch(JSON.stringify(archive), /login-name/);
       const other = await open("other"),
         firstOf = (store) =>
           exportStoreRecordedHistory(store).changes.find(
-            (c) => c.id === first.id,
+            (c) => c.id === late.id,
           ).origin.author;
       await importStoreHistory(other, exportStoreHistory(last));
       assert.equal(firstOf(other), "login-name");
@@ -752,6 +782,158 @@ test("a change is recorded with the name Git has, never the login name", () =>
         if (before[name] === undefined) delete process.env[name];
         else process.env[name] = before[name];
     }
+  }));
+
+test("history remove-login-name gives this machine's old changes Git's name, in the store and the files, and says the login name nowhere", () =>
+  withRoot(async (root, open) => {
+    const project = join(root, "project"),
+      config = join(root, "gitconfig"),
+      folder = join(project, ".pymtheg/design/history");
+    await mkdir(project);
+    await setupProject(project, "Names", false, new AbortController().signal, {
+      trust: "trusted",
+    });
+    const own = { machine: "machine", actor: "actor", author: "zqxlogin" };
+    const other = { machine: "other", actor: "actor", author: "Bob" };
+    // Each copy of the project has numbers of its own.
+    const copy = { machine: "copy", actor: "copied", author: "zqxlogin" };
+    for (const [origin, key] of [
+      [own, "first"],
+      [other, "second"],
+      [own, "third"],
+      [copy, "fourth"],
+    ]) {
+      const store = await open("project", {
+        writer: { origin, now: () => "2040-01-01T00:00:00.000Z" },
+      });
+      await writeStoreCodeLink(store, key, { key });
+      await saveDesignText(store);
+      closeArchitectureStore(store);
+    }
+    await mkdir(join(project, ".pymtheg/local"), { recursive: true });
+    await writeFile(
+      join(project, ".pymtheg/local/writer.json"),
+      JSON.stringify(own),
+    );
+    const nameIs = (name) =>
+      writeFile(config, name ? `[user]\n\tname = ${name}\n` : "");
+    const run = (...args) => {
+      const { status, stdout, stderr } = spawnSync(
+        process.execPath,
+        [
+          resolve("dist/cli/main.js"),
+          ...["history", "remove-login-name", "--root", project, ...args],
+        ],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            ...{ GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1" },
+          },
+        },
+      );
+      assert.doesNotMatch(stdout + stderr, /zqxlogin/);
+      return { status, said: stdout + stderr };
+    };
+    const files = async () => {
+      const found = {};
+      for (const file of (await readdir(folder)).sort())
+        found[file] = await readFile(join(folder, file), "utf8");
+      return found;
+    };
+    const authors = async () =>
+      Object.values(await files())
+        .map((text) => JSON.parse(text))
+        .sort((a, b) => a.sequence - b.sequence)
+        .map(({ origin }) => origin.author);
+    // One laid out anew by a formatter, with its keys in another order.
+    const [third] = Object.entries(await files())
+      .filter(([, text]) => JSON.parse(text).sequence === 3)
+      .map(([file]) => file);
+    const { origin, ...rest } = JSON.parse(
+      await readFile(join(folder, third), "utf8"),
+    );
+    await writeFile(
+      join(folder, third),
+      JSON.stringify(
+        {
+          ...rest,
+          origin: Object.fromEntries(Object.entries(origin).toReversed()),
+        },
+        null,
+        2,
+      ),
+    );
+    const before = await files();
+    assert.deepEqual(await authors(), [
+      "zqxlogin",
+      "Bob",
+      "zqxlogin",
+      "zqxlogin",
+    ]);
+    // Without a name in Git it goes on only when told to.
+    await nameIs("");
+    const nobody = run();
+    assert.equal(nobody.status, 1);
+    assert.match(nobody.said, /"Unknown author" would stand there/);
+    await nameIs("Ada");
+    const { said } = run("--preview", "--json");
+    const preview = JSON.parse(said);
+    assert.equal(preview.changes, 2);
+    assert.equal(preview.name, "Ada");
+    assert.equal(preview.files.length, 2);
+    assert.equal(preview.otherCopies, 1);
+    assert.deepEqual(await files(), before);
+    assert.equal(run().status, 0);
+    assert.deepEqual(await authors(), ["Ada", "Bob", "Ada", "zqxlogin"]);
+    const store = await open("project");
+    assert.deepEqual(
+      exportStoreRecordedHistory(store).changes.map((c) => c.origin.author),
+      ["Ada", "Bob", "Ada", "zqxlogin"],
+    );
+    closeArchitectureStore(store);
+    const after = await files();
+    assert.match(
+      run().said,
+      /No change made in this copy .*\n1 change has the same login name, but was made in another copy/,
+    );
+    assert.deepEqual(await files(), after);
+    // Another branch has less: what only the store still holds does not count.
+    const [fourth] = Object.entries(after)
+      .filter(([, text]) => JSON.parse(text).sequence === 4)
+      .map(([file]) => file);
+    await rm(join(folder, fourth));
+    assert.match(run("--preview", "--all-copies").said, /Nothing to do/);
+    await writeFile(join(folder, fourth), after[fourth]);
+    assert.match(run("--all-copies").said, /1 of them was made in another/);
+    assert.deepEqual(await authors(), ["Ada", "Bob", "Ada", "Ada"]);
+    assert.match(run("--all-copies").said, /Nothing to do/);
+    // A branch whose design has no history yet: what the store still holds is
+    // the other branch's, and a removal says what it did itself.
+    const pymtheg = (...args) => {
+      const { status, stderr } = spawnSync(
+        process.execPath,
+        [resolve("dist/cli/main.js"), ...args],
+        { encoding: "utf8", cwd: project },
+      );
+      assert.equal(status, 0, stderr);
+    };
+    await writeFile(join(project, "notes.md"), "# Notes\n");
+    pymtheg("import-architecture", "notes.md", "--into", ".");
+    for (const [file, text] of Object.entries(before))
+      await writeFile(join(folder, file), text);
+    pymtheg("plan", "status", "--no-sync");
+    const loaded = await open("project");
+    assert.ok(
+      exportStoreRecordedHistory(loaded).changes.some(
+        ({ origin }) => origin.author === "zqxlogin",
+      ),
+    );
+    closeArchitectureStore(loaded);
+    for (const kept of ["history", "links"])
+      await rm(join(project, ".pymtheg/design", kept), { recursive: true });
+    for (const args of [["--preview"], []])
+      assert.match(run(...args, "--all-copies").said, /Nothing to do/);
   }));
 
 test("history from before recorded changes is read without migration", () =>

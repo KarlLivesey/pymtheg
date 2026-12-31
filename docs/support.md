@@ -283,8 +283,11 @@ BEFORE handoff.jsonl`, then `pymtheg handoff check handoff.jsonl AFTER`
 - **History.** Records, documents and relationships get stable UUIDs; local
   IDs (`R1`, `plan:R1`) keep their meaning. Changes are recorded with author,
   machine and a sequence number; order never depends on clocks. The author
-  comes from `.pymtheg/local/writer.json`. UUIDs are not yet shown anywhere, no
-  command sets the author, and there is no move/rename resolution or merge.
+  is the name Git has for you, or "Unknown author" where the project is not
+  trusted or Git has none. Versions before 0.10.0 recorded your login name:
+  `pymtheg history remove-login-name [--preview]` replaces it in every change
+  of this copy of the project, with `--all-copies` in all that carry it. UUIDs
+  are not yet shown anywhere, and there is no move/rename resolution or merge.
 - **Archives.** History archives carry named revisions, text, an unfinished
   draft, plan versions, code links and their history (format v4), up to
   64 MiB. Import adds what the project lacks and refuses, changing nothing,
