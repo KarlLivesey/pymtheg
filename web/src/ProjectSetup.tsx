@@ -32,7 +32,10 @@ function TwoVersions({
     return choice ? [{ path, localHash, incomingHash, choice }] : [];
   });
   return (
-    <section aria-label="Documents with two versions">
+    <section
+      className="setup-versions"
+      aria-label="Documents with two versions"
+    >
       <WhichStays
         conflicts={conflicts}
         choices={choices}

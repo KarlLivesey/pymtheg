@@ -42,3 +42,11 @@
   margin: var(--space-3) 0 var(--space-1);
   font-size: inherit;
 }
+.setup-versions {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+.setup-versions > .which-stays {
+  width: 100%;
+}

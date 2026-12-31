@@ -127,11 +127,14 @@ export function useBringing({
   async function look(
     said: Record<string, Choice> = {},
     of = asked,
+    /** Because somebody else saved. */
+    anew = false,
   ): Promise<Preview | undefined> {
     running.current?.abort();
     const controller = new AbortController();
     running.current = controller;
     const { signal } = controller;
+    if (anew) setIsAnew(true);
     setTrouble("");
     setPercent(undefined);
     try {
@@ -260,9 +263,10 @@ export function useBringing({
   });
   useEffect(() => lookAt(), [files, source?.id, patterns]);
   const lookAnew = useEffectEvent(() => {
-    if (isSaving.current || !(preview || archive || asked.length)) return;
-    setIsAnew(true);
-    void look();
+    // The page may learn only now what the plan is that they were compared with.
+    if (isSaving.current || !preview || !revision) return;
+    if (preview.baseRevision === revision) return;
+    void look({}, asked, true);
   });
   useEffect(() => lookAnew(), [revision]);
 

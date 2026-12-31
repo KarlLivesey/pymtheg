@@ -3,8 +3,9 @@
   display: grid;
   gap: var(--space-4);
   max-width: 52rem;
-  padding: var(--space-4);
-  margin: var(--space-4) 0;
+  /* Its words begin where those of the list begin. */
+  padding: var(--space-4) 26px;
+  margin: var(--space-4);
   overflow-wrap: anywhere;
   border-radius: var(--corner-panel);
   background: var(--surface);
@@ -92,12 +93,26 @@
   flex: 1 0 100%;
   text-align: right;
 }
-/* Its words, not its edge, stand below the others. */
 .bring-other {
-  margin: 0 auto 0 calc(-1 * var(--space-3));
+  margin-right: auto;
+}
+.bring-other > .button.quiet:not([aria-disabled="true"]) {
+  color: var(--action);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bring-other > .button.quiet {
+  padding-inline: 0;
+  background: none;
 }
 .bring-do {
   display: flex;
   gap: var(--space-2);
   margin-left: auto;
+}
+@media (max-width: 700px) {
+  .bring-documents {
+    padding-inline: var(--space-4);
+    margin-inline: 0;
+  }
 }

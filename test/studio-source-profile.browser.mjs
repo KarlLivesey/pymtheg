@@ -160,16 +160,16 @@ try {
   );
   await form.getByText(/other files are not taken/).click();
   const reasons = page.getByRole("list", { name: "Skipped files by reason" });
-  await expect(reasons).toContainText("Excluded by a pattern (1)");
+  await expect(reasons).toContainText("Left out by a pattern (1)");
   // Patterns count once one is done with writing them.
   const not = form.getByLabel("Not these"),
     leftOut = await not.inputValue();
   await not.fill("");
   await not.press("Tab");
-  await expect(reasons).not.toContainText("Excluded by a pattern");
+  await expect(reasons).not.toContainText("Left out by a pattern");
   await not.fill(leftOut);
   await not.press("Tab");
-  await expect(reasons).toContainText("Excluded by a pattern (1)");
+  await expect(reasons).toContainText("Left out by a pattern (1)");
   // What was found stays while a name is written, and goes under it.
   await form.getByLabel("A name for where they come from").fill("Ours");
   await expect(

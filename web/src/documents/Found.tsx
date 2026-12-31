@@ -37,7 +37,12 @@ export function Found({
   const others = (paths: string[]) => paths.filter((path) => !asked.has(path));
   return (
     <>
-      <Names title="New" isAlone paths={added} texts={texts} />
+      <Names
+        title="New"
+        isAlone={!asked.size && !changed.length && !removed.length}
+        paths={added}
+        texts={texts}
+      />
       <Names
         title="Changed in your files, and replaced here"
         paths={others(changed)}

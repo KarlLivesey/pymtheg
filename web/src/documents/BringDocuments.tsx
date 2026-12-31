@@ -134,7 +134,9 @@ export function BringDocuments({
           asked={new Set(asked.map(({ path }) => path))}
         />
       )}
-      {read && !stage && <StaysOut bring={bring} leftOut={read.leftOut} />}
+      {read && (hasRead || !stage) && (
+        <StaysOut bring={bring} leftOut={read.leftOut} />
+      )}
       {preview?.capacity && isBlocked && (
         <div role="alert">
           {capacitySummary(preview.capacity).map((line) => (
