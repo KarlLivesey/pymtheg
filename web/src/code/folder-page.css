@@ -243,6 +243,12 @@
   color: var(--lichen);
   font-weight: 600;
 }
+/* Of an earlier state than the page above: their room alone, and the focus
+   stays where it is. */
+.folder-rows > section[aria-busy="true"] > .folder-list {
+  opacity: 0;
+  pointer-events: none;
+}
 .folder-rows h3 {
   margin: var(--space-8) 0 var(--space-2);
   font-family: var(--title);

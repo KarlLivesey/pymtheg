@@ -3,6 +3,7 @@
 // or what others use of it, and who does; then what the plan has there.
 import type { ReactNode, RefObject } from "react";
 import type { FolderEntry, FolderPage } from "../../../src/shared/code-folder";
+import { Awaited } from "../ui/Awaited";
 import type { useRowKeys } from "../ui/useRowKeys";
 import { useFoldedCode } from "../useCompactArchitecture";
 import { differing, nameIn, sizeOf, usedInWords } from "./folder-words";
@@ -13,6 +14,11 @@ export interface Inside {
   entries: readonly FolderEntry[];
   /** How many there are besides. */
   more: number;
+  /** They are not of the state that the rest of the page shows. */
+  isDue: boolean;
+  /** Why that could not be read. */
+  error: string;
+  retry: () => void;
 }
 
 export function FolderRows({
@@ -123,21 +129,32 @@ export function FolderRows({
           </p>
         )}
         {inside && (
-          <section aria-labelledby="folder-inside">
+          <section aria-labelledby="folder-inside" aria-busy={inside.isDue}>
             <h3 id="folder-inside">In {nameIn(dir, inside.of)}</h3>
-            <ul role="list" className="folder-list">
-              {inside.entries.map(row(inside.of.path))}
-            </ul>
-            {inside.more > 0 && (
-              <p className="folder-more">
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => onInto(inside.of)}
-                >
-                  All of {nameIn(dir, inside.of)}
-                </button>
-              </p>
+            {inside.isDue && (inside.error || !inside.entries.length) ? (
+              <Awaited
+                what={`what is in ${nameIn(dir, inside.of)}`}
+                rows={Math.min(6, inside.of.files)}
+                error={inside.error}
+                onRetry={inside.retry}
+              />
+            ) : (
+              <>
+                <ul role="list" className="folder-list">
+                  {inside.entries.map(row(inside.of.path))}
+                </ul>
+                {inside.more > 0 && (
+                  <p className="folder-more">
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => onInto(inside.of)}
+                    >
+                      All of {nameIn(dir, inside.of)}
+                    </button>
+                  </p>
+                )}
+              </>
             )}
           </section>
         )}

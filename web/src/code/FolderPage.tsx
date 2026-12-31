@@ -30,6 +30,9 @@ const differs = "@differs",
  * shown below, up to as many rows. */
 const few = 4,
   mostInside = 12;
+/** The entry of each folder that one went into last: where nothing was chosen
+ * beside the rows, as on a phone, one comes back to that. */
+const goneInto = new Map<string, string>();
 const nothing = () => {},
   noneTold: ReadonlySet<string> = new Set();
 
@@ -104,16 +107,21 @@ export function FolderPage({
             undefined,
           )
         : undefined,
-    below = useFolderPages(largest?.path ?? null, round, nothing).read;
-  // What it is called there begins with the folder it is in.
-  const inside =
-    largest && below
+    below = useFolderPages(largest?.path ?? null, round, nothing);
+  // Another folder can be the largest by now: what is there is of that one, or
+  // is still to be read. What it is called there begins with the folder it is
+  // in.
+  const under = below.read?.dir === largest?.path ? below.read : undefined,
+    inside = largest
       ? {
           of: largest,
-          entries: below.entries
+          entries: (under?.entries ?? [])
             .slice(0, mostInside)
             .map((one) => ({ ...one, id: `${largest.id}/${one.id}` })),
-          more: below.page.total - mostInside,
+          more: (under?.page.total ?? 0) - mostInside,
+          isDue: under?.round !== read?.round,
+          error: below.hasFailed ? below.error : "",
+          retry: below.retry,
         }
       : null;
   const isAsked =
@@ -136,9 +144,9 @@ export function FolderPage({
   });
   // One comes back from what is in it: its row has the focus.
   const isRead = !!read,
-    isInsideRead = !!inside;
+    isInsideRead = !!under;
   const [chosenThen] = useState(selected),
-    from = anchor ?? chosenThen;
+    from = anchor ?? chosenThen ?? goneInto.get(askedFor);
   useEffect(() => {
     if (!isRead || !from) return;
     const row = list.current?.querySelector<HTMLElement>(
@@ -180,11 +188,13 @@ export function FolderPage({
     { dir, noCode } = page,
     linked = links?.dir === dir ? links : null,
     called = dir.slice(dir.lastIndexOf("/") + 1);
-  const goInto = ({ id, type, path }: FolderEntry) =>
+  const goInto = ({ id, type, path }: FolderEntry) => {
+    goneInto.set(askedFor, id);
     onGo(
       type === "dir" ? { type: "folder", dir: path } : { type: "file", path },
       id,
     );
+  };
   const openRecord = (id: string) => onOpenRecord(id.replace(/^plan:/, ""));
   const all = [...entries, ...(inside?.entries ?? [])],
     chosen = all.find(({ id }) => id === selected),

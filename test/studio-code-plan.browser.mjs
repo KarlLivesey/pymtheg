@@ -930,6 +930,47 @@ try {
     panel.getByRole("heading", { name: "Shipping bill" }),
   ).toBeFocused();
   await page.setViewportSize({ width: 1440, height: 1000 });
+  // What is in the largest folder stands below the others: of that folder and
+  // of now, or it is said why not.
+  const inside = (name) =>
+      graph.getByRole("region", { name: `In ${name}/`, exact: true }),
+    ofService = /folder-page\?dir=service&/;
+  await page.goto("about:blank");
+  await page.goto(`${app.url}&view=code`);
+  const rows = inside("service").getByRole("listitem");
+  await expect(rows).not.toHaveCount(0);
+  await page.route(ofService, (route) =>
+    route.fulfill({ status: 503, json: { error: "Not now." } }),
+  );
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [{ item: "LATER", title: "Later on" }],
+  });
+  await expect(inside("service")).toContainText("could not be read: Not now.");
+  await expect(rows).toHaveCount(0);
+  await page.unroute(ofService);
+  await inside("service").getByRole("button", { name: "Try again" }).click();
+  await expect(rows).not.toHaveCount(0);
+  // Another folder is the largest by now: until its own are read, none.
+  let letTools;
+  const toolsHeld = new Promise((resolve) => (letTools = resolve));
+  await page.route(/folder-page\?dir=tools/, async (route) => {
+    await toolsHeld;
+    await route.continue();
+  });
+  for (let i = 0; i < 40; i++)
+    await writeFile(
+      join(root, `tools/only/t${i}.ts`),
+      `export const t${i} = 1;`,
+    );
+  await executeGraph({ command: "index", root });
+  const tools = inside("tools/only");
+  await expect(tools).toBeVisible();
+  await expect(tools.getByRole("listitem")).toHaveCount(0);
+  letTools();
+  await expect(tools).toContainText("t0.ts");
   console.log(
     "The code graph plans items where they will live and as parts of a planned item, shows them beside the code built for them, and tells where the two have come apart.",
   );
