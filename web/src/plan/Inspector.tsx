@@ -197,6 +197,8 @@ export function Inspector({
   const near = behind.filter((other) => detail.namedBy.has(other));
   const incoming = detail.incoming.filter(({ from }) => !led.has(from));
   const far = behind.filter((other) => !detail.namedBy.has(other));
+  const goesWith =
+    needs.length > 0 || parts.length > 0 || near.length > 0 || far.length > 0;
   const isPhone = usePhone();
   const savingWaits = useSavingWaits();
   const read = useRead<RecordInVersion>(
@@ -574,6 +576,75 @@ export function Inspector({
           </h2>
         </InPlace>
       </div>
+      {unsure && (
+        <p role="alert" className="message error-message not-known">
+          {unsure.isKept
+            ? "That was kept, but the record could not be read again."
+            : new NotKnown().message}{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={unsure.lookAgain}
+          >
+            Look again
+          </button>
+        </p>
+      )}
+      {entity.conflictOf && (
+        <DefinedTwice id={entity.conflictOf} document={entity.document} />
+      )}
+      <div data-field="detail">
+        {!note && !written.detail ? (
+          add("detail", "Say what it is")
+        ) : (
+          <InPlace
+            label="what it is"
+            long
+            most={planTextLimit}
+            {...field("detail")}
+          >
+            <p className="record-summary">{note}</p>
+          </InPlace>
+        )}
+      </div>
+      {!past && (
+        <SaidAbout key={`said ${id}`} record={planId} round={said.round} />
+      )}
+      {!past && !question && (asked.why > 0 || !isAllTold(why, answer)) && (
+        <WhyPart
+          key={`why ${id}`}
+          read={withoutAnswer(why, answer && shownRecordId(answer.id))}
+          title={own.title}
+          about={{ of: "record", id }}
+          on={id}
+          askedFor={asked.why}
+          onAgain={() => setAgain((n) => n + 1)}
+        />
+      )}
+      {acceptance || written.acceptance ? (
+        <section data-field="acceptance">
+          <h3>Done when</h3>
+          <InPlace
+            label="when it is done"
+            long
+            most={planTextLimit}
+            {...field("acceptance")}
+          />
+        </section>
+      ) : (
+        !question && (
+          <div data-field="acceptance">
+            {add("acceptance", "Say when it is done")}
+          </div>
+        )
+      )}
+      {hasDesign && (
+        <HowItWorks
+          field={field}
+          isWritten={(name) => written[name]}
+          add={add}
+        />
+      )}
       <dl className="inspector-facts">
         {(!past || isStateKept(entity.status, entity.kind)) && (
           <div>
@@ -725,20 +796,6 @@ export function Inspector({
           </a>
         </p>
       )}
-      {unsure && (
-        <p role="alert" className="message error-message not-known">
-          {unsure.isKept
-            ? "That was kept, but the record could not be read again."
-            : new NotKnown().message}{" "}
-          <button
-            type="button"
-            className="text-link"
-            onClick={unsure.lookAgain}
-          >
-            Look again
-          </button>
-        </p>
-      )}
       {agreed?.previousDecision && (
         <AgreedWords
           item={agreed}
@@ -771,59 +828,15 @@ export function Inspector({
             isTakenOff={isTakenOff}
           />
         )}
-      {entity.conflictOf && (
-        <DefinedTwice id={entity.conflictOf} document={entity.document} />
-      )}
-      <div data-field="detail">
-        {!note && !written.detail ? (
-          add("detail", "Say what it is")
-        ) : (
-          <InPlace
-            label="what it is"
-            long
-            most={planTextLimit}
-            {...field("detail")}
-          >
-            <p className="record-summary">{note}</p>
-          </InPlace>
-        )}
-      </div>
-      {!past && (
-        <SaidAbout key={`said ${id}`} record={planId} round={said.round} />
-      )}
-      {!past && !question && (asked.why > 0 || !isAllTold(why, answer)) && (
-        <WhyPart
-          key={`why ${id}`}
-          read={withoutAnswer(why, answer && shownRecordId(answer.id))}
-          title={own.title}
-          about={{ of: "record", id }}
-          on={id}
-          askedFor={asked.why}
-          onAgain={() => setAgain((n) => n + 1)}
-        />
-      )}
-      {acceptance || written.acceptance ? (
-        <section data-field="acceptance">
-          <h3>Done when</h3>
-          <InPlace
-            label="when it is done"
-            long
-            most={planTextLimit}
-            {...field("acceptance")}
-          />
-        </section>
-      ) : (
-        !question && (
-          <div data-field="acceptance">
-            {add("acceptance", "Say when it is done")}
-          </div>
-        )
-      )}
-      {hasDesign && (
-        <HowItWorks
-          field={field}
-          isWritten={(name) => written[name]}
-          add={add}
+      {!past && (wrong.length > 0 || read.error) && (
+        <RecordIssues
+          read={{
+            issues: wrong,
+            error: read.error,
+            retry: () => setAgain((n) => n + 1),
+          }}
+          loud={false}
+          onOpenCopy={onOpenCopy}
         />
       )}
       {!past ? (
@@ -838,17 +851,6 @@ export function Inspector({
           />
         </section>
       ) : null}
-      {!past && (wrong.length > 0 || read.error) && (
-        <RecordIssues
-          read={{
-            issues: wrong,
-            error: read.error,
-            retry: () => setAgain((n) => n + 1),
-          }}
-          loud={false}
-          onOpenCopy={onOpenCopy}
-        />
-      )}
       {ofDesigns.length > 0 && (
         <DesignParts
           item={planEdit(detail).item}
@@ -870,6 +872,7 @@ export function Inspector({
           }
         />
       )}
+      {goesWith && <h3 className="record-part">What goes with it</h3>}
       <Connections
         edges={needs}
         all={edges}
