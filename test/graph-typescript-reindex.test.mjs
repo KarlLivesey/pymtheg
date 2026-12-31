@@ -1086,6 +1086,11 @@ made.b();
       ["a body that no walk read", parts("", "void 0;\n  "), 1],
       ["one that a walk read", parts("void 0;\n    ", "void 0;\n  "), 2],
       ["and back", parts("", "void 0;\n  "), 2],
+      [
+        "a write to a name of its own",
+        parts("", "let z = 1;\n  z = 2;\n  "),
+        1,
+      ],
       ["a function above, which moves the numbers", parts("", "", added), 2],
       ["the unread one by its new number", parts("", "void 1;\n  ", added), 1],
       ["the read one by its", parts("void 1;\n    ", "", added), 2],
@@ -1235,6 +1240,15 @@ made.b();
           `${use} (() => {\n    const at: any = ${value};\n    return at;\n  })();`;
         return `${run(first, "table")}\n  ${run(both[1 - at], "held")}`;
       }),
+    ],
+    // Only the type leads there: no walk or lookup comes into the function.
+    "a function's own name that another file calls is written": [
+      (body) =>
+        `export function give() {\n  ${body === "void keep;" ? "const reset = () => 1;" : body}\n  void keep;\n  return { reset };\n}\n`,
+      'import { give } from "./lib";\ndeclare const made: ReturnType<typeof give>;\nmade.reset();\n',
+      ["", "\n  reset = () => 2;", "\n  [reset] = [() => 2];"].map(
+        (write) => `let reset = () => 1;${write}`,
+      ),
     ],
     "a written key is no constant any more": [
       (body) =>

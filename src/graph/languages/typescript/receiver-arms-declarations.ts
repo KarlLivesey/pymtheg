@@ -243,8 +243,9 @@ export function declarationSteps(w: Walk) {
   ): (ts.Expression | undefined)[] | undefined {
     if (!ts.isIdentifier(declaration.name)) return undefined;
     // The scan reads the declaring file only (cached by file below). A write
-    // that is new, gone or another is not looked for by a note: the file's
-    // writes are compared as such (scoped.ts `scannedSurface`).
+    // that is new, gone or another is not looked for by a note: a function's
+    // own name is written where it is declared, and the file's other writes
+    // are compared as such (scoped.ts `scannedSurface`).
     noteRead(declaration);
     const file = declaration.getSourceFile();
     // A script's top-level `var` can be assigned from any file.
@@ -308,7 +309,8 @@ export function declarationSteps(w: Walk) {
       ts.findAncestor(name.parent, (node) => ts.isFunctionLike(node)) ??
       name.getSourceFile();
     let written = false;
-    // Only writes: compared as such, as above.
+    // Only writes. Who asks for the name came from inside its function, which is
+    // noted; the file's other writes are compared as such.
     const visit = (node: ts.Node): void => {
       if (written) return;
       if (

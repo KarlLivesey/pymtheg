@@ -7,6 +7,7 @@ import type { LibraryTarget } from "../../types.js";
 import { fromVirtual, LIB_ROOT, toVirtual } from "./project.js";
 import { receiverArms, receiverStatistics } from "./receiver-arms.js";
 import { receiverOrigins } from "./receiver-origin.js";
+import { noteRead } from "./read-notes.js";
 import { writtenReceiver } from "./receiver-written.js";
 import { libraryKey } from "./library.js";
 import {
@@ -73,10 +74,20 @@ export const TYPE_ONLY = new Set([
   ts.SyntaxKind.TypeParameter,
 ]);
 
+/** Whether a declaration stands for a name inside a function. */
+const namesInFunction = (declaration: ts.Declaration): boolean =>
+  (ts.isShorthandPropertyAssignment(declaration) ||
+    ts.isVariableDeclaration(declaration) ||
+    ts.isBindingElement(declaration) ||
+    ts.isFunctionDeclaration(declaration) ||
+    ts.isClassDeclaration(declaration)) &&
+  !!ts.findAncestor(declaration.parent, ts.isFunctionLike);
+
 /** The checker's symbol for a usage, resolved to targets or a reason. */
 export function checkedResolution(state: ExtractionState) {
   const ex = state as Extraction;
   const {
+    file,
     captured,
     checker,
     context,
@@ -170,6 +181,10 @@ export function checkedResolution(state: ExtractionState) {
         known.leftOut = true;
         return false;
       }
+      // A name of a function in another file: only the text there says what it
+      // stands for, and whether it is given anything else.
+      if (declaration.getSourceFile() !== file && namesInFunction(declaration))
+        noteRead(declaration);
       const anchor = anchorOf(declaration);
       const member =
         !anchor &&

@@ -103,6 +103,12 @@ function tokens(node: ts.Node, source: ts.SourceFile): string {
 const assignedTarget = (node: ts.Node): ts.Node =>
   ts.isBinaryExpression(node) ? node.left : node;
 
+/** What can be written to. */
+const isWriteTarget = (node: ts.Node) =>
+  ts.isIdentifier(node) ||
+  ts.isPropertyAccessExpression(node) ||
+  ts.isElementAccessExpression(node);
+
 const declarationFile = (path: string) => /\.d\.[cm]?ts$/.test(path);
 
 const scriptKind = (path: string): ts.ScriptKind =>
@@ -158,6 +164,7 @@ export function syntacticSurface(
  * stands on the rest when no other file's extraction looked up producers.
  */
 const READ_BY_DEPENDENTS = new Set<SurfacePart>([
+  "own-write",
   "shallow",
   "member",
   "jsdoc",
@@ -210,6 +217,7 @@ export function outsideDependentsSurface(
  * producer lookups: files whose lookups read it are analysed with it.
  */
 const INSIDE_BODIES = new Set<SurfacePart>([
+  "own-write",
   "return",
   "arrow",
   "initializer",
@@ -231,7 +239,8 @@ export function sameOutsideBodies(
 }
 
 /** The parts of a file's writes that receiver walks and object-producer
- * lookups scan every file for. */
+ * lookups scan every file for. Not those to a name that its own function
+ * declares: only who came into that function can ask for it, and notes that. */
 const SCANNED_WRITES = new Set<SurfacePart>([
   "write",
   "assign",
@@ -343,6 +352,24 @@ function surfaceParts(
     declared.set(node, values);
     return values;
   };
+  /** Whether a function declares the name, so that nothing outside writes it.
+   * In a `with` it can be a member of any object. */
+  const isOwn = (name: ts.Identifier): boolean => {
+    const scope = ts.findAncestor(
+      name.parent,
+      (at) =>
+        ts.isSourceFile(at) ||
+        ts.isWithStatement(at) ||
+        valuesOf(at).has(name.text),
+    );
+    if (scope && ts.isWithStatement(scope)) return false;
+    return !!ts.findAncestor(scope, (at) => ts.isFunctionLike(at));
+  };
+  /** Whether all that is written in what stands left of `=` is such a name. */
+  const writesOwn = (node: ts.Node): boolean =>
+    isWriteTarget(node) && writeKind(node)
+      ? ts.isIdentifier(node) && isOwn(node)
+      : !ts.forEachChild(node, (child) => !writesOwn(child));
   // Inside function bodies: what the whole-program scans read
   // (object-producers.ts, extract.ts, global-types.ts) without the checker.
   const visit = (node: ts.Node): void => {
@@ -391,14 +418,12 @@ function surfaceParts(
       node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
       node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
     )
-      add("assign", tokens(node, source));
-    if (
-      (ts.isIdentifier(node) ||
-        ts.isPropertyAccessExpression(node) ||
-        ts.isElementAccessExpression(node)) &&
-      writeKind(node)
-    )
-      addWrite("write", `${writeKind(node)} ${tokens(node, source)}`, node);
+      add(writesOwn(node.left) ? "own-write" : "assign", tokens(node, source));
+    if (isWriteTarget(node) && writeKind(node)) {
+      const text = `${writeKind(node)} ${tokens(node, source)}`;
+      if (ts.isIdentifier(node) && isOwn(node)) add("own-write", text);
+      else addWrite("write", text, node);
+    }
     // A direct `eval` may write any binding in scope (extract-targets.ts
     // provenLocalCall reads that from the declaring file).
     if (ts.isIdentifier(node) && node.text === "eval") add("write", "eval");
