@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import { count } from "../../work.js";
+import {
+  conflictAnswer,
+  conflictKey,
+  keepConflictAnswer,
+} from "./conflict-answers.js";
 import { saidByOne } from "./empty-interfaces.js";
 import type { ExtractionState } from "./extract-context.js";
 
@@ -108,8 +113,21 @@ export function unitConflictReaders(state: ExtractionState) {
     statement: ts.Statement;
   }
   function conflictingUnitPairs(): UnitConflicts {
-    const known = unitConflictsByProgram.get(program);
+    let known = unitConflictsByProgram.get(program);
     if (known) return known;
+    // Another program of the same typings may have asked (conflict-answers.ts).
+    const key = conflictKey(program, (source) => {
+      const unit = importer.declarationUnit(source);
+      return unit && unitKey(unit);
+    });
+    known = key === undefined ? undefined : conflictAnswer(key);
+    known ??= findConflicts();
+    if (key !== undefined) keepConflictAnswer(key, known);
+    // Cached only once complete: an exception leaves no partial answer.
+    unitConflictsByProgram.set(program, known);
+    return known;
+  }
+  function findConflicts(): UnitConflicts {
     const unitConflicts: UnitConflicts = {
       troubled: new Set<string>(),
     };
@@ -198,10 +216,7 @@ export function unitConflictReaders(state: ExtractionState) {
         .map(([name]) => name),
     );
     count("typescript.conflictNames", shared.size);
-    if (!shared.size) {
-      unitConflictsByProgram.set(program, unitConflicts);
-      return unitConflicts;
-    }
+    if (!shared.size) return unitConflicts;
     const declarationChecker = checkingDeclarations(program);
     // The innermost recorded declaration of a shared name at a position.
     const at = (file: ts.SourceFile | undefined, start: number | undefined) => {
@@ -260,8 +275,6 @@ export function unitConflictReaders(state: ExtractionState) {
       }
     }
     count("typescript.conflictChecks", checked);
-    // Cached only once complete: an exception leaves no partial answer.
-    unitConflictsByProgram.set(program, unitConflicts);
     return unitConflicts;
   }
   /** Whether two of `units` are in conflict (see conflictingUnitPairs). */
