@@ -18,10 +18,7 @@ import {
   type WriteTargets,
   writeTargets,
 } from "./object-producers-writes.js";
-import {
-  declarationsOf,
-  noteRead as noteFileRead,
-} from "./receiver-arms-walk.js";
+import { noteFile, noteNamed, noteReturns } from "./looked-bodies.js";
 import { unwrap } from "./symbols.js";
 
 type Callable =
@@ -204,7 +201,7 @@ export interface KnownWrites {
   /** The files with a write whose key is a name: which member it writes, that
    * constant's value says. One of another file is exported from there, and the
    * files that use it are analysed again with it. */
-  namedKeys: Set<ts.SourceFile>;
+  namedKeys: Set<ts.Identifier>;
 }
 /** The nodes of a file that write to a name or a member, by its syntax alone.
  * Many programs hold the same parsed file, and each asks its own checker what
@@ -238,11 +235,11 @@ export function programWrites(
   isWrite: (node: ts.Node) => number,
 ): () => KnownWrites {
   let writes: KnownWrites | undefined;
-  const namedKeys = new Set<ts.SourceFile>();
+  const namedKeys = new Set<ts.Identifier>();
   function writtenKey(expression: ts.Expression): string | undefined {
     const key = unwrap(expression);
     if (!ts.isIdentifier(key)) return literalKey(key);
-    namedKeys.add(key.getSourceFile());
+    namedKeys.add(key);
     let symbol = checker.getSymbolAtLocation(key);
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
@@ -357,6 +354,7 @@ export function objectProducers(
   }
 
   function returned(fn: Callable): ReturnValues {
+    noteReturns(fn);
     const known = returns.get(fn);
     if (known) return known;
     const body = fn.body;
@@ -385,7 +383,8 @@ export function objectProducers(
     if (symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
     const mutations = knownWrites().bindings.get(symbol) ?? [];
-    const declarations = declarationsOf(symbol);
+    const declarations = symbol.declarations ?? [];
+    declarations.forEach(noteFile);
     const bodies = declarations.filter(
       (node): node is ts.FunctionDeclaration =>
         ts.isFunctionDeclaration(node) && !!node.body,
@@ -422,8 +421,10 @@ export function objectProducers(
     if (member === null) return [undefined];
     if (!member) return undefined;
     if (ts.isPropertyAssignment(member)) return read(member.initializer, depth);
-    if (ts.isShorthandPropertyAssignment(member))
+    if (ts.isShorthandPropertyAssignment(member)) {
+      noteNamed(member.name);
       return binding(checker.getShorthandAssignmentValueSymbol(member), depth);
+    }
     if (ts.isMethodDeclaration(member)) return [member];
     return undefined;
   }
@@ -441,7 +442,7 @@ export function objectProducers(
     const named = properties.get(name);
     // Any of these writes can come to be one of this name, or cease to be:
     // nothing else says that this lookup rests on them.
-    for (const file of namedKeys) noteFileRead(file);
+    for (const key of namedKeys) noteNamed(key);
     noteDepth(cutState, depth);
     if (depth >= MAX_DEPTH) {
       noteDepthCut(cutState);
@@ -451,7 +452,7 @@ export function objectProducers(
       if (!countedWrites.has(name)) {
         countedWrites.add(name);
         for (const target of [...(named ?? []), ...openProperties])
-          noteFileRead(target);
+          noteFile(target);
       }
       if (named?.size) {
         producerStatistics.cuts++;
@@ -497,7 +498,8 @@ export function objectProducers(
   function readRaw(node: ts.Node, depth: number): Values | undefined {
     if (++reads > MAX_LOOKUP_READS) throw budgetStop;
     noteRead(cutState, node, depth);
-    noteFileRead(node);
+    noteFile(node);
+    if (ts.isIdentifier(node)) noteNamed(node);
     if (depth >= MAX_DEPTH) {
       producerStatistics.cuts++;
       noteDepthCut(cutState);
