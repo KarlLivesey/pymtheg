@@ -419,9 +419,24 @@ export async function events(
         response.status,
         "Could not connect to the workspace event stream.",
       );
-    await eventsFrom(response.body, onEvent, onConnected, signal, () => {
-      heard = performance.now();
-    });
+    // It is read as it comes, also while what came before is still worked on:
+    // a sign of life counts when it is there.
+    const heardOf = new TransformStream<Uint8Array, Uint8Array>(
+      {
+        transform(part, on) {
+          heard = performance.now();
+          on.enqueue(part);
+        },
+      },
+      undefined,
+      { highWaterMark: Infinity },
+    );
+    await eventsFrom(
+      response.body.pipeThrough(heardOf),
+      onEvent,
+      onConnected,
+      signal,
+    );
   } finally {
     clearTimeout(timer);
     isConnected = false;
@@ -432,11 +447,8 @@ async function eventsFrom(
   onEvent: (event: StudioEvent) => void,
   onConnected: () => Promise<void>,
   signal: AbortSignal,
-  /** With each line, a mere sign of life too. */
-  onHeard: () => void,
 ) {
   for await (const value of lines(body)) {
-    onHeard();
     if (record(value) && value.kind === "connected") {
       isConnected = true;
       for (const read of [...waiting]) read();
