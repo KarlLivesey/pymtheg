@@ -391,34 +391,55 @@ test("a file whose types the compiler gives up on keeps what it has, asks for no
   const { givesUp } = endlessTesting;
   endlessTesting.givesUp = 1;
   try {
-    const calls = ["a", "b", "c", "d"].map(
-      (key) => `box({ ${key}: new One() }).get().${key}.run();\n`,
+    const each = (call) =>
+      ["a", "b", "c", "d"].map((key) => call(key) + "\n").join("");
+    const box =
+      "interface Box<T> {\n  get(): T;\n}\ndeclare function box<T>(x: T): Box<T>;\n";
+    const dear = each(
+      (key) => `box({ ${key}: new One() }).get().${key}.run();`,
     );
     await project(
       {
-        "tsconfig.json": '{"compilerOptions":{"types":[],"lib":["es5"]}}',
-        "one.ts": "export class One {\n  run() {}\n}\nexport const last = 1;\n",
-        "endless.ts": `import { last, One } from "./one";\ninterface Box<T> {\n  get(): T;\n}\ndeclare function box<T>(x: T): Box<T>;\n${calls.join("")}void last;\n`,
+        "tsconfig.json":
+          '{"compilerOptions":{"types":[],"lib":["es5"],"noImplicitAny":false}}',
+        "one.ts":
+          "export class One {\n  run() {}\n}\nexport class Two {\n  run() {}\n}\nexport const last = 1;\n",
+        // As dear, and each has its answer.
+        "dear.ts": `import { One } from "./one";\n${box}${dear}`,
+        "endless.ts": `import { last, One, Two } from "./one";\nimport { start, stop } from "./start";\n${box}${each((key) => `type Endless${key}<T> = T extends object ? Endless${key}<{ in: T }> : never;\ndeclare function endless${key}<T>(x: T): Endless${key}<T>;`)}start(new Two());\n${dear}${each((key) => `endless${key}({ in: 1 }).more.run();`)}box({ e: new One() }).get().e.run();\nstop(new Two());\nvoid last;\n`,
+        // What it is given, only its callers say.
+        "start.ts":
+          "export function start(x) {\n  x.run();\n}\nexport function stop(x) {\n  x.run();\n}\n",
         "other.ts": 'import { One } from "./one";\nnew One().run();\n',
       },
       async (graph, report) => {
         assert.deepEqual(report.failed, []);
-        const linksOf = (path) =>
-          graphStore.getFile(graph.store, path).result.links;
         const runs = (path) => {
-          const { text } = graphStore.getFile(graph.store, path);
-          return linksOf(path)
+          const { text, result } = graphStore.getFile(graph.store, path);
+          return graphStore
+            .links(graph.store)
             .filter(
-              ({ range, kind }) =>
+              ({ file, range, kind }) =>
+                file === path &&
                 kind === "calls" &&
                 /\brun$/.test(text.slice(range.start, range.end)),
             )
-            .map(({ data }) => data.reason ?? data.targets[0].key);
+            .sort((a, b) => a.range.start - b.range.start)
+            .map((link) => [
+              link.data.reason ?? null,
+              graph.target(link),
+              result.status,
+            ]);
         };
+        const one = [null, "one.ts#One.run"];
+        assert.deepEqual(runs("dear.ts"), Array(4).fill([...one, "clean"]));
         const answers = runs("endless.ts");
-        assert.equal(answers.length, 4);
-        assert.match(answers[0], /One\.run/);
-        assert.equal(answers.at(-1), "compiler-limit");
+        assert.equal(answers.length, 9);
+        assert.deepEqual(
+          answers.slice(0, 4),
+          Array(4).fill([...one, "partial"]),
+        );
+        assert.equal(answers.at(-1)[0], "compiler-limit");
         // A name alone needs no type.
         const named = graph.links("endless.ts", "last");
         assert.ok(named.length);
@@ -430,7 +451,14 @@ test("a file whose types the compiler gives up on keeps what it has, asks for no
             .join(),
           /gave up on some types/,
         );
-        assert.match(runs("other.ts")[0], /One\.run/);
+        // What it hands over before is known; after it, that it does.
+        const kept = graphStore
+          .links(graph.store)
+          .filter(({ file, kind }) => file === "start.ts" && kind === "calls")
+          .sort((a, b) => a.range.start - b.range.start)
+          .map(({ data }) => data.targets?.map(({ key }) => key));
+        assert.deepEqual(kept, [["method:Two.run"], undefined]);
+        assert.equal(runs("other.ts")[0][1], "one.ts#One.run");
       },
     );
   } finally {

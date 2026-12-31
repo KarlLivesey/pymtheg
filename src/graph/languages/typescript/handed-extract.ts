@@ -124,7 +124,7 @@ const FACTS = "facts";
  * these questions the file keeps its links, and says that it is not read. */
 export function handedFacts(state: ExtractionState): { [key: string]: Json } {
   const { context } = state;
-  if (context.skip.has(FACTS) || state.types.any()) return {};
+  if (context.skip.has(FACTS)) return {};
   try {
     return factsOf(state);
   } catch (error) {
@@ -258,8 +258,12 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
       const place = anchor && placeAt(anchor);
       if (place) return ["function", ...place];
     }
+    // Not asked for any more in this file: whoever takes it knows no more.
+    if (ex.types.isLeft(node)) return UNKNOWN;
     if (!untypedValues.has(node)) {
-      const type = literalType(node) ?? checker.getTypeAtLocation(node);
+      const type =
+        literalType(node) ??
+        ex.types.watch(node, () => checker.getTypeAtLocation(node));
       if (!(type.flags & ts.TypeFlags.Any))
         // Which one it is can change with a file read before (merged-overloads.ts).
         return ex.unordered(node) ? UNKNOWN : typed(type, node);
@@ -528,11 +532,15 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     if (!ts.isPropertyAccessExpression(access)) return;
     const used = standing(access.name);
     if (!isCallee(used)) return;
-    const [signature] = checker.getTypeAtLocation(access).getCallSignatures();
-    const untyped = signature?.parameters.map(
-      (parameter) =>
-        !!(checker.getTypeOfSymbol(parameter).flags & ts.TypeFlags.Any),
-    );
+    const untyped = ex.types.isLeft(access)
+      ? used.parent.arguments.map(() => true)
+      : checker
+          .getTypeAtLocation(access)
+          .getCallSignatures()[0]
+          ?.parameters.map(
+            (parameter) =>
+              !!(checker.getTypeOfSymbol(parameter).flags & ts.TypeFlags.Any),
+          );
     if (untyped?.includes(true))
       (about(holder).calls ??= []).push({
         in: within(name),

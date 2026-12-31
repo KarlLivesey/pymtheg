@@ -449,7 +449,7 @@ export function nodeVisitor(state: ExtractionState) {
     ex.limited = context.skip.has(key) || ex.types.isLeft(node);
     let next: string | null;
     try {
-      next = ex.types.watch(() => handle(node, owner));
+      next = ex.types.watch(node, () => handle(node, owner));
     } catch (error) {
       if (isStackLimit(error)) throw new CheckerLimit(key);
       throw error;

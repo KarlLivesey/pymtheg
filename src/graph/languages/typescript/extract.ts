@@ -297,12 +297,7 @@ export function extractFile(
       },
     });
   }
-  if (ex.types.any())
-    diagnostics.push({
-      message:
-        "The TypeScript compiler gave up on some types of this file: they have no end, or nearly (TS2589). Calls and members that need more of them are unresolved (compiler-limit)",
-    });
-  else if (ex.limitHit)
+  if (ex.limitHit && !ex.types.any())
     diagnostics.push({
       message:
         "The TypeScript checker exhausted its stack on some lookups; those links are unresolved (compiler-limit)",
@@ -327,6 +322,14 @@ export function extractFile(
   addTokenHashes(typescriptTokens(file, restore), symbols);
   addNotes(symbols, file.text, restore);
   Object.assign(data, handedFacts(ex));
+  // What the checker says after it depends on what it was asked before.
+  if (ex.types.any()) {
+    data.compilerLimit = true;
+    diagnostics.push({
+      message:
+        "The TypeScript compiler gave up on some types of this file: they have no end, or nearly (TS2589). Calls and members that need more of them can be unresolved (compiler-limit)",
+    });
+  }
   return {
     status: diagnostics.length ? "partial" : "clean",
     diagnostics: walkedFile(file).leavesOut
