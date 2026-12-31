@@ -23,6 +23,7 @@ import { type ArchitectureAccess, architectureHead, open } from "./access.js";
 import { importArchitectureHistory } from "./imports.js";
 import { architectureDocument } from "./store-document.js";
 import { exportStoreHistoryReport } from "./store.js";
+import { withoutLoginName } from "./recorded-author.js";
 
 /** The history archive and how many private documents it left out. */
 export async function exportArchitectureHistory(
@@ -31,7 +32,13 @@ export async function exportArchitectureHistory(
 ) {
   const store = await open(architecture);
   if (!store) throw new RequestError(404, "No architecture stored");
-  return exportStoreHistoryReport(store, options);
+  const report = exportStoreHistoryReport(store, options);
+  const { design } = report.archive;
+  const changes = await withoutLoginName(architecture.root, design.changes);
+  return {
+    ...report,
+    archive: { ...report.archive, design: { ...design, changes } },
+  };
 }
 
 /** Writes the archive to `file`, which must not exist yet; `shown` is the

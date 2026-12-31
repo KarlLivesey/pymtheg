@@ -7,7 +7,7 @@
  * called through `w`.
  */
 import ts from "typescript";
-import { staticName } from "./object-producers.js";
+import { staticName, writingNodes } from "./object-producers.js";
 import {
   addReads,
   collectReads,
@@ -48,7 +48,7 @@ export function memberWriteSteps(w: Walk) {
         string,
         { target: ts.Node; value: ts.Expression | undefined }[]
       >();
-      const scan = (node: ts.Node): void => {
+      const add = (node: ts.Node): void => {
         if (
           (ts.isPropertyAccessExpression(node) ||
             ts.isElementAccessExpression(node)) &&
@@ -100,11 +100,11 @@ export function memberWriteSteps(w: Walk) {
           list.push({ target: node.arguments[0]!, value: undefined });
           found.set("\0", list);
         }
-        ts.forEachChild(node, scan);
       };
       // program-reader: receiver-arms (scoped-readers.ts PROGRAM_READERS)
       for (const file of program.getSourceFiles())
-        if (!file.isDeclarationFile) scan(file);
+        if (!file.isDeclarationFile)
+          for (const node of writingNodes(file, isWrite)) add(node);
       propertyWrites = found;
     }
     // The object the member belongs to: a write through any receiver whose
