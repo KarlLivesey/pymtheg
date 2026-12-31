@@ -58,6 +58,21 @@ try {
   await expect(
     page.getByRole("button", { name: "Set up this project" }),
   ).toBeVisible();
+  // Where Studio cannot open the project nobody knows whether it is one.
+  await page.route("**/api/project", (route) =>
+    route.fulfill({ status: 500, json: { error: "The settings are broken." } }),
+  );
+  await page.goto("about:blank");
+  await page.goto(app.url + "&view=home");
+  const steps = page.getByRole("region", { name: "First steps" });
+  await expect(steps).toContainText("Whether that is done is not known yet");
+  await expect(steps).not.toContainText("is set up");
+  await page.unroute("**/api/project");
+  await page.goto("about:blank");
+  await page.goto(app.url + "&view=home");
+  await expect(
+    page.getByRole("button", { name: "Set up this project" }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Designs", exact: true }).click();
   await mkdir(browserEvidence("product-audit"), { recursive: true });
   await page.screenshot({

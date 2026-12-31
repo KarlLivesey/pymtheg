@@ -1113,11 +1113,8 @@ function App() {
             onQuestion={(question) =>
               places.open({ view: "plan", show: "questions", question })
             }
-            onSetup={
-              project && !project.workspace
-                ? () => setSetupOpen(true)
-                : undefined
-            }
+            isSetUp={project ? !!project.workspace : undefined}
+            onSetup={() => setSetupOpen(true)}
             onConnect={() => setConnectHelp(true)}
             onRecord={(id) => places.requestRecord({ id })}
             onPlan={places.openRecords}
