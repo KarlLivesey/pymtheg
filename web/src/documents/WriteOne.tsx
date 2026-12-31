@@ -74,14 +74,16 @@ export function WriteOne({
             Bring files instead
           </Button>
         </span>
-        <Button onClick={onCancel}>Cancel</Button>
-        <SaveButton
-          look="primary"
-          type="submit"
-          reason={about ? undefined : "Say first what it is about"}
-        >
-          Begin
-        </SaveButton>
+        <span className="bring-do">
+          <Button onClick={onCancel}>Cancel</Button>
+          <SaveButton
+            look="primary"
+            type="submit"
+            reason={about ? undefined : "Say first what it is about"}
+          >
+            Begin
+          </SaveButton>
+        </span>
       </div>
     </form>
   );

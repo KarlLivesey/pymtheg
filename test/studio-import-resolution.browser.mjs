@@ -108,6 +108,23 @@ try {
   await expect(add).toHaveText("Replace 1 document");
   await add.click();
   await expect(form).toHaveCount(0);
+  // A file that is added again, changed, can take the place of the first.
+  const hooks = (text) => ({
+    ...upstream,
+    name: "hooks.md",
+    buffer: Buffer.from(text),
+  });
+  await openImport(page);
+  await files.setInputFiles(hooks("# Hooks\n\nTwo."));
+  await expect(add).toHaveText("Add 1 document");
+  await add.click();
+  await expect(form).toHaveCount(0);
+  await openImport(page);
+  await files.setInputFiles(hooks("# Hooks\n\nThree."));
+  await form.getByRole("radio", { name: /The one from your/ }).check();
+  await expect(add).toHaveText("Replace 1 document");
+  await add.click();
+  await expect(form).toHaveCount(0);
   // Somebody else saves while the form is open: all is compared anew, and it
   // is asked what was not to be asked before.
   await openImport(page);

@@ -92,14 +92,12 @@
   flex: 1 0 100%;
   text-align: right;
 }
+/* Its words, not its edge, stand below the others. */
 .bring-other {
-  margin-right: auto;
+  margin: 0 auto 0 calc(-1 * var(--space-3));
 }
-@media (max-width: 600px) {
-  .bring-other {
-    flex: 1 0 100%;
-  }
-  .bring-end {
-    justify-content: flex-end;
-  }
+.bring-do {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
 }

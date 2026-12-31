@@ -175,22 +175,26 @@ export function useBringing({
       if ("documents" in now.body && !now.body.documents.length)
         return void setPreview(null);
       setStage("Comparing them with what is here…");
-      const from = source
+      // Files gather in one source, or in the one of that name: those that came
+      // before can be replaced then, and what is not among them stays.
+      const called = name.trim() || root || "Files",
+        joined =
+          source ??
+          (isFolder
+            ? undefined
+            : sources.find(
+                ({ kind, label }) => kind === "upload" && label === called,
+              ));
+      const from = joined
         ? {
-            id: source.id,
-            label: source.label,
-            kind: source.kind,
-            ...(source.selection ? { selection: source.selection } : {}),
+            id: joined.id,
+            label: joined.label,
+            kind: joined.kind,
+            ...(joined.selection ? { selection: joined.selection } : {}),
           }
         : {
             id: "upload:" + uploadId,
-            label:
-              name.trim() ||
-              root ||
-              files
-                .map((file) => file.name)
-                .join(", ")
-                .slice(0, 160),
+            label: called,
             kind: isFolder ? "folder" : "upload",
             ...(folder && !("trouble" in folder) ? folder.patterns : {}),
           };

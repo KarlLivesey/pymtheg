@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { documentSetHash } from "./manifest.js";
 import { nativeDocumentsOf } from "./import-merge.js";
+import { claimsNotice, noRecordsNotice } from "./import-policy.js";
 import { identifiedHeadings } from "./heading-identities.js";
 import {
   architectureLimits,
@@ -231,14 +232,9 @@ function buildIndex(
       `${document}: ${names.length} references name definitions found only in another revision (${[...noted.documents].sort().join(", ")}), so they stay unresolved: ${names.slice(0, 5).join(", ")}${names.length > 5 ? ", …" : ""}.`,
     );
   }
-  if (!catalogues.length && !entities.length)
-    warnings.push(
-      "Documents retained; no supported catalogue or structured planning records were found.",
-    );
+  if (!catalogues.length && !entities.length) warnings.push(noRecordsNotice);
   for (const edge of edges) edge.unresolved = !has(edge.to);
-  warnings.push(
-    "Retained architecture records are claims; importing them does not prove the claims or that code implements them.",
-  );
+  warnings.push(claimsNotice);
   const id = documentSetHash(documents);
   const index: ArchitectureIndex = {
     schema: "pymtheg.architecture/v1",

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 // What was found in the files, by what becomes of it: nothing is taken out or
 // replaced without its name.
-import type { SkipReason } from "../../../src/architecture/import-policy";
+import {
+  claimsNotice,
+  noRecordsNotice,
+  type SkipReason,
+} from "../../../src/architecture/import-policy";
 import { AnalysisList } from "../AnalysisList";
 import { ImportPaths } from "../ImportPaths";
 import { headingOf } from "../markdown-words";
@@ -26,23 +30,26 @@ export function Found({
   const { added, changed, removed, same, stay, elsewhere } = counts;
   const texts = bring.read?.texts;
   const broken = preview.newlyBrokenAuthoredLinks;
+  const noticed = preview.warnings.filter(
+    (one) => one !== claimsNotice && one !== noRecordsNotice,
+  );
   /** What was decided above is told there. */
   const others = (paths: string[]) => paths.filter((path) => !asked.has(path));
   return (
     <>
       <Names title="New" isAlone paths={added} texts={texts} />
       <Names
-        title="Changed in your files: replaced here"
+        title="Changed in your files, and replaced here"
         paths={others(changed)}
         texts={texts}
       />
       <Names
-        title="No longer among your files: taken out here too. The history keeps them"
+        title="No longer among your files, and taken out here too (the history keeps them)"
         paths={others(removed)}
       />
-      <Names title="Changed only here: they stay" paths={others(stay)} />
+      <Names title="Changed only here, and they stay" paths={others(stay)} />
       <Names
-        title="Not among your files, but they come from elsewhere too: they stay"
+        title="Not among your files, but from elsewhere too, so they stay"
         paths={elsewhere}
       />
       {same.length > 0 && (added.length > 0 || changed.length > 0) && (
@@ -70,12 +77,10 @@ export function Found({
           </ul>
         </div>
       )}
-      {preview.warnings.length > 0 && (
-        <details open={preview.warnings.length <= 3}>
-          <summary>
-            Noticed while reading ({n(preview.warnings.length)})
-          </summary>
-          <AnalysisList label="Import notices" rows={preview.warnings}>
+      {noticed.length > 0 && (
+        <details open={noticed.length <= 3}>
+          <summary>Noticed while reading ({n(noticed.length)})</summary>
+          <AnalysisList label="Import notices" rows={noticed}>
             {(warning, i) => <p key={i}>{warning}</p>}
           </AnalysisList>
         </details>
@@ -113,7 +118,7 @@ function Names({
         })}
       </ul>
       {paths.length > shown && (
-        <ImportPaths title={`All ${n(paths.length)}`} paths={paths} />
+        <ImportPaths title="All of them" paths={paths} />
       )}
     </div>
   );

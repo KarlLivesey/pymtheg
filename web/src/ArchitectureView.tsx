@@ -657,11 +657,11 @@ export function ArchitectureView({
   }
   const reloadFromStore = useEffectEvent(() => showNewest());
   useEffect(() => {
-    if (behind && !editOpen && !busy && !overviewPending) reloadFromStore();
+    if (behind && !isEditing && !busy && !overviewPending) reloadFromStore();
   }, [
     behind,
     answeredAt,
-    editOpen,
+    isEditing,
     busy,
     overviewPending,
     planningChange.count,
@@ -1195,7 +1195,7 @@ export function ArchitectureView({
           private source and import that source again.
         </Notice>
       )}
-      {hasMoved && editOpen && !written && (
+      {hasMoved && isEditing && !written && (
         <Notice role="status">
           Planning records changed elsewhere (CLI, MCP or another Studio). This
           view refreshes when you close the editor; saving checks your edit

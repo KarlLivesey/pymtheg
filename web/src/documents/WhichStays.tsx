@@ -16,7 +16,7 @@ function why({ path, local, incoming, choices }: Conflict): string {
   if (incoming === null)
     return "was changed here, and is no longer among your files.";
   if (local !== null && !choices.includes("take-incoming"))
-    return "is here with other words, and comes from elsewhere too, so it is not replaced.";
+    return "is here with other words, and came from somewhere else. To replace it, choose that under More.";
   return "is here with other words than in your file.";
 }
 const said: Record<Choice, (conflict: Conflict) => string> = {

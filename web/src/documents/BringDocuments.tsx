@@ -171,26 +171,35 @@ export function BringDocuments({
             </Button>
           )}
         </span>
-        <Button disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
-        {archive ? (
-          <SaveButton look="primary" disabled={busy} onClick={bring.addArchive}>
-            Bring it all in
-          </SaveButton>
-        ) : hasRead && (does || remembers || undecided > 0 || stage) ? (
-          <SaveButton
-            look="primary"
-            disabled={busy || !preview || !!stage || undecided > 0 || isBlocked}
-            onClick={bring.add}
-          >
-            {does || (remembers && counts ? "Let it stay so" : "Add documents")}
-          </SaveButton>
-        ) : bring.files.length > 0 && !stage && !hasRead && !nothing ? (
-          <Button look="primary" onClick={bring.again}>
-            Read them again
+        <span className="bring-do">
+          <Button disabled={busy} onClick={onCancel}>
+            Cancel
           </Button>
-        ) : null}
+          {archive ? (
+            <SaveButton
+              look="primary"
+              disabled={busy}
+              onClick={bring.addArchive}
+            >
+              Bring it all in
+            </SaveButton>
+          ) : hasRead && (does || remembers || undecided > 0 || stage) ? (
+            <SaveButton
+              look="primary"
+              disabled={
+                busy || !preview || !!stage || undecided > 0 || isBlocked
+              }
+              onClick={bring.add}
+            >
+              {does ||
+                (remembers && counts ? "Let it stay so" : "Add documents")}
+            </SaveButton>
+          ) : bring.files.length > 0 && !stage && !hasRead && !nothing ? (
+            <Button look="primary" onClick={bring.again}>
+              Read them again
+            </Button>
+          ) : null}
+        </span>
       </div>
     </section>
   );
@@ -321,7 +330,7 @@ function More({ bring, sources }: { bring: Bringing; sources: Source[] }) {
             className="text-input"
             value={bring.name}
             maxLength={160}
-            placeholder={bring.root || "the names of the files"}
+            placeholder={bring.root || "Files"}
             onChange={(event) => bring.setName(event.target.value)}
           />
         </label>
