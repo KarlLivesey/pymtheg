@@ -177,13 +177,27 @@ try {
   await expect(written).toHaveValue("# Storage\n\nMine.\n");
   await expect(written).toBeFocused();
   // With the first key after it the way back goes: it would take that along.
-  await changedElsewhere("# Storage\n\nTheirs again.\n");
+  await changedElsewhere("# Storage\r\n\r\nTheirs again.\r\n");
   await keep.click();
   await asked.getByRole("button", { name: "Take theirs" }).click();
   await expect(undo).toBeVisible();
-  await written.press("End");
+  // Also when all of it was written over, and that was taken back.
+  await written.press("ControlOrMeta+a");
+  await written.pressSequentially("x");
+  await written.press("ControlOrMeta+z");
+  await expect(written).toHaveValue("# Storage\n\nTheirs again.\n");
+  await written.press("ControlOrMeta+End");
   await written.pressSequentially("!");
   await expect(undo).toHaveCount(0);
+  // Its lines go on ending as they did, though a field knows one ending only.
+  const kept = page.waitForRequest("**/api/architecture/document");
+  await keep.click();
+  assert.match(
+    (await kept).postDataJSON().text,
+    /^# Storage\r\n\r\nTheirs again\.\r\n!$/,
+  );
+  await expect(written).toHaveCount(0);
+  await edit.click();
   await written.fill(before);
   await keep.click();
   await expect(reader).toContainText("first second");

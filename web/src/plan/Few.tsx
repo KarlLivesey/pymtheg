@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /** Links shown before one asks for all of them. */
 const atFirst = 8;
@@ -18,8 +18,6 @@ export function Few({
   onMore?: () => void;
   children: ReactNode[];
 }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? children : children.slice(0, atFirst);
   const count = total ?? children.length;
   return (
     <section aria-label={label} className="inspector-links">
@@ -27,7 +25,33 @@ export function Few({
         {label}
         {count > atFirst && <small> {count}</small>}
       </h3>
-      <ul>{shown}</ul>
+      <FewLines count={count} onMore={onMore}>
+        {children}
+      </FewLines>
+    </section>
+  );
+}
+
+/** Its lines alone, where the heading is another. */
+export function FewLines({
+  count,
+  onMore,
+  children,
+}: {
+  count: number;
+  onMore?: (() => void) | undefined;
+  children: ReactNode[];
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? children : children.slice(0, atFirst);
+  // The button goes with its press: on to the first that it brought.
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (all) list.current?.children[atFirst]?.querySelector("button")?.focus();
+  }, [all]);
+  return (
+    <>
+      <ul ref={list}>{shown}</ul>
       {shown.length < count && (
         <button
           type="button"
@@ -37,6 +61,6 @@ export function Few({
           {children.length < count ? "Show more" : `Show all ${count}`}
         </button>
       )}
-    </section>
+    </>
   );
 }

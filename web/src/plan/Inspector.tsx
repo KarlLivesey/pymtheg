@@ -57,7 +57,7 @@ import { ownFields } from "./what-changed";
 import { designFields, HowItWorks } from "./HowItWorks";
 import { aboutPart, DesignParts, partName } from "./DesignParts";
 import { DefinedTwice } from "./DefinedTwice";
-import { Few } from "./Few";
+import { Few, FewLines } from "./Few";
 import { InPlace } from "./InPlace";
 import { EvidenceAbout, type SavedVersion } from "./EvidenceAbout";
 import { PartOf } from "./PartOf";
@@ -157,7 +157,7 @@ export function Inspector({
   said: { waits: SaidWaits; round: string };
   onSay: () => void;
 }) {
-  const { entity, edges, impact, parts } = detail;
+  const { entity, edges, parts } = detail;
   const data = object(detail.data) ? detail.data : {};
   const id = typeof data.id === "string" ? data.id : shownRecordId(entity.id);
   /** Whole, to compare it by. */
@@ -191,13 +191,12 @@ export function Inspector({
   const decided = new Set(
     why.value?.reasons.map(({ decision }) => `plan:${decision ?? ""}`),
   );
-  const near = [...new Set([...impact.direct, ...impact.planning])].filter(
+  const behind = detail.dependents.filter(
     (other) => !led.has(other) && !decided.has(other) && !parts.includes(other),
   );
+  const near = behind.filter((other) => detail.namedBy.has(other));
   const incoming = detail.incoming.filter(({ from }) => !led.has(from));
-  const far = impact.transitive.filter(
-    (other) => !near.includes(other) && !led.has(other),
-  );
+  const far = behind.filter((other) => !detail.namedBy.has(other));
   const isPhone = usePhone();
   const savingWaits = useSavingWaits();
   const read = useRead<RecordInVersion>(
@@ -206,6 +205,16 @@ export function Inspector({
         ...(past ? { revision } : {}),
         id: entity.id,
       }).toString(),
+    changes + again,
+    entity.id,
+  );
+  // Many can rest on one by way of others: how they stand is read for whoever
+  // looks at them.
+  const [furtherOf, setFurtherOf] = useState<string | null>(null);
+  const further = useRead<RecordInVersion>(
+    furtherOf === entity.id && !past
+      ? `architecture/record-in-version?id=${encodeURIComponent(entity.id)}&further=1`
+      : null,
     changes + again,
     entity.id,
   );
@@ -462,17 +471,14 @@ export function Inspector({
     [...needs.map(({ to }) => to), ...parts, ...near, ...far],
     byId,
   );
-  const link = (target: string, note?: string) => (
+  const link = (target: string, note?: string, around = stands?.around) => (
     <>
-      {!past && stands?.around[target] && (
+      {!past && around?.[target] && (
         <Marked
           state={
-            stands.around[target].waitsForAnswers?.some(isYours)
+            around[target].waitsForAnswers?.some(isYours)
               ? waitsForYou
-              : shownItemState(
-                  stands.around[target].state,
-                  byId.get(target)?.kind,
-                )
+              : shownItemState(around[target].state, byId.get(target)?.kind)
           }
         />
       )}
@@ -967,11 +973,29 @@ export function Inspector({
         </Few>
       )}
       {far.length > 0 && (
-        <Few label="Needed further on">
-          {far.map((other) => (
-            <li key={other}>{link(other)}</li>
-          ))}
-        </Few>
+        <details
+          key={`further ${entity.id}`}
+          className="inspector-links needed-further"
+          onToggle={(event) =>
+            setFurtherOf(event.currentTarget.open ? entity.id : null)
+          }
+        >
+          <summary>
+            Needed further on <small>{far.length.toLocaleString("en")}</small>
+          </summary>
+          {further.error && (
+            <p role="alert">
+              How they stand could not be read. {further.error}
+            </p>
+          )}
+          <FewLines count={far.length}>
+            {far.map((other) => (
+              <li key={other}>
+                {link(other, undefined, further.value?.around)}
+              </li>
+            ))}
+          </FewLines>
+        </details>
       )}
       {(tickets || written.tickets) && (
         <section

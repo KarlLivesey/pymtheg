@@ -373,6 +373,21 @@ try {
   await askWords("Go on with your question");
   await expect(asksOfWords).toHaveValue("Who pays?");
   await expect(found.getByLabel("To")).toHaveValue("person");
+  // Where it came and only its answer is lost, nobody says that it was not
+  // asked; sent again it is the same question.
+  await page.route(
+    "**/api/questions/ask",
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await asksOfWords.press("Control+Enter");
+  await expect(found.getByRole("alert")).toHaveText(
+    /^It is not known whether that was kept: .* it is not asked twice\.$/,
+  );
+  await expect(asksOfWords).toHaveValue("Who pays?");
   await asksOfWords.press("Control+Enter");
   // It leads to what was asked, though the search does not find it.
   await expect(found.getByRole("link", { name: "Who pays?" })).toHaveAttribute(
@@ -410,6 +425,13 @@ try {
   });
   await page.clock.runFor(60_000);
   await list.getByText("Where do copies go?").click();
+  // The focus goes along, onto the way back, and to its row again.
+  const allTalk = page.getByRole("button", { name: "← All talk" });
+  await expect(allTalk).toBeFocused();
+  await allTalk.press("Enter");
+  const copies = list.getByRole("button", { name: /^Where do copies go/ });
+  await expect(copies).toBeFocused();
+  await copies.press("Enter");
   const inWords = page.getByPlaceholder("Or say it in your own words…"),
     decide = page.getByRole("button", { name: "Decide" });
   // A finger has no tooltip: a press says why it does nothing yet.

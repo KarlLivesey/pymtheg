@@ -142,6 +142,9 @@ try {
   await expect(list).toContainText("2 records do not say when they are done.");
   await list.getByRole("button", { name: "Show them" }).click();
   await expect(rows).toHaveCount(2);
+  await expect(
+    list.getByRole("heading", { name: "Does not say when it is done 2" }),
+  ).toBeVisible();
   await expect(rows.first()).toContainText("Keep orders");
   await expect(rows.last()).toContainText("Keep payments");
   await rows.first().click();

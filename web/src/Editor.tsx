@@ -56,6 +56,7 @@ import {
   closeBracketsKeymap,
 } from "@codemirror/autocomplete";
 import type { Finding } from "../../src/shared/finding";
+import { hangingLines } from "./hanging-lines";
 import {
   faultFrom,
   faultMarks,
@@ -268,6 +269,7 @@ export function Editor(props: {
         }, messages),
         saidMarks((said) => latest.current.onSaid(said)),
         EditorView.lineWrapping,
+        hangingLines,
         EditorView.scrollHandler.of(clearOfPageEdge),
         EditorView.contentAttributes.of({
           "aria-label": "Specification source",

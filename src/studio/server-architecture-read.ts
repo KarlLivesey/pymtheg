@@ -459,6 +459,7 @@ export async function architectureReadRoutes({
           what: url.pathname.endsWith("-version") ? "version" : "issues",
           revision: url.searchParams.get("revision") || undefined,
           id: url.searchParams.get("id") ?? "",
+          withFurther: url.searchParams.has("further"),
         },
         abortOnClose(res).signal,
       ),

@@ -128,6 +128,21 @@ try {
   await page.goBack();
   await expect(opened("Second record")).toHaveCount(0);
   await expect(page).toHaveURL(/#view=plan$/);
+  // On a phone, where the record had the list's place, it is the same.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await row("Second record").click();
+  await expect(opened("Second record")).toBeVisible();
+  await page.goBack();
+  await expect(row("Second record")).toBeFocused();
+  // Back in another place what had it is not there: the page has it then.
+  for (const name of ["Home", "Plan"])
+    await page.getByRole("link", { name, exact: true }).click();
+  await row("Second record").focus();
+  await page.goBack();
+  await expect(page.locator(".main-workspace")).toBeFocused();
+  await page.goForward();
+  await page.setViewportSize(wide);
   // With a record open the list leads: it follows the arrow keys, as one
   // step for Back. Enter goes into it, Escape out of it and then closes it.
   await row("First record").click();
@@ -550,6 +565,29 @@ try {
   await expect(form).toHaveCount(0);
   await expect(opened("First record")).toBeVisible();
   await expect(opened("Second record")).toHaveCount(0);
+  // What needs it by way of another is told apart, and how that stands is read
+  // for whoever looks.
+  await changePlanVersion({
+    root,
+    action: "plan",
+    items: [
+      { item: "F1", title: "On the first", to: "R1" },
+      { item: "F2", title: "On that one", to: "F1" },
+    ].map(({ to, ...item }) => ({
+      ...item,
+      connections: [{ kind: "depends-on", to }],
+    })),
+  });
+  await page.goto("about:blank");
+  await page.goto(`${app.url}&view=plan&record=plan:R1`);
+  const needed = page.getByRole("region", { name: "Needed by" }),
+    further = page.locator(".needed-further");
+  await expect(needed.getByRole("listitem")).toHaveCount(1);
+  await expect(needed).toContainText("On the first");
+  await expect(further.getByRole("listitem")).toHaveCount(0);
+  await further.getByText("Needed further on 1").click();
+  await expect(further.getByRole("listitem")).toContainText("On that one");
+  await expect(further.locator(".state-mark")).toHaveCount(1);
   console.log(
     "Architecture navigation: unfinished form and pending save survive editor/planner switches using a held request handshake; Back, Forward, addresses, filter and keys.",
   );

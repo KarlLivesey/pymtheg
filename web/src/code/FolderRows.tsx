@@ -61,10 +61,9 @@ export function FolderRows({
   );
   const each = eachInOneLine(most, isPhone),
     longest = Math.ceil(most / each);
-  const slates = (records: FolderRecords, of: string) => (
+  const slates = (records: FolderRecords) => (
     <RecordSlates
       records={records}
-      of={of}
       each={each}
       longest={longest}
       isYours={isYours}
@@ -137,7 +136,7 @@ export function FolderRows({
                 <small className="folder-size">{sizeOf(entry)}</small>
                 <div className="folder-in roof-lines">
                   {records.total ? (
-                    slates(records, name)
+                    slates(records)
                   ) : entry.isPartly ? (
                     <p className="folder-look">could not be read whole</p>
                   ) : note ? (
@@ -169,7 +168,7 @@ export function FolderRows({
                 {noCode.total.toLocaleString("en")}
               </small>
               <div className="folder-in roof-lines">
-                {slates(waitingFirst(noCode, isYours), "No code yet")}
+                {slates(waitingFirst(noCode, isYours))}
               </div>
               <small className="folder-used">
                 {waitInWords(noCode, isYours)}

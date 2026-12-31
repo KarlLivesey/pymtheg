@@ -7,6 +7,7 @@ import { HistorySpaceDialog } from "../HistorySpaceDialog";
 import { useSavingWaits } from "../SaveButton";
 import { Button } from "../ui/Button";
 import { focusDocuments } from "./focus-documents";
+import { withLineEndsOf } from "./line-ends-kept";
 import { ChangedByAnother } from "./ChangedByAnother";
 import { useTheirs, type Theirs } from "./useTheirs";
 import { forgetDone, tellDone } from "../ui/undo";
@@ -62,11 +63,13 @@ export function DocumentEditor({
   onSaved: (written: WrittenDocument, revision: string) => Promise<void>;
   /** It is not saved, for whatever reason. `isSaidHere`: the editor says it
    * to whoever is still at it. */
-  onRefused: (reason: string, isSaidHere: boolean) => void;
+  onRefused: (reason: unknown, isSaidHere: boolean) => void;
   /** Closes it. What was changed is kept as a draft. */
   onCancel: () => void;
 }) {
   const { path, text, from, isNew, isConflict } = written;
+  /** Of a draft that came back only this is known. */
+  const [begun] = useState(text);
   const [limitError, setLimitError] = useState("");
   const [isReviewing, setReviewing] = useState(false);
   const review = useRef<HTMLButtonElement>(null);
@@ -153,7 +156,7 @@ export function DocumentEditor({
         setTries(tries + 1);
         onChange({ isConflict: true });
       }
-      onRefused(e instanceof Error ? e.message : String(e), isFull || isTheirs);
+      onRefused(e, isFull || isTheirs);
     } finally {
       setBusy(false);
     }
@@ -236,7 +239,9 @@ export function DocumentEditor({
           value={text}
           onChange={(event) => {
             forgetTaken();
-            onChange({ text: event.target.value });
+            onChange({
+              text: withLineEndsOf(from.text ?? begun, event.target.value),
+            });
           }}
         />
         {limitError && (

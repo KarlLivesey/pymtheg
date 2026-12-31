@@ -11,6 +11,7 @@ import {
 import type { StudioRun } from "../../src/studio/protocol";
 import { runProgress } from "./app-helpers";
 import type { RunContext } from "./run-context";
+import { focusPage } from "./free-focus";
 import { Button } from "./ui/Button";
 import "./results-head.css";
 
@@ -30,6 +31,7 @@ export function ResultsHead({
   onUnproven,
   onProven,
   verify,
+  onTry,
   onCheck,
 }: {
   /** The view that is open. */
@@ -56,6 +58,8 @@ export function ResultsHead({
   onProven: () => void;
   /** Tries the chosen machine, if it is left to try. */
   verify: { name: string; onVerify: () => void } | undefined;
+  /** Asks for inputs to try the chosen flow with, where no bar offers it. */
+  onTry: (() => void) | undefined;
   onCheck: () => void;
 }) {
   const hasFailed = run?.status === "failed",
@@ -148,10 +152,21 @@ export function ResultsHead({
           </Button>
         ) : (
           (again || hasFailed) && (
-            <Button bar onClick={onCheck}>
+            <Button
+              bar
+              onClick={({ currentTarget }) => {
+                focusPage(currentTarget);
+                onCheck();
+              }}
+            >
               {hasFailed ? "Try again" : "Check again"}
             </Button>
           )
+        )}
+        {onTry && (
+          <Button bar onClick={onTry}>
+            Try inputs
+          </Button>
         )}
       </p>
       {open.length > 0 && (

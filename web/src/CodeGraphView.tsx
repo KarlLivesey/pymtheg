@@ -6,6 +6,7 @@
 import {
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -38,6 +39,7 @@ import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Segmented";
 import type { Address } from "./address";
 import type { Ask } from "./useAddress";
+import { isFocusFree } from "./free-focus";
 import { usePhone } from "./useCompactArchitecture";
 import { usePanelRead } from "./usePanelRead";
 import { StudioAway, WhileUnread } from "./StudioAway";
@@ -201,6 +203,20 @@ export function CodeGraphView({
     [data, kinds, overlay],
   );
   const graph = useRef<HTMLElement>(null);
+  // Into a folder or a file and back: the row that was pressed is gone.
+  const page =
+      level.type === "folder"
+        ? level.dir
+        : level.type === "file"
+          ? level.path
+          : null,
+    pageBefore = useRef(page);
+  useLayoutEffect(() => {
+    if (pageBefore.current === page) return;
+    pageBefore.current = page;
+    if (page !== null && graph.current && isFocusFree(graph.current))
+      graph.current.focus({ preventScroll: true });
+  }, [page]);
   /** The button that was pressed goes: the focus stays with the code. */
   const drawIt = (isDrawn: boolean) => {
     setDrawn(isDrawn);

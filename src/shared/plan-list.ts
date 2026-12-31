@@ -82,7 +82,8 @@ export interface RecordInVersion {
 
 /** What is wrong with a record, or what it waits for. */
 export interface RowTrouble {
-  /** The worst of it in a few words, for the row. */
+  /** The worst of it in a few words, for the row; empty where the name of its
+   * section says it. */
   brief: string;
   /** How many other things there are. */
   more: number;
@@ -120,17 +121,18 @@ export interface AttentionCauses {
   /** How many causes there are of each sort. */
   counts: Partial<Record<CauseSort, number>>;
 }
-/** Where the list is in the order of the open version: its groups, one after
- * the other. */
+/** The rows that stand under one name, one section after the other: a group of
+ * the open version, or what is wrong with them. */
 export interface PlanSection {
   /** Empty for the records of the version in no group, null for those that
    * are not in it. */
   name: string | null;
   /** The records of it that are listed. */
   rows: number;
-  /** Those among them that the version counts, and how many of them are done. */
+  /** Those among them that the version counts, and how many of them are done:
+   * that only of a group. */
   total: number;
-  done: number;
+  done?: number;
 }
 export interface PlanListRow {
   id: string;

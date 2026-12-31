@@ -24,7 +24,8 @@
   padding: 0 2px 0 1px;
 }
 .editor .cm-editor .cm-line {
-  padding: 0 0 0 2px;
+  padding: 0 0 0 calc(8px + var(--hang, 0px));
+  text-indent: calc(-1 * var(--hang, 0px));
 }
 .fault-signs .cm-gutterElement {
   display: grid;
