@@ -135,7 +135,13 @@ export function BuiltFor({
       <GraphReadError
         error={error}
         label="Read its records again"
-        retry={retry}
+        retry={() => {
+          // The button goes with its press.
+          document.activeElement
+            ?.closest("aside")
+            ?.focus({ preventScroll: true });
+          retry();
+        }}
       />
     );
   if (!last && awaits)
