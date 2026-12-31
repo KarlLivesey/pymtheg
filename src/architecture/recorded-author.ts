@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { nameInGit } from "../project/git-name.js";
 import { designFolder } from "../storage/layout.js";
 import { originWithLoginName, unknownAuthor } from "../storage/writer.js";
-import { readManifest } from "./design-folder.js";
-import { meta, setMeta } from "./design-marks.js";
+import { unpackText, packedText } from "../storage/packed-text.js";
+import { setMeta } from "./design-marks.js";
 import { fileName } from "./design-text.js";
 import type { RecordedChange } from "../storage/recorded-history.js";
 import type { ArchitectureStore } from "./store.js";
@@ -20,38 +20,57 @@ export async function authorHere(root: string): Promise<string> {
   return name ?? unknownAuthor;
 }
 
-const settled = "recorded-author";
-/** Changes recorded before 0.10.0 that are not in the design folder yet would
- * still take the login name there: they get `author` instead, once. One with
- * a file keeps it as it is: a recorded change is never edited in Git. */
-export async function dropLoginName(store: ArchitectureStore, author: string) {
+/**
+ * Before a save writes the folder: a change this machine recorded with the
+ * login name, whose file is not there, gets the name of whoever works here
+ * now, in the store too, which holds what the folder does. One with a file
+ * keeps it. Whichever way it came: recorded by an earlier version, brought by
+ * an archive, or its folder was deleted to be rid of the name.
+ * Another checkout can hold the change with the old name: a change is told
+ * apart by its ID, and a changed file is loaded as any change of the folder.
+ */
+export async function dropLoginName(
+  store: ArchitectureStore,
+  /** The changes recorded since the folder was held (`trackedChanges`), or
+   * null for all: where that is not known, or it is another folder. */
+  seen: readonly string[] | null,
+) {
   const { db, projectRoot } = store;
-  if (meta(store, settled) !== undefined) return;
   const origin = originWithLoginName(projectRoot);
   if (!origin) return;
-  await setMeta(store, { [settled]: "1" }, () => {
-    const written = readManifest(db);
-    const was = JSON.stringify(origin);
-    const change = db.prepare(
-      "UPDATE recorded_changes SET body = replace(body, ?, ?) WHERE id = ?",
-    );
-    for (const row of db
-      .prepare("SELECT id FROM recorded_changes WHERE instr(body, ?) > 0")
-      .all(was)) {
-      const id = String(row.id),
-        file = `history/${fileName(id)}.json`;
-      if (
-        written.has(file) ||
-        existsSync(join(projectRoot, designFolder, file))
-      )
-        continue;
-      change.run(was, JSON.stringify({ ...origin, author }), id);
+  const history = join(projectRoot, designFolder, "history");
+  const ids =
+    seen ??
+    db
+      .prepare("SELECT id FROM recorded_changes")
+      .all()
+      .map((row) => String(row.id));
+  const was = JSON.stringify(origin);
+  const read = db.prepare("SELECT body FROM recorded_changes WHERE id = ?");
+  const old = ids.flatMap((id) => {
+    const row = read.get(id);
+    if (!row || existsSync(join(history, `${fileName(id)}.json`))) return [];
+    const text = unpackText(row.body, 2 ** 30);
+    return text.includes(was)
+      ? [{ id, text, isPacked: typeof row.body !== "string" }]
+      : [];
+  });
+  if (!old.length) return;
+  const now = JSON.stringify({
+    ...origin,
+    author: await authorHere(projectRoot),
+  });
+  await setMeta(store, {}, () => {
+    const write = db.prepare("UPDATE recorded_changes SET body=? WHERE id=?");
+    for (const { id, text, isPacked } of old) {
+      const named = text.replace(was, () => now);
+      write.run(isPacked ? packedText(named) : named, id);
     }
   });
 }
 
-/** Changes as they leave this machine in an archive: those it recorded before
- * 0.10.0 with the name of whoever works here now in place of the login name.
+/** Changes as they are shown, or leave this machine in an archive: those it
+ * recorded before 0.10.0 with the name of whoever works here now in place of the login name.
  * Changes are told apart by their IDs alone, so a project that has one with
  * the old name takes the archive as before. */
 export async function withoutLoginName<

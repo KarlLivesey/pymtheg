@@ -44,6 +44,7 @@ import {
   removeStaged,
   writeDesignText,
 } from "./design-text.js";
+import { dropLoginName } from "./recorded-author.js";
 import type { ArchitectureStore } from "./store.js";
 
 /** The folder's digest as stores before per-file digests kept it: written
@@ -70,9 +71,10 @@ async function save(store: ArchitectureStore, force: boolean) {
   if (meta(store, writing) !== undefined) removeStaged(root);
   // Changes are tracked from before anything is read, and the ones seen
   // now are read first: one another writer records meanwhile stays tracked.
-  if (!tracksDesignChanges(store.db))
-    await setMeta(store, {}, () => trackDesignChanges(store.db));
+  const isTracked = tracksDesignChanges(store.db);
+  if (!isTracked) await setMeta(store, {}, () => trackDesignChanges(store.db));
   const seen = trackedChanges(store.db);
+  await dropLoginName(store, isTracked ? seen : null);
   const held = await heldSave(store, seen);
   if (held) return held;
   const manifest = readManifest(store.db);
@@ -81,6 +83,7 @@ async function save(store: ArchitectureStore, force: boolean) {
   // The folder this store last wrote or loaded: only what changed since is
   // read and made. Any other folder is compared with the whole design.
   const known = !!folder && stateDigest(folder) === meta(store, written);
+  if (!known) await dropLoginName(store, null);
   const next = known
     ? changedNextText(
         store,

@@ -4,7 +4,14 @@
 // exports that carry no machine-local paths.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -35,6 +42,8 @@ import { newPlanItem } from "../dist/architecture/planning.js";
 import { openDatabase, storagePath } from "../dist/storage/local.js";
 import { sharedProjectPath } from "../dist/storage/paths.js";
 import { compareRecordedChanges } from "../dist/storage/recorded-history.js";
+import { packedText } from "../dist/storage/packed-text.js";
+import { saveDesignText } from "../dist/architecture/design-save.js";
 import { setupProject } from "../dist/project/setup.js";
 import * as studio from "../dist/studio/service.js";
 import {
@@ -684,26 +693,44 @@ test("a change is recorded with the name Git has, never the login name", () =>
       await mkdir(folder, { recursive: true });
       await writeFile(join(folder, `${first.id}.json`), JSON.stringify(first));
       await link(old);
+      // As a long history keeps it.
+      const [, second] = exportStoreRecordedHistory(old).changes;
+      old.db
+        .prepare("UPDATE recorded_changes SET body = ? WHERE id = ?")
+        .run(packedText(JSON.stringify(second)), second.id);
       closeArchitectureStore(old);
       await nameIs("Ada");
       let store = await open("project");
-      assert.deepEqual(authors(store), ["login-name", "Ada"]);
       await link(store);
       assert.deepEqual(
         exportStoreRecordedHistory(store).changes.at(-1).origin,
         { ...own, author: "Ada" },
       );
+      // What has a file keeps its name; what gets one now, or once the folder
+      // was deleted, has Git's.
+      await saveDesignText(store, true);
+      assert.deepEqual(authors(store), ["login-name", "Ada", "Ada"]);
+      await rm(join(project, ".pymtheg/design"), { recursive: true });
+      await saveDesignText(store);
+      assert.deepEqual(authors(store), ["Ada", "Ada", "Ada"]);
+      for (const file of await readdir(folder))
+        assert.doesNotMatch(
+          await readFile(join(folder, file), "utf8"),
+          /login-name/,
+        );
       closeArchitectureStore(store);
       await nameIs("");
       store = await open("project");
       await link(store);
-      assert.deepEqual(authors(store).slice(1), [
-        "Ada",
-        "Ada",
-        "Unknown author",
-      ]);
+      assert.equal(authors(store).at(-1), "Unknown author");
+      // One more of that time, for the archive below.
       closeArchitectureStore(store);
-      await rm(folder, { recursive: true });
+      store = await open("project", {
+        writer: { origin: own, now: () => "2040-01-01T00:00:00.000Z" },
+      });
+      await link(store);
+      const late = exportStoreRecordedHistory(store).changes.at(-1);
+      closeArchitectureStore(store);
       // A store that stays open asks at each write.
       const kept = await openForWrite(studioProject, true);
       assert.equal(kept.recorded.writer.origin.author, "Unknown author");
@@ -717,15 +744,18 @@ test("a change is recorded with the name Git has, never the login name", () =>
       studioProject.architectureStore = Promise.resolve(last);
       await saveStoreCheckpoint(last, "plan", "saved", plan());
       const { archive } = await exportArchitectureHistory(studioProject);
-      assert.deepEqual(archive.design.changes[0].origin, {
-        ...own,
-        author: "Grace",
-      });
+      assert.deepEqual(
+        archive.design.changes.find((c) => c.id === late.id).origin,
+        {
+          ...own,
+          author: "Grace",
+        },
+      );
       assert.doesNotMatch(JSON.stringify(archive), /login-name/);
       const other = await open("other"),
         firstOf = (store) =>
           exportStoreRecordedHistory(store).changes.find(
-            (c) => c.id === first.id,
+            (c) => c.id === late.id,
           ).origin.author;
       await importStoreHistory(other, exportStoreHistory(last));
       assert.equal(firstOf(other), "login-name");

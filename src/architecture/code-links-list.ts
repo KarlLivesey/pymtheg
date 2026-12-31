@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Read-only link reports: list, check, requirements touched and link history. */
+import { withoutLoginName } from "./recorded-author.js";
 import type { GraphResponse } from "../graph/commands.js";
 import type { GraphSymbol } from "../graph/types.js";
 import { sha } from "./code-links-fingerprint.js";
@@ -421,9 +422,10 @@ export async function codeLinkHistory(
   input: CodeLinkOptions = {},
 ): Promise<CodeLinkHistoryResult> {
   const root = await projectRoot(input.root);
-  return withReadStore(root, input, (store) => {
+  return withReadStore(root, input, async (store) => {
     if (!store) return { schema: codeLinkSchema, entries: [] };
     const exported = exportStoreRecordedHistory(store);
+    const changes = await withoutLoginName(root, exported.changes);
     const linkRecords = new Map(
       exported.records
         .filter((r) => r.kind === "code-link")
@@ -432,7 +434,7 @@ export async function codeLinkHistory(
     const bodies = new Map(readLinks(store, true).map((l) => [l.id, l]));
     const rows = new Map(storeCodeLinkRows(store).map((row) => [row.id, row]));
     const entries: CodeLinkHistoryEntry[] = [];
-    for (const change of exported.changes)
+    for (const change of changes)
       for (const delta of change.changes) {
         const record = linkRecords.get(delta.record);
         const body = bodies.get(delta.record);
