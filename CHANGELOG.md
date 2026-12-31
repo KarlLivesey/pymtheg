@@ -1,5 +1,37 @@
 # Changes
 
+## 0.10.1
+
+Studio says plainly where something is missing, broken or kept from others. A new command replaces the login name that earlier versions recorded in the design's history.
+
+Upgrading from 0.10.0 does not change your planning database. The next time Pymtheg updates its index, it reads your TypeScript and JavaScript files again, once. Go and Rust files keep their index.
+
+### Please note
+
+From 0.2.0 through 0.9.46, Pymtheg recorded your computer login name in changes to plan versions and code links. You can now replace that name without losing the history (#3003).
+
+- Ask everyone who shares the design to upgrade first. Versions before 0.10.0 write login names again.
+- Run `pymtheg history remove-login-name --preview`. It counts the changes and names up to ten files. Add `--json` for the full list. Nothing changes.
+- Each copy of the project has its own identity. To include changes made in other copies under the same login name, preview again with `--all-copies`. Check first that they are yours. Another person may have the same login name.
+- Run again without `--preview` to use your Git name. If it matches your login name, nothing changes. If Pymtheg cannot read it, you must agree to "Unknown author".
+- Commit the changed files yourself. Earlier commits, existing archives and some local files that Git ignores keep the old name.
+
+### What's new
+
+- Where Git's ignore rules leave out all or part of the design, Home, project setup and `pymtheg doctor` warn you. Talk says so beside the send buttons. "Keep it this way" dismisses the Home warning in this browser (#3004).
+- If `.pymtheg/settings.json` cannot be read, Studio and `pymtheg doctor` name the file and, where they can, the line and column (#3004).
+- A link to a design that is not there says so and offers the designs there are. If somebody puts it back, it opens (#3004).
+- Where a design has no flow to try, Studio says so. Where a flow needs an operation outside the design, it explains what is missing instead of asking for inputs (#3004).
+
+### Fixes
+
+- Seven more dialogs stay open until they are done. Closing one while it is being saved no longer loses what you wrote when the save fails (#3004).
+- When a design that you only looked at was renamed or deleted elsewhere, a reload no longer says that it recovered an unsaved file (#3004).
+- With the keyboard, the place you are at is no longer hidden under "Say something". Nothing has to be dragged, and links that stand alone are easier to hit (#3004).
+- An interrupted save or an old archive could bring back a login name. When writing an earlier change made in this copy, Pymtheg now uses your Git name or "Unknown author" (#3003).
+- Where the TypeScript compiler gives up on particularly complex types, Pymtheg keeps the links it found. After two such failures in a file, later calls and references in that file may stay unresolved. Before, the whole project could fail to index (#3003).
+- Indexing asks far less often whether installed TypeScript packages contradict each other. On Pymtheg's own checkout with packages that took about 6 seconds of processor time instead of 47 to 64; the whole index took about as long as before (#3003).
+
 ## 0.10.0
 
 Studio makes it easier to add documents, set up a project and begin a design. A first index can be much faster where many TypeScript projects share the same files.
