@@ -708,7 +708,7 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
 export function ensure(value: unknown): asserts value is A {\n  if (!value) throw 0;\n}
 const log = (...all: unknown[]) => void all;
 export function open(value: A | B) {\n  ${open}\n  return value;\n}
-export function get() {\n  let item: A | undefined = new A();\n  const set: () => void = () => {\n    ${set}\n  };\n  set();\n  return () => item;\n}
+export function get() {\n  let __item: A | undefined = new A();\n  const set: () => void = () => {\n    ${set}\n  };\n  set();\n  return () => __item;\n}
 export function grown() {\n  const all = [];\n  ${grown}\n  return all;\n}
 type Held = (flag: boolean) => () => { a(): void };\nexport const held: Held = (flag) => () => {\n  ${held}\n  return new A();\n};
 type Either = (() => A) | (() => B);\nexport function either() {\n  const one: Either = () => {\n    ${either}\n  };\n  return one;\n}
@@ -1049,12 +1049,12 @@ made.b();
         open: "value = new A();",
       }),
       shape("a name of its own for it", { made: "const A = B;" }),
-      shape("a local that is assigned", { set: "item = undefined;" }),
+      shape("a local that is assigned", { set: "__item = undefined;" }),
       shape("another one of that name", {
-        set: "let item: undefined;\n    item = undefined;",
+        set: "let __item: undefined;\n    __item = undefined;",
       }),
-      shape("the one around it again", { set: "item = undefined;" }),
-      shape("and it is read alone", { set: "log(item);" }),
+      shape("the one around it again", { set: "__item = undefined;" }),
+      shape("and it is read alone", { set: "log(__item);" }),
       shape("an array that grows", { grown: "all.push(new A());" }),
       shape("by another type", { grown: "all.push(new B());" }),
       shape("what is given back later", { later: "value = new B();" }),
@@ -1192,6 +1192,30 @@ made.b();
         `${from}function same(x = one) {\n  ${body}\n  return x;\n}\nexport const given = () => same();\n`,
       'import { given } from "./lib";\ngiven().run();\n',
       ["[x] = [two];", "x = two;", "x ??= one;"],
+    ],
+    "a variable inside takes the write": [
+      (body) =>
+        `${from}let current = one;\nexport const now = () => current;\nexport function add(): void {\n  ${body}\n  current = two;\n}\n`,
+      'import { now } from "./lib";\nnow().run();\n',
+      ["let current = one;", "var current = one;"],
+    ],
+    "the same, by a name with two underscores": [
+      (body) =>
+        `${from}let __current = one;\nexport const now = () => __current;\nexport function add(): void {\n  ${body}\n  __current = two;\n}\n`,
+      'import { now } from "./lib";\nnow().run();\n',
+      ["let __current = one;", "var __current = one;"],
+    ],
+    "the same, by a name written in another way": [
+      (body) =>
+        `${from}let current = one;\nexport const now = () => current;\nexport function add(): void {\n  ${body}\n  \\u0063urrent = two;\n}\n`,
+      'import { now } from "./lib";\nnow().run();\n',
+      ["let current = one;"],
+    ],
+    "a parameter inside takes the write": [
+      (body) =>
+        `${from}function same(__x = one) {\n  const set = () => {\n    ${body}\n    __x = two;\n  };\n  set();\n  return __x;\n}\nexport const given = () => same();\n`,
+      'import { given } from "./lib";\ngiven().run();\n',
+      ["let __x = one;", "class __x {}"],
     ],
     "a callback reads its arguments": [
       (body) =>
