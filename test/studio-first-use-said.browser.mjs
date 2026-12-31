@@ -362,6 +362,13 @@ try {
       words,
       about: [{ of: "file", path: design, ...(line ? { line } : {}) }],
     });
+  // One that is not there is said, and no other opens in its place.
+  await page.goto(new URL("/#view=designs&file=gone.pym", app.url).href);
+  await expect(
+    page.getByRole("heading", { name: "There is no design gone.pym here" }),
+  ).toBeVisible();
+  await expect(page.locator(".cm-content")).toHaveCount(0);
+  await expect(page.locator(".file-row.selected")).toHaveCount(0);
   await page.goto(
     new URL(`/#view=designs&file=${design}&side=text`, app.url).href,
   );

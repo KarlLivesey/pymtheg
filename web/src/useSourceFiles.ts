@@ -65,6 +65,8 @@ export function useSourceFiles({
   const [project, setProject] = useState<ProjectView | null>(null),
     [buffers, setBuffers] = useState<Record<string, string>>({}),
     [file, setFile] = useState(""),
+    /** Asked for by an address, and not among the project's. */
+    [missing, setMissing] = useState(""),
     [externalSnapshot, setExternalSnapshot] = useState<string | null>(null),
     [revision, setRevision] = useState(0),
     [diskConflict, setDiskConflict] = useState<StudioFile | null>(null);
@@ -269,6 +271,7 @@ export function useSourceFiles({
     setExternalSnapshot(null);
     setFile(path);
     fileRef.current = path;
+    setMissing("");
   }
   function navigateToFile(path: string) {
     // An imported snapshot can name a file outside this project. Show it
@@ -480,6 +483,8 @@ export function useSourceFiles({
     reviewGone,
     openFile,
     selectFile,
+    missing,
+    setMissing,
     navigateToFile,
     jump,
     acknowledgeSave: saves.acknowledgeSave,

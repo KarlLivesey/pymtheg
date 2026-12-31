@@ -47,7 +47,7 @@ import { CodeGraphView } from "./CodeGraphView";
 import { MapView } from "./map/MapView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { FileExplorer } from "./FileExplorer";
-import { NoDesigns } from "./NoDesigns";
+import { NoDesigns, NoSuchDesign } from "./NoDesigns";
 import { Awaited } from "./ui/Awaited";
 import { Home } from "./home/Home";
 import { FormDialogs } from "./FormDialogs";
@@ -770,6 +770,8 @@ function App() {
     places,
     file: source.recoveryFile,
     files: project?.files,
+    missing: source.missing,
+    onMissing: source.setMissing,
     sides,
     isDialogOpen: modalOpen,
     openFile,
@@ -835,7 +837,7 @@ function App() {
   const fileActions: MenuAction[] = [
     {
       label: dirty ? "Revert to saved…" : "Read again from disk",
-      disabled: frozen,
+      disabled: frozen || !!source.missing,
       onSelect: () => void reloadFile(),
     },
     {
@@ -849,6 +851,24 @@ function App() {
   }, [connected]);
   const asksTrust = project?.trust === "unanswered";
   const hasNoDesign = !file && project?.files.length === 0;
+  const designList = (
+    <FileExplorer
+      project={project}
+      file={source.missing ? "" : file}
+      draftPaths={source.unsavedPaths}
+      focus={listFocus}
+      modalOpen={modalOpen}
+      architectureOpen={false}
+      onNewDesign={openNewDesign}
+      onOpen={(path) => {
+        sides.closeOver();
+        void openFile(path);
+      }}
+      onClose={
+        sides.isListBehind && !source.missing ? sides.closeOver : undefined
+      }
+    />
+  );
   // On a phone under the text, where there is one.
   const statusBar = (
     <StatusBar
@@ -905,7 +925,12 @@ function App() {
         runInDesigns={isRunInBar ? run : undefined}
         connected={connected}
         blocked={modalOpen}
-        isCovered={editorOpen && sides.isListBehind && sides.over === "list"}
+        isCovered={
+          editorOpen &&
+          sides.isListBehind &&
+          sides.over === "list" &&
+          !source.missing
+        }
         main={main}
         onGo={places.go}
         onKeys={() => setKeysOpen(true)}
@@ -1018,22 +1043,9 @@ function App() {
         }
         side={
           editorOpen &&
-          (!sides.isListBehind || sides.over === "list") && (
-            <FileExplorer
-              project={project}
-              file={file}
-              draftPaths={source.unsavedPaths}
-              focus={listFocus}
-              modalOpen={modalOpen}
-              architectureOpen={false}
-              onNewDesign={openNewDesign}
-              onOpen={(path) => {
-                sides.closeOver();
-                void openFile(path);
-              }}
-              onClose={sides.isListBehind ? sides.closeOver : undefined}
-            />
-          )
+          (!sides.isListBehind ||
+            (sides.over === "list" && !source.missing)) &&
+          designList
         }
       >
         {cancellation?.error && (
@@ -1135,7 +1147,10 @@ function App() {
             onDesigns={({ file }) => {
               places.openDesigns();
               void openFile(file).then(() =>
-                setListFocus((old) => ({ file, count: (old?.count ?? 0) + 1 })),
+                setListFocus((old) => ({
+                  file,
+                  count: (old?.count ?? 0) + 1,
+                })),
               );
             }}
             onCodeRead={observeCode}
@@ -1248,7 +1263,7 @@ function App() {
                 />
               </Slot>
             )}
-            {project && file && (
+            {project && file && !source.missing && (
               <WorkspaceToolbar
                 sides={sides}
                 file={file}
@@ -1346,6 +1361,10 @@ function App() {
                   onRetry={() => {}}
                 />
               </section>
+            ) : source.missing ? (
+              <NoSuchDesign path={source.missing}>
+                {sides.isListBehind && designList}
+              </NoSuchDesign>
             ) : hasNoDesign ? (
               <NoDesigns onNew={openNewDesign} />
             ) : (
@@ -1419,7 +1438,9 @@ function App() {
                     setRangeDrafts={setRangeDrafts}
                     onInterface={(id) => void interfaceForm.openInterface(id)}
                     onType={(id) => void typeForm.openType(id)}
-                    onResource={(id) => void declarationForms.openResource(id)}
+                    onResource={(id) =>
+                      void declarationForms.openResource(id)
+                    }
                     onOperation={(id) =>
                       void declarationForms.openOperation(id)
                     }
@@ -1655,7 +1676,8 @@ function App() {
           scenarioState={scenarioState}
           checking={!!active}
           onChooseScenario={async (file, entry, signal) => {
-            if (buffersRef.current[file] !== undefined) source.selectFile(file);
+            if (buffersRef.current[file] !== undefined)
+              source.selectFile(file);
             else if (!(await openFile(file, false, signal))) return false;
             setEntry(entry, file);
             void runCheck("check", file);

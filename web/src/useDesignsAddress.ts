@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The design editor and its address: the open file and the analysis beside
-// it. A file the project does not have leaves the one there is.
+// it. A file the project does not have is said, and no other is opened for it.
 import {
   useEffect,
   useEffectEvent,
@@ -17,6 +17,8 @@ export function useDesignsAddress({
   places: { ask, shown, onShown },
   file,
   files,
+  missing,
+  onMissing,
   sides: { side, isOneSided, view: tab, ask: askPlace, over, showOver },
   isDialogOpen,
   openFile,
@@ -26,6 +28,9 @@ export function useDesignsAddress({
   file: string;
   /** Undefined until the project is loaded. */
   files: readonly StudioFile[] | undefined;
+  /** What the address names and the project does not have. */
+  missing: string;
+  onMissing: (path: string) => void;
   sides: DesignsSides;
   /** One of the dialogs that all of Studio has. */
   isDialogOpen: boolean;
@@ -53,8 +58,8 @@ export function useDesignsAddress({
           }),
       },
     });
-    if (wanted && wanted !== file && files?.some((f) => f.path === wanted))
-      await openFile(wanted);
+    if (wanted && !files?.some((f) => f.path === wanted)) onMissing(wanted);
+    else if (wanted && (missing || wanted !== file)) await openFile(wanted);
     setApplied(count);
   });
   useEffect(() => {
@@ -74,7 +79,7 @@ export function useDesignsAddress({
     onShown(
       {
         view: "designs",
-        file,
+        file: missing || file,
         tab: tab === "findings" ? "" : tab,
         side: isOneSided && side === "text" ? side : "",
         // Back closes it, whatever it is, and stays here.
@@ -86,5 +91,16 @@ export function useDesignsAddress({
   });
   useLayoutEffect(() => {
     if (visible && loaded && !due) say();
-  }, [visible, loaded, due, file, tab, side, isOneSided, over, isDialogOpen]);
+  }, [
+    visible,
+    loaded,
+    due,
+    file,
+    missing,
+    tab,
+    side,
+    isOneSided,
+    over,
+    isDialogOpen,
+  ]);
 }
