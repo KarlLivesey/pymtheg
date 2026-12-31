@@ -1,5 +1,25 @@
 # Changes
 
+## 0.11.1
+
+An edit that sets a variable inside a TypeScript function usually no longer has most of your project read again. In Studio, a design shows only its own result, and you choose your editor by name.
+
+Upgrading from 0.11.0 does not change your planning database. The next time Pymtheg updates its index, it reads your TypeScript and JavaScript files again, once. Go and Rust files keep their index.
+
+### What's new
+
+- After an edit that sets a variable declared in the same TypeScript function, such as `count = count + 1`, Pymtheg reads other files again only where their links rest on that function. In Pymtheg's own code, such an edit had 100 files or more read again in most functions; now that is so in only one of about 7,400. If very many files call a function, all of them can still be read again. The same goes for setting a member of an object, such as `state.count = 1` (#3012).
+- In Settings, you choose your editor from a list, so that Studio can open a file there. You type an address only for an editor that is not in the list. An address you saved before stays as it is (#3013).
+- After you press Check in Designs, the button and the foot of the page show at once that the check is starting (#3013).
+- A record whose code has changed since it was built says "drifted" beside its sign, where it said "built". The Guide explains the signs in the same words as the map (#3013).
+
+### Fixes
+
+- If a check in Designs could not start, the page could show the result of another file as if it were of the open one. Each file now shows its own last result, or says that there is none. "Try again" repeats the check you asked for (#3013).
+- Menus near the foot of the page went below it, so some choices were out of sight. They now open upwards or scroll (#3013).
+- After an edit in a very large function, comparing it with the text before could take many seconds and more than a gigabyte of memory. It now takes a few seconds at most (#3012).
+- Changing `const` to `var` for a function inside another function could leave links in other files as they were (#3012).
+
 ## 0.11.0
 
 Studio's pages for code and documents now say what is in them, how it hangs together and what changed since you were last there. Updating the index is much faster after many edits inside a TypeScript function.
