@@ -1,5 +1,41 @@
 # Changes
 
+## 0.10.0
+
+Studio makes it easier to add documents, set up a project and begin a design. A first index can be much faster where many TypeScript projects share the same files.
+
+Upgrading from 0.9.46 does not change your planning database. The next time Pymtheg updates its index, it reads your TypeScript and JavaScript files again, once. Go and Rust files keep their index.
+
+### Please note
+
+From 0.2.0 through 0.9.46, Pymtheg recorded the name you log in with on your computer when you changed a plan version or a link to code. If you committed `.pymtheg/design/history/`, anyone with access to the repository could read that name. History archives could contain it too.
+
+- From 0.10.0, new changes carry your name from Git, or "Unknown author" if Pymtheg cannot read it or you have not trusted the project (#3000).
+- Existing files keep their old names. A new history export replaces the login name where Pymtheg recognises its own earlier changes. Names recorded on other machines may remain (#3000).
+- In rare cases an earlier change can still be written with its old name, such as after an interrupted save or after the import of an old archive. The next version is to settle that. It is also to bring a command that replaces the old names in those files and keeps the record they hold. If you want to keep that record, wait for it.
+- **Do not delete the whole `.pymtheg/design/` folder.** What people asked, answered and said is kept there, and nowhere else.
+- If you want to remove those files now, go in this order. Everyone pushes their work, upgrades and pulls. Then one person deletes **only `.pymtheg/design/history/`** in the project folder, leaves the rest of `.pymtheg/design/` in place, commits and pushes. If somebody pushes changes from an earlier version afterwards, delete the folder once more.
+- Your plan, its versions and its links to code stay. The record of earlier changes to versions and links, including who made them and when, is gone for everyone who pulls the deletion.
+- Earlier commits and archives already exported keep the old names. Removing them from earlier commits requires rewriting the repository's history.
+
+### What's new
+
+- "Add documents" brings files or a folder into the plan. Before you save, Studio names what is new, changed or missing. The button says what it will do, such as "Add 10, replace 1, take out 2" (#3001).
+- Add a folder again, and Studio recognises it by its name and the documents it brought before. It shows what would be taken out. If it is another folder, you can say so (#3001).
+- Where two versions need a decision, choose which one to keep, for each document or for all at once. You can also keep both copies of a document. If somebody saves meanwhile, Studio compares again and keeps your answers where both texts are unchanged (#3001).
+- Choose "Write one instead" and say what the document is about. Studio makes that its title and suggests a file name (#3001).
+- Setup asks for the project's name and whether its build tools may run, unless the project already forbids them. It then offers to add the documents it found (#3001).
+- Setup explains what goes into Git with the project: the plan and its versions, its documents, and who said what. Drafts, private documents, notes marked "only here" and your answer about running tools stay on your machine (#3001).
+- Describe a new design in one sentence. Studio puts it at the top of the file and suggests a file name. Begin with nothing or with one of six examples (#3001).
+- Where a design begins with a comment about it, the list of designs shows its first sentence. You can search for those words too (#3001).
+
+### Fixes
+
+- Where many TypeScript projects share files, the first index can take about half the time. Without installed packages, Pymtheg's own checkout took 47 and 63 seconds instead of 95 and 111. Single libraries showed no clear gain (#3000).
+- After an edit to a file shared by many TypeScript projects, updating the index could run out of memory. Pymtheg now lets go of each project's data as soon as it has compared the results (#3000).
+- While the first check of a design runs, Studio no longer offers to begin another one. The menu of a check says what each entry does (#3001).
+- Home says that the folder is set up only where Studio could read the project (#3001).
+
 ## 0.9.46
 
 Finishing a version in Studio now works while records are left, and asks what becomes of them. The list of documents shows how each one begins. Large TypeScript files are read much sooner.
