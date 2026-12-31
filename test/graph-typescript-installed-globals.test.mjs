@@ -338,6 +338,77 @@ test("projects of the same typings ask once whether these contradict each other,
     marks(),
     Object.fromEntries(Object.keys(expected).map((name) => [name, false])),
   );
+  // What a file that is heard by all takes from another one takes part too: by
+  // an edit of that one, and where two projects lead one name to two files.
+  const value = (type) => `export interface Foo {\n  value: ${type};\n}\n`;
+  const heard =
+    'import type { Foo } from "./foo";\ndeclare global {\n  interface X extends Foo {}\n}\n';
+  for (const [path, text] of Object.entries({
+    ...typesPackage("said-x", 'declare var shared: () => X["value"];\n'),
+    ...typesPackage("said-s", "declare var shared: () => string;\n"),
+    "node_modules/said-c/index.d.ts": says(other),
+    "heard/tsconfig.json": settings("heard", ["said-x", "said-s"], {}),
+    "heard/main.ts": main,
+    "heard/global.d.ts": heard,
+    "heard/foo.ts": value("string"),
+    // One `foo.ts` for both, which gives on what `model` leads to.
+    "both/global.d.ts": heard,
+    "both/foo.ts": 'export type { Foo } from "model";\n',
+    "text/model.ts": value("string"),
+    "count/model.ts": value("number"),
+    ...Object.fromEntries(
+      ["text", "count"].flatMap((name) => [
+        [
+          `${name}/tsconfig.json`,
+          JSON.stringify({
+            compilerOptions: {
+              ...{ strict: true, lib: ["es2022"] },
+              types: ["said-x", "said-s"],
+              paths: { model: ["./model.ts"] },
+            },
+            include: [".", "../both"],
+          }),
+        ],
+        [`${name}/main.ts`, main],
+      ]),
+    ),
+  }))
+    await write(path, text);
+  await request("index");
+  const { heard: before, text, count } = marks();
+  assert.deepEqual(
+    { before, text, count },
+    { before: true, text: true, count: false },
+  );
+  await write("heard/foo.ts", value("number"));
+  await request("index");
+  assert.equal(marks().heard, false);
+  // Whether a package's file is an ES module says its package.json alone.
+  const choice = (more) =>
+    JSON.stringify({
+      name: "choice",
+      version: "1.0.0",
+      types: "index.d.ts",
+      ...more,
+    });
+  for (const [path, text] of Object.entries({
+    "node_modules/choice/package.json": choice({}),
+    "node_modules/choice/index.d.ts": "export type Value = string;\n",
+    ...typesPackage(
+      "said-v",
+      'declare var shared: () => import("choice").Value;\n',
+    ),
+    "format/tsconfig.json": settings("format", ["said-v", "said-s"], {
+      ...{ module: "node16", moduleResolution: "node16" },
+    }),
+    "format/main.ts": main,
+  }))
+    await write(path, text);
+  await request("index");
+  assert.equal(marks().format, true);
+  await write("node_modules/choice/package.json", choice({ type: "module" }));
+  await request("index");
+  assert.equal(marks().format, false);
 });
 
 test("an interface that adds nothing is no conflict and is not checked; one that brings another base is", async () => {

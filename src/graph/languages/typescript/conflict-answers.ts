@@ -11,7 +11,7 @@ import { settingsOf } from "./shared-projects.js";
 /** What the parser and binder record on a file, and the program of imports. */
 type Source = ts.SourceFile & {
   imports?: readonly ts.StringLiteralLike[];
-  moduleAugmentations?: readonly unknown[];
+  moduleAugmentations?: readonly (ts.StringLiteral | ts.Identifier)[];
   externalModuleIndicator?: unknown;
   commonJsModuleIndicator?: unknown;
   jsGlobalAugmentations?: ts.SymbolTable;
@@ -46,13 +46,15 @@ const LEADS = ["baseUrl", "paths", "rootDirs", "typeRoots", "types"];
  * All that the answer for a program rests on. Programs with the same key get
  * the same one:
  * - each installed declaration file, in the program's order (declarations
- *   merge in it): its path, its content, the package it is taken for, and the
- *   file that each of its imports leads to;
+ *   merge in it): its path, its content, whether it is an ES module or
+ *   CommonJS (its package.json says), the package it is taken for, and the file
+ *   that each of its imports leads to;
  * - the same of each file of the checkout that is heard without an import;
  * - the options, but for those that only say what is written out, which
  *   errors are reported or where a name leads.
- * Undefined, and the program asks for itself, where an installed file imports
- * one of the checkout (a linked package): that one's types can take part.
+ * Undefined, and the program asks for itself, where one of these files leads
+ * to another of the checkout: what that one says can take part, and what it
+ * leads to in turn.
  */
 export function conflictKey(
   program: ts.Program,
@@ -62,26 +64,36 @@ export function conflictKey(
   const packages = new Map(
     sources.map((source) => [source.fileName, packageOf(source)]),
   );
+  /** Loaded, of no package, and not heard by all: not in the key. */
+  const unsaid = new Set(
+    sources
+      .filter(
+        (source) =>
+          packages.get(source.fileName) === undefined && !isHeardByAll(source),
+      )
+      .map(({ fileName }) => fileName),
+  );
   const key = createHash("sha256");
   for (const source of sources) {
     const own = packages.get(source.fileName);
     if (own === undefined && !isHeardByAll(source)) continue;
-    const imports = (source.imports ?? []).map(
-      (name) =>
-        (program as Program).getResolvedModuleFromModuleSpecifier(name)
-          ?.resolvedModule?.resolvedFileName ?? null,
-    );
-    if (
-      own !== undefined &&
-      imports.some(
-        (to) =>
-          to !== null && packages.has(to) && packages.get(to) === undefined,
-      )
-    )
-      return undefined;
+    // By the file that is there: a name can lead to another one's output.
+    const leads = [
+      ...(source.imports ?? []),
+      ...(source.moduleAugmentations ?? []).filter(ts.isStringLiteral),
+    ].map((name) => {
+      const to = (program as Program).getResolvedModuleFromModuleSpecifier(name)
+        ?.resolvedModule?.resolvedFileName;
+      return to === undefined
+        ? null
+        : (program.getSourceFile(to)?.fileName ?? to);
+    });
+    if (leads.some((to) => to !== null && unsaid.has(to))) return undefined;
     key.update(
-      JSON.stringify([source.fileName, own ?? null, textOf(source), imports]) +
-        "\n",
+      JSON.stringify([
+        ...[source.fileName, textOf(source), source.impliedNodeFormat ?? null],
+        ...[own ?? null, leads],
+      ]) + "\n",
     );
   }
   const options = { ...program.getCompilerOptions() };
