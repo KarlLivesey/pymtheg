@@ -59,7 +59,7 @@ export function ProjectSetup({
   const [error, setError] = useState("");
   const [result, setResult] = useState<Setup | null>(null);
   const [areBrokenAllowed, allowBroken] = useState(false);
-  useStaysOpen(!!busy);
+  const { close } = useStaysOpen(!!busy, onClose);
   // What is asked is read first: one begins at the dialog, and not in a field
   // or on a button that a second Enter would send. So after each answer.
   const body = useRef<HTMLDivElement>(null);
@@ -128,7 +128,7 @@ export function ProjectSetup({
       actions={
         isAsked ? (
           <>
-            <Button disabled={!!busy} onClick={onClose}>
+            <Button disabled={!!busy} onClick={close}>
               Cancel
             </Button>
             <Button
@@ -143,7 +143,7 @@ export function ProjectSetup({
           </>
         ) : !result ? (
           <>
-            <Button disabled={!!busy} onClick={onClose}>
+            <Button disabled={!!busy} onClick={close}>
               Close
             </Button>
             <Button
@@ -156,7 +156,7 @@ export function ProjectSetup({
           </>
         ) : canAdd ? (
           <>
-            <Button disabled={!!busy} onClick={onClose}>
+            <Button disabled={!!busy} onClick={close}>
               Not now
             </Button>
             <Button
@@ -176,7 +176,7 @@ export function ProjectSetup({
           <Button
             look={review?.conflicts.length ? "secondary" : "primary"}
             disabled={!!busy}
-            onClick={onClose}
+            onClick={close}
           >
             {review?.conflicts.length ? "Not now" : "Go on"}
           </Button>

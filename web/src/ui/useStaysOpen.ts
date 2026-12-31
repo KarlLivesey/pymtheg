@@ -9,9 +9,9 @@ export const isDialogHeld = () => atWork > 0;
 
 /** A dialog stays until what it does is done. Escape is taken at the key,
  * wherever the focus is, before anybody else hears of it: the `cancel` it
- * sends the second time cannot be prevented. A button that closes the dialog
- * waits by its `reason`. */
-export function useStaysOpen(isDoing: boolean) {
+ * sends the second time cannot be prevented. What it gives back closes the
+ * dialog for everything else in it that does: a button, a press beside it. */
+export function useStaysOpen(isDoing: boolean, onClose: () => void) {
   useEffect(() => {
     if (!isDoing) return;
     atWork++;
@@ -26,4 +26,11 @@ export function useStaysOpen(isDoing: boolean) {
       document.removeEventListener("keydown", hold, true);
     };
   }, [isDoing]);
+  return {
+    close: () => {
+      if (!isDialogHeld()) onClose();
+    },
+    /** Why a button that closes it waits (`reason`). */
+    waits: isDoing ? "Not before this is done" : undefined,
+  };
 }

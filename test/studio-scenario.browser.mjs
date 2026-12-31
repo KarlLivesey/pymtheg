@@ -305,6 +305,29 @@ try {
     if (await download.failure()) throw Error("Scaffold download failed");
   }
 
+  // The settings changed elsewhere, and Close is pressed while it is being
+  // saved: it waits, and what was written and why it was refused stay.
+  await askBehaviour(page, "Scenario…");
+  const settings = join(root, ".pymtheg/settings.json"),
+    dialog = page.getByRole("dialog"),
+    leave = dialog.getByRole("button", { name: "Close", exact: true }),
+    most = dialog.getByLabel("Maximum steps");
+  await most.fill("37");
+  await page.getByLabel("Scenario name", { exact: true }).fill("too late");
+  await writeFile(settings, `${await readFile(settings, "utf8")}\n`);
+  const answer = Promise.withResolvers();
+  await page.route("**/api/scenario", async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
+  await save.click();
+  await expect(leave).toHaveAttribute("aria-disabled", "true");
+  await leave.click({ force: true });
+  answer.resolve();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(most).toHaveValue("37");
+  await leave.click();
+  await expect(dialog).toHaveCount(0);
   // The browser journey is complete; release its resources before the independent CLI replay.
   await context.close();
   context = null;

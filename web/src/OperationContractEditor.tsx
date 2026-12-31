@@ -47,7 +47,7 @@ export function OperationContractEditor(props: {
   const [error, setError] = useState("");
   /** What is under way, in words. */
   const [busy, setBusy] = useState("");
-  useStaysOpen(!!busy);
+  const { close, waits } = useStaysOpen(!!busy, props.onClose);
   const root = useRef<HTMLElement>(null);
   const focus = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -167,7 +167,7 @@ export function OperationContractEditor(props: {
   const subject =
     (current?.kind ?? baseline?.kind) === "flow" ? "component" : "operation";
   return (
-    <div className="modal-backdrop" onClick={props.onClose}>
+    <div className="modal-backdrop" onClick={close}>
       <section
         ref={root}
         className="modal interface-modal declaration-editor operation-contract-editor"
@@ -188,7 +188,7 @@ export function OperationContractEditor(props: {
             </h2>
             <p>{props.file}</p>
           </div>
-          <button className="text-link" onClick={props.onClose}>
+          <button className="text-link" onClick={close}>
             Close
           </button>
         </div>
@@ -439,9 +439,9 @@ export function OperationContractEditor(props: {
           </section>
         )}
         <div className="modal-actions">
-          <button className="button secondary" onClick={props.onClose}>
+          <Button reason={waits} onClick={close}>
             Close and keep form
-          </button>
+          </Button>
           <button
             className="button secondary"
             disabled={!!busy}

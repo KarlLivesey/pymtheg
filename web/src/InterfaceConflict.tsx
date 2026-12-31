@@ -7,6 +7,7 @@ import type {
   SignatureEdit,
 } from "../../src/editing/interface-data";
 import { describeDraftType } from "../../src/editing/interface-description";
+import { Button } from "./ui/Button";
 import { useStaysOpen } from "./ui/useStaysOpen";
 function signature(value: SignatureEdit | undefined) {
   if (!value) return "No saved contract baseline is available.";
@@ -54,7 +55,7 @@ export function InterfaceConflict({
   onContinue: (edit: SignatureEdit) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  useStaysOpen(busy);
+  const { close, waits } = useStaysOpen(busy, onClose);
   const [choices, setChoices] = useState<Record<string, "saved" | "current">>(
     {},
   );
@@ -166,9 +167,9 @@ export function InterfaceConflict({
           </section>
         )}
         <div className="modal-actions">
-          <button className="button secondary" onClick={onClose}>
+          <Button reason={waits} onClick={close}>
             Keep saved form and close
-          </button>
+          </Button>
           <button
             className="button primary"
             disabled={!merge || !!merge.unresolved.length || busy}

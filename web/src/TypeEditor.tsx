@@ -81,7 +81,7 @@ export function TypeEditor({
   const [error, setError] = useState("");
   /** What is under way, in words. */
   const [busy, setBusy] = useState("");
-  useStaysOpen(!!busy);
+  const { close, waits } = useStaysOpen(!!busy, onClose);
   function change(edit: TypeDefinition | DraftEdit<TypeDefinition>) {
     const next = typeof edit === "function" ? edit(readDefinition()) : edit;
     setDefinition(next);
@@ -121,7 +121,7 @@ export function TypeEditor({
     }
   }
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={close}>
       <section
         className="modal interface-modal"
         role="dialog"
@@ -131,7 +131,7 @@ export function TypeEditor({
       >
         <div className="modal-heading">
           <h2>Edit {description.name}</h2>
-          <button className="text-link" onClick={onClose}>
+          <button className="text-link" onClick={close}>
             Close
           </button>
         </div>
@@ -248,9 +248,9 @@ export function TypeEditor({
           </section>
         )}
         <div className="modal-actions">
-          <button className="button secondary" onClick={onClose}>
+          <Button reason={waits} onClick={close}>
             Close and keep form
-          </button>
+          </Button>
           <button
             className="button secondary"
             disabled={reviewing}

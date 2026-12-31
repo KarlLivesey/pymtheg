@@ -63,7 +63,7 @@ function Questions({
   const [busy, setBusy] = useState(false);
   /** The answer has arrived: what is left is only to be read. */
   const [isKept, setIsKept] = useState(false);
-  useStaysOpen(busy && !isKept);
+  const { close, waits } = useStaysOpen(busy && !isKept, onClose);
   const [error, setError] = useState(
     isAgain
       ? "Something changed meanwhile, or an answer led to another question. This is what is asked now."
@@ -136,7 +136,9 @@ function Questions({
           {at > start ? (
             <Button onClick={() => go(at - 1)}>Back</Button>
           ) : (
-            <Button onClick={onClose}>Decide later</Button>
+            <Button reason={waits} onClick={close}>
+              Decide later
+            </Button>
           )}
           {!isLast && !single ? (
             <Button

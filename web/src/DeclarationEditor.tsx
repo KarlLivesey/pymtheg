@@ -82,7 +82,7 @@ export function DeclarationEditor({
   const [error, setError] = useState("");
   /** What is under way, in words. */
   const [busy, setBusy] = useState("");
-  useStaysOpen(!!busy);
+  const { close, waits } = useStaysOpen(!!busy, onClose);
   const generation = useRef(0),
     mounted = useRef(true);
   useEffect(() => {
@@ -268,7 +268,7 @@ export function DeclarationEditor({
             }
       }
     >
-      <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-backdrop" onClick={close}>
         <section
           className={`modal interface-modal declaration-editor${resource ? " resource-editor" : ""}${declaration?.kind === "machine" ? " machine-editor" : ""}`}
           role="dialog"
@@ -287,7 +287,7 @@ export function DeclarationEditor({
               </h2>
               <p>{file}</p>
             </div>
-            <button className="text-link" onClick={onClose}>
+            <button className="text-link" onClick={close}>
               Close
             </button>
           </div>
@@ -454,9 +454,9 @@ export function DeclarationEditor({
                 />
               )}
               <div className="modal-actions">
-                <button className="button secondary" onClick={onClose}>
+                <Button reason={waits} onClick={close}>
                   Close and keep form
-                </button>
+                </Button>
                 <button
                   className="button secondary"
                   disabled={!!busy}

@@ -30,6 +30,7 @@ import {
   settingsOf,
   type ScenarioState,
 } from "./useScenarioSettings";
+import { Button } from "./ui/Button";
 import { useStaysOpen } from "./ui/useStaysOpen";
 
 // Keep invalid input in the draft. scenario() reports the offending limit.
@@ -120,7 +121,7 @@ export function ScenarioDialog({
   }, []);
   const [settingsError, setSettingsError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  useStaysOpen(isSaving);
+  const { close, waits } = useStaysOpen(isSaving, onClose);
   const selection = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState<{ path: string; name?: string }>();
   const [imported, setImported] = useState("");
@@ -514,13 +515,9 @@ export function ScenarioDialog({
             </p>
           )}
           <div className="modal-actions">
-            <button
-              type="button"
-              className="button secondary"
-              onClick={onClose}
-            >
+            <Button reason={waits} onClick={close}>
               Close
-            </button>
+            </Button>
             <button
               className="button primary"
               disabled={!!loading || unavailable || invalid}

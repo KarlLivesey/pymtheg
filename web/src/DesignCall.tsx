@@ -41,7 +41,7 @@ export function DesignCall({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
-  useStaysOpen(busy);
+  useStaysOpen(busy, close);
   async function save() {
     if (!target || busy) return;
     setBusy(true);

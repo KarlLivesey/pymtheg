@@ -76,7 +76,7 @@ export function NewDesign({
   const [writtenPath, setPath] = useState(initialDraft?.path || undefined);
   const [error, setError] = useState("");
   const [isBusy, setIsBusy] = useState(false);
-  useStaysOpen(isBusy);
+  const { close } = useStaysOpen(isBusy, onClose);
   const form = useId();
   const recipe = recipes.find((one) => one.id === id)!;
   const path =
@@ -130,12 +130,10 @@ export function NewDesign({
     <Dialog
       wide
       title="What is the design about?"
-      onClose={() => {
-        if (!isBusy) onClose();
-      }}
+      onClose={close}
       actions={
         <>
-          <Button reason={creating} onClick={onClose}>
+          <Button reason={creating} onClick={close}>
             Cancel
           </Button>
           <Button

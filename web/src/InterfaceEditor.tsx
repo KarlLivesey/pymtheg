@@ -58,7 +58,7 @@ export function InterfaceEditor({
     [error, setError] = useState(""),
     /** What is under way, in words. */
     [busy, setBusy] = useState("");
-  useStaysOpen(!!busy);
+  const { close, waits } = useStaysOpen(!!busy, onClose);
   const types = useMemo(
     () =>
       description.types.filter(
@@ -308,9 +308,9 @@ export function InterfaceEditor({
           </section>
         )}
         <div className="modal-actions">
-          <button className="button secondary" onClick={onClose}>
+          <Button reason={waits} onClick={close}>
             Close and keep form
-          </button>
+          </Button>
           <button
             className="button secondary"
             aria-disabled={!!busy || undefined}
