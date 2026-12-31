@@ -1502,6 +1502,7 @@ function App() {
                       current={current}
                       chosen={chosen}
                       isBefore={isBefore}
+                      isUnstarted={notStarted?.file === file}
                       onNewer={
                         isHeld
                           ? () => {

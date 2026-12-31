@@ -24,6 +24,7 @@ export function ResultsHead({
   active,
   context,
   isBefore,
+  isUnstarted,
   onNewer,
   isOlder,
   onFaults,
@@ -48,6 +49,8 @@ export function ResultsHead({
   context: RunContext;
   /** It is of the run before, while the chosen one goes on. */
   isBefore: boolean;
+  /** The check asked for last could not start: this is the one before it. */
+  isUnstarted: boolean;
   /** To the result that came while this one was read. */
   onNewer: (() => void) | undefined;
   /** That, or not of the text as it is now. */
@@ -63,7 +66,7 @@ export function ResultsHead({
   onCheck: () => void;
 }) {
   const hasFailed = run?.status === "failed",
-    inShort = !!active || isBefore,
+    inShort = !!active || isBefore || isUnstarted,
     isEdited = !inShort && !!context?.isEdited;
   const words =
     stands &&
@@ -113,12 +116,13 @@ export function ResultsHead({
     ));
   const open = words?.open ?? [];
   const again =
-    (context?.warning || stands?.by === "stopped") && !active && !isBefore;
+    isUnstarted ||
+    ((context?.warning || stands?.by === "stopped") && !active && !isBefore);
   // Beside something to put right it is only noise how it was looked for.
   const scope =
     stands?.faults || stands?.by === "stopped" ? "" : context?.scope;
   const around =
-    !active && !isBefore && context && !hasFailed
+    !active && !isBefore && !isUnstarted && context && !hasFailed
       ? [context.file !== file && context.file, context.detail || scope]
           .filter(Boolean)
           .join(" · ")
@@ -132,18 +136,23 @@ export function ResultsHead({
             {runProgress(active)}
           </span>
         )}
+        {isUnstarted && (
+          <strong className="faults">The check could not start. </strong>
+        )}
         {hasFailed ? (
           <strong className="faults">The check did not finish</strong>
         ) : words ? (
           <span className={inShort ? "found before-run" : "found"}>
             {inShort &&
-              (!active && run
-                ? `${run.request.file} · before this run: `
-                : "Before this run: ")}
+              (isUnstarted
+                ? "Before that: "
+                : !active && run
+                  ? `${run.request.file} · before this run: `
+                  : "Before this run: ")}
             {spoken(words.found)}
           </span>
         ) : (
-          !active && "Not checked yet"
+          !active && !isUnstarted && "Not checked yet"
         )}
         {around && <span className="run-scope">{around}</span>}
         {onNewer ? (
@@ -159,7 +168,7 @@ export function ResultsHead({
                 onCheck();
               }}
             >
-              {hasFailed ? "Try again" : "Check again"}
+              {hasFailed || isUnstarted ? "Try again" : "Check again"}
             </Button>
           )
         )}

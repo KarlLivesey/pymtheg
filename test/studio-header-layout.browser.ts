@@ -324,6 +324,20 @@ try {
   await expect(
     page.getByRole("alert").filter({ hasText: "No worker left." }),
   ).toBeVisible();
+  // What stands there is from the check before, and says so.
+  if (await page.evaluate(() => innerWidth <= 920))
+    await showSide(page, "Results");
+  const unstarted = page.locator(".results-head");
+  await interceptFirst(page, "**/api/run", (route) =>
+    route.fulfill({ status: 500, json: { error: "No worker left." } }),
+  );
+  await page.getByRole("button", { name: /Check design/ }).click();
+  await expect(unstarted).toContainText(
+    /^The check could not start\. Before that: /,
+  );
+  await expect(
+    unstarted.getByRole("button", { name: "Try again" }),
+  ).toBeVisible();
   await page.route("**/api/run", (route) =>
     route.fulfill({
       json: { ...real, id: "held-layout-run", status: "running" },
