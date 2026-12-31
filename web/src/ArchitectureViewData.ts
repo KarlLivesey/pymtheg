@@ -490,6 +490,7 @@ export function useArchitectureOverview({
     // focus there.
     const above =
       !!opener &&
+      !opener.matches("body, main") &&
       opener.getBoundingClientRect().bottom > window.innerHeight - 200;
     let pending = { target, opener, above };
     // That another could not be opened stays said.
