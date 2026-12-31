@@ -1,0 +1,148 @@
+/* SPDX-License-Identifier: MIT */
+.bring-documents {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 52rem;
+  padding: var(--space-4);
+  margin: var(--space-4) 0;
+  overflow-wrap: anywhere;
+  border-radius: var(--corner-panel);
+  background: var(--surface);
+}
+.bring-documents > *,
+.bring-documents fieldset {
+  min-width: 0;
+}
+.bring-documents h2 {
+  margin: 0;
+  font-family: var(--title);
+  font-size: var(--text-group);
+}
+.bring-documents h2:focus {
+  outline: none;
+}
+.bring-documents p,
+.bring-documents ul {
+  margin: 0;
+}
+.bring-documents p:empty {
+  display: none;
+}
+.bring-documents ul {
+  padding: 0;
+  list-style: none;
+}
+.bring-documents [role="alert"] {
+  color: var(--danger);
+}
+.bring-drop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  align-items: center;
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--line);
+  border-radius: var(--corner);
+}
+.bring-drop[data-over] {
+  border-color: var(--action);
+  background: var(--selection);
+}
+.bring-names,
+.bring-names ul {
+  display: grid;
+  gap: var(--space-2);
+}
+.bring-documents code {
+  color: var(--ink-2);
+}
+.bring-names strong {
+  margin-right: var(--space-2);
+}
+.bring-documents summary {
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.bring-more[open] {
+  display: grid;
+  gap: var(--space-4);
+}
+.bring-more > label,
+.bring-more fieldset label {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+.bring-more fieldset {
+  padding: 0;
+  margin: var(--space-4) 0 0;
+  border: 0;
+}
+.bring-more textarea {
+  width: 100%;
+}
+.which-stays,
+.which-stays fieldset {
+  display: grid;
+  gap: var(--space-2);
+}
+.which-stays {
+  gap: var(--space-6);
+}
+.which-stays fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.which-stays legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+}
+.which-stays label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px var(--space-2);
+  align-items: center;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+}
+.which-stays label:has(:checked) {
+  border-color: var(--action);
+  background: var(--selection);
+}
+.which-stays label > span {
+  grid-column: 2;
+  color: var(--ink-2);
+}
+.which-stays pre {
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.which-stays h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: inherit;
+}
+/* Why not stands above what it is about; the buttons stay side by side. */
+.bring-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.bring-end > p {
+  flex: 1 0 100%;
+  text-align: right;
+}
+.bring-other {
+  margin-right: auto;
+}
+@media (max-width: 600px) {
+  .bring-other {
+    flex: 1 0 100%;
+  }
+  .bring-end {
+    justify-content: flex-end;
+  }
+}

@@ -76,9 +76,9 @@ try {
     "Primary action must not move when the architecture response arrives",
   );
   await page.mouse.up();
-  await page.getByRole("menuitem", { name: "Import documents" }).click();
+  await page.getByRole("menuitem", { name: "Add documents" }).click();
   await expect(
-    page.getByRole("heading", { name: "Bring the existing design with you" }),
+    page.getByRole("heading", { name: "Which files?" }),
   ).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/architecture-loading-click.png"),
@@ -93,7 +93,9 @@ try {
   await expect(offers).toHaveCount(0);
   // Nor does anything begin once the form is closed that was asked for before:
   // it is said why not.
-  const why = page.getByText("Finish or cancel the import first.");
+  const why = page.getByText(
+    "First add the documents you chose, or cancel that.",
+  );
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type("New record");
   await page
@@ -104,7 +106,7 @@ try {
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await view("Cancel").press("Enter");
   await expect(page.getByLabel("What it is called")).toHaveCount(0);
-  await expect(offers).toHaveText(["Import documents"]);
+  await expect(offers).toHaveText(["Add documents"]);
   await expect(offers).toBeFocused();
   // Home of a version without records leads to the first one.
   await page.getByRole("link", { name: "Plan", exact: true }).click();
@@ -281,7 +283,7 @@ try {
   await page.goto(`${app.url}&view=documents`);
   await expect(said).toHaveText(/^The documents could not be read: Not now/);
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Import documents" }).click();
+  await page.getByRole("menuitem", { name: "Add documents" }).click();
   await expect(said).toHaveCount(1);
   await expect(said).toContainText("Not now");
   console.log(

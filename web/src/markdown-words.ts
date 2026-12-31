@@ -120,6 +120,15 @@ function firstWords(text: string): string | undefined {
 const mostWords = 300;
 const read = new Map<string, string | undefined>(),
   mostRead = 2000;
+/** Its first heading, as the lists call it; none where it has none near its
+ * top. */
+export function headingOf(document: string): string | undefined {
+  const { children = [] } = parse(
+    partsOf(document.slice(0, beginningLength)).text,
+  );
+  const heading = children.find(({ type }) => type === "heading");
+  return (heading && wordsOf(heading).trim()) || undefined;
+}
 /** The first sentence of a document, by its beginning; none where that does
  * not tell it. It is taken apart once. */
 export function openingOf(beginning: string): string | undefined {

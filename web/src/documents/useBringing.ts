@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: MIT
+// Bringing documents: the files that were chosen, what was read of them, what
+// adding them would do, and adding them. What is new, the same or changed is
+// judged by the import itself (src/architecture/import-merge.ts).
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { z } from "zod";
+import {
+  importPreviewSchema,
+  type importConflictSchema,
+  type importResolutionSchema,
+} from "../../../src/architecture/schema";
+import { api, ApiError, apiJson } from "../api";
+import { tellDone } from "../ui/undo";
+import { useChanged } from "../useChanged";
+import { addedWords, countsOf } from "./bringing";
+import {
+  folderOf,
+  noPatterns,
+  readFiles,
+  type Read,
+  type Source,
+} from "./read-files";
+
+export type Conflict = z.infer<typeof importConflictSchema>;
+type Resolution = z.infer<typeof importResolutionSchema>;
+export type Choice = Resolution["choice"];
+export type Preview = z.infer<typeof importPreviewSchema>;
+
+const count = z.number().int().nonnegative();
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const archiveSchema = z.object({
+  token: z.string(),
+  revisions: count,
+  activeDocuments: count,
+  active: digest,
+  contentHash: digest,
+  verificationRuns: count,
+  versions: count,
+  codeLinks: count,
+  hasDraft: z.boolean(),
+  keepsCurrent: z.boolean(),
+});
+export type Archive = z.infer<typeof archiveSchema>;
+
+export function useBringing({
+  sources,
+  setBusy,
+  load,
+  refreshDraft,
+  onAdded,
+  revision,
+}: {
+  sources: Source[];
+  setBusy: (busy: boolean) => void;
+  /** Reads the plan again. It says itself where that fails. */
+  load: () => Promise<unknown>;
+  refreshDraft: () => void;
+  /** They are added, and the form is closed. */
+  onAdded: () => void;
+  /** The plan as it is now: with another one all is read anew. */
+  revision: string | null | undefined;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const [isFolderChosen, setIsFolder] = useState(false);
+  const [name, setName] = useState("");
+  const [patterns, setPatterns] = useState(noPatterns);
+  /** The source whose documents they replace: chosen, or recognised by the
+   * folder's name unless that was denied. */
+  const [renewed, setRenewed] = useState("");
+  const [isOther, setIsOther] = useState(false);
+  /** So many sources of that name brought none of these documents. */
+  const [passed, setPassed] = useState(0);
+  const [uploadId, setUploadId] = useState(() => crypto.randomUUID());
+  const [trouble, setTrouble] = useState("");
+  /** Somebody else saved while the form was open. */
+  const [isAnew, setIsAnew] = useState(false);
+  const isSaving = useRef(false);
+  const [stage, setStage] = useState("");
+  const [percent, setPercent] = useState<number>();
+  const [archive, setArchive] = useState<Archive | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  /** Those that two versions were found of, and what was said of each. */
+  const [asked, setAsked] = useState<Conflict[]>([]);
+  const [choices, setChoices] = useState<Record<string, Choice>>({});
+  const [read, setRead] = useState<Read | null>(null);
+  const running = useRef<AbortController>(undefined);
+  useEffect(() => () => running.current?.abort(), []);
+
+  const root = isFolderChosen
+    ? (files[0]?.webkitRelativePath.split("/")[0] ?? "")
+    : "";
+  const known = sources.filter(
+    ({ kind, label }) => kind === "folder" && !!root && label === root,
+  );
+  const recognised = renewed || isOther ? undefined : known[passed];
+  const source = sources.find(({ id }) => id === renewed) ?? recognised;
+  const needsFolder = !!(source?.include || source?.exclude || source?.attach);
+  const isFolder = isFolderChosen || needsFolder;
+
+  // All of this is about one choice of files and one way to take them.
+  if (
+    useChanged([isOpen, files, isFolder, source?.id, name, patterns]) &&
+    (preview || archive || read || asked.length || trouble)
+  ) {
+    setPreview(null);
+    setArchive(null);
+    setRead(null);
+    setAsked([]);
+    setChoices({});
+    setTrouble("");
+    setIsAnew(false);
+  }
+
+  const folder = useMemo(
+    () => (isFolder ? folderOf(files, root, source, patterns) : undefined),
+    [files, isFolder, root, source, patterns],
+  );
+
+  /** What adding them would do, with what was said of each that has two
+   * versions. */
+  async function look(
+    said: Record<string, Choice> = {},
+    of = asked,
+  ): Promise<Preview | undefined> {
+    running.current?.abort();
+    const controller = new AbortController();
+    running.current = controller;
+    const { signal } = controller;
+    setTrouble("");
+    setPreview(null);
+    setPercent(undefined);
+    try {
+      let now = read;
+      if (!now) {
+        setStage(
+          files.length === 1
+            ? "Reading the file…"
+            : `Reading ${files.length.toLocaleString("en")} files…`,
+        );
+        now = await readFiles({
+          files,
+          isFolder,
+          folder,
+          source,
+          sourceId: "upload:" + uploadId,
+          signal,
+          onLarge: (done) => {
+            setStage("Reading the large files…");
+            setPercent(done);
+          },
+        });
+        signal.throwIfAborted();
+        setRead(now);
+      }
+      if (now.archive) {
+        setStage("Reading the archive…");
+        // The whole archive is what is sent: not taken apart and put together
+        // once more.
+        const found = await apiJson(
+          "architecture/history-preview",
+          { body: now.archive },
+          signal,
+        );
+        signal.throwIfAborted();
+        setArchive(archiveSchema.parse(found));
+        return;
+      }
+      if ("documents" in now.body && !now.body.documents.length) return;
+      setStage("Comparing them with what is here…");
+      const from = source
+        ? {
+            id: source.id,
+            label: source.label,
+            kind: source.kind,
+            ...(source.selection ? { selection: source.selection } : {}),
+          }
+        : {
+            id: "upload:" + uploadId,
+            label:
+              name.trim() ||
+              root ||
+              files
+                .map((file) => file.name)
+                .join(", ")
+                .slice(0, 160),
+            kind: isFolder ? "folder" : "upload",
+            ...(folder && !("trouble" in folder) ? folder.patterns : {}),
+          };
+      const found = importPreviewSchema.parse(
+        await api(
+          "architecture/import-preview",
+          {
+            label: `Documents from ${from.label}`.slice(0, 160),
+            ...now.body,
+            source: from,
+            mode: source ? "refresh" : "add",
+            resolutions: of.flatMap(({ path, localHash, incomingHash }) => {
+              const choice = said[path];
+              return choice ? [{ path, localHash, incomingHash, choice }] : [];
+            }),
+          },
+          signal,
+        ),
+      );
+      signal.throwIfAborted();
+      // The same name alone does not make it the same folder: something of it
+      // came before, or what is not in it would be taken out for nothing.
+      if (recognised && !found.broughtBefore?.length)
+        return void setPassed(passed + 1);
+      if (found.conflicts.length) {
+        // An answer is about two texts, and holds as long as both are these.
+        const held = Object.fromEntries(
+          found.conflicts.flatMap(({ path, localHash, incomingHash }) => {
+            const before = asked.find((one) => one.path === path),
+              choice = choices[path];
+            return choice &&
+              before?.localHash === localHash &&
+              before.incomingHash === incomingHash
+              ? [[path, choice]]
+              : [];
+          }),
+        );
+        setAsked(found.conflicts);
+        setChoices(held);
+        if (found.conflicts.every(({ path }) => held[path]))
+          return await look(held, found.conflicts);
+      } else if (!Object.keys(said).length) {
+        setAsked([]);
+        setChoices({});
+      }
+      setPreview(found);
+      return found;
+    } catch (error) {
+      if (!signal.aborted)
+        setTrouble(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (running.current === controller) {
+        running.current = undefined;
+        setStage("");
+      }
+    }
+  }
+  // The files are all that is asked for: they are read once they are chosen.
+  const lookAt = useEffectEvent(() => {
+    if (files.length) void look();
+  });
+  useEffect(() => lookAt(), [files, source?.id]);
+  const lookAnew = useEffectEvent(() => {
+    if (isSaving.current || !(preview || archive || asked.length)) return;
+    setIsAnew(true);
+    void look();
+  });
+  useEffect(() => lookAnew(), [revision]);
+
+  function choose(chosen: File[], folderOnes = false) {
+    if (!chosen.length) return;
+    setIsOther(false);
+    setPassed(0);
+    setIsFolder(folderOnes);
+    setFiles(chosen);
+  }
+  /** Which version stays; once it is said of all, what that does is read. */
+  function decide(more: Record<string, Choice>) {
+    const said = { ...choices, ...more };
+    setChoices(said);
+    if (asked.every(({ path }) => said[path])) void look(said);
+  }
+  function close() {
+    running.current?.abort();
+    setIsOpen(false);
+    setFiles([]);
+    setIsFolder(false);
+    setIsOther(false);
+    setPassed(0);
+    setRenewed("");
+    setName("");
+    setPatterns(noPatterns);
+  }
+  async function save(
+    what: () => Promise<unknown>,
+    said: string,
+    /** Compares them once more: whether the plan is another by now. Where that
+     * fails it is said there. */
+    anew?: () => Promise<boolean | undefined>,
+  ) {
+    isSaving.current = true;
+    setBusy(true);
+    setTrouble("");
+    setStage("Adding them…");
+    try {
+      await what();
+      await load();
+      close();
+      setUploadId(crypto.randomUUID());
+      tellDone({ text: said, here: () => false });
+      onAdded();
+    } catch (error) {
+      setArchive(null);
+      const why = error instanceof Error ? error.message : String(error);
+      // Where somebody else was first, what adding does now is to be seen
+      // before; else it is refused for what it does.
+      if (anew && error instanceof ApiError && error.status === 409) {
+        const isAnother = await anew();
+        if (isAnother) setIsAnew(true);
+        else if (isAnother === false) setTrouble(why);
+      } else {
+        setPreview(null);
+        setTrouble(why);
+      }
+    } finally {
+      isSaving.current = false;
+      setStage("");
+      setBusy(false);
+    }
+  }
+  return {
+    isOpen,
+    open: () => setIsOpen(true),
+    close,
+    files,
+    choose,
+    isFolder,
+    needsFolder,
+    root,
+    folder,
+    name,
+    setName,
+    patterns,
+    setPatterns,
+    source,
+    isRecognised: !!recognised,
+    /** They come from somewhere else, although the folder is called the same. */
+    deny: () => setIsOther(true),
+    /** One that is called so came before, with none of these documents. */
+    isOtherOfName: !source && !isOther && passed > 0,
+    isAnew,
+    renewed,
+    setRenewed,
+    stage,
+    percent,
+    trouble,
+    refuse: setTrouble,
+    read,
+    archive,
+    preview,
+    asked,
+    choices,
+    decide,
+    again: () => void look(),
+    add: () =>
+      preview &&
+      void save(
+        () => api("architecture/import-commit", { token: preview.token }),
+        addedWords(countsOf(preview)),
+        async () => {
+          const now = await look();
+          return now && now.baseRevision !== preview.baseRevision;
+        },
+      ),
+    addArchive: () =>
+      archive &&
+      void save(async () => {
+        await api("architecture/history-commit", { token: archive.token });
+        refreshDraft();
+      }, "The archive is here. Its versions are under History."),
+  };
+}
+export type Bringing = ReturnType<typeof useBringing>;

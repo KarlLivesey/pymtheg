@@ -42,8 +42,10 @@ try {
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   // An empty workspace can start with a design document.
-  await page.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Add document" }).click();
+  await page.getByRole("button", { name: "Add documents" }).click();
+  await page.getByRole("button", { name: "Write one instead" }).click();
+  await page.getByLabel("What is it about?").fill("Storage");
+  await page.getByLabel("What is it about?").press("Enter");
   // The form takes focus, so it is in view wherever the page was scrolled.
   await expect(page.getByLabel("Document path")).toBeFocused();
   await page.getByLabel("Document path").fill("design/storage.md");
@@ -185,7 +187,10 @@ try {
   await keep.click();
   await expect(reader).toContainText("first second");
   // A new one at the path of this: it stays new, and needs its own.
-  await page.getByRole("button", { name: "Add document" }).click();
+  await page.getByRole("button", { name: "Add documents" }).click();
+  await page.getByRole("button", { name: "Write one instead" }).click();
+  await page.getByLabel("What is it about?").fill("Limits");
+  await page.getByLabel("What is it about?").press("Enter");
   const where = page.getByLabel("Document path");
   await where.fill("design/storage.md");
   await written.fill("# Limits\n\nTen a second.\n");

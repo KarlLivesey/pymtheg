@@ -11,7 +11,7 @@ import { startStudio } from "../dist/studio/server.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import { architectureDocument } from "../dist/architecture/store-document.js";
 import * as imports from "../dist/architecture/imports.js";
-import { openImport } from "./studio-places.ts";
+import { openImport, renew } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-source-profile-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser, context;
@@ -51,19 +51,11 @@ try {
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   async function previewFolder(id) {
     await openImport(page);
-    await page.getByLabel("Import action").selectOption(id);
-    const folder = page.getByLabel("Choose a folder");
-    if (id === "scoped") await expect(folder).toBeChecked();
-    else await folder.check();
-    await page
-      .getByLabel("Architecture folder", { exact: true })
-      .setInputFiles(root);
+    await renew(page, id);
     const response = page.waitForResponse((r) =>
       r.url().endsWith("/api/architecture/import-preview"),
     );
-    await page
-      .getByRole("button", { name: "Preview import", exact: true })
-      .click();
+    await page.getByLabel("Folder to add", { exact: true }).setInputFiles(root);
     return response;
   }
   const received = await previewFolder(overview.sources[0].id);
@@ -90,12 +82,9 @@ try {
   assert.deepEqual(preview.summary.changed, [], JSON.stringify(preview));
   assert.deepEqual(preview.summary.added, [], JSON.stringify(preview));
   assert.deepEqual(preview.summary.removed, [], JSON.stringify(preview));
-  await page
-    .getByRole("button", { name: "Save reviewed import", exact: true })
-    .click();
-  await expect(
-    page.getByText("Architecture updated.", { exact: false }),
-  ).toBeVisible();
+  const form = page.getByRole("region", { name: "Add documents" });
+  await expect(form).toContainText("nothing changed");
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
   assert.equal(
     (await queries.architectureOverview(app.service.architecture))
       .activeRevision,
@@ -124,14 +113,8 @@ try {
   assert.ok(scoped.ok(), await scoped.text());
   // Only the document and attachment are kept, even when many skipped
   // files share one directory entry in the saved inventory.
-  const picked = await page
-    .getByLabel("Architecture folder")
-    .evaluate((input) => input.files.length);
-  await expect(
-    page.getByText(
-      `1 document selected · ${(picked - 2).toLocaleString()} files skipped`,
-    ),
-  ).toBeVisible();
+  await expect(form).toContainText(/\d+ other files are not taken/);
+  await expect(form).toContainText("One file is only noted");
   const uploaded = scoped.request().postDataJSON().documents;
   const inventory = uploaded.find((d) =>
     d.path.startsWith(".pymtheg-imports/"),
@@ -149,34 +132,23 @@ try {
       .filter((path) => !path.startsWith(".pymtheg-imports/")),
     ["package.json"],
   );
-  // A reopened picker starts empty and must not offer the previous preview.
-  const review = page.getByRole("region", { name: "Import preview" });
-  await expect(review).toBeVisible();
+  // Opened again it begins anew.
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await openImport(page);
   await expect(
-    page.getByRole("button", { name: "Preview import", exact: true }),
-  ).toBeDisabled();
-  await expect(review).toBeHidden();
+    form.getByRole("heading", { name: "Which files?" }),
+  ).toBeVisible();
   // Reuse the folder for a new source. Only selected documents leave the browser.
-  await page.getByLabel("Import action").selectOption("");
-  await page.getByLabel("Choose a folder").check();
-  await page
-    .getByLabel("Architecture folder", { exact: true })
-    .setInputFiles(root);
-  await page.getByText("Filter folder files").click();
-  await page.getByLabel("Include patterns").fill("docs/**\n*.json");
-  const exclude = page.getByLabel("Exclude patterns");
-  await exclude.fill("docs/design.md");
-  await page.getByText("Review folder selection", { exact: true }).click();
-  const reasons = page.getByRole("list", { name: "Skipped files by reason" });
-  await expect(reasons).toContainText("Excluded by a pattern (1)");
+  await form
+    .locator("summary")
+    .filter({ hasText: /^More$/ })
+    .click();
+  await form.getByLabel("Only these").fill("docs/**\n*.json");
+  await form.getByLabel("Not these").fill("docs/design.md");
   const request = page.waitForRequest((r) =>
     r.url().endsWith("/api/architecture/import-preview"),
   );
-  await page
-    .getByRole("button", { name: "Preview import", exact: true })
-    .click();
+  await page.getByLabel("Folder to add", { exact: true }).setInputFiles(root);
   const added = (await request).postDataJSON();
   assert.deepEqual(added.source.include, ["docs/**", "*.json"]);
   assert.deepEqual(added.source.exclude, ["docs/design.md"]);
@@ -186,10 +158,20 @@ try {
       .map((d) => d.path),
     ["package.json"],
   );
-  await expect(review).toBeVisible();
-  await exclude.clear();
-  await expect(review).toBeHidden();
-  await expect(reasons).not.toContainText("Excluded by a pattern");
+  await form.getByText(/other files are not taken/).click();
+  const reasons = page.getByRole("list", { name: "Skipped files by reason" });
+  await expect(reasons).toContainText("Excluded by a pattern (1)");
+  // Added, and chosen again: the same folder, as something of it came before.
+  await form.getByRole("button", { name: /^Add \d+ document/ }).click();
+  await expect(form).toHaveCount(0);
+  await openImport(page);
+  await page.getByLabel("Folder to add", { exact: true }).setInputFiles(root);
+  await expect(
+    form.getByRole("heading", { name: /as before: nothing changed$/ }),
+  ).toBeVisible();
+  await form.getByRole("button", { name: "It is another folder" }).click();
+  await expect(form).toContainText("There is nothing to add.");
+  await expect(form).not.toContainText("as before");
   console.log(
     "Studio folder refresh respects the init selection, preserves CLI source location and creates no unnecessary checkpoint.",
   );

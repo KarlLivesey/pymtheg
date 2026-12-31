@@ -235,7 +235,7 @@ does not initialise a project; its cache ignores itself.
 
 To share planning records and their revisions, choose **Plan → More → Export
 all history**, then put the resulting `pymtheg-architecture-history.json` in your
-team's normal shared storage or repository. Teammates use **Import documents**
+team's normal shared storage or repository. Teammates use **Add documents**
 and select that archive, review its branch information, then accept the import.
 Export again after changing plans. This is an explicit snapshot exchange, not
 live synchronization; importing history preserves branches and does not resolve

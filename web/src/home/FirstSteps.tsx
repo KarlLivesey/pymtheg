@@ -56,7 +56,7 @@ export function FirstSteps({
           say="Bring documents you have, or write the first record."
         >
           <Button look={look(!onSetup && !!agent)} onClick={onImport}>
-            Import documents
+            Add documents
           </Button>
           <Button look="secondary" onClick={onRecord}>
             Write the first record

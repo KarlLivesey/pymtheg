@@ -185,6 +185,8 @@ export async function previewArchitectureImport(
         mode,
         summary: merged.summary,
         conflicts: merged.conflicts,
+        unchanged: merged.unchanged,
+        broughtBefore: merged.broughtBefore,
         unresolvedLinks: index.edges.filter((e) => e.unresolved).length,
         newlyBrokenAuthoredLinks: newlyBrokenAuthoredLinks(
           head,

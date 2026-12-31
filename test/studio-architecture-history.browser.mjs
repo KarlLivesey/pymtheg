@@ -72,15 +72,12 @@ try {
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await openImport(page);
-  await page.getByLabel("Architecture files", { exact: true }).setInputFiles({
-    name: "history.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(archive)),
-  });
-  const start = page.getByRole("button", {
-    name: "Preview import",
-    exact: true,
-  });
+  const files = page.getByLabel("Files to add", { exact: true }),
+    archived = {
+      name: "history.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(archive)),
+    };
   const incoming = page.getByRole("region", { name: "History import preview" });
   // Hold one request so cancellation never races the server.
   const arrived = Promise.withResolvers();
@@ -95,18 +92,18 @@ try {
     },
   );
   try {
-    await start.click();
+    await files.setInputFiles(archived);
     await arrived.promise;
     await expect(
-      page.getByRole("button", { name: "Checking history archive…" }),
+      page.getByRole("heading", { name: "Reading the archive…" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Cancel preview" }).click();
-    await expect(start).toBeEnabled();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(incoming).toHaveCount(0);
   } finally {
     held.resolve();
   }
-  await start.click();
+  await openImport(page);
+  await files.setInputFiles(archived);
   await expect(incoming).toContainText("2 named revisions · 1 active document");
   await incoming.getByText("Archive checkpoint and document hash").click();
   await expect(incoming).toContainText(second.id);
@@ -115,7 +112,7 @@ try {
     null,
   );
   await page
-    .getByRole("button", { name: "Import reviewed history", exact: true })
+    .getByRole("button", { name: "Bring it all in", exact: true })
     .click();
   await expect(incoming).toHaveCount(0);
   assert.equal(

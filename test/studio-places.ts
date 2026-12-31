@@ -33,8 +33,18 @@ export async function openVersion(page: Page, revision: string) {
 }
 export async function openImport(page: Page) {
   await press(page, "link", "Documents");
-  await press(page, "button", "More");
-  await press(page, "menuitem", "Import documents");
+  await press(page, "button", "Add documents");
+}
+/** The files to add replace what came before from this source. */
+export async function renew(page: Page, source: string) {
+  const form = page.getByRole("region", { name: "Add documents" });
+  await form
+    .locator("summary")
+    .filter({ hasText: /^More$/ })
+    .click();
+  await form
+    .getByLabel("They replace what came before from")
+    .selectOption(source);
 }
 /** One of the actions on the text of a design. */
 export async function editText(page: Page, action: string) {

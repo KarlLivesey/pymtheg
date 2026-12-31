@@ -24,12 +24,12 @@ import {
   useArchitectureOverview,
   type PlanTarget,
 } from "./ArchitectureViewData";
-import { useArchitectureImport } from "./ArchitectureViewImportData";
+import { useBringing } from "./documents/useBringing";
 import { ArchitectureViewHeader } from "./ArchitectureViewHeader";
 import { KeptElsewhere, KeptWords } from "./kept/KeptWords";
 import { keptName, useKept } from "./kept/useKept";
 import { ArchitectureViewNaming } from "./ArchitectureViewForms";
-import { ArchitectureViewImport } from "./ArchitectureViewImport";
+import { BringDocuments } from "./documents/BringDocuments";
 import {
   ArchitectureViewUnread,
   NoDocuments,
@@ -194,7 +194,6 @@ export function ArchitectureView({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
-    [label, setLabel] = useState("Architecture snapshot"),
     /** The document that is being written. */
     [written, setWritten] = useState<WrittenDocument>();
   const editing = !!written;
@@ -235,16 +234,27 @@ export function ArchitectureView({
   const failed = (e: unknown) => {
     if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
   };
-  const imports = useArchitectureImport({
-    label,
+  const moreButton = useRef<HTMLButtonElement | null>(null);
+  const addButton = useRef<HTMLButtonElement | null>(null);
+  /** To what opened the form, once that is there again. */
+  const backToAdd = () =>
+    requestAnimationFrame(() =>
+      (addButton.current ?? moreButton.current)?.focus(),
+    );
+  const bring = useBringing({
     sources,
     setBusy,
-    setError,
-    setNotice,
-    load,
+    load: () => load().catch(failed),
     refreshDraft: draft.refresh,
+    onAdded: backToAdd,
+    revision: activeRevision,
   });
-  const { importing, setImporting } = imports;
+  const importing = bring.isOpen;
+  /** It stands with the documents alone. */
+  const openBringing = () => {
+    bring.open();
+    if (view !== "documents") setView("documents");
+  };
   const [visibleCount, setVisibleCount] = useState(100);
   if (useChanged([query, view])) setVisibleCount(100);
   if (useChanged([view])) setIsBack(false);
@@ -528,7 +538,7 @@ export function ArchitectureView({
       : planning || editing || naming
         ? "Finish or close the current edit before adding another planning record."
         : importing
-          ? "Finish or cancel the import first."
+          ? "First add the documents you chose, or cancel that."
           : index && index.id !== activeRevision
             ? "Go back to the current version of the plan to add a record."
             : "";
@@ -574,7 +584,6 @@ export function ArchitectureView({
   // does nothing.
   const reloads = useRef(0);
   // The More menu's button: focus goes back to it when naming a version ends.
-  const moreButton = useRef<HTMLButtonElement | null>(null);
   /** The newest is being read, to be shown in place of what there is. */
   const [renewing, setRenewing] = useState<false | "again" | "back">(false);
   /** Shows the newest version, with what is open open again. */
@@ -1103,9 +1112,9 @@ export function ArchitectureView({
         saysWhy={saysWhy}
         isNew={!!newLine}
         onNew={() => begin()}
-        editDocument={editDocument}
         importing={importing}
-        setImporting={setImporting}
+        onBring={openBringing}
+        addButton={addButton}
         onShowPart={(id) => {
           // On a narrow page the list stands behind what is open.
           if (window.matchMedia("(max-width: 1100px)").matches)
@@ -1417,21 +1426,26 @@ export function ArchitectureView({
           }}
         />
       )}
-      {importing && (
-        <ArchitectureViewImport
-          imports={imports}
+      {importing && view === "documents" && (
+        <BringDocuments
+          bring={bring}
           sources={sources}
-          label={label}
-          onLabel={setLabel}
+          paths={new Set(index?.documents.map(({ path }) => path))}
           busy={busy}
-          setError={setError}
+          whyNoWriting={
+            draft.ready ? keptFirst || undefined : "Your draft is still read"
+          }
+          onWrite={(path, text) => {
+            bring.close();
+            editDocument(path, text, true);
+          }}
           onCancel={() => {
-            setImporting(false);
+            bring.close();
             // Where there are documents, or come now, the bar has what opened
             // it.
             const isInBar = !!designDocumentCount || behind;
             setIsBack(!isInBar);
-            if (isInBar) moreButton.current?.focus();
+            if (isInBar) backToAdd();
           }}
         />
       )}
@@ -1504,11 +1518,7 @@ export function ArchitectureView({
             overviewPending={overviewPending}
           />
         ) : view === "versions" ? null : view === "documents" ? (
-          <NoDocuments
-            {...offers}
-            disabled={busy}
-            onClick={() => setImporting(true)}
-          />
+          <NoDocuments {...offers} disabled={busy} onClick={openBringing} />
         ) : (
           <NoRecords
             {...offers}
@@ -1604,7 +1614,7 @@ export function ArchitectureView({
                   ...offers,
                   disabled: busy,
                   reason: keptFirst || undefined,
-                  onClick: () => setImporting(true),
+                  onClick: openBringing,
                 },
                 index,
                 query,
