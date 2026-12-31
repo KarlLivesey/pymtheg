@@ -661,7 +661,7 @@ function pushSettingsWarnings(
     response.warnings.push({
       code: "settings-unreadable",
       incomplete: true,
-      message: `.pymtheg/settings.json could not be read, so toolchain-backed links are off: ${settingsError}`,
+      message: `Toolchain-backed links are off: ${settingsError}`,
       files: [],
     });
 }

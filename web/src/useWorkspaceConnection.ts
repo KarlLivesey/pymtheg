@@ -19,6 +19,7 @@ export function useWorkspaceConnection(
   receive: (event: StudioEvent) => void,
 ) {
   const opened = useRef(false);
+  const [isShut, setShut] = useState(true);
   const delay = useRef(1000);
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState<string>(opening);
@@ -50,6 +51,7 @@ export function useWorkspaceConnection(
       else {
         restore(data);
         opened.current = true;
+        setShut(false);
       }
     }
     // Fetch in parallel on first open. A retry must cover the gap since
@@ -102,14 +104,19 @@ export function useWorkspaceConnection(
       ? { is: "started again", enter }
       : canRetry
         ? refusal
-          ? { is: "refusing", why: refusal, askAgain: retry }
+          ? { is: "refusing", why: refusal, isShut, askAgain: retry }
           : { is: "silent", askAgain: retry }
         : null;
   return {
     away,
     connected: !message && !enter,
-    // Whatever becomes of this tab's own connection meanwhile.
-    message: enter ? newAddress : message === opening ? "" : message,
+    // Whatever becomes of this tab's own connection meanwhile. Where nothing
+    // was read yet the page says it itself.
+    message: enter
+      ? newAddress
+      : message === opening || (away?.is === "refusing" && isShut)
+        ? ""
+        : message,
     detail: canRetry && !enter ? detail : "",
     retry: canRetry && !enter ? retry : null,
     enter,

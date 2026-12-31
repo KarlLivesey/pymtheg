@@ -20,7 +20,7 @@ import { Sheet } from "./ui/Sheet";
 import { useToolsRoom } from "./tools-room";
 import { useStudioKeys } from "./useStudioKeys";
 import "./shell.css";
-import { StudioAway, type Away } from "./StudioAway";
+import { StudioAway, WhileUnread, type Away } from "./StudioAway";
 
 export function Shell({
   project,
@@ -196,7 +196,12 @@ export function Shell({
           aria-labelledby="place-name"
         >
           <StudioAway value={away}>
-            <SlotsContext value={slots}>{children}</SlotsContext>
+            {away?.is === "refusing" && away.isShut ? (
+              // No place says more of a project that was never open.
+              <WhileUnread />
+            ) : (
+              <SlotsContext value={slots}>{children}</SlotsContext>
+            )}
           </StudioAway>
         </main>
         {/* At the lower edge: it comes and goes and moves nothing above it. */}

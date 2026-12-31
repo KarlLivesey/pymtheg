@@ -66,9 +66,12 @@ try {
   );
   await page.goto("about:blank");
   await page.goto(app.url + "&view=home");
-  const steps = page.getByRole("region", { name: "First steps" });
-  await expect(steps).toContainText("Whether that is done is not known yet");
-  await expect(steps).not.toContainText("is set up");
+  const main = page.locator("main");
+  await expect(main).toContainText("Studio could not open the project");
+  await expect(main).toContainText("The settings are broken.");
+  await expect(page.getByRole("region", { name: "First steps" })).toHaveCount(
+    0,
+  );
   await page.unroute("**/api/project");
   await page.goto("about:blank");
   await page.goto(app.url + "&view=home");

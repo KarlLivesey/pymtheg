@@ -397,7 +397,7 @@ async function dependencyDownloads(): Promise<Check> {
     return {
       name: "Dependency downloads",
       status: "failed",
-      detail: `.pymtheg/settings.json could not be read: ${error instanceof Error ? error.message : String(error)}`,
+      detail: error instanceof Error ? error.message : String(error),
     };
   }
 }

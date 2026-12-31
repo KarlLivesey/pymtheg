@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
-import { storagePath, findProjectRoot } from "../storage/local.js";
+import { layout, storagePath, findProjectRoot } from "../storage/local.js";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { relative, sep } from "node:path";
 import { projectConfig, type ProjectConfig } from "../shared/config.js";
 import { hash } from "../shared/identity.js";
 import { parseIntegerJson } from "../shared/integer-json.js";
+import { jsonProblem } from "../shared/json-problem.js";
 import { decodeUtf8 } from "../shared/text.js";
+/** Every refusal names the file: whoever reads it has to find it. */
 export async function loadConfig(
   root: string,
 ): Promise<{ config: ProjectConfig; hash: string | null }> {
@@ -13,18 +15,32 @@ export async function loadConfig(
     const file = await realpath(storagePath(root, "settings"));
     const child = relative(await realpath(root), file);
     if (child === ".." || child.startsWith(".." + sep))
-      throw Error("Project configuration is outside the project root");
+      throw Error(`${layout.settings} is outside the project root`);
     if ((await stat(file)).size > 2 * 1024 * 1024)
-      throw Error("Project configuration exceeds 2 MiB");
+      throw Error(`${layout.settings} exceeds 2 MiB`);
     const text = decodeUtf8(await readFile(file), file);
-    return {
-      config: projectConfig(parseIntegerJson(text)),
-      hash: hash(text),
-    };
+    return { config: configIn(text), hash: hash(text) };
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT")
       return { config: { version: 1, scenarios: {} }, hash: null };
     throw e;
+  }
+}
+function configIn(text: string): ProjectConfig {
+  let value: unknown;
+  try {
+    value = parseIntegerJson(text);
+  } catch (error) {
+    throw Error(
+      `${layout.settings} is not valid JSON${jsonProblem(text, error)}`,
+      { cause: error },
+    );
+  }
+  try {
+    return projectConfig(value);
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    throw Error(`${layout.settings} cannot be used: ${why}`, { cause: error });
   }
 }
 export async function findConfig(

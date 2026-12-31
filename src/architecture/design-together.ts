@@ -72,7 +72,7 @@ import {
   type DesignText,
 } from "./design-text.js";
 import { ArchitectureConflict } from "./import-merge.js";
-import { jsonProblem } from "./plan-text.js";
+import { jsonProblem } from "../shared/json-problem.js";
 import { designFolderFiles } from "../storage/layout.js";
 import { prepareSave } from "./prepared-save.js";
 import {
