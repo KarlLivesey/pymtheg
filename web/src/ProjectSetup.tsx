@@ -293,9 +293,10 @@ export function ProjectSetup({
 /** Whoever reads it decides by it what they write. */
 const IntoGit = () => (
   <>
-    Into Git with the project go its name, the plan and its documents, and what
-    is asked, answered and said, with the names of who said it. Earlier versions
-    of the plan, drafts and what is said “only here” stay on this machine.
+    Into Git with the project go its name, the plan and its versions, its
+    documents, and what is asked, answered and said, with the names of who said
+    it. Drafts, private documents and what is said “only here” stay on this
+    machine.
   </>
 );
 
