@@ -685,6 +685,8 @@ export async function architectureRecord(
     data: architectureDetail(document, entity.pointer),
     ...(answeredBy ? { answeredBy } : {}),
     ...recordImpact(index, id),
+    /** Those of them that name it themselves, not by way of another. */
+    namedBy: [...new Set(incoming.map((e) => e.from))],
     /** Relationships out of the record, and the records that are its parts:
      * the overview Studio reads carries no relationships. */
     edges: index.edgesFrom(id),

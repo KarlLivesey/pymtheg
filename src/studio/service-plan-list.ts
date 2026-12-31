@@ -942,6 +942,20 @@ export async function recordIssues(
 
 /** How many of the records round one say how they stand. */
 const mostAround = 500;
+/** What it names, what names it, and then what rests on those, the nearest
+ * first. */
+function recordsRound(view: ArchitectureView, id: string) {
+  const round = new Set(view.edgesFrom(id).map((edge) => edge.to)),
+    behind = new Set([id]);
+  // A set goes on with what is added to it meanwhile.
+  for (const next of behind)
+    for (const { from } of view.edgesInto(next)) {
+      if (round.size >= mostAround) return [...round].slice(0, mostAround);
+      behind.add(from);
+      round.add(from);
+    }
+  return round;
+}
 /** States of a part that is not waited for. */
 const gone = ["dropped", "disabled", "superseded"];
 /** How a record stands and what to do with it next. Its links are read as
@@ -994,19 +1008,12 @@ export async function recordInVersion(
     .filter((edge) => edge.kind === "part-of" && !edge.unresolved)
     .map((edge) => edge.from);
   const shown = states.get(id.slice(5));
-  const around = [
-    ...new Set([
-      ...view.edgesFrom(id).map((edge) => edge.to),
-      ...view.edgesInto(id).map((edge) => edge.from),
-    ]),
-  ]
-    .slice(0, mostAround)
-    .flatMap((other) => {
-      const status = stateOf(other.slice(5));
-      return status === undefined || other === id
-        ? []
-        : [{ id: other, kind: view.entity(other)?.kind ?? "", status }];
-    });
+  const around = [...recordsRound(view, id)].flatMap((other) => {
+    const status = stateOf(other.slice(5));
+    return status === undefined || other === id
+      ? []
+      : [{ id: other, kind: view.entity(other)?.kind ?? "", status }];
+  });
   const before = questionsBefore(store, view, [
     ...around,
     { id, kind: record.kind, status: shown?.state ?? record.status },

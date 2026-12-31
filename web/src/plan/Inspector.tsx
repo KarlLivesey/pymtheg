@@ -157,7 +157,7 @@ export function Inspector({
   said: { waits: SaidWaits; round: string };
   onSay: () => void;
 }) {
-  const { entity, edges, impact, parts } = detail;
+  const { entity, edges, parts } = detail;
   const data = object(detail.data) ? detail.data : {};
   const id = typeof data.id === "string" ? data.id : shownRecordId(entity.id);
   /** Whole, to compare it by. */
@@ -191,13 +191,12 @@ export function Inspector({
   const decided = new Set(
     why.value?.reasons.map(({ decision }) => `plan:${decision ?? ""}`),
   );
-  const near = [...new Set([...impact.direct, ...impact.planning])].filter(
+  const behind = detail.dependents.filter(
     (other) => !led.has(other) && !decided.has(other) && !parts.includes(other),
   );
+  const near = behind.filter((other) => detail.namedBy.has(other));
   const incoming = detail.incoming.filter(({ from }) => !led.has(from));
-  const far = impact.transitive.filter(
-    (other) => !near.includes(other) && !led.has(other),
-  );
+  const far = behind.filter((other) => !detail.namedBy.has(other));
   const isPhone = usePhone();
   const savingWaits = useSavingWaits();
   const read = useRead<RecordInVersion>(

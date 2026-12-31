@@ -38,6 +38,8 @@ export interface Detail {
   data: unknown;
   dependents: string[];
   impact: import("zod").infer<typeof impactSchema>;
+  /** The dependents that name it themselves, not by way of another. */
+  namedBy: ReadonlySet<unknown>;
   /** Relationships out of the record. */
   edges: import("zod").infer<typeof edgeSchema>[];
   incoming: import("zod").infer<typeof incomingLink>[];
@@ -90,6 +92,7 @@ export async function readRecord(
     data: raw.data,
     dependents: raw.dependents,
     impact: impactSchema.parse(raw.impact),
+    namedBy: new Set(Array.isArray(raw.namedBy) ? raw.namedBy : []),
     edges: edgeSchema.array().parse(raw.edges ?? []),
     incoming: incomingLink.array().parse(raw.incoming ?? []),
     parts: Array.isArray(raw.parts)
