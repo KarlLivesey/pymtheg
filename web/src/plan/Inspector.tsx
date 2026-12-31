@@ -983,6 +983,11 @@ export function Inspector({
           <summary>
             Needed further on <small>{far.length.toLocaleString("en")}</small>
           </summary>
+          {further.error && (
+            <p role="alert">
+              How they stand could not be read. {further.error}
+            </p>
+          )}
           <FewLines count={far.length}>
             {far.map((other) => (
               <li key={other}>

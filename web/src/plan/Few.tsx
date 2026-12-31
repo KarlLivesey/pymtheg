@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /** Links shown before one asks for all of them. */
 const atFirst = 8;
@@ -44,9 +44,14 @@ export function FewLines({
 }) {
   const [all, setAll] = useState(false);
   const shown = all ? children : children.slice(0, atFirst);
+  // The button goes with its press: on to the first that it brought.
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (all) list.current?.children[atFirst]?.querySelector("button")?.focus();
+  }, [all]);
   return (
     <>
-      <ul>{shown}</ul>
+      <ul ref={list}>{shown}</ul>
       {shown.length < count && (
         <button
           type="button"

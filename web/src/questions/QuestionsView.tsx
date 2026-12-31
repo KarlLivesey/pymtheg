@@ -62,10 +62,18 @@ export function QuestionsView({
   );
   const inTurns = useTalkInTurns();
   // Where it takes the place of the list, the focus goes with it.
-  const back = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLButtonElement>(null),
+    rows = useRef<HTMLDivElement>(null),
+    last = useRef("");
   useLayoutEffect(() => {
-    if (selected && inTurns && back.current && isFocusFree(back.current))
-      back.current.focus();
+    const to = selected
+      ? back.current
+      : last.current &&
+        rows.current?.querySelector<HTMLElement>(
+          `[data-question="${CSS.escape(last.current)}"]`,
+        );
+    last.current = selected;
+    if (to && inTurns && isFocusFree(to)) to.focus();
   }, [selected, inTurns]);
   const first = useShownFirst(list.value, !!selected || inTurns, onBegun),
     shown = selected || first.question;
@@ -102,7 +110,7 @@ export function QuestionsView({
           </p>
         </Slot>
       )}
-      <div className="questions-list">
+      <div ref={rows} className="questions-list">
         {list.value ? (
           <QuestionList
             list={list.value}
