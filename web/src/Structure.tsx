@@ -162,7 +162,7 @@ export function Structure({
               aria-label={`Go to definition of ${s.name}`}
               onClick={() => onJump(s.span)}
             >
-              ↗
+              Source
             </button>
           </article>
         )}

@@ -1885,6 +1885,8 @@
 }
 .trial-result pre {
   font-size: var(--text-lead);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .trial-locations {
   display: grid;

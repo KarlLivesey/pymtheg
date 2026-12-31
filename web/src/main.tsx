@@ -314,6 +314,10 @@ function App() {
       ),
     [declared, sourcePath],
   );
+  const hasNoEntry =
+    current?.status === "completed" &&
+    !entries.length &&
+    symbols.some((s) => s.span.file === sourcePath);
   // Never transfer an explicit choice's scope to a different entry if the
   // declaration disappears. A jump to another file already clears the scope.
   const { entry, selectedEntry } = useMemo(() => {
@@ -1274,6 +1278,7 @@ function App() {
                 frozen={frozen}
                 entry={entry}
                 entries={entries}
+                hasNoEntry={hasNoEntry}
                 selectedEntry={selectedEntry}
                 onEntry={chooseEntry}
                 tryOpen={tryOpen && side !== "text"}

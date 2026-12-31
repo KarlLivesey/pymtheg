@@ -102,6 +102,7 @@ export function WorkspaceToolbar({
   frozen,
   entry,
   entries,
+  hasNoEntry,
   selectedEntry,
   onEntry,
   tryOpen,
@@ -129,6 +130,7 @@ export function WorkspaceToolbar({
   frozen: boolean;
   entry: string;
   entries: SymbolView[];
+  hasNoEntry: boolean;
   selectedEntry: SymbolView | undefined;
   onEntry: (name: string) => void;
   tryOpen: boolean;
@@ -159,7 +161,9 @@ export function WorkspaceToolbar({
         value={entry}
         onChange={(e) => onEntry(e.target.value)}
       >
-        <option value="">Select entry</option>
+        <option value="">
+          {hasNoEntry ? "No flow or machine" : "Select entry"}
+        </option>
         {entry && !selectedEntry && (
           <option value={entry} disabled>
             {entry} · unavailable
@@ -172,7 +176,7 @@ export function WorkspaceToolbar({
         ))}
       </select>
     ),
-    [entry, entries, selectedEntry, onEntry],
+    [entry, entries, hasNoEntry, selectedEntry, onEntry],
   );
   // The list gives the focus back to the name it came from.
   const isListOpen = sides.over === "list";
@@ -185,6 +189,7 @@ export function WorkspaceToolbar({
   const canRun = file && selectedEntry && connected && !scopes.needsScope;
   const questions: RunQuestions = {
     entry: selectedEntry,
+    hasNone: hasNoEntry,
     canRun: !!canRun,
     scopes,
     scopeName,
