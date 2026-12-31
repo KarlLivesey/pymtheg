@@ -38,7 +38,7 @@ export interface MenuAction {
 const ariaKeys = (keys: string | undefined) =>
   keys?.replace("⌘", "Meta").replace("Ctrl", "Control").replaceAll(" ", "+");
 
-/** Between a menu and the side of the window. */
+/** Between a menu and what would cut it off. */
 const edge = 8;
 
 /** Opens below its button, moves with the arrow keys over the actions it
@@ -76,8 +76,7 @@ export function Menu({
   const introId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  // Right-aligned under its button, and moved into the window where it would
-  // leave it at either side.
+  // Right-aligned under its button, and moved to where it is seen whole.
   useLayoutEffect(() => {
     const list = menu.current;
     if (!open || !list) return;
@@ -86,8 +85,16 @@ export function Menu({
       width = list.offsetWidth;
     const right = isLeft ? at.left + width : at.right,
       left = right - width;
-    const room = document.documentElement.clientWidth - edge;
-    const shift = Math.max(edge - left, Math.min(0, room - right));
+    // What scrolls or is cut off around it is an edge as the window's is.
+    let from = 0,
+      to = document.documentElement.clientWidth;
+    for (let box = list.parentElement; box; box = box.parentElement) {
+      if (getComputedStyle(box).overflowX === "visible") continue;
+      const start = box.getBoundingClientRect().left + box.clientLeft;
+      from = Math.max(from, start);
+      to = Math.min(to, start + box.clientWidth);
+    }
+    const shift = Math.max(from + edge - left, Math.min(0, to - edge - right));
     list.style.translate = `${shift}px`;
   }, [open, isLeft]);
   useEffect(() => {

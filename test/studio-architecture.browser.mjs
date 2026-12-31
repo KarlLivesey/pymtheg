@@ -384,6 +384,25 @@ try {
   await expect(kindOf).toHaveValue("data-store");
   await onPage.getByRole("button", { name: "Change status" }).click();
   await expect(statuses).not.toHaveCount(3);
+  // Each is seen from its first letter to its end: a press on its middle goes
+  // well too where the panel cuts off the words.
+  assert.deepEqual(
+    await statuses.evaluateAll((choices) =>
+      choices
+        .filter((choice) => {
+          const { left, right, top, bottom } = choice.getBoundingClientRect();
+          return [left + 3, right - 3].some(
+            (x) =>
+              !choice.contains(
+                document.elementFromPoint(x, (top + bottom) / 2),
+              ),
+          );
+        })
+        .map((choice) => choice.textContent),
+    ),
+    [],
+    "choices of status that are cut off",
+  );
   await page.keyboard.press("Escape");
   await expect(statuses).toHaveCount(0);
   await addTo("What it is part of");
