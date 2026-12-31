@@ -49,11 +49,16 @@
   gap: 0 var(--space-6);
   align-items: baseline;
 }
-.architecture-rows > li + li > .document-line {
-  border-top: 1px solid var(--line);
-}
-.architecture-rows > li > .document-folder + .document-line {
-  border-top: 0;
+/* As wide as what stands in it. */
+.architecture-rows
+  > li
+  + li
+  > .document-line:not(.document-folder + *)::before {
+  content: "";
+  grid-column: 1 / -1;
+  height: 1px;
+  margin: 0 var(--space-4) 0 38px;
+  background: var(--line);
 }
 .document-in-plan {
   padding: var(--space-2) var(--space-4) var(--space-2) 0;
@@ -197,6 +202,80 @@
   }
   .documents-end,
   .documents-more {
+    margin-inline: var(--space-4);
+  }
+}
+/* Where one begins, and what changed: above the others, side by side. */
+.documents-top:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--space-6) 64px;
+  align-items: start;
+  padding: var(--space-6) var(--space-4) var(--space-4) 38px;
+}
+.documents-top:empty {
+  display: none;
+}
+.begin-here p {
+  margin: 0;
+  color: var(--ink-2);
+}
+.begin-here h2 {
+  margin: 0;
+  font-size: var(--text-display);
+  line-height: 1.25;
+}
+.begin-here h2 > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.begin-here h2 > button:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.begin-here .begin-says {
+  max-width: 62ch;
+  margin-top: var(--space-1);
+  color: var(--ink);
+  font-size: var(--text-lead);
+}
+.changed-since h2 {
+  margin: 0;
+  font-size: var(--text-group);
+  line-height: 1.3;
+}
+.changed-since small {
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: var(--text-body);
+  font-weight: 400;
+}
+.changed-since ul {
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+.changed-since li {
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.changed-since summary {
+  cursor: pointer;
+}
+.changed-since .changed-lines {
+  max-height: 24rem;
+  overflow: auto;
+}
+@media (max-width: 700px) {
+  .documents-top:not([hidden]) {
+    padding-inline: var(--space-4);
+  }
+  .architecture-rows > li > .document-line::before {
     margin-inline: var(--space-4);
   }
 }

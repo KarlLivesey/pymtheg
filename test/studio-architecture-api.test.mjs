@@ -4917,7 +4917,7 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
   // Two versions beside each other: what Pymtheg keeps for itself is no document
   // that somebody wrote, wherever it lies; what somebody wrote is one, wherever
   // it lies.
-  const { planCompared } = await import(
+  const { planCompared, versionAt } = await import(
     "../dist/architecture/plan-compared.js"
   );
   const root = await mkdtemp(join(tmpdir(), "pym-arch-compared-")),
@@ -4945,6 +4945,13 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
       [3, [".pymtheg-imports/mine.json", "a.md", "data-1.json"]],
     );
     assert.deepEqual([records, previous], [undefined, was.id]);
+    // Of many so many are sent, and which one was the last at a time is known.
+    const { documents: few } = await planCompared(store, {
+      ...{ current: now.id, previous: was.id, withRecords: false, most: 1 },
+    });
+    assert.deepEqual([few.count, few.first.length], [3, 1]);
+    assert.equal(versionAt(store, "2000-01-01T00:00:00.000Z"), undefined);
+    assert.equal(versionAt(store, "9999-01-01T00:00:00.000Z"), now.id);
     // Records come with what is in them there and here: the first five.
     const planOf = (...items) => [
       {
@@ -5012,6 +5019,8 @@ test("what changed in the plan goes by one rule, to one end, and says what is no
     closeArchitectureStore(own);
     const before = [storeBranchCounts(store), storeActiveRevisionId(store)];
     assert.equal(before[0].unreviewed, 1);
+    // Another's line, which came last, was never the plan here.
+    assert.equal(versionAt(store, "9999-01-01T00:00:00.000Z"), before[1]);
     await restoreCheckpoint({ root, checkpoint: theirs.id, source: "test" });
     assert.deepEqual(
       [storeBranchCounts(store), storeActiveRevisionId(store)],

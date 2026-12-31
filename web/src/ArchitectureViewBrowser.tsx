@@ -13,7 +13,15 @@ import { useDocumentSearch } from "./useDocumentSearch";
 import { usePhone } from "./useCompactArchitecture";
 import { useRecordNavigation } from "./useRecordNavigation";
 import { Slot } from "./Slots";
-import { documentsNamed, documentsOf, listed } from "./documents/documents-of";
+import {
+  beginningOf,
+  documentsNamed,
+  documentsOf,
+  listed,
+} from "./documents/documents-of";
+import { BeginHere } from "./documents/BeginHere";
+import { ChangedSince } from "./documents/ChangedSince";
+import { RestingRecords } from "./documents/RestingRecords";
 import {
   DocumentRows,
   type DocumentRow,
@@ -132,7 +140,7 @@ export function ArchitectureViewBrowser({
   const documentResults = useDocumentSearch(index.id, of, query, visibleCount);
   const { page: documentPage } = documentResults;
   const { error, pending, retry, setSubmittedKey } = documentResults;
-  const { workspaceFiles, documents, counts } = useMemo(() => {
+  const { workspaceFiles, documents, counts, begins } = useMemo(() => {
     const workspaceFiles: string[] = [];
     const paths: string[] = [];
     const planning = new Set(planningDocuments);
@@ -144,7 +152,8 @@ export function ArchitectureViewBrowser({
     const counts = new Map<string, number>();
     for (const { folder } of documents)
       counts.set(folder, (counts.get(folder) ?? 0) + 1);
-    return { workspaceFiles, documents, counts };
+    const begins = documents.length > 1 ? beginningOf(documents) : undefined;
+    return { workspaceFiles, documents, counts, begins };
   }, [index.documents, planningDocuments, titles]);
   const [again, setAgain] = useState(0);
   const inPlan = useRead<InPlan>(
@@ -190,15 +199,23 @@ export function ArchitectureViewBrowser({
       wentBack,
     );
   const inPlanNow = (past ? null : inPlan.last) ?? noneInPlan;
+  const changedNow = (past ? null : changedUnder.last) ?? noneChanged;
+  const openResting = (id: string) => onOpenRecord(id.replace(/^plan:/, ""));
   const restingFailed = past ? "" : inPlan.error || changedUnder.error;
-  const visibleDocuments = titles ? rows.slice(0, visibleCount) : [];
+  // It stands above the others, where nothing is looked for and none is open.
+  const isWholeList = !searching && selected === undefined,
+    others =
+      isWholeList && begins ? rows.filter((one) => one !== begins) : rows;
+  const visibleDocuments = titles ? others.slice(0, visibleCount) : [];
+  /** With the one above them. */
+  const shownCount = visibleDocuments.length + rows.length - others.length;
   const isWhole = !searching || documentPage?.nextOffset === null;
   const documentCount = isWhole
     ? rows.length
     : Math.max(rows.length, documentPage?.total ?? 0);
   // Where the texts cannot be searched, the titles are all there.
   const moreAvailable =
-    rows.length > visibleCount || (!error && !isWhole && !!documentPage);
+    others.length > visibleCount || (!error && !isWhole && !!documentPage);
   const hasNoMatch =
     searching && !rows.length && !pending && !error && !!documentPage;
   return (
@@ -245,8 +262,8 @@ export function ArchitectureViewBrowser({
               ) : (
                 (!searching || !!documentPage || rows.length > 0) &&
                 `${
-                  titles && visibleDocuments.length < documentCount
-                    ? `${visibleDocuments.length.toLocaleString("en")} of `
+                  titles && shownCount < documentCount
+                    ? `${shownCount.toLocaleString("en")} of `
                     : ""
                 }${documentCount.toLocaleString("en")} ${documentCount === 1 ? "document" : "documents"}`
               )}
@@ -271,6 +288,40 @@ export function ArchitectureViewBrowser({
                 </Button>
               </Empty>
             )}
+        {titles && !searching && (
+          <div className="documents-top" hidden={!isWholeList}>
+            {begins && (
+              <BeginHere
+                document={begins}
+                beginning={beginnings[begins.path] ?? ""}
+                onOpen={(row) => {
+                  remember(row);
+                  void openDocument(begins.path);
+                }}
+              >
+                {Object.hasOwn(inPlanNow, begins.path) && (
+                  <RestingRecords
+                    records={inPlanNow[begins.path]!}
+                    changed={changedNow[begins.path] ?? 0}
+                    title={begins.title}
+                    isYours={isYours}
+                    onOpen={openResting}
+                  />
+                )}
+              </BeginHere>
+            )}
+            {!past && (
+              <ChangedSince
+                round={changes}
+                titles={titles}
+                onOpen={(path, from) => {
+                  remember(from);
+                  void openDocument(path);
+                }}
+              />
+            )}
+          </div>
+        )}
         <ul
           className="architecture-rows"
           ref={results}
@@ -283,13 +334,20 @@ export function ArchitectureViewBrowser({
             beginnings={beginnings}
             query={query}
             inPlan={inPlanNow}
-            changedUnder={(past ? null : changedUnder.last) ?? noneChanged}
+            changedUnder={changedNow}
             isFound={searching}
-            counts={counts}
+            counts={
+              isWholeList && begins
+                ? new Map(counts).set(
+                    begins.folder,
+                    counts.get(begins.folder)! - 1,
+                  )
+                : counts
+            }
             selected={selected}
             local={localDocuments}
             isYours={isYours}
-            onOpenRecord={(id) => onOpenRecord(id.replace(/^plan:/, ""))}
+            onOpenRecord={openResting}
             onOpen={(path, row) => {
               remember(row);
               void openDocument(path);

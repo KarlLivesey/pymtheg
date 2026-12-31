@@ -579,6 +579,73 @@ try {
   await expect(design).toContainText("older text");
   await design.getByRole("link", { name: /^Keep history, / }).press("Enter");
   await expect(page).toHaveURL(/record=plan:keep-history/);
+  // Where one begins stands above the others, and what changed since one was
+  // here: each opens to what is different in it.
+  await imports.importArchitecture(
+    architecture,
+    "Where one begins",
+    [{ path: "README.md", text: "# The tool\n\nIt cuts. Read on.\n" }],
+    signal,
+    { source: { id: "says", label: "Says", kind: "upload" }, mode: "add" },
+  );
+  const sinceVisit = "**/api/plan-changes/documents",
+    changedIn = (path: string, after: string) => ({
+      ...{ path, isNew: false, startLine: 1, truncated: false },
+      ...{ before: "It cuts.", after },
+    }),
+    answer = (documents: unknown) => ({
+      json: { visit: "2026-01-05T09:00:00.000Z", documents },
+    }),
+    since = page.getByRole("region", { name: /^Changed since you were here/ });
+  await page.route(sinceVisit, (route) =>
+    route.fulfill({ status: 503, json: { error: "Not now." } }),
+  );
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await page.reload();
+  const failed = page.getByText(/since you were here could not be read/),
+    begin = page.getByRole("region", { name: "Begin here" });
+  await expect(failed).toContainText("Not now.");
+  await expect(begin).toContainText("It cuts.");
+  await expect(page.locator('ul [data-row="README.md"]')).toHaveCount(0);
+  // It is counted with them.
+  const [first] = (await page.locator(".count").textContent())!.match(/\d+/)!;
+  await expect(rows).toHaveCount(Number(first) - 1);
+  await page.unroute(sinceVisit);
+  await page.route(sinceVisit, (route) =>
+    route.fulfill(
+      answer({
+        count: 6,
+        first: ["design.md", "notes.rst", "a.md", "b.md", "c.md"].map((path) =>
+          changedIn(path, "It cuts and glues."),
+        ),
+        removed: { count: 1, first: ["gone.md"] },
+      }),
+    ),
+  );
+  await failed.getByRole("button", { name: "Try again" }).click();
+  await expect(since.getByRole("listitem")).toHaveCount(4);
+  await since.getByRole("button", { name: "Show 6 of 7" }).click();
+  await expect(since.getByRole("listitem").last()).toHaveText(
+    "gone.md taken out",
+  );
+  await expect(since).toContainText("and 1 more");
+  await since.getByText("Project design").click();
+  await expect(since).toContainText("+ It cuts and glues.");
+  // A later reading that fails takes nothing away.
+  await page.unroute(sinceVisit);
+  await page.route(sinceVisit, (route) =>
+    route.fulfill({ status: 503, json: { error: "Not now." } }),
+  );
+  await writeAnother("more/92.md");
+  await expect(failed).toContainText("could not be read again");
+  await expect(since).toContainText("+ It cuts and glues.");
+  await page.unroute(sinceVisit);
+  const readIt = since.getByRole("button", { name: "Read it" });
+  await readIt.press("Enter");
+  await expect(page).toHaveURL(/doc=design\.md$/);
+  await expect(since).toBeHidden();
+  await page.goBack();
+  await expect(readIt).toBeFocused();
   // Its reader leaves nothing out, whatever stands above the text.
   const prose = page.locator(".document-prose");
   const { url } = app,

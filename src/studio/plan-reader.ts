@@ -41,6 +41,7 @@ import {
   planCompared,
   takenBack,
   type PlanComparedAsk,
+  versionAt,
 } from "../architecture/plan-compared.js";
 import type { PlanCompared } from "../shared/plan-compared.js";
 import type { RecordInVersion } from "../shared/plan-list.js";
@@ -111,6 +112,7 @@ export interface PlanAnswers {
   takenBack: TakenBack | undefined;
   /** None where one of the two is no version of the plan. */
   compared: PlanCompared | undefined;
+  documentsSince: PlanCompared | undefined;
   documents: [path: string, records: FolderRecords][];
   changedUnder: [path: string, changed: number][];
 }
@@ -151,11 +153,17 @@ export type PlanAsk =
   | { what: "takenBack"; save: string }
   /** Two versions beside each other. */
   | { what: "compared"; ask: PlanComparedAsk }
+  /** What is different in the documents since then; none where the plan did not
+   * change, or was not there. */
+  | { what: "documentsSince"; time: string }
   /** The records of the plan as it is that rest on each document, and for how
    * many of them it changed since. `designs` as in the list of what needs
    * attention. */
   | { what: "documents" }
   | { what: "changedUnder"; designs: PlanListAsk["designs"] };
+
+/** Documents that changed since somebody was here, by name. */
+const namedSince = 40;
 
 /** A plan opened to be read. */
 export interface OpenPlan {
@@ -214,6 +222,15 @@ export function answerPlan(
       return takenBack(standing.store, asked.save);
     if (asked.what === "compared")
       return planCompared(standing.store, asked.ask);
+    if (asked.what === "documentsSince") {
+      const previous = versionAt(standing.store, asked.time),
+        current = storeActiveRevisionId(standing.store);
+      if (!previous || !current || previous === current) return undefined;
+      return planCompared(standing.store, {
+        ...{ current, previous, withRecords: false },
+        most: namedSince,
+      });
+    }
     // Before anything is judged: that reads the index, which may not be one yet.
     if (asked.what === "folder" && asked.ask.early)
       return storeActiveRevisionId(standing.store) ? unknownPlaces : null;
