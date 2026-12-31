@@ -25,12 +25,14 @@ ${identity.cli} history compact [--apply] [--root DIRECTORY] [--json]
 ${identity.cli} history prune --keep N [--apply TOKEN] [--root DIRECTORY] [--json]
   prune                             preview removal of the oldest unprotected revisions.
                                     Only --apply with the preview token removes anything.
-${identity.cli} history remove-login-name [--preview] [--yes] [--root DIRECTORY] [--json]
+${identity.cli} history remove-login-name [--preview] [--all-copies] [--yes] [--root DIRECTORY] [--json]
   remove-login-name                 versions before 0.10.0 recorded each change with your
                                     login name. Put the name Git has for you there instead,
-                                    in every change recorded on this machine; the record
-                                    stays. --preview shows what would change; --yes goes on
-                                    where Git has no name for you.
+                                    in every change recorded in this copy of the project;
+                                    the record stays. --preview shows what would change.
+                                    --all-copies takes your other copies' changes too: all
+                                    with the same login name, another person's as well.
+                                    --yes goes on where Git has no name for you.
 ${identity.cli} history compare BEFORE AFTER [--json]
   compare BEFORE AFTER              compare active document paths and hashes. Exit 0 if
                                     they match, 1 if different, 3 on error.
@@ -89,22 +91,38 @@ async function agreesToNoName(found: LoginNameRemoval, signal: AbortSignal) {
 }
 /** The most files named one by one. */
 const NAMED = 10;
-function loginNameLines(result: LoginNameRemoval): string[] {
-  const { changes, files, name, isSameName, applied } = result;
+function loginNameLines(
+  result: LoginNameRemoval,
+  allCopies: boolean,
+): string[] {
+  const { changes, files, name, otherCopies, isSameName, applied } = result;
+  const others =
+    otherCopies && !allCopies
+      ? [
+          `${otherCopies} ${changes ? "more " : ""}${otherCopies === 1 ? "carries" : "carry"} the same login name and ${otherCopies === 1 ? "was" : "were"} recorded in another copy of this project (each copy has an identity of its own, on the same computer too). If all of them are yours, add --all-copies: another person can have the same login name.`,
+        ]
+      : [];
   if (!changes)
     return [
-      "No change recorded on this machine carries your login name. Nothing to do.",
+      `No change recorded in this copy of the project carries your login name.${others.length ? "" : " Nothing to do."}`,
+      ...others,
     ];
   const count = `${changes} recorded ${changes === 1 ? "change" : "changes"}`;
   if (isSameName)
     return [
-      `Git has the same name for you as your login name, so ${count} would stay as they are. To have another name there, run git config user.name "NAME" first. No changes saved.`,
+      `Git has the same name for you as your login name, so nothing would change in ${count}. To have another name there, run git config user.name "NAME" first. No changes saved.`,
+      ...others,
     ];
   const more = files.length - NAMED;
   return [
     applied
       ? `${count} carried your login name and now ${changes === 1 ? "carries" : "carry"} ${JSON.stringify(name)}. The record itself stays.`
       : `${count} ${changes === 1 ? "carries" : "carry"} your login name and would carry ${JSON.stringify(name)} instead. No changes saved.`,
+    ...(allCopies && otherCopies
+      ? [
+          `${otherCopies} of them ${otherCopies === 1 ? "was" : "were"} recorded in another copy of this project. Another person can have the same login name: ${applied ? "look at the files before you commit them" : "look at the files first"}.`,
+        ]
+      : []),
     ...(files.length
       ? [
           `${files.length} of them ${files.length === 1 ? "has a file" : "have files"} in the design folder${applied ? ", for you to commit" : ""}:`,
@@ -113,12 +131,11 @@ function loginNameLines(result: LoginNameRemoval): string[] {
     ...files.slice(0, NAMED).map((file) => `  ${file}`),
     ...(more > 0 ? [`  and ${more} more (--json names all)`] : []),
     ...(applied ? [] : noNameLines(result)),
+    ...others,
     "Earlier commits and archives you have exported still have your login name.",
-    "Changes recorded on another machine carry the name from there: run this once on each.",
+    "Another person's login name is for that person to replace, in their copy.",
     "Everybody who shares this design should have 0.10.1 or later first: 0.9 writes the login name again.",
-    ...(applied || changes === 0
-      ? []
-      : ["Repeat without --preview to replace it."]),
+    ...(applied ? [] : ["Repeat without --preview to replace it."]),
   ];
 }
 
@@ -146,7 +163,8 @@ export async function historyCommand(
     let includePrivate = false;
     let applyCompact = false;
     let preview = false,
-      yes = false;
+      yes = false,
+      allCopies = false;
     let keep: number | undefined, apply: string | undefined;
     for (let i = 1; i < args.length; i++) {
       const arg = args[i]!;
@@ -175,6 +193,12 @@ export async function historyCommand(
         preview = true;
       else if (action === "remove-login-name" && arg === "--yes" && !yes)
         yes = true;
+      else if (
+        action === "remove-login-name" &&
+        arg === "--all-copies" &&
+        !allCopies
+      )
+        allCopies = true;
       else if (arg === "--include-private" && action === "export")
         includePrivate = true;
       else if (
@@ -241,7 +265,11 @@ export async function historyCommand(
         "../architecture/login-name-removal.js"
       );
       const project = await projectRoot(root ?? ".");
-      const found = await previewLoginNameRemoval(project, signal);
+      const found = await previewLoginNameRemoval(
+        project,
+        { allCopies },
+        signal,
+      );
       const isAsked = !preview && !!found.changes && !!found.noName && !yes;
       if (isAsked && !(await agreesToNoName(found, signal)))
         return report(
@@ -249,8 +277,14 @@ export async function historyCommand(
           [...noNameLines(found), "No changes saved."],
           1,
         );
-      const result = preview ? found : await removeLoginName(project, signal);
-      return report({ ...result }, loginNameLines(result));
+      const result = preview
+        ? found
+        : await removeLoginName(
+            project,
+            { allCopies, mayHaveNoName: yes || isAsked },
+            signal,
+          );
+      return report({ ...result }, loginNameLines(result, allCopies));
     }
     if (action === "prune") {
       if (keep === undefined || file !== undefined)

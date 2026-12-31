@@ -795,10 +795,13 @@ test("history remove-login-name gives this machine's old changes Git's name, in 
     });
     const own = { machine: "machine", actor: "actor", author: "zqxlogin" };
     const other = { machine: "other", actor: "actor", author: "Bob" };
+    // Each copy of the project has numbers of its own.
+    const copy = { machine: "copy", actor: "copied", author: "zqxlogin" };
     for (const [origin, key] of [
       [own, "first"],
       [other, "second"],
       [own, "third"],
+      [copy, "fourth"],
     ]) {
       const store = await open("project", {
         writer: { origin, now: () => "2040-01-01T00:00:00.000Z" },
@@ -843,8 +846,31 @@ test("history remove-login-name gives this machine's old changes Git's name, in 
         .map((text) => JSON.parse(text))
         .sort((a, b) => a.sequence - b.sequence)
         .map(({ origin }) => origin.author);
+    // One laid out anew by a formatter, with its keys in another order.
+    const [third] = Object.entries(await files())
+      .filter(([, text]) => JSON.parse(text).sequence === 3)
+      .map(([file]) => file);
+    const { origin, ...rest } = JSON.parse(
+      await readFile(join(folder, third), "utf8"),
+    );
+    await writeFile(
+      join(folder, third),
+      JSON.stringify(
+        {
+          ...rest,
+          origin: Object.fromEntries(Object.entries(origin).toReversed()),
+        },
+        null,
+        2,
+      ),
+    );
     const before = await files();
-    assert.deepEqual(await authors(), ["zqxlogin", "Bob", "zqxlogin"]);
+    assert.deepEqual(await authors(), [
+      "zqxlogin",
+      "Bob",
+      "zqxlogin",
+      "zqxlogin",
+    ]);
     // Without a name in Git it goes on only when told to.
     await nameIs("");
     const nobody = run();
@@ -856,18 +882,32 @@ test("history remove-login-name gives this machine's old changes Git's name, in 
     assert.equal(preview.changes, 2);
     assert.equal(preview.name, "Ada");
     assert.equal(preview.files.length, 2);
+    assert.equal(preview.otherCopies, 1);
     assert.deepEqual(await files(), before);
     assert.equal(run().status, 0);
-    assert.deepEqual(await authors(), ["Ada", "Bob", "Ada"]);
+    assert.deepEqual(await authors(), ["Ada", "Bob", "Ada", "zqxlogin"]);
     const store = await open("project");
     assert.deepEqual(
       exportStoreRecordedHistory(store).changes.map((c) => c.origin.author),
-      ["Ada", "Bob", "Ada"],
+      ["Ada", "Bob", "Ada", "zqxlogin"],
     );
     closeArchitectureStore(store);
     const after = await files();
-    assert.match(run().said, /Nothing to do/);
+    assert.match(
+      run().said,
+      /No change recorded in this copy .*\n1 carries the same login name and was recorded in another copy/,
+    );
     assert.deepEqual(await files(), after);
+    // Another branch has less: what only the store still holds does not count.
+    const [fourth] = Object.entries(after)
+      .filter(([, text]) => JSON.parse(text).sequence === 4)
+      .map(([file]) => file);
+    await rm(join(folder, fourth));
+    assert.match(run("--preview", "--all-copies").said, /Nothing to do/);
+    await writeFile(join(folder, fourth), after[fourth]);
+    assert.match(run("--all-copies").said, /1 of them was recorded in another/);
+    assert.deepEqual(await authors(), ["Ada", "Bob", "Ada", "Ada"]);
+    assert.match(run("--all-copies").said, /Nothing to do/);
   }));
 
 test("history from before recorded changes is read without migration", () =>

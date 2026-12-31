@@ -40,31 +40,48 @@ export async function dropLoginName(
   if (!origin) return;
   const history = join(projectRoot, designFolder, "history");
   const ids = seen ?? everyChange(db);
-  const old = rowsWith(db, origin, ids).filter(
+  const old = rowsWith(db, (found) => isSameOrigin(found, origin), ids).filter(
     ({ id }) => !existsSync(join(history, `${fileName(id)}.json`)),
   );
-  if (old.length)
-    await nameRows(store, origin, old, await authorHere(projectRoot));
+  if (old.length) await nameRows(store, old, await authorHere(projectRoot));
 }
 export interface NamedRow {
   id: string;
   text: string;
   isPacked: boolean;
 }
-/** Those of these changes that this machine recorded under `origin`. */
+/** The origin a recorded change's text has, and where: by what it says, as a
+ * file laid out anew, or with its keys in another order, keeps its layout. A
+ * long change's first piece is no whole JSON. */
+const written = /("origin"\s*:\s*)(\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*\})/s;
+export const originIn = (text: string): Origin | undefined => {
+  const found = written.exec(text)?.[2];
+  return found === undefined ? undefined : (JSON.parse(found) as Origin);
+};
+const withAuthor = (text: string, author: string) =>
+  text.replace(
+    written,
+    (_, key: string, origin: string) =>
+      key + JSON.stringify({ ...(JSON.parse(origin) as Origin), author }),
+  );
+/** Whether two origins say the same of who and where. */
+export const isSameOrigin = (a: Origin, b: Origin | undefined) =>
+  a.machine === b?.machine && a.actor === b.actor && a.author === b.author;
+
+/** Those of these changes whose origin `is` so. */
 export function rowsWith(
   db: ArchitectureStore["db"],
-  origin: Origin,
+  is: (origin: Origin) => boolean,
   ids: Iterable<string>,
 ): NamedRow[] {
-  const was = JSON.stringify(origin);
   const read = db.prepare("SELECT body FROM recorded_changes WHERE id = ?");
   const rows: NamedRow[] = [];
   for (const id of ids) {
     const row = read.get(id);
     if (!row) continue;
     const text = unpackText(row.body, 2 ** 30);
-    if (text.includes(was))
+    const origin = originIn(text);
+    if (origin && is(origin))
       rows.push({ id, text, isPacked: typeof row.body !== "string" });
   }
   return rows;
@@ -77,19 +94,16 @@ export const everyChange = (db: ArchitectureStore["db"]) =>
 /** Gives these changes another author, in one transaction. */
 export const nameRows = (
   store: ArchitectureStore,
-  origin: Origin,
   rows: readonly NamedRow[],
   author: string,
   also?: () => void,
 ) =>
   setMeta(store, {}, () => {
-    const was = JSON.stringify(origin),
-      now = JSON.stringify({ ...origin, author });
     const write = store.db.prepare(
       "UPDATE recorded_changes SET body=? WHERE id=?",
     );
     for (const { id, text, isPacked } of rows) {
-      const named = text.replace(was, () => now);
+      const named = withAuthor(text, author);
       write.run(isPacked ? packedText(named) : named, id);
     }
     also?.();
@@ -103,8 +117,7 @@ export async function withoutLoginName<
   T extends Pick<RecordedChange, "origin">,
 >(root: string, changes: readonly T[]): Promise<T[]> {
   const old = originWithLoginName(root);
-  const isOld = ({ origin }: T) =>
-    old?.machine === origin.machine && old.author === origin.author;
+  const isOld = ({ origin }: T) => !!old && isSameOrigin(origin, old);
   if (!changes.some(isOld)) return [...changes];
   const author = await authorHere(root);
   return changes.map((change) =>
