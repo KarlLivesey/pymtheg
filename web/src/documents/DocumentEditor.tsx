@@ -7,6 +7,7 @@ import { HistorySpaceDialog } from "../HistorySpaceDialog";
 import { useSavingWaits } from "../SaveButton";
 import { Button } from "../ui/Button";
 import { focusDocuments } from "./focus-documents";
+import { withLineEndsOf } from "./line-ends-kept";
 import { ChangedByAnother } from "./ChangedByAnother";
 import { useTheirs, type Theirs } from "./useTheirs";
 import { forgetDone, tellDone } from "../ui/undo";
@@ -236,7 +237,7 @@ export function DocumentEditor({
           value={text}
           onChange={(event) => {
             forgetTaken();
-            onChange({ text: event.target.value });
+            onChange({ text: withLineEndsOf(text, event.target.value) });
           }}
         />
         {limitError && (
