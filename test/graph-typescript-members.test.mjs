@@ -109,11 +109,15 @@ test("writes to a module binding withhold only the affected member names", async
         made.pop(); made.shift();`,
       // An assertion around it hides no write.
       "asserted.ts": `const one = { run() {} }, two = { run() {} };
-        let now = one, then = one, loop = one;
+        let now = one, then = one, loop = one, some = one, first = one;
         (now as unknown) = two; (<unknown>then) = two;
         for ((loop as unknown) of [two]) void 0;
         const get = () => now, last = () => then, each = () => loop;
         get().run(); last().run(); each().run();
+        // A default in a pattern is given only where there is nothing else.
+        ({ handler: (some!) = one } = { handler: two }); [first = one] = [two];
+        const either = () => some, begin = () => first;
+        either().run(); begin().run();
         export {};`,
       "types/patched-fs/package.json":
         '{"name":"patched-fs","types":"index.d.ts"}',
@@ -136,7 +140,7 @@ test("writes to a module binding withhold only the affected member names", async
               kind === "calls" && targetName.endsWith("run"),
           )
           .map(({ data }) => data.reason ?? data.targets.length),
-        [2, 2, "receiver-unverified"],
+        [2, 2, ...Array(3).fill("receiver-unverified")],
       );
       for (const name of [
         "readFileSync",

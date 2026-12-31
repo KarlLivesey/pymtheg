@@ -34,13 +34,15 @@ const GIVES = new Set<ts.SyntaxKind>([
   ts.SyntaxKind.AmpersandAmpersandEqualsToken,
 ]);
 /** The value an assignment gives `node` as it is: `x = v`, and `x ??= v`,
- * which can leave what was there. Undefined for any other write. */
+ * which can leave what was there. Undefined for any other write, and in a
+ * pattern: `v` in `({ a: x = v } = o)` is given only where `o` has none. */
 export function valueGiven(node: ts.Node): ts.Expression | undefined {
   const left = wrapped(node),
     { parent } = left;
   return ts.isBinaryExpression(parent) &&
     parent.left === left &&
-    GIVES.has(parent.operatorToken.kind)
+    GIVES.has(parent.operatorToken.kind) &&
+    !writeKind(parent)
     ? parent.right
     : undefined;
 }
@@ -53,3 +55,14 @@ export const valueAssigned = (node: ts.Node): ts.Expression | undefined => {
     ? value
     : undefined;
 };
+/** The value a pattern gives `node` where there is no other: one of two. */
+export function defaultGiven(node: ts.Node): ts.Expression | undefined {
+  const left = wrapped(node),
+    { parent } = left;
+  return ts.isBinaryExpression(parent) &&
+    parent.left === left &&
+    parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    writeKind(parent)
+    ? parent.right
+    : undefined;
+}
