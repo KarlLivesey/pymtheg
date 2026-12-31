@@ -440,11 +440,7 @@ export function scopedCandidate(attempt: ScopedAttempt):
   const items =
     dependents || scanned || (inside && !bodies)
       ? undefined
-      : changedItems(
-          previousSource,
-          currentSource,
-          sameSyntax() ? new Set() : bodies?.numbers,
-        );
+      : changedItems(previousSource, currentSource);
   if (!hooks.trustSurface)
     for (const file of files) {
       if (file.path === path) continue;

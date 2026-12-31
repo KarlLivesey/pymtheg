@@ -11,17 +11,28 @@ import { valueAssigned, writeKind } from "./written-to.js";
 
 /** For each body, what changed there of what a lookup can rest on. */
 export type ChangedItems = ReadonlyMap<number, ReadonlySet<string>>;
-/** Of the bodies that changed (`changedBodies`), or of all where that is not
- * known: they are the same ones in the two texts, and both texts are bound. */
+/** The bodies are the same ones in the two texts, and both texts are bound. */
 export function changedItems(
   before: ts.SourceFile,
   after: ts.SourceFile,
-  numbers?: ReadonlySet<number>,
 ): ChangedItems {
   const [was, now] = [bodiesWithin(before), bodiesWithin(after)];
+  const [writes, writesNow] = [writesOf(before, was), writesOf(after, now)];
   const changed = new Map<number, ReadonlySet<string>>();
-  for (const at of numbers ?? was.keys()) {
-    const [left, right] = [itemsOf(was[at]!), itemsOf(now[at]!)];
+  // Many names stand in one text: each text is said, and compared, by a number.
+  const known = new Map<string, number>();
+  const numberOf = (text: string) => {
+    let number = known.get(text);
+    if (number === undefined) known.set(text, (number = known.size));
+    return number;
+  };
+  for (const [at, body] of was.entries()) {
+    const other = now[at]!;
+    if (body.getText(before) === other.getText(after)) continue;
+    const [left, right] = [
+      itemsOf(body, writes[at]!, numberOf),
+      itemsOf(other, writesNow[at]!, numberOf),
+    ];
     const items = new Set<string>();
     for (const item of new Set([...left.keys(), ...right.keys()])) {
       const [old, own] = [left.get(item) ?? [], right.get(item) ?? []];
@@ -33,17 +44,38 @@ export function changedItems(
   return changed;
 }
 
+/** The writes in each of a file's bodies. */
+function writesOf(
+  file: ts.SourceFile,
+  bodies: readonly ts.Block[],
+): ReadonlySet<ts.Node>[] {
+  const writes = bodies.map(() => new Set<ts.Node>());
+  let at = 0;
+  // Both stand in the order of the text.
+  for (const node of writingNodes(file, writeKind)) {
+    while (at < bodies.length && bodies[at]!.end <= node.pos) at++;
+    const body = bodies[at];
+    if (body && node.pos >= body.pos && node.end <= body.end)
+      writes[at]!.add(node);
+  }
+  return writes;
+}
+
 /**
- * What a body says of each item, in order. Of a name: each scope that declares
+ * What a body says of each item, in order, each text by its number. Of a name: each scope that declares
  * it, with the declaration, from its start to its end; and between them every
  * value given, every return and every write that names it, so that which
  * variable each of these means is told too. All of it with what it stands in:
  * what is in a function goes with the function's name, and with what the value
  * is for that the function stands in.
  */
-function itemsOf(body: ts.Block): ReadonlyMap<string, readonly string[]> {
-  const items = new Map<string, string[]>();
-  const say = (item: string, text: string) => {
+function itemsOf(
+  body: ts.Block,
+  writes: ReadonlySet<ts.Node>,
+  numberOf: (text: string) => number,
+): ReadonlyMap<string, readonly number[]> {
+  const items = new Map<string, number[]>();
+  const say = (item: string, text: number) => {
     const said = items.get(item);
     if (said) said.push(text);
     else items.set(item, [text]);
@@ -58,20 +90,15 @@ function itemsOf(body: ts.Block): ReadonlyMap<string, readonly string[]> {
       ts.forEachChild(at, visit);
     };
     visit(node);
-    const text = `${within}: ${asRead(node)}`;
+    const text = numberOf(`${within}: ${asRead(node)}`);
     for (const name of names) say(name, text);
   };
   // What a lookup comes to from outside: what the function returns, what is
   // written to, and what a variable that is not the body's own is given.
-  const writes = new Set(
-    writingNodes(body.getSourceFile(), writeKind).filter(
-      (node) => node.pos >= body.pos && node.end <= body.end,
-    ),
-  );
   for (const node of [body.parent, ...writes])
     say(
       RETURNS,
-      asRead(ts.isIdentifier(node) ? givenOutside(node, body) : node),
+      numberOf(asRead(ts.isIdentifier(node) ? givenOutside(node, body) : node)),
     );
   const visit = (node: ts.Node, within: string): void => {
     const isWrite = writes.has(node);
@@ -83,7 +110,8 @@ function itemsOf(body: ts.Block): ReadonlyMap<string, readonly string[]> {
       (ts.isArrowFunction(node.parent) && node.parent.body === node);
     if (isFollowed) sayOfNames(node, within);
     const declared = declaredIn(node);
-    for (const [name, how] of declared) say(name, `${within}{ ${how}`);
+    for (const [name, how] of declared)
+      for (const text of [`${within}{`, ...how]) say(name, numberOf(text));
     const named = nameOf(node);
     // A function without a name goes with what its value is for: two that are
     // run in place can change that alone, and keep their order.
@@ -93,7 +121,7 @@ function itemsOf(body: ts.Block): ReadonlyMap<string, readonly string[]> {
       ...(isFollowed ? [isWrite ? "write" : ts.SyntaxKind[node.kind]] : []),
     ].join("/");
     ts.forEachChild(node, (child) => visit(child, inside));
-    for (const name of declared.keys()) say(name, "}");
+    for (const name of declared.keys()) say(name, numberOf("}"));
   };
   // With its function: the scope of its parameters.
   visit(body.parent, "");
@@ -114,45 +142,54 @@ function givenOutside(name: ts.Identifier, body: ts.Block): ts.Node {
 const nameOf = (node: ts.Node): ts.Node | undefined =>
   isAssignment(node)
     ? (node as ts.BinaryExpression).left
-    : (node as ts.NamedDeclaration).name;
+    : ts.isPropertyAccessExpression(node)
+      ? undefined
+      : (node as ts.NamedDeclaration).name;
 const isAssignment = (node: ts.Node): boolean =>
   ts.isBinaryExpression(node) &&
   node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
   node.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
 
 /** The names a node's scope declares, each with its declarations. */
-function declaredIn(node: ts.Node): ReadonlyMap<string, string> {
+function declaredIn(node: ts.Node): ReadonlyMap<string, readonly string[]> {
   const { locals } = node as {
     locals?: ReadonlyMap<ts.__String, ts.Symbol>;
   };
-  const found = new Map<string, string>();
+  const found = new Map<string, readonly string[]>();
+  /** A pattern stands whole under each of its names. */
+  const read = new Map<ts.Node, string>();
+  const declarationAsRead = (declaration: ts.Declaration) => {
+    const whole = ts.isBindingElement(declaration)
+      ? ts.walkUpBindingElementsAndPatterns(declaration)
+      : declaration;
+    let text = read.get(whole);
+    if (text === undefined) read.set(whole, (text = inItsStatement(whole)));
+    return text;
+  };
   for (const [name, { flags, declarations = [] }] of locals ?? [])
-    found.set(
-      ts.unescapeLeadingUnderscores(name),
-      [flags, ...declarations.map(declarationAsRead)].join(" "),
-    );
+    found.set(ts.unescapeLeadingUnderscores(name), [
+      String(flags),
+      ...declarations.map(declarationAsRead),
+    ]);
   if (
     (ts.isFunctionExpression(node) || ts.isClassExpression(node)) &&
     node.name &&
     !found.has(node.name.text)
   )
-    found.set(node.name.text, asRead(node));
+    found.set(node.name.text, [asRead(node)]);
   return found;
 }
-/** A declaration with the statement's part of it: `const` or not, and the whole
- * pattern a name is taken from. */
-function declarationAsRead(declaration: ts.Declaration): string {
-  const whole = ts.isBindingElement(declaration)
-    ? ts.walkUpBindingElementsAndPatterns(declaration)
-    : declaration;
-  const { parent } = whole;
+/** A declaration with its statement's part of it: `const` or not, and which
+ * parameter. */
+function inItsStatement(declaration: ts.Declaration): string {
+  const { parent } = declaration;
   return JSON.stringify([
     parent.kind,
     ts.isVariableDeclarationList(parent) &&
       parent.flags & ts.NodeFlags.BlockScoped,
     ts.isFunctionLike(parent) &&
-      parent.parameters.indexOf(whole as ts.ParameterDeclaration),
-    asRead(whole),
+      parent.parameters.indexOf(declaration as ts.ParameterDeclaration),
+    asRead(declaration),
   ]);
 }
 
