@@ -315,6 +315,11 @@ try {
   });
   await page.getByRole("button", { name: /Check design/ }).click();
   await asked;
+  // It says that it was pressed before Studio answers.
+  await expect(
+    page.getByRole("button", { name: /Check design/ }),
+  ).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator(".statusbar")).toContainText("Starting…");
   await page.getByRole("link", { name: "Home", exact: true }).click();
   answer();
   await page

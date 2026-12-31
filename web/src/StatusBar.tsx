@@ -39,12 +39,15 @@ export function InStatusBar({ children }: { children: ReactNode }) {
 export function StatusBar({
   current,
   active,
+  isStarting,
   previous,
   recovery,
   hasUnsavedWork,
 }: {
   current: StudioRun | null;
   active: StudioRun | undefined;
+  /** One was asked for that is not under way yet. */
+  isStarting: boolean;
   previous: boolean;
   recovery: {
     status: "loading" | "saving" | "saved" | "error";
@@ -65,13 +68,20 @@ export function StatusBar({
       data-recovery-revision={recovery.acknowledgedRevision ?? ""}
       data-recovery-current={recovery.currentAcknowledged}
     >
-      {active && <i className="status-busy" aria-hidden="true" />}
-      <span aria-live="polite" className={isPlain ? "sr-only" : "run-words"}>
-        {active
-          ? `${runNames[active.request.kind]} · ${runProgress(active)}`
-          : current
-            ? `${previous ? "Previous run · " : ""}${ended[current.status]} · ${runKind(current)}`
-            : "Ready"}
+      {(active || isStarting) && (
+        <i className="status-busy" aria-hidden="true" />
+      )}
+      <span
+        aria-live="polite"
+        className={isPlain || isStarting ? "sr-only" : "run-words"}
+      >
+        {isStarting
+          ? "Starting…"
+          : active
+            ? `${runNames[active.request.kind]} · ${runProgress(active)}`
+            : current
+              ? `${previous ? "Previous run · " : ""}${ended[current.status]} · ${runKind(current)}`
+              : "Ready"}
       </span>
       <div className="source-line" ref={setBar} />
       <span
