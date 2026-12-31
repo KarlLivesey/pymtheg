@@ -1,29 +1,16 @@
 // SPDX-License-Identifier: MIT
-import { sourceFileName } from "../../src/shared/identity-values";
 import type { TypeChoice } from "../../src/studio/type-choices";
 import { InterfaceTypeEditor } from "./InterfaceTypeEditor";
-import { identifierProblem, unusedSourceName } from "../../src/shared/names";
-import { useState, useEffect, useEffectEvent } from "react";
-import {
-  useDraftUpdate,
-  useDraftState,
-  type DraftUpdate,
-} from "./useDraftUpdate";
-import {
-  recipes,
-  recipeSource,
-  defaultRecipeOptions,
-  type RecipeId,
-  type RecipeOptions,
-  type RecipeFormDraft,
-} from "../../src/editing/recipes";
+import { identifierProblem } from "../../src/shared/names";
+import { useState } from "react";
+import { useDraftUpdate, type DraftUpdate } from "./useDraftUpdate";
+import { type RecipeId, type RecipeOptions } from "../../src/editing/recipes";
 import { appendInterfaceInput } from "../../src/editing/interface-builder";
 import type {
   InterfaceType,
   InterfaceContext,
 } from "../../src/editing/interface-builder";
 import { Button } from "./ui/Button";
-import { useStaysOpen } from "./ui/useStaysOpen";
 function definedTypes(values: InterfaceType[]) {
   const names = new Map<string, { name: string; kind: "record" | "choice" }>();
   const pending = [...values];
@@ -55,11 +42,16 @@ function definedTypes(values: InterfaceType[]) {
 }
 export interface RecipeDraft {
   id: RecipeId;
+  /** What it is about: its first line. */
+  about: string;
   options: RecipeOptions;
   path: string;
   source: string;
   context?: InterfaceContext;
 }
+/** A design with what it is about as its first line. */
+export const aboutFirst = (about: string, source: string) =>
+  about.trim() ? `// ${about.trim()}\n\n${source}` : source;
 export function RecipeFields({
   id,
   options,
@@ -387,189 +379,5 @@ export function RecipeFields({
         </button>
       </div>
     </section>
-  );
-}
-export function RecipeForm({
-  onClose,
-  onCreate,
-  existingPaths,
-  projectTypes = [],
-  initialDraft,
-  onDraft,
-  typeCatalogue = { status: "ready", message: "" },
-  onReloadTypes,
-}: {
-  initialDraft?: RecipeFormDraft | null;
-  typeCatalogue?: {
-    status: "idle" | "loading" | "ready" | "error";
-    message: string;
-  };
-  onReloadTypes?: () => void;
-  onDraft: (draft: RecipeFormDraft) => void;
-  onClose: () => void;
-  existingPaths: string[];
-  projectTypes?: InterfaceContext["types"];
-  onCreate: (draft: RecipeDraft) => Promise<void>;
-}) {
-  const [id, setId] = useState<RecipeId>(initialDraft?.id ?? "work"),
-    [options, setOptions, readOptions] = useDraftState<RecipeOptions>(
-      initialDraft?.options ?? defaultRecipeOptions,
-    ),
-    [path, setPath] = useState(
-      () =>
-        initialDraft?.path ??
-        unusedSourceName(sourceFileName("work-budget"), existingPaths),
-    ),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
-    [choosing, setChoosing] = useState(initialDraft?.choosing ?? true);
-  useStaysOpen(busy);
-  const creating = busy ? "Creating…" : undefined;
-  const reportDraft = useEffectEvent(onDraft);
-  useEffect(
-    () => reportDraft({ id, options, path, choosing }),
-    [id, options, path, choosing],
-  );
-  const recipe = recipes.find((r) => r.id === id)!;
-  const context = { file: path, types: projectTypes };
-  let preview = "";
-  try {
-    preview = recipeSource(id, options, context);
-  } catch {
-    /* Show validation on submit; keep partially typed fields. */
-  }
-  return (
-    <div className="modal-backdrop">
-      <form
-        className="modal recipe-modal"
-        role="dialog"
-        aria-modal="true"
-        data-type-catalogue={typeCatalogue.status}
-        aria-labelledby="new-title"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setError("");
-          setBusy(true);
-          void Promise.resolve()
-            .then(() =>
-              onCreate({
-                id,
-                options: readOptions(),
-                path,
-                source: recipeSource(id, readOptions(), context),
-                context,
-              }),
-            )
-            .catch((e) => setError(String(e)))
-            .finally(() => setBusy(false));
-        }}
-      >
-        <span className="eyebrow">Start with a small design</span>
-        <h2 id="new-title">What would you like to work out?</h2>
-        <p>
-          Choose a starting point. Change the decisions below; Pymtheg writes
-          the design text and checks it for you.
-        </p>
-        {choosing ? (
-          <div className="recipe-choices">
-            {recipes.map((r) => (
-              <button
-                type="button"
-                key={r.id}
-                aria-pressed={id === r.id}
-                className={id === r.id ? "selected" : ""}
-                onClick={() => {
-                  setId(r.id);
-                  setChoosing(false);
-                  setPath(unusedSourceName(r.filename, existingPaths));
-                  setError("");
-                }}
-              >
-                <strong>{r.title}</strong>
-                <span>{r.description}</span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <section className="chosen-recipe" aria-label="Chosen starting point">
-            <div>
-              <strong>{recipe.title}</strong>
-              <p>{recipe.description}</p>
-            </div>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => setChoosing(true)}
-            >
-              Change starting point
-            </button>
-          </section>
-        )}
-        {id === "component" && typeCatalogue.status === "loading" && (
-          <p role="status">
-            {typeCatalogue.message} You can continue naming inputs while this
-            runs.
-          </p>
-        )}
-        {id === "component" && typeCatalogue.status === "error" && (
-          <div role="alert">
-            <p>
-              Existing project types could not be loaded.{" "}
-              {typeCatalogue.message}
-            </p>
-            <Button type="button" onClick={onReloadTypes}>
-              Recheck project types
-            </Button>
-          </div>
-        )}
-        <RecipeFields
-          id={id}
-          options={options}
-          projectTypes={projectTypes}
-          onChange={setOptions}
-        />
-        <label>
-          Save this design as
-          <input
-            className="text-input"
-            aria-label="Design file name"
-            placeholder={sourceFileName("my-design")}
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-            required
-          />
-          <small>
-            A local design file inside this project. New folders are created
-            when you create the file. Your program is not executed.
-          </small>
-        </label>
-        <details>
-          <summary>See the generated design text</summary>
-          <pre className="disk-preview">
-            {preview || "Finish the input values to see a preview."}
-          </pre>
-        </details>
-        {error && (
-          <p className="settings-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="modal-actions">
-          <Button reason={creating} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            look="primary"
-            reason={
-              creating ??
-              (preview ? undefined : "Finish the input values first")
-            }
-          >
-            {creating ?? "Create and check"}
-          </Button>
-        </div>
-      </form>
-    </div>
   );
 }

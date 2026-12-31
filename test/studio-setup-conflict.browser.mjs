@@ -44,10 +44,8 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await openSetup(page);
-  const dialog = page.getByRole("dialog", { name: "Set up this project" });
-  await dialog
-    .getByRole("button", { name: "Review project setup", exact: true })
-    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Set it up", exact: true }).click();
   const conflicts = dialog.getByRole("region", {
     name: "Documents with two versions",
   });
@@ -67,9 +65,9 @@ try {
     dialog.getByRole("region", { name: "Documents with two versions" }),
   ).toHaveCount(0);
   await dialog
-    .getByRole("button", { name: "Import 1 document", exact: true })
+    .getByRole("button", { name: "Add 1 document", exact: true })
     .click();
-  await expect(dialog).toContainText("imported into this project");
+  await expect(dialog).toHaveCount(0);
   const overview = await queries.architectureOverview(app.service.architecture);
   const documents = await Promise.all(
     overview.index.documents.map((d) =>

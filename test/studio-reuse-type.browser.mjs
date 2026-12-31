@@ -7,6 +7,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import { beginWith } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-reuse-gui-"));
 let app, browser;
@@ -28,9 +29,7 @@ try {
   await page
     .getByRole("button", { name: "New design file", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: /Describe inputs and outputs/ })
-    .click();
+  await beginWith(page, "What goes in");
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Component name", { exact: true }).fill("newQuote");
   await dialog.getByLabel("Input 1 name", { exact: true }).fill("customer");

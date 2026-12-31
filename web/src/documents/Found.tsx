@@ -95,7 +95,7 @@ export function Found({
 }
 
 /** The first of them by what they are called, and all on demand. */
-function Names({
+export function Names({
   title,
   isAlone,
   paths,

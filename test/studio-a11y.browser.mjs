@@ -200,7 +200,7 @@ try {
   ).toBe(true);
   await newDesign.click();
   const recipes = page.getByRole("dialog", {
-    name: "What would you like to work out?",
+    name: "What is the design about?",
   });
   await expect(recipes).toBeVisible();
   await recipes

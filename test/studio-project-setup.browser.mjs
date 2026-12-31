@@ -31,45 +31,41 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await openSetup(page);
-  const dialog = page.getByRole("dialog", { name: "Set up this project" });
+  const dialog = page.getByRole("dialog");
   await dialog
-    .getByLabel("Project name", { exact: true })
+    .getByLabel("What is it called?")
     .fill("NorthwindWarehouseBillingFulfilmentPlatformRedesign");
-  await dialog
-    .getByRole("button", { name: "Create project workspace", exact: true })
-    .click();
+  await dialog.getByRole("button", { name: "Set it up", exact: true }).click();
   await expect(
-    dialog.getByRole("region", { name: "Existing documentation" }),
-  ).toContainText("1 existing document");
+    dialog.getByRole("region", { name: "Documents of the project" }),
+  ).toContainText("1 document was found in it.");
   assert.equal(
     (await queries.architectureOverview(app.service.architecture)).index,
     null,
   );
   await writeFile(doc, "# Design\nReviewed newer architecture.");
   await dialog
-    .getByRole("button", { name: "Import 1 document", exact: true })
+    .getByRole("button", { name: "Add 1 document", exact: true })
     .click();
   await expect(dialog.getByRole("alert")).toContainText(
     "changed after this preview",
   );
   await dialog
-    .getByRole("button", { name: "Review project setup", exact: true })
+    .getByRole("button", { name: "Look for documents", exact: true })
     .click();
-  await dialog
-    .getByRole("button", { name: "Import 1 document", exact: true })
-    .click();
-  await expect(dialog).toContainText("imported into this project");
   const accessibility = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();
   assert.deepEqual(accessibility.violations, []);
   await page.screenshot({
-    path: browserEvidence("product-audit/project-setup-imported.png"),
+    path: browserEvidence("product-audit/project-setup-found.png"),
     fullPage: true,
   });
   await dialog
-    .getByRole("button", { name: "Continue designing", exact: true })
+    .getByRole("button", { name: "Add 1 document", exact: true })
     .click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".undo-line")).toContainText("1 document added.");
   await expect(page.locator(".project-title")).toHaveText(
     "NorthwindWarehouseBillingFulfilmentPlatformRedesign",
   );

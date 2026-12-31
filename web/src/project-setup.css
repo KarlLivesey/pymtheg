@@ -1,0 +1,51 @@
+/* SPDX-License-Identifier: MIT */
+.project-setup,
+.project-setup > form,
+.project-setup > section {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.project-setup :is(p, ul) {
+  margin: 0;
+}
+.project-setup ul {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.project-setup .trust-question {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.project-setup .trust-question > legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+.project-setup .trust-question > label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px var(--space-2);
+  align-items: center;
+  padding: var(--space-3);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--corner);
+}
+.project-setup .trust-question > label:has(:checked) {
+  border-color: var(--action);
+  background: var(--selection);
+}
+.project-setup .trust-question > label > span {
+  grid-column: 2;
+  color: var(--ink-2);
+}
+.project-setup code {
+  color: var(--ink-2);
+}

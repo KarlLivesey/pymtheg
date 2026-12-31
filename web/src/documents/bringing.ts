@@ -7,7 +7,11 @@ export const documentsOf = (count: number) =>
   `${n(count)} ${count === 1 ? "document" : "documents"}`;
 /** What Pymtheg writes for itself is no document of anybody. */
 export const ofPeople = (paths: readonly string[]) =>
-  paths.filter((path) => !path.startsWith(".pymtheg"));
+  paths
+    .filter((path) => !path.startsWith(".pymtheg"))
+    // part-2 before part-10.
+    .toSorted(byNumber.compare);
+const byNumber = new Intl.Collator("en", { numeric: true });
 
 export interface Counts {
   added: string[];
@@ -20,7 +24,10 @@ export interface Counts {
   /** Not among the files, but another source has them too. */
   elsewhere: string[];
 }
-export function countsOf({ summary, unchanged = [] }: Preview): Counts {
+export function countsOf({
+  summary,
+  unchanged = [],
+}: Pick<Preview, "summary" | "unchanged">): Counts {
   return {
     added: ofPeople(summary.added),
     changed: ofPeople(summary.changed),

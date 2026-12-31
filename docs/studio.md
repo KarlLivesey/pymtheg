@@ -975,9 +975,8 @@ coverage limitations, not a claim that the original project is invalid.
 
 The component recipe now separates **Inputs**, **Return value** and optional
 **Effects**. Records, lists and named success/error outcomes have nested controls;
-a defined record or outcome can be reused from a dropdown. Selecting a recipe
-collapses the initial choices; **Change starting point** reopens them. Generated
-text remains inspectable and is checked with the ordinary compiler.
+a defined record or outcome can be reused from a dropdown. **See its
+text** shows what is written, which is checked with the ordinary compiler.
 
 Extra output languages can be registered by the person launching Studio:
 `pymtheg studio PROJECT --plugin javascript=/absolute/emitter.mjs`.

@@ -13,7 +13,7 @@ import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { interceptFirst } from "./browser-intercept.ts";
-import { finding, openMap } from "./studio-places.ts";
+import { beginWith, callFile, finding, openMap } from "./studio-places.ts";
 import { editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-first-journey-")),
@@ -65,9 +65,7 @@ try {
     fullPage: true,
   });
   await page.getByRole("button", { name: "Start a design" }).click();
-  await page
-    .getByRole("button", { name: /Describe inputs and outputs/ })
-    .click();
+  await beginWith(page, "What goes in");
   await page.getByLabel("Component name").fill("quote");
   await page.getByLabel("Input 1 name").fill("customer");
   await page.getByLabel("Input 1 type").selectOption("String");
@@ -78,7 +76,7 @@ try {
     .getByRole("button", { name: "Next: return value", exact: true })
     .click();
   await page.getByLabel("Output type").selectOption("Bool");
-  await page.getByLabel("Design file name").fill("design/core/component.pym");
+  await callFile(page, "design/core/component.pym");
   await page.screenshot({
     path: browserEvidence("product-audit/input-builder.png"),
     fullPage: true,
@@ -104,6 +102,18 @@ try {
   )
     throw Error("Input builder did not create the described interface");
   await page.getByRole("button", { name: "New design file" }).click();
+  // What it is about is its first line, what its file is called, and its line
+  // in the list; a held Enter creates nothing.
+  await page.getByLabel("In one sentence").fill("Work budget");
+  await expect(page.getByRole("dialog")).toContainText(
+    "It is kept as work-budget.pym.",
+  );
+  await page.evaluate(() =>
+    document.activeElement.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", repeat: true }),
+    ),
+  );
+  await beginWith(page, "Something done again");
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();
@@ -115,6 +125,7 @@ try {
   await coach.getByLabel("Calls for each item").fill("2");
   await coach.getByRole("button", { name: "Update design and check" }).click();
   await expect(coach).toContainText("400 external calls");
+  await expect(page.locator(".cm-content")).toContainText("// Work budget");
   await expect(coach).toContainText("fits the declared budget");
   await expect(finding(page, "K002")).toHaveCount(0);
   if ((await readFile(join(root, "work-budget.pym"), "utf8")) !== storedWork)
@@ -128,10 +139,11 @@ try {
     .analyze();
   if (audit.violations.length) throw Error(JSON.stringify(audit.violations));
   await page.getByRole("button", { name: "New design file" }).click();
-  await expect(page.getByLabel("Design file name")).toHaveValue(
-    "work-budget-2.pym",
+  await page.getByLabel("In one sentence").fill("Work Budget!");
+  await expect(page.getByRole("dialog")).toContainText(
+    "It is kept as work-budget-2.pym.",
   );
-  await page.getByLabel("Design file name").fill("work-budget.pym");
+  await callFile(page, "work-budget.pym");
   // The form stays until the answer is there, and shows it.
   const answer = Promise.withResolvers();
   await interceptFirst(page, "**/api/save", async (route) => {

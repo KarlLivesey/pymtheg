@@ -1,25 +1,9 @@
 // SPDX-License-Identifier: MIT
 // A document of one's own begins with what it is about.
 import { useId, useState, type Ref } from "react";
+import { fileNamed } from "../file-names";
 import { SaveButton } from "../SaveButton";
 import { Button } from "../ui/Button";
-
-const signs = new Intl.Segmenter(undefined, { granularity: "grapheme" }),
-  longest = 80;
-/** "How we deliver" is kept as how-we-deliver.md, or -2 where that is here, in
- * whatever letters: Delivery.md and delivery.md are one file on many
- * machines. */
-function pathFor(title: string, taken: ReadonlySet<string>) {
-  const words = title.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-"),
-    cut = Array.from(signs.segment(words), ({ segment }) => segment)
-      .slice(0, longest)
-      .join(""),
-    name = cut.replace(/^-|-$/g, "") || "document",
-    here = new Set(Array.from(taken, (path) => path.toLowerCase()));
-  let path = `${name}.md`;
-  for (let i = 2; here.has(path); i++) path = `${name}-${i}.md`;
-  return path;
-}
 
 export function WriteOne({
   top,
@@ -37,7 +21,7 @@ export function WriteOne({
   const [title, setTitle] = useState("");
   const field = useId();
   const about = title.trim(),
-    path = pathFor(about, paths);
+    path = fileNamed(about, paths, ".md", "document");
   return (
     <form
       className="bring-documents"

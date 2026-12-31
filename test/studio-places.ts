@@ -46,6 +46,15 @@ export async function renew(page: Page, source: string) {
     .getByLabel("They replace what came before from")
     .selectOption(source);
 }
+/** What a new design begins with, in the open form. */
+export async function beginWith(page: Page, what: string) {
+  await page.getByRole("radio", { name: new RegExp(`^${what}`) }).check();
+}
+/** What its file is called, where that is said. */
+export async function callFile(page: Page, path: string) {
+  await press(page, "button", "Call it something else");
+  await page.getByLabel("Design file name").fill(path);
+}
 /** One of the actions on the text of a design. */
 export async function editText(page: Page, action: string) {
   await press(page, "button", "Edit");

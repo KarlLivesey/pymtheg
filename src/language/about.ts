@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { firstSentence } from "../shared/opening.js";
 
-const most = 200;
+/** Of a longer sentence so much is shown. */
+export const aboutLongest = 200;
 /** Who has the rights to it and on what terms: nothing of the design. */
 const notice = new RegExp(
   [
@@ -38,7 +39,7 @@ export function aboutDesign(source: string): string | undefined {
   const all = said.join(" ");
   if (!all || notice.test(all)) return undefined;
   const sentence = firstSentence(all);
-  return sentence.length > most
-    ? sentence.slice(0, most).replace(/\s+\S*$/, "") + " …"
+  return sentence.length > aboutLongest
+    ? sentence.slice(0, aboutLongest).replace(/\s+\S*$/, "") + " …"
     : sentence;
 }

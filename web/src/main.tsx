@@ -1683,6 +1683,7 @@ function App() {
           name={basename(project.root)}
           workspace={project.workspace ?? null}
           trust={project.trust ?? null}
+          isBound={project.config.graph?.trust === "source-only"}
           onClose={() => setSetupOpen(false)}
           onUpdate={(value) => {
             setProject((old) =>
