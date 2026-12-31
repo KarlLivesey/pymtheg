@@ -346,6 +346,7 @@ export function PlanList({
               isYours={isYours}
               saidWaits={saidWaits}
               past={past}
+              isByReason={filters.view === "attention"}
             />
           </button>
         ) : (
@@ -396,6 +397,8 @@ export function PlanList({
         role="list"
         aria-label="Design records"
         style={{ height: places.whole }}
+        data-view={filters.view}
+        data-plain={!sections?.length || undefined}
         data-empty={empty || undefined}
         data-old={!shown || own ? undefined : listing.typing ? "text" : "other"}
         onKeyDown={key}
@@ -435,7 +438,9 @@ function GroupName({
           <>
             {name || (isOnly ? version : "No group")}{" "}
             <small>
-              {isKnown && `${done.toLocaleString("en")} of `}
+              {isKnown &&
+                done !== undefined &&
+                `${done.toLocaleString("en")} of `}
               {total.toLocaleString("en")}
             </small>
           </>
@@ -451,6 +456,7 @@ function Line({
   isYours,
   saidWaits,
   past,
+  isByReason,
 }: {
   record: PlanListRow;
   /** An earlier version of the plan is shown. */
@@ -459,6 +465,9 @@ function Line({
   owned: boolean;
   isYours: IsYours;
   saidWaits: SaidWaits;
+  /** They stand under what is wrong with them: beside it a row has what is
+   * only its own, or else its note. */
+  isByReason: boolean;
 }) {
   const {
     id,
@@ -486,6 +495,12 @@ function Line({
   // What is asked about it holds it up: that is its state already.
   const isSaidToYou = state !== waitsForYou && saidWaits(recordId(id));
   const wrong = conflictOf ? "this ID is there more than once" : trouble?.brief;
+  const note = gist && (
+    <small className="plan-row-gist">
+      {proseSummary(record) ? <TextGist text={gist} /> : gist}
+    </small>
+  );
+  const others = trouble?.more ? `${trouble.more} more` : "";
   return (
     <>
       {isKnown ? (
@@ -503,11 +518,7 @@ function Line({
         {kind !== "requirement" && kind !== "heading" && (
           <small>{kind.replaceAll("-", " ")}</small>
         )}
-        {gist && (
-          <small className="plan-row-gist">
-            {proseSummary(record) ? <TextGist text={gist} /> : gist}
-          </small>
-        )}
+        {!isByReason && note}
       </span>
       <span className="plan-row-state">{isKnown && state.word}</span>
       <span className={`plan-row-trouble ${trouble?.waits ? "waits" : ""}`}>
@@ -518,7 +529,8 @@ function Line({
           </span>
         )}{" "}
         {wrong ?? (code && <code title={code}>{code}</code>)}
-        {!!trouble?.more && `, ${trouble.more} more`}
+        {others && (wrong ? `, ${others}` : others)}
+        {isByReason && !wrong && note}
       </span>
       <span className="plan-row-group">{group}</span>
       {owned && (

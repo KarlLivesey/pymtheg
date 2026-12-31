@@ -44,6 +44,7 @@ import {
 import { planningRecordsFor } from "../architecture/plan-entities.js";
 import { sourceLinkedPlans } from "../architecture/source-linked.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
+import { droppedNow } from "../architecture/plan-versions-table.js";
 import { droppedLinks } from "../architecture/dropped-links.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
 import { noSuchRecord } from "../architecture/no-such-record.js";
@@ -571,6 +572,7 @@ export async function architectureWorkIssues(
   }
   // Linked code and drift describe today's code: only for the current version.
   const readsCode = index.id === storeActiveRevisionId(store);
+  const dropped = readsCode ? droppedNow(store.db) : [];
   if (readsCode)
     later.push(
       ...(await droppedLinks({
@@ -599,6 +601,7 @@ export async function architectureWorkIssues(
           [...history.keys()],
           answers ? [...answers].sort(([a], [b]) => (a < b ? -1 : 1)) : null,
           later,
+          dropped,
         ]),
       )
       .digest("hex")
@@ -613,6 +616,7 @@ export async function architectureWorkIssues(
         answers,
         origin,
         one?.record,
+        dropped,
       );
       for (const issue of later)
         if (!origin || issue.origin === origin) yield issue;
