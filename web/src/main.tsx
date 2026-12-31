@@ -168,7 +168,7 @@ function App() {
     at: 0,
   });
   const runSelection = useRunSelection();
-  const { selectedRun, setSelectedRun, beginRun } = runSelection;
+  const { choice, setSelectedRun, showResultOf, beginRun } = runSelection;
   const [runs, setRuns] = useState<StudioRun[]>([]),
     [frozen, setFrozen] = useState(false),
     [range, setRangeState] = useState<SourceRange | null>(null),
@@ -249,6 +249,7 @@ function App() {
     setError,
     setAppliedFocus,
     report,
+    onOpen: showResultOf,
     runCheck,
   });
   const {
@@ -365,7 +366,7 @@ function App() {
       editorMode,
       settings,
       cursor: editorCursor,
-      selectedRun,
+      selectedRun: chosen?.id === choice.run ? choice.run : "",
       frozen,
       interfaceDraft,
       typeDraft,
@@ -437,6 +438,7 @@ function App() {
     target = fileRef.current,
     checks?: Pick<RunRequest, "cover" | "deadlockFree">,
   ) {
+    showResultOf(target);
     const isLatest = beginRun();
     setStarting((n) => n + 1);
     setError("");
@@ -573,6 +575,7 @@ function App() {
     setRuns,
     setRecoveryNotice,
     setSelectedRun,
+    showResultOf,
     setFrozen,
     showArchitecture: () => places.openRecords("records"),
     restoreContext: (context) => {

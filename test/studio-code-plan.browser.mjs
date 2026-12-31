@@ -12,7 +12,11 @@ import { executeGraph } from "../dist/graph/commands.js";
 import { startStudio } from "../dist/studio/server.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { createCodeLink } from "../dist/architecture/code-links.js";
-import { interceptFirst } from "./browser-intercept.ts";
+import {
+  interceptFirst,
+  switchedRoute,
+  tryAgain,
+} from "./browser-intercept.ts";
 import { openMap, openVersion } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-code-plan-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
@@ -677,10 +681,15 @@ try {
   await small.focus();
   const mapRead = Promise.withResolvers();
   const mapAsked = page.waitForRequest("**/api/architecture/plan-map");
-  await interceptFirst(page, "**/api/architecture/plan-map", async (route) => {
-    await mapRead.promise;
-    await route.fulfill({ status: 409, json: { error: "Not now" } });
-  });
+  const mapFails = await switchedRoute(
+    page,
+    "**/api/architecture/plan-map",
+    async (route) => {
+      await mapRead.promise;
+      await route.fulfill({ status: 409, json: { error: "Not now" } });
+    },
+  );
+  mapFails.on();
   const note = (item, text) =>
     changePlanVersion({
       root,
@@ -695,7 +704,9 @@ try {
   mapRead.resolve();
   await expect(design.getByRole("alert")).toContainText("Not now");
   await expect(small).toBeFocused();
-  await design.getByRole("button", { name: "Try again" }).click();
+  await tryAgain(page, [mapFails], () =>
+    design.getByRole("button", { name: "Try again" }).click(),
+  );
   await expect(design.getByRole("alert")).toHaveCount(0);
   // The chosen one and all that goes with it have their names, wherever they
   // are: also of a group that is not among the first sixty.
@@ -975,9 +986,10 @@ try {
   await page.goto(`${app.url}&view=code`);
   const rows = inside("service").getByRole("listitem");
   await expect(rows).not.toHaveCount(0);
-  await page.route(ofService, (route) =>
+  const serviceFails = await switchedRoute(page, ofService, (route) =>
     route.fulfill({ status: 503, json: { error: "Not now." } }),
   );
+  serviceFails.on();
   await changePlanVersion({
     root,
     writer,
@@ -986,8 +998,9 @@ try {
   });
   await expect(inside("service")).toContainText("could not be read: Not now.");
   await expect(rows).toHaveCount(0);
-  await page.unroute(ofService);
-  await inside("service").getByRole("button", { name: "Try again" }).click();
+  await tryAgain(page, [serviceFails], () =>
+    inside("service").getByRole("button", { name: "Try again" }).click(),
+  );
   await expect(rows).not.toHaveCount(0);
   // Another folder is the largest by now: until its own are read, none.
   let letTools;

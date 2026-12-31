@@ -145,7 +145,8 @@ export function EditorSetting({
             ? stillKept !== none &&
               stillKept !== another &&
               `Until you write its address, ${stillKept} stays your editor.`
-            : `Studio opens a file there${address.includes("{line}") ? ", at its line" : ""}.`}
+            : !editorTrouble(address) &&
+              `Studio opens a file there${address.includes("{line}") ? ", at its line" : ""}.`}
       </small>
       <small
         role="status"

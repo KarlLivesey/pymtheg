@@ -13,7 +13,11 @@ import { planItemDetail } from "../dist/architecture/plan-item-reads.js";
 import { architectureHead } from "../dist/architecture/access.js";
 import * as edits from "../dist/architecture/edits.js";
 import * as imports from "../dist/architecture/imports.js";
-import { interceptFirst } from "./browser-intercept.ts";
+import {
+  interceptFirst,
+  switchedRoute,
+  tryAgain,
+} from "./browser-intercept.ts";
 import { openList } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-search-ui-"));
 const expect = baseExpect.configure({ timeout: 0 });
@@ -795,12 +799,14 @@ try {
   // Rows that cannot be read are not made up for with another filter's, and
   // the reason stands where one sees it.
   const lists = "**/api/architecture/plan-list?*";
-  await page.route(lists, (route) => route.abort());
+  const notRead = await switchedRoute(page, lists, (route) => route.abort());
+  notRead.on();
   await which("Built").click();
   await expect(alert).toBeInViewport({ ratio: 1 });
   await expect(rows).toHaveCount(0);
-  await page.unroute(lists);
-  await alert.getByRole("button", { name: /^Try again/ }).click();
+  await tryAgain(page, [notRead], () =>
+    alert.getByRole("button", { name: /^Try again/ }).click(),
+  );
   await expect(alert).toHaveCount(0);
   await expect(page.getByText("No record matches these filters")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).first().click();

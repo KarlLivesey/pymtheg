@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.ts";
-import { expect as baseExpect, type Locator } from "@playwright/test";
+import {
+  expect as baseExpect,
+  type Locator,
+  type Route,
+} from "@playwright/test";
+import { switchedRoute, tryAgain } from "./browser-intercept.ts";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -597,20 +602,9 @@ try {
       json: { visit: "2026-01-05T09:00:00.000Z", documents },
     }),
     since = page.getByRole("region", { name: /^Changed since you were here/ });
-  await page.route(sinceVisit, (route) =>
-    route.fulfill({ status: 503, json: { error: "Not now." } }),
-  );
-  await page.getByRole("link", { name: "Documents", exact: true }).click();
-  await page.reload();
-  const failed = page.getByText(/since you were here could not be read/),
-    begin = page.getByRole("region", { name: "Begin here" });
-  await expect(failed).toContainText("Not now.");
-  await expect(begin).toContainText("It cuts.");
-  await expect(page.locator('ul [data-row="README.md"]')).toHaveCount(0);
-  // It is counted with them.
-  const [first] = (await page.locator(".count").textContent())!.match(/\d+/)!;
-  await expect(rows).toHaveCount(Number(first) - 1);
-  await page.unroute(sinceVisit);
+  const notNow = (route: Route) =>
+    route.fulfill({ status: 503, json: { error: "Not now." } });
+  // What it is told once it asks again.
   await page.route(sinceVisit, (route) =>
     route.fulfill(
       answer({
@@ -622,7 +616,21 @@ try {
       }),
     ),
   );
-  await failed.getByRole("button", { name: "Try again" }).press("Enter");
+  const since503 = await switchedRoute(page, sinceVisit, notNow);
+  since503.on();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await page.reload();
+  const failed = page.getByText(/since you were here could not be read/),
+    begin = page.getByRole("region", { name: "Begin here" });
+  await expect(failed).toContainText("Not now.");
+  await expect(begin).toContainText("It cuts.");
+  await expect(page.locator('ul [data-row="README.md"]')).toHaveCount(0);
+  // It is counted with them.
+  const [first] = (await page.locator(".count").textContent())!.match(/\d+/)!;
+  await expect(rows).toHaveCount(Number(first) - 1);
+  await tryAgain(page, [since503], () =>
+    failed.getByRole("button", { name: "Try again" }).press("Enter"),
+  );
   await expect(page.locator("main")).toBeFocused();
   await expect(since.getByRole("listitem")).toHaveCount(4);
   await since.getByRole("button", { name: "Show 6 of 7" }).press("Enter");
@@ -670,14 +678,14 @@ try {
     .getByRole("button", { name: "22 records rest on The tool" })
     .press("Enter");
   await expect(resting.getByRole("listitem")).toHaveCount(20);
-  await page.route(ofDocument, (route) =>
-    route.fulfill({ status: 503, json: { error: "Not now." } }),
-  );
+  const resting503 = await switchedRoute(page, ofDocument, notNow);
+  resting503.on();
   await begin.getByRole("button", { name: "Next" }).press("Enter");
   await expect(begin.getByRole("alert")).toContainText("Not now.");
   await expect(resting.getByRole("listitem")).toHaveCount(20);
-  await page.unroute(ofDocument);
-  await begin.getByRole("button", { name: "Try again" }).click();
+  await tryAgain(page, [resting503], () =>
+    begin.getByRole("button", { name: "Try again" }).click(),
+  );
   await expect(resting.getByRole("listitem")).toHaveCount(2);
   await expect(begin).toContainText("21 to 22 of 22");
   await begin.getByRole("button", { name: "Before" }).press("Enter");

@@ -16,6 +16,35 @@ export function mergeRun(
 export const isUnfinished = (run: StudioRun | null) =>
   run?.status === "running" || run?.status === "superseded";
 
+/** Whose result is asked for. */
+export interface RunChoice {
+  run: string;
+  /** Somebody chose that run, and no file was opened or checked since. */
+  isPicked?: boolean;
+  /** The file that was opened or checked last. */
+  of?: string | undefined;
+}
+/** The run whose result is shown: the one that was picked, which can be of
+ * another file whose findings lead here; else one of the file that was opened
+ * or checked last, or none. Nobody is told of a file what was found in another. */
+export function chosenRun(
+  runs: readonly StudioRun[],
+  { run, isPicked, of }: RunChoice,
+): StudioRun | null {
+  const chosen = runs.find(({ id }) => id === run);
+  if (chosen && (isPicked || chosen.request.file === of)) return chosen;
+  const own = runs.filter(
+    ({ request }) => request.file === of && request.clientId !== "imported",
+  );
+  return (
+    own.find(
+      (one) => one.status === "running" || (one.report && !isUnfinished(one)),
+    ) ??
+    own[0] ??
+    null
+  );
+}
+
 /** The run that is looked at: while the chosen one goes on, its report is only
  * a part, and the last that ended with one stays, if it is of the same file. */
 export function runToShow(

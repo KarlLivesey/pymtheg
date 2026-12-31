@@ -389,10 +389,28 @@ try {
     location.hash = "view=designs&file=never.pym";
   });
   await expect(unstarted).toContainText(
-    "The check could not start. This file is not checked yet.",
+    "The check could not start. No result of this file is here.",
   );
   await expect(unstarted).not.toContainText("Before that");
-  await page.goBack();
+  // Nor one with a result of its own, though another was checked last.
+  const to = (file: string) =>
+    page.evaluate((file) => {
+      location.hash = `view=designs&file=${file}`;
+    }, file);
+  await writeFile(
+    join(root, "faulty.pym"),
+    "flow f() -> Bool {\n return 3;\n}",
+  );
+  await to("faulty.pym");
+  await expect(unstarted).toContainText("One thing to put right");
+  await to("never.pym");
+  await expect(unstarted).toContainText("Nothing wrong found");
+  await refuse();
+  await to("faulty.pym");
+  await expect(unstarted).toContainText(
+    "The check could not start. Before that: one thing to put right",
+  );
+  await to(longFile);
   await expect(page.locator(".where")).toContainText(longFile);
   await page.route("**/api/run", (route) =>
     route.fulfill({

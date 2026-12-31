@@ -5,7 +5,7 @@
 // studio-record-code, document planning and gates in the architecture import
 // journey.
 import { browserExecutable, browserType } from "./browser-launch.ts";
-import { switchedRoute } from "./browser-intercept.ts";
+import { switchedRoute, tryAgain } from "./browser-intercept.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { wcag } from "./accessibility.ts";
@@ -78,13 +78,14 @@ try {
     url.pathname === "/api/architecture/plan-list" &&
     url.searchParams.get("view") === "attention";
   const refused = "refused for this check";
-  await page.route(wrongList, (route) =>
+  const attentionFails = await switchedRoute(page, wrongList, (route) =>
     route.fulfill({
       status: 500,
       contentType: "application/json",
       body: JSON.stringify({ error: refused }),
     }),
   );
+  attentionFails.on();
   // Studio serves its page while its start-up design load runs: with the
   // design lock held elsewhere, the page and its Home show, the design's
   // parts waiting, and the design arrives once the lock is let go.
@@ -136,8 +137,9 @@ try {
   );
   await expect(wrong).toContainText(`Not read: ${refused}`);
   await expect(wrong.getByRole("status")).toHaveCount(0);
-  await page.unroute(wrongList);
-  await wrong.getByRole("button", { name: "Try again" }).click();
+  await tryAgain(page, [attentionFails], () =>
+    wrong.getByRole("button", { name: "Try again" }).click(),
+  );
   await expect(next).toContainText("records do not say when they are done");
   await expect(wrong).toBeFocused();
   // Coming back one does not wait: what was read stands. Where it cannot be
@@ -157,8 +159,9 @@ try {
   );
   await expect(home).toContainText("Version 1 has 2 records to build.");
   await expect(home.getByText(refused)).toHaveCount(1);
-  homeRead.off();
-  await fromBefore.getByRole("button", { name: /^Try again/ }).click();
+  await tryAgain(page, [homeRead], () =>
+    fromBefore.getByRole("button", { name: /^Try again/ }).click(),
+  );
   await expect(fromBefore).toHaveCount(0);
   await expect(next.getByRole("link")).toHaveCount(2);
   // Also where only what changed in the plan cannot be read again.
@@ -172,8 +175,9 @@ try {
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await expect(fromBefore).toHaveCount(1);
-  changesRead.off();
-  await fromBefore.getByRole("button", { name: /^Try again/ }).click();
+  await tryAgain(page, [changesRead], () =>
+    fromBefore.getByRole("button", { name: /^Try again/ }).click(),
+  );
   await expect(fromBefore).toHaveCount(0);
   const audit = await new AxeBuilder({ page })
     .include('[aria-label="Home"]')

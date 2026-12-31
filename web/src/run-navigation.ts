@@ -2,22 +2,33 @@
 import { useRef, useState, type SetStateAction } from "react";
 import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
-import { isUnfinished, runToShow } from "../../src/studio/state";
+import {
+  chosenRun,
+  isUnfinished,
+  runToShow,
+  type RunChoice,
+} from "../../src/studio/state";
 import type { AnalysisSelection } from "./useAnalysisSelection";
 import type { DesignsSides } from "./useDesignsSides";
 
 // Replies still add to History. Only the latest submission can change the
 // selection, and choosing a run directly takes precedence over pending replies.
 export function useRunSelection() {
-  const [selectedRun, select] = useState("");
+  const [choice, select] = useState<RunChoice>({ run: "" });
   const generation = useRef(0);
   return {
-    selectedRun,
+    choice,
     /** Chosen by nobody: a reply that is awaited still changes it. */
-    keepRun: select,
+    keepRun: (run: string) => select(({ of }) => ({ run, of, isPicked: true })),
+    /** This file is opened or checked: what is shown has to be of it. */
+    showResultOf: (file: string) => select(({ run }) => ({ run, of: file })),
     setSelectedRun: (id: SetStateAction<string>) => {
       generation.current++;
-      select(id);
+      select(({ run, of }) => ({
+        run: typeof id === "function" ? id(run) : id,
+        of,
+        isPicked: true,
+      }));
     },
     beginRun: () => {
       const request = ++generation.current;
@@ -32,11 +43,11 @@ export function useRunSelection() {
  * the eyes of whoever reads it. */
 export function useShownRun(
   runs: StudioRun[],
-  { selectedRun, keepRun }: ReturnType<typeof useRunSelection>,
+  { choice, keepRun }: ReturnType<typeof useRunSelection>,
   /** The text of a run is open, not one's own. */
   isInspected: boolean,
 ) {
-  const chosen = runs.find((r) => r.id === selectedRun) ?? runs[0] ?? null;
+  const chosen = chosenRun(runs, choice);
   const [last, setLast] = useState<StudioRun | null>(null);
   const [awaited, setAwaited] = useState<string>();
   const [held, setHeld] = useState<{ run: string; newer: string }>();
@@ -53,10 +64,10 @@ export function useShownRun(
       keepRun(last.id);
     }
   }
-  const isHeld = isInspected && held?.run === selectedRun;
+  const isHeld = isInspected && held?.run === choice.run;
   if (held && !isHeld) {
     setHeld(undefined);
-    if (held.run === selectedRun) keepRun(held.newer);
+    if (held.run === choice.run) keepRun(held.newer);
   }
   return { chosen, current, isBefore, isHeld };
 }

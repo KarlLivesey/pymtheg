@@ -19,6 +19,7 @@ export function useWorkspaceSession({
   setRuns,
   setRecoveryNotice,
   setSelectedRun,
+  showResultOf,
   setFrozen,
   showArchitecture,
   restoreContext,
@@ -33,6 +34,8 @@ export function useWorkspaceSession({
   setRuns: SetState<StudioRun[]>;
   setRecoveryNotice: SetState<string>;
   setSelectedRun: SetState<string>;
+  /** This file is opened: what is shown has to be of it. */
+  showResultOf: (file: string) => void;
   setFrozen: SetState<boolean>;
   // Opens the architecture workspace for a project without source files.
   showArchitecture: () => void;
@@ -135,6 +138,7 @@ export function useWorkspaceSession({
       setFile(initial);
       fileRef.current = initial;
       setRuns(data.runs);
+      showResultOf(initial);
       if (
         context?.selectedRun &&
         data.runs.some((r) => r.id === context.selectedRun)

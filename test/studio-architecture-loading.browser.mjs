@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { startStudio } from "../dist/studio/server.js";
-import { switchedRoute } from "./browser-intercept.ts";
+import { switchedRoute, tryAgain } from "./browser-intercept.ts";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { browserEvidence } from "./browser-evidence.ts";
 import * as studio from "../dist/studio/service.js";
@@ -263,8 +263,9 @@ try {
   const said = page.getByRole("alert").filter({ visible: true }),
     lines = page.locator(".plan-row");
   await expect(said).toHaveText(/^The plan could not be read: Not now/);
-  unread.off();
-  await said.getByRole("button", { name: "Try again" }).click();
+  await tryAgain(page, [unread], () =>
+    said.getByRole("button", { name: "Try again" }).click(),
+  );
   await expect(lines).not.toHaveCount(0);
   await expect(said).toHaveCount(0);
   unread.on();
@@ -277,8 +278,9 @@ try {
     "The plan could not be read again, and this is from before.",
   );
   await expect(lines).not.toHaveCount(0);
-  unread.off();
-  await said.getByRole("button", { name: "Try again" }).press("Enter");
+  await tryAgain(page, [unread], () =>
+    said.getByRole("button", { name: "Try again" }).press("Enter"),
+  );
   await expect(lines.filter({ hasText: "Planned meanwhile" })).toHaveCount(1);
   await expect(said).toHaveCount(0);
   await expect(page.getByRole("main")).toBeFocused();
@@ -291,8 +293,9 @@ try {
   await expect(said).toContainText(
     "That version of the plan could not be read",
   );
-  unread.off();
-  await said.getByRole("button", { name: "Try again" }).click();
+  await tryAgain(page, [unread], () =>
+    said.getByRole("button", { name: "Try again" }).click(),
+  );
   await expect(page.locator(".past-band")).toBeVisible();
   await expect(said).toHaveCount(0);
   await page
@@ -316,9 +319,9 @@ try {
   });
   await expect(said).toHaveCount(1);
   await expect(said).toContainText("Not now");
-  unread.off();
-  versions.off();
-  await said.getByRole("button").click();
+  await tryAgain(page, [unread, versions], () =>
+    said.getByRole("button").click(),
+  );
   await expect(said).toHaveCount(0);
   // On a phone a record stands over the list: it says that it is from before.
   await view("List").click();
@@ -337,8 +340,9 @@ try {
   });
   await expect(said).toContainText("this is from before");
   await expect(said).toHaveCount(1);
-  overview.off();
-  await said.getByRole("button", { name: "Try again" }).click();
+  await tryAgain(page, [overview], () =>
+    said.getByRole("button", { name: "Try again" }).click(),
+  );
   await expect(record).toContainText("Planned at last");
   await expect(said).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 1000 });

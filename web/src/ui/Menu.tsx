@@ -99,13 +99,17 @@ export function Menu({
       top = parseFloat(kept.scrollPaddingTop) || 0,
       foot = page.clientHeight - (parseFloat(kept.scrollPaddingBottom) || 0);
     for (let box = list.parentElement; box; box = box.parentElement) {
-      if (box === page || getComputedStyle(box).overflowX === "visible")
-        continue;
-      const { left, top: start } = box.getBoundingClientRect();
-      from = Math.max(from, left + box.clientLeft);
-      to = Math.min(to, left + box.clientLeft + box.clientWidth);
-      top = Math.max(top, start + box.clientTop);
-      foot = Math.min(foot, start + box.clientTop + box.clientHeight);
+      if (box === page) continue;
+      const { overflowX, overflowY } = getComputedStyle(box),
+        { left, top: start } = box.getBoundingClientRect();
+      if (overflowX !== "visible") {
+        from = Math.max(from, left + box.clientLeft);
+        to = Math.min(to, left + box.clientLeft + box.clientWidth);
+      }
+      if (overflowY !== "visible") {
+        top = Math.max(top, start + box.clientTop);
+        foot = Math.min(foot, start + box.clientTop + box.clientHeight);
+      }
     }
     const shift = Math.max(from + edge - left, Math.min(0, to - edge - right));
     list.style.translate = `${shift}px`;

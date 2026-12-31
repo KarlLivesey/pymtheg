@@ -356,9 +356,6 @@ export function AnalysisPane({
       context={evidence}
       isBefore={isBefore}
       isUnstarted={isUnstarted && !ownActive}
-      isUnchecked={
-        !runs.some(({ request, report }) => report && request.file === file)
-      }
       onNewer={onNewer}
       isOlder={isOlder}
       onFaults={() => goTo("error")}
