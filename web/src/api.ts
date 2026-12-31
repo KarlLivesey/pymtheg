@@ -170,6 +170,13 @@ export class NoAnswer extends SaidError {
     super("Studio did not answer. Check that it is still running.");
   }
 }
+/** It never left: this computer had no connection when it was to be sent. */
+export class NotSent extends NoAnswer {
+  override message = "This computer has no connection.";
+}
+/** Whether that says anything of the way to Studio: one on this computer needs
+ * no network. */
+const isElsewhere = !/^(localhost|127\.|\[::1\])/.test(location.hostname);
 const unknown = "It is not known whether that was kept: Studio did not answer.";
 /** Nor could it be found out since. */
 export class NotKnown extends SaidError {
@@ -204,7 +211,8 @@ function endAsked() {
   before.abort(new NoAnswer());
 }
 async function reach(path: string, { signal, ...options }: RequestInit) {
-  const ends = asked.signal;
+  const ends = asked.signal,
+    isOff = isElsewhere && !navigator.onLine;
   try {
     const response = await fetch(path, {
       ...options,
@@ -213,6 +221,7 @@ async function reach(path: string, { signal, ...options }: RequestInit) {
     noteLastPlan(response.headers.get(lastPlanHeader));
     return response;
   } catch (error) {
+    if (isOff && error instanceof TypeError) throw new NotSent();
     // The browser's own words for it differ and say less.
     throw error instanceof TypeError || (ends.aborted && !signal?.aborted)
       ? new NoAnswer()
@@ -321,7 +330,9 @@ export async function api(
     !(record(data) && "once" in data);
   return isLost
     ? answer.catch((error: unknown) => {
-        throw error instanceof NoAnswer ? new MaybeDone() : error;
+        throw error instanceof NoAnswer && !(error instanceof NotSent)
+          ? new MaybeDone()
+          : error;
       })
     : answer;
 }
@@ -443,7 +454,8 @@ export async function events(
         "Could not connect to the workspace event stream.",
       );
     // It is read as it comes, also while what came before is still worked on:
-    // a sign of life counts when it is there.
+    // a sign of life counts when it is there. What waits has an end: past it
+    // nothing more is read, and after the silence all is begun anew.
     const heardOf = new TransformStream<Uint8Array, Uint8Array>(
       {
         transform(part, on) {
@@ -452,7 +464,7 @@ export async function events(
         },
       },
       undefined,
-      { highWaterMark: Infinity },
+      new ByteLengthQueuingStrategy({ highWaterMark: 16 * 1024 * 1024 }),
     );
     await eventsFrom(
       response.body.pipeThrough(heardOf),

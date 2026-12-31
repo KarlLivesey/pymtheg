@@ -2,7 +2,7 @@
 // What was just done and can be taken back, for all of Studio: a short list,
 // the last one first to go. Whoever does something tells it here
 // (`tellDone`); the one line that shows it is UndoLine.
-import { NoAnswer, NotKnown } from "../api";
+import { NoAnswer, NotKnown, NotSent, whyNot } from "../api";
 import { countSaving, isAnySaving, onSaving } from "./saving";
 
 export interface Done {
@@ -92,7 +92,9 @@ export async function takeBack(done: Told) {
     if (error instanceof NoAnswer) {
       const until = (held ?? performance.now()) + shownFor;
       const trouble =
-        "It is not known whether that was taken back: Studio did not answer.";
+        error instanceof NotSent
+          ? whyNot("Not taken back", error)
+          : "It is not known whether that was taken back: Studio did not answer.";
       set([...told, { ...done, trouble, until }]);
       return;
     }

@@ -68,8 +68,9 @@ export function DocumentEditor({
   onCancel: () => void;
 }) {
   const { path, text, from, isNew, isConflict } = written;
-  /** Of a draft that came back only this is known. */
-  const [begun] = useState(text);
+  /** Whose line ends its lines keep: the text that is written on, whatever it
+   * is compared with. */
+  const endsOf = useRef(text);
   const [limitError, setLimitError] = useState("");
   const [isReviewing, setReviewing] = useState(false);
   const review = useRef<HTMLButtonElement>(null);
@@ -216,11 +217,14 @@ export function DocumentEditor({
           onTheirs={(theirText, theirs) => {
             goOnFrom(theirs);
             onChange({ text: theirText });
+            const mine = endsOf.current;
+            endsOf.current = theirText;
             taken.current = tellDone({
               text: "Took what somebody else wrote",
               here: () => !!area.current?.isConnected,
               undo: () => {
                 onChange({ text });
+                endsOf.current = mine;
                 // Also where something done before it stands there next.
                 area.current?.focus();
                 return Promise.resolve();
@@ -240,7 +244,7 @@ export function DocumentEditor({
           onChange={(event) => {
             forgetTaken();
             onChange({
-              text: withLineEndsOf(from.text ?? begun, event.target.value),
+              text: withLineEndsOf(endsOf.current, event.target.value),
             });
           }}
         />
