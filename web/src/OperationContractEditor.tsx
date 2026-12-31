@@ -23,6 +23,8 @@ import {
 import { Button } from "./ui/Button";
 import { useStaysOpen } from "./ui/useStaysOpen";
 
+const applying = "Applying…";
+
 export function OperationContractEditor(props: {
   file: string;
   name: string;
@@ -47,7 +49,8 @@ export function OperationContractEditor(props: {
   const [error, setError] = useState("");
   /** What is under way, in words. */
   const [busy, setBusy] = useState("");
-  const { close, waits } = useStaysOpen(!!busy, props.onClose);
+  // A preview only reads: one can leave meanwhile, and the form is kept.
+  const { close, waits } = useStaysOpen(busy === applying, props.onClose);
   const root = useRef<HTMLElement>(null);
   const focus = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -473,7 +476,7 @@ export function OperationContractEditor(props: {
             }
             onClick={() => {
               if (!preview) return;
-              setBusy("Applying…");
+              setBusy(applying);
               void props
                 .onApply(preview)
                 .catch((e) => {

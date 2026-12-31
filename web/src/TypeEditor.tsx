@@ -42,6 +42,8 @@ function conflictText(value: unknown): string {
   return displayValue(value);
 }
 
+const applying = "Applying…";
+
 export function TypeEditor({
   description,
   file,
@@ -81,7 +83,8 @@ export function TypeEditor({
   const [error, setError] = useState("");
   /** What is under way, in words. */
   const [busy, setBusy] = useState("");
-  const { close, waits } = useStaysOpen(!!busy, onClose);
+  // A preview only reads: one can leave meanwhile, and the form is kept.
+  const { close, waits } = useStaysOpen(busy === applying, onClose);
   function change(edit: TypeDefinition | DraftEdit<TypeDefinition>) {
     const next = typeof edit === "function" ? edit(readDefinition()) : edit;
     setDefinition(next);
@@ -275,7 +278,7 @@ export function TypeEditor({
             }
             onClick={() => {
               if (!preview) return;
-              setBusy("Applying…");
+              setBusy(applying);
               setError("");
               void onApply(preview)
                 .catch((error) => setError(String(error)))

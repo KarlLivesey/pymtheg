@@ -37,6 +37,8 @@ import {
 import { Button } from "./ui/Button";
 import { useStaysOpen } from "./ui/useStaysOpen";
 
+const applying = "Applying…";
+
 export function DeclarationEditor({
   file,
   resourceName,
@@ -82,7 +84,8 @@ export function DeclarationEditor({
   const [error, setError] = useState("");
   /** What is under way, in words. */
   const [busy, setBusy] = useState("");
-  const { close, waits } = useStaysOpen(!!busy, onClose);
+  // A preview only reads: one can leave meanwhile, and the form is kept.
+  const { close, waits } = useStaysOpen(busy === applying, onClose);
   const generation = useRef(0),
     mounted = useRef(true);
   useEffect(() => {
@@ -483,7 +486,7 @@ export function DeclarationEditor({
                   }
                   onClick={() => {
                     if (!preview) return;
-                    setBusy("Applying…");
+                    setBusy(applying);
                     void onApply(preview)
                       .catch((e) => {
                         if (mounted.current) {
