@@ -25,10 +25,9 @@ import {
 } from "./analysis-common.js";
 import { flowLimit } from "./flow-limit.js";
 import { sourceOrderCheck } from "./analysis-source-order.js";
-import type { SharedAnswers } from "./project-host.js";
 import { projectView } from "./project-view.js";
 import { dropTouching } from "./added-types.js";
-import { sharedProjects } from "./shared-projects.js";
+import { sharedProjects, type SharedProjects } from "./shared-projects.js";
 import { groupExtractor } from "./analysis-extract.js";
 import type { ReachingNames } from "./assumption-reach.js";
 import {
@@ -294,12 +293,14 @@ function extractGroup(
   if (scope && !scope.analysed(group, session)) scope.broken = true;
 }
 
+/** How many shared programs of the same projects are given up before the rest
+ * are analysed each in its own: every one is built and partly read in vain. */
+const MOST_GIVEN_UP = 4;
+
 /**
  * Analyses projects of the same settings, those that can be one program as
  * one (shared-projects.ts), and reports each project once its results are
- * delivered. A shared program that is not built and read in one go (a file
- * the compiler throws on, a limit, a budget) is given up: its projects are
- * then analysed each in its own, as if nothing had been shared.
+ * delivered, in the order they would have in a program each.
  */
 export function analyzeProjects(
   run: GroupRun,
@@ -310,30 +311,85 @@ export function analyzeProjects(
     delivered(group);
     run.model.finished(group);
   };
-  const separately = (each: readonly ProjectGroup[]) => {
-    for (const group of each) {
-      analyzeGroup(run, group);
-      done(group);
-    }
+  const separately = (group: ProjectGroup) => {
+    analyzeGroup(run, group);
+    done(group);
   };
   if (groups.length < 2 || run.scope || Object.keys(run.hooks).length)
-    return separately(groups);
+    return groups.forEach(separately);
   for (const { members, answers } of sharedProjects(run.model, groups)) {
-    if (members.length > 1 && analyzeShared(run, members, answers, done))
-      continue;
     if (members.length === 1) run.model.startFrom(members[0]!, answers);
-    separately(members);
+    const shared = analyzeShared(run, { members, answers });
+    for (const group of members) {
+      const held = shared.get(group);
+      shared.delete(group);
+      if (held?.isStillSo()) {
+        held.deliver();
+        done(group);
+      } else separately(group);
+    }
   }
 }
 
-/** Analyses projects in one program; false, with nothing delivered, when
- * they are to be analysed each in its own. */
+/** One project's results out of a shared program. */
+interface Held {
+  /** Whether its own program would still say the same: not once a file it
+   * loaded has failed in a project before it. */
+  readonly isStillSo: () => boolean;
+  readonly deliver: () => void;
+}
+/**
+ * The results of the projects that could be read out of shared programs; the
+ * others are to be analysed each in its own. Where a program is given up, what
+ * was read before stays. The projects that load no file at fault are put
+ * together again, and nothing the program parsed is used for them: the
+ * compiler can have stopped halfway in any of its files.
+ */
 function analyzeShared(
   run: GroupRun,
-  members: readonly ProjectGroup[],
-  answers: SharedAnswers,
-  done: (group: ProjectGroup) => void,
-): boolean {
+  first: SharedProjects,
+): Map<ProjectGroup, Held> {
+  const { model } = run;
+  const held = new Map<ProjectGroup, Held>();
+  const waiting = [first];
+  let givenUp = 0;
+  for (const shared of waiting) {
+    if (shared.members.length < 2) continue;
+    const { isWhole, left, atFault } = readShared(run, shared, held);
+    if (!isWhole) model.forgetParses();
+    if (left.length < 2 || !atFault.size || ++givenUp >= MOST_GIVEN_UP)
+      continue;
+    // Failed for this question only: whoever loads one of them stands alone.
+    const added = [...atFault].filter(
+      ([path]) => !model.parseFailures.has(path),
+    );
+    for (const [path, message] of added) model.parseFailures.set(path, message);
+    waiting.push(...sharedProjects(model, left));
+    for (const [path] of added) model.parseFailures.delete(path);
+  }
+  return held;
+}
+
+/** A program that is not read to its end, and the file at fault, if one is. */
+class SharedProgramGivenUp extends Error {
+  constructor(readonly atFault?: readonly [path: string, message: string]) {
+    super("The shared program is given up");
+  }
+}
+/**
+ * Reads projects out of one program, into `held`, until it is not as intended:
+ * a file the compiler throws on, a limit, a budget. Gives the projects left
+ * then, but for the one it was at, and the files at fault.
+ */
+function readShared(
+  run: GroupRun,
+  { members, answers }: SharedProjects,
+  held: Map<ProjectGroup, Held>,
+): {
+  isWhole: boolean;
+  left: readonly ProjectGroup[];
+  atFault: ReadonlyMap<string, string>;
+} {
   const { model } = run;
   const failuresBefore = new Set(model.parseFailures.keys());
   const shared = model.sharedGroup(members, answers);
@@ -344,51 +400,77 @@ function analyzeShared(
     flowLimit.reports === open.reportsBefore &&
     !open.requested?.size &&
     !model.dependencyLimit(shared);
-  const results: { group: ProjectGroup; deliver: () => void }[] = [];
-  let retracted = false;
-  for (const group of members) {
-    if (!asIntended() || retracted) break;
-    const events: Parameters<GroupRun["deliver"]>[] = [];
-    extractGroup(
-      {
-        ...run,
-        deliver: (...event) => void events.push(event),
-        retract: () => void (retracted = true),
-      },
-      group,
-      { ...open, session: viewedSession(session, group) },
-    );
-    results.push({
-      group,
-      deliver: () => {
-        for (const event of events) run.deliver(...event);
-      },
-    });
-  }
-  if (!asIntended() || retracted) {
+  const atFault = new Map<string, string>();
+  const givenUp = (left: readonly ProjectGroup[]) => {
     // What failed only in this program has not failed in the projects' own.
-    for (const path of [...model.parseFailures.keys()])
-      if (!failuresBefore.has(path) && !model.syntaxFailures.has(path))
-        model.parseFailures.delete(path);
-    for (const group of members) {
-      run.loadedBy.delete(group);
-      run.askedBy.delete(group);
-      run.namedBy.delete(group);
+    for (const [path, message] of [...model.parseFailures])
+      if (!failuresBefore.has(path)) {
+        atFault.set(path, message);
+        if (!model.syntaxFailures.has(path)) model.parseFailures.delete(path);
+      }
+    return { isWhole: false, left, atFault };
+  };
+  if (!asIntended()) return givenUp(members);
+  for (const [at, group] of members.entries()) {
+    const events: Parameters<GroupRun["deliver"]>[] = [];
+    // Of the whole analysis only once it is delivered: a file that fails
+    // before then is told to those that read it so far.
+    const own: Programs = {
+      loadedBy: new Map(),
+      askedBy: new Map(),
+      namedBy: new Map(),
+    };
+    try {
+      extractGroup(
+        { ...run, ...own, deliver: (...event) => void events.push(event) },
+        group,
+        { ...open, session: viewedSession(session, group) },
+      );
+    } catch (error) {
+      if (!(error instanceof SharedProgramGivenUp)) throw error;
+      if (error.atFault) atFault.set(...error.atFault);
     }
-    return false;
+    if (atFault.size || !asIntended()) return givenUp(members.slice(at + 1));
+    held.set(group, heldResults(run, group, own, events));
   }
-  for (const { group, deliver } of results) {
-    deliver();
-    done(group);
-  }
-  return true;
+  return { isWhole: true, left: [], atFault };
 }
 
-/** A shared session as one project sees it (project-view.ts). */
-function viewedSession(session: Session, group: ProjectGroup): Session {
-  const program = {
-    get: () => projectView(session.program, group),
-    enumerable: true,
+/** What a project's program loaded and asked for. */
+type Programs = Pick<GroupRun, "loadedBy" | "askedBy" | "namedBy">;
+/** On its own, so that what is held keeps nothing of the program alive. */
+function heldResults(
+  run: GroupRun,
+  group: ProjectGroup,
+  own: Programs,
+  events: readonly Parameters<GroupRun["deliver"]>[],
+): Held {
+  const loaded = own.loadedBy.get(group)!;
+  return {
+    isStillSo: () =>
+      ![...loaded].some((path) => run.model.parseFailures.has(path)),
+    deliver: () => {
+      run.loadedBy.set(group, loaded);
+      run.askedBy.set(group, own.askedBy.get(group)!);
+      const names = own.namedBy.get(group);
+      if (names) run.namedBy.set(group, names);
+      for (const event of events) run.deliver(...event);
+    },
   };
-  return Object.create(session, { program }) as Session;
+}
+
+/** A shared session as one project sees it (project-view.ts). It is given up
+ * where a project's own would be built again without a file, or anew. */
+function viewedSession(session: Session, group: ProjectGroup): Session {
+  const giveUp = (...atFault: [] | [path: string, message: string]) => {
+    throw new SharedProgramGivenUp(atFault.length ? atFault : undefined);
+  };
+  return Object.create(session, {
+    program: {
+      get: () => projectView(session.program, group),
+      enumerable: true,
+    },
+    drop: { value: giveUp },
+    rebuild: { value: () => giveUp() },
+  }) as Session;
 }
