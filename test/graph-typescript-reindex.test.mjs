@@ -1219,11 +1219,15 @@ made.b();
           `${kind}function pick(): any {\n    return held;\n  }\n  if (Math.random()) return pick();`,
       ),
     ],
-    "a function in place gives a variable outside something else": [
+    "functions in place change what they are for": [
       (body) =>
-        `${from}let at: any = {};\nexport const held = undefined ?? { run() {} };\nexport function give(): void {\n  at = (() => {\n    ${body}\n    return { a: 1 };\n  })();\n}\nexport function set(key: string): void {\n  at[key] = 2;\n}\n`,
+        `${from}const table: any = {};\nexport const held = undefined ?? { run() {} };\nfunction where(): any {\n  ${body}\n  return table;\n}\nexport function set(key: string): void {\n  where()[key] = 2;\n}\n`,
       'import { held } from "./lib";\nheld.run();\n',
-      ["if (Math.random()) return held;"],
+      ["if (Math.random()) return", "void"].map((first, at, both) => {
+        const run = (use, value) =>
+          `${use} (() => {\n    const at: any = ${value};\n    return at;\n  })();`;
+        return `${run(first, "table")}\n  ${run(both[1 - at], "held")}`;
+      }),
     ],
     "a written key is no constant any more": [
       (body) =>

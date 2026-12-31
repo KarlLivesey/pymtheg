@@ -37,8 +37,9 @@ export function changedItems(
  * What a body says of each item, in order. Of a name: each scope that declares
  * it, with the declaration, from its start to its end; and between them every
  * value given, every return and every write that names it, so that which
- * variable each of these means is told too. All of it with the names of what
- * it stands in: what is in a function goes with the function's name.
+ * variable each of these means is told too. All of it with what it stands in:
+ * what is in a function goes with the function's name, and with what the value
+ * is for that the function stands in.
  */
 function itemsOf(body: ts.Block): ReadonlyMap<string, readonly string[]> {
   const items = new Map<string, string[]>();
@@ -47,8 +48,8 @@ function itemsOf(body: ts.Block): ReadonlyMap<string, readonly string[]> {
     if (said) said.push(text);
     else items.set(item, [text]);
   };
-  /** What a lookup can come to, under every name in it. `within`: whose
-   * functions it is in, by their names. */
+  /** What a lookup can come to, under every name in it. `within`: what
+   * it stands in. */
   const sayOfNames = (node: ts.Node, within: string) => {
     const names = new Set<string>();
     const visit = (at: ts.Node): void => {
@@ -73,18 +74,24 @@ function itemsOf(body: ts.Block): ReadonlyMap<string, readonly string[]> {
       asRead(ts.isIdentifier(node) ? givenOutside(node, body) : node),
     );
   const visit = (node: ts.Node, within: string): void => {
-    if (
-      writes.has(node) ||
+    const isWrite = writes.has(node);
+    const isFollowed =
+      isWrite ||
       isAssignment(node) ||
       ts.isVariableDeclaration(node) ||
-      (ts.isReturnStatement(node) && node.expression) ||
-      (ts.isArrowFunction(node.parent) && node.parent.body === node)
-    )
-      sayOfNames(node, within);
+      (ts.isReturnStatement(node) && !!node.expression) ||
+      (ts.isArrowFunction(node.parent) && node.parent.body === node);
+    if (isFollowed) sayOfNames(node, within);
     const declared = declaredIn(node);
     for (const [name, how] of declared) say(name, `${within}{ ${how}`);
     const named = nameOf(node);
-    const inside = named ? `${within}/${asRead(named)}` : within;
+    // A function without a name goes with what its value is for: two that are
+    // run in place can change that alone, and keep their order.
+    const inside = [
+      within,
+      ...(named ? [asRead(named)] : []),
+      ...(isFollowed ? [isWrite ? "write" : ts.SyntaxKind[node.kind]] : []),
+    ].join("/");
     ts.forEachChild(node, (child) => visit(child, inside));
     for (const name of declared.keys()) say(name, "}");
   };
