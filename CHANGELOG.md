@@ -1,5 +1,33 @@
 # Changes
 
+## 0.10.2
+
+Updating the index after an edit inside a TypeScript function can be much faster. Three pages of Studio are easier to read.
+
+Upgrading from 0.10.1 does not change your planning database. The next time Pymtheg updates its index, it reads your TypeScript and JavaScript files again, once. Go and Rust files keep their index.
+
+### Faster indexing
+
+- When only the body of a TypeScript function changes, Pymtheg can skip files that use other parts of the same file. On Pymtheg's own checkout with packages and eight processors, four such edits took 5 to 6 seconds each instead of 53 to 63, with about a third of the peak memory. Changes to some functions still make Pymtheg read 100 files or more again (#3006).
+- When the TypeScript compiler fails on one file, Pymtheg can still read projects that do not load it together. Before, it read the whole group one project at a time. The first index of Pymtheg's own checkout took about 50 seconds instead of 78 to 91 (#3006).
+
+### What's new in Studio
+
+- Attention in the plan puts records under the reason they are listed, and gives more room to what is said of each (#3007).
+- The page of a version explains its colours right under its boxes. On a wide screen, what is still open before the version is finished stands at the top (#3007).
+- Everywhere in Studio, the boxes have one width and done has one colour, as the differences meant nothing (#3007).
+- In the text of a design, a long line that wraps goes on further in, so that its rest does not look like a new line (#3007).
+- On a phone, "Try inputs" stands with the results of a checked flow, no longer behind the menu (#3007).
+
+### Fixes
+
+- After an edit in TypeScript code with names that begin with two underscores, a link could stay as it was before the edit (#3006).
+- A decision, risk or question that the open version dropped is no longer listed as still open, neither in Studio nor for agents (#3007).
+- "Needed by" on a record names only what needs it directly. The rest is under "Needed further on", closed, with how many there are (#3007).
+- A document with Windows line endings keeps them when you save it in Studio (#3007).
+- After a minute without any sign of life from Studio, the page says so and tries to reconnect. If that happens while you send something, it says that it may have been saved, and keeps your text (#3007).
+- With the keyboard, the focus is no longer lost when you go back to Home, go in and out of a folder in Code, or use "Try again" or "Show all" (#3007).
+
 ## 0.10.1
 
 Studio says plainly where something is missing, broken or kept from others. A new command replaces the login name that earlier versions recorded in the design's history.
