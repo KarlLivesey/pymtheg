@@ -21,6 +21,7 @@
  * own declaration positions (`rekey`). Anything the descriptions do not
  * cover makes them `undefined`: the caller then runs the full analysis.
  */
+import { bodiesWithin } from "./function-bodies.js";
 import ts from "typescript";
 import { parseWithinLimit, parsedWithinLimit } from "./nesting-limit.js";
 import { NODE_NAMES } from "./extract-context.js";
@@ -66,25 +67,6 @@ function declaredValues(node: ts.Node): Map<string, string> {
     const own = node.name.escapedText as string;
     if (!found.has(own)) found.set(own, "own name");
   }
-  return found;
-}
-
-/** The body blocks of function-like nodes in `node` (itself included), outermost only. */
-function bodiesWithin(node: ts.Node): ts.Block[] {
-  const found: ts.Block[] = [];
-  const visit = (child: ts.Node): void => {
-    if (
-      ts.isFunctionLike(child) &&
-      "body" in child &&
-      child.body &&
-      ts.isBlock(child.body)
-    ) {
-      found.push(child.body);
-      return;
-    }
-    ts.forEachChild(child, visit);
-  };
-  visit(node);
   return found;
 }
 

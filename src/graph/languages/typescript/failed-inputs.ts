@@ -3,7 +3,8 @@
 // type, through names to their declarations. For what a type is, a class,
 // interface or literal is itself; for what it holds, its members are followed.
 import ts from "typescript";
-import { identifiersNamed } from "./identifier-index.js";
+import { identifiersNotNoted } from "./identifier-index.js";
+import { implementsOverloads } from "./scoped-contained.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import {
   argumentParameters,
@@ -64,7 +65,8 @@ export function writtenType(node: ts.Node): ts.TypeNode | undefined {
 /** What a function without a written type returns, nested functions aside. */
 export function returnedExpressions(fn: ts.SignatureDeclaration): ts.Node[] {
   const { body } = fn as { body?: ts.Node };
-  if (!body) return [];
+  // Callers of overloads get none of what their implementation returns.
+  if (!body || implementsOverloads(fn)) return [];
   if (!ts.isBlock(body)) return [body];
   const found: ts.Node[] = [];
   const visit = (node: ts.Node): void => {
@@ -122,7 +124,7 @@ function assignedTo(checker: ts.TypeChecker, node: ts.Node): ts.Node[] {
   )
     return [];
   const symbol = checker.getSymbolAtLocation(name);
-  return [...identifiersNamed(node.getSourceFile(), [name.text])].flatMap(
+  return [...identifiersNotNoted(node.getSourceFile(), [name.text])].flatMap(
     (at) => {
       const left = ts.isPropertyAccessExpression(at.parent) ? at.parent : at;
       const write = left.parent;

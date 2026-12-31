@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The scoped re-index (C-38): when only one file was edited and nothing
 // another file's analysis reads of it changed, only that file is extracted.
+import { changedBodies, type ChangedBodies } from "./function-bodies.js";
 import ts from "typescript";
 import type {
   AnalyzedFile,
@@ -159,21 +160,36 @@ export function recoveredBaseline(result: ParseResult): boolean {
 /**
  * Whether this file's receiver walks and object-producer lookups in `project`
  * may have read a file of `paths`: its recorded reads name one, or there is no
- * record of them.
+ * record of them. With `bodies`, the only ones that changed there: one of
+ * them, or the whole file, as where it is not said what was read.
  */
 export function mayRead(
   result: ParseResult,
   project: string,
   paths: ReadonlySet<string>,
+  bodies?: ChangedBodies,
 ): boolean {
+  type Reads = {
+    followedInto?: string[];
+    followedBodies?: (number[] | null)[];
+    followedNames?: string[][];
+  };
   const data = result.data as
-    | {
-        followedInto?: string[];
-        byProject?: Record<string, { followedInto?: string[] }>;
-      }
+    | (Reads & { byProject?: Record<string, Reads> })
     | undefined;
-  const reads = data?.byProject?.[project]?.followedInto ?? data?.followedInto;
-  return !reads || reads.some((read) => paths.has(read));
+  const own = data?.byProject?.[project];
+  const reads = own?.followedInto ?? data?.followedInto,
+    within = own?.followedBodies ?? data?.followedBodies,
+    names = own?.followedNames ?? data?.followedNames;
+  const touched = (at: number): boolean => {
+    const numbers = within?.[at];
+    if (!bodies || !numbers || !names) return true;
+    return (
+      numbers.some((body) => bodies.numbers.has(body)) ||
+      names[at]!.some((name) => bodies.names.has(name))
+    );
+  };
+  return !reads || reads.some((read, at) => paths.has(read) && touched(at));
 }
 /** The owning programs whose extraction walked a receiver in this file. */
 export const receiverWalkProjects = (result: ParseResult): string[] =>
@@ -367,20 +383,34 @@ export function scopedCandidate(attempt: ScopedAttempt):
   }
   // C-41 walks references in other files, even in statements the
   // syntactic surface omits. Another file's walk depends on the edited
-  // file's tokens only if it read the edited file: its recorded reads
-  // name every file whose syntax it read (receiver-arms-walk.ts). A walk
+  // file's tokens only if it read the edited file, there: its recorded reads
+  // name every file whose syntax it read, with the function bodies
+  // (receiver-arms-walk.ts). A walk
   // that read only other files comes out as before, since none of them
   // changed.
   const sharedReceiverPrograms = new Set<string>();
   const readers = new Set<string>();
   const own = new Set([path]);
+  // What is outside is compared first: a body's number means the same one only
+  // where nothing there changed. Else each file that read this one counts.
+  // A write that is new or gone can be of any member, and what a JavaScript
+  // body assigns to `this` or a function declares a member.
+  const scanned =
+    (inside || dependents) &&
+    scannedSurface(path, previous.text, previousSource) !==
+      scannedSurface(path, current.text, currentSource);
+  const bodies =
+    dependents || scanned || currentSource.flags & ts.NodeFlags.JavaScriptFile
+      ? undefined
+      : changedBodies(previousSource, currentSource);
   if (!hooks.trustSurface)
     for (const file of files) {
       if (file.path === path) continue;
       for (const project of receiverWalkProjects(file.result))
         if (loaders.has(project)) {
           sharedReceiverPrograms.add(project);
-          if (mayRead(file.result, project, own)) readers.add(file.path);
+          if (mayRead(file.result, project, own, bodies))
+            readers.add(file.path);
         }
     }
   // With the edited file's tokens unchanged, a full analysis walks
@@ -394,10 +424,6 @@ export function scopedCandidate(attempt: ScopedAttempt):
       receiverSurface(path, current.text, currentSource)
       ? readers
       : undefined;
-  const scanned =
-    (inside || dependents) &&
-    scannedSurface(path, previous.text, previousSource) !==
-      scannedSurface(path, current.text, currentSource);
   // An object-producer lookup follows values from any file, imported or not:
   // those that read this one, or may newly find a write in it.
   const lookups = new Set(
@@ -409,7 +435,7 @@ export function scopedCandidate(attempt: ScopedAttempt):
               lookupProjects(file.result).some(
                 (project) =>
                   loaders.has(project) &&
-                  (scanned || mayRead(file.result, project, own)),
+                  (scanned || mayRead(file.result, project, own, bodies)),
               ),
           )
           .map((file) => file.path)

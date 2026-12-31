@@ -15,8 +15,7 @@ import {
   type Callable,
   declarationsOf,
   hasBody,
-  addReads,
-  collectReads,
+  keptAnswers,
   noteRead,
   signatureDeclaration,
   skipValue,
@@ -40,11 +39,9 @@ export function callSteps(w: Walk) {
   const { checker, merge, fits, checking, step, enter, leaf, typeAt } = w;
 
   const assigned = assignedResults(w);
-  const unreducedCache = new WeakMap<ts.Node, boolean>();
-  const returnLists = new WeakMap<ts.Node, readonly ts.Expression[]>();
+  const unreducedAnswers = keptAnswers<ts.Node, boolean>();
   const unreducedHeights = new WeakMap<ts.Node, number>();
-  /** The reads of each cached unreduced answer's computation. */
-  const unreducedReads = new WeakMap<ts.Node, Set<ts.SourceFile>>();
+  const returnLists = keptAnswers<ts.Node, readonly ts.Expression[]>();
 
   /** A call's callee is one value and its type arguments are not reduced. */
   function callAccepted(call: ts.CallExpression | ts.NewExpression): boolean {
@@ -123,12 +120,9 @@ export function callSteps(w: Walk) {
   /** Whether the value of `expression` (and what a generic infers from it) is one arm. */
   function unreduced(expression: ts.Expression): boolean {
     noteRead(expression);
-    const known = unreducedCache.get(expression);
-    if (known !== undefined) {
-      if (!fits(unreducedHeights.get(expression) ?? 1)) return false;
-      addReads(unreducedReads.get(expression));
-      return known;
-    }
+    const known = unreducedAnswers.get(expression);
+    if (known)
+      return fits(unreducedHeights.get(expression) ?? 1) && known.value;
     if (checking.has(expression)) {
       w.cuts++;
       return false;
@@ -138,23 +132,18 @@ export function callSteps(w: Walk) {
     const before = w.cuts;
     const outer = w.reach;
     w.reach = w.depth;
-    let height: number;
-    let computed: { value: boolean; reads: Set<ts.SourceFile> };
     try {
-      computed = collectReads(() => unreducedValue(expression));
+      return unreducedAnswers.compute(
+        expression,
+        () => unreducedValue(expression),
+        (result) => result || w.cuts === before,
+      );
     } finally {
-      height = w.reach - w.depth + 1;
+      unreducedHeights.set(expression, w.reach - w.depth + 1);
       w.depth--;
       if (outer > w.reach) w.reach = outer;
       checking.delete(expression);
     }
-    const result = computed.value;
-    if (result || w.cuts === before) {
-      unreducedCache.set(expression, result);
-      unreducedHeights.set(expression, height);
-      unreducedReads.set(expression, computed.reads);
-    }
-    return result;
   }
 
   function unreducedValue(expression: ts.Expression): boolean {
@@ -223,10 +212,12 @@ export function callSteps(w: Walk) {
   ): readonly ts.Expression[] | undefined {
     if (!fn.body) return undefined;
     if ("asteriskToken" in fn && fn.asteriskToken) return undefined;
-    // The traversal reads `fn`'s own file only (cached by `fn` below).
     noteRead(fn);
     const known = returnLists.get(fn);
-    if (known) return known;
+    return known ? known.value : returnLists.compute(fn, () => returnedBy(fn));
+  }
+  function returnedBy(fn: Callable): readonly ts.Expression[] {
+    if (!fn.body) return [];
     const outs: ts.Expression[] = [];
     if (ts.isBlock(fn.body)) {
       const visit = (node: ts.Node) => {
@@ -237,7 +228,6 @@ export function callSteps(w: Walk) {
       };
       ts.forEachChild(fn.body, visit);
     } else outs.push(fn.body);
-    returnLists.set(fn, outs);
     return outs;
   }
 

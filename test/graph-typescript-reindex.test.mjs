@@ -797,8 +797,8 @@ export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};
         ),
         scoped: true,
         compared: false,
-        // Not apart.ts and gates.ts, whose lookups read other files.
-        extracted: 4,
+        // No walk or lookup read this body.
+        extracted: 1,
       },
       ...[
         ["a constant that is the key of a write", keyed("run", "other")],
@@ -819,7 +819,7 @@ export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};
         name: "a line before a callback, which moves it",
         edit: edit("const all", "const added = 1;\n  void added;\n  const all"),
         scoped: true,
-        extracted: 4,
+        extracted: 1,
       },
       {
         name: "the body of a constructor",
@@ -1069,6 +1069,165 @@ made.b();
       shape("in what one of two holds", { either: "return new B();" }),
     ],
     typescriptModule(),
+  );
+  // A walk is noted with the function bodies it read, by their numbers.
+  const parts = (run, apart, above = "") =>
+    `${above}export function apart(): number {\n  ${apart}return 1;\n}\nexport const pick = {\n  run(): number {\n    ${run}return 1;\n  },\n};\n`;
+  const added = "function added(): void {}\nadded();\n";
+  await equalAfterEdits(
+    {
+      "tsconfig.json": tsconfig(),
+      "src/parts.ts": parts("", ""),
+      "src/other.ts": "export function other(): number {\n  return 1;\n}\n",
+      "src/walks.ts":
+        'import { pick } from "./parts";\nconst o = Math.random() ? pick : { run: () => 2 };\no.run();\n',
+    },
+    [
+      ["a body that no walk read", parts("", "void 0;\n  "), 1],
+      ["one that a walk read", parts("void 0;\n    ", "void 0;\n  "), 2],
+      ["and back", parts("", "void 0;\n  "), 2],
+      ["a function above, which moves the numbers", parts("", "", added), 2],
+      ["the unread one by its new number", parts("", "void 1;\n  ", added), 1],
+      ["the read one by its", parts("void 1;\n    ", "", added), 2],
+      ["the function above gone, and a body", parts("void 2;\n    ", ""), 2],
+    ]
+      .map(([name, text, extracted]) => ({
+        name,
+        edit: { "src/parts.ts": text },
+        scoped: true,
+        extracted,
+      }))
+      .concat({
+        name: "bodies of two files at once",
+        edit: {
+          "src/parts.ts": parts("", ""),
+          "src/other.ts":
+            "export function other(): number {\n  void 0;\n  return 1;\n}\n",
+        },
+        scoped: false,
+      }),
+    typescriptModule(),
+  );
+  // What a search did not find counts too: a use that is new in a body nobody
+  // read. Each library has a body that gets one; each user follows a value.
+  // Two objects of one structure: only the value says whose member is called.
+  const kinds =
+    "export const one = { run() {} };\nexport const two = { run() {} };\ntype Merge<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void ? I : never;\nexport interface Runs { run(): void }\nexport declare const merged: Merge<{ get(): Runs } | { get(): Runs & { more: 1 } }>;\n";
+  const from = 'import { one, two } from "./kinds";\n';
+  // Whatever reaches it can have another `h` from then on.
+  const sinks =
+    'import { two } from "./kinds";\nexport function keep(value: any): void {\n  value.h = two;\n}\n';
+  /** Each: the library with a body to fill, its user, and what fills it. Each
+   * fails without the note of its search (read-notes.ts), but for the writes,
+   * which count as such, and the implementation of overloads, which is read by nobody. */
+  const searched = {
+    "an array gets another element": [
+      (body) =>
+        `${from}const list = [one];\nexport const first = () => list[0]!;\nexport function add(): void {\n  ${body}\n}\n`,
+      'import { first } from "./lib";\nfirst().run();\n',
+      ["list.unshift(two);", "list.reverse();", "keep(list);"],
+    ],
+    "a namespace is handed on": [
+      (body) =>
+        `import * as ns from "./state";\n${from}void ns;\nexport function add(): void {\n  ${body}\n}\n`,
+      'import { state } from "./state";\nstate.h.run();\n',
+      ["keep(ns);", "keep(ns.state);"],
+    ],
+    "an object is handed on by its name": [
+      (body) =>
+        `${from}export const held = { h: one };\nexport function add(): void {\n  ${body}\n}\n`,
+      'import { held } from "./lib";\nheld.h.run();\n',
+      ["keep(held);"],
+    ],
+    "an object is handed on by an imported name": [
+      (body) =>
+        `import { state } from "./state";\n${from}void state;\nexport function add(): void {\n  ${body}\n}\n`,
+      'import { state } from "./state";\nstate.h.run();\n',
+      ["keep(state);"],
+    ],
+    "a base class hands on its instance": [
+      (body) =>
+        `${from}export class Base {\n  h = one;\n  setup(): void {\n    ${body}\n  }\n}\n`,
+      'import { Base } from "./lib";\nimport { one } from "./kinds";\nclass Sub extends Base {\n  own = { h: one };\n  go(): void {\n    this.h.run();\n    this.own.h.run();\n  }\n}\nnew Sub().go();\n',
+      ["keep(this);", "this.h = two;"],
+    ],
+    "a private function is called with another value": [
+      (body) =>
+        `${from}function pick(x: any = one) {\n  return x;\n}\nexport const given = () => pick();\nexport function add(): void {\n  ${body}\n}\n`,
+      'import { given } from "./lib";\ngiven().run();\n',
+      ["pick(two);", "keep(pick);"],
+    ],
+    "a constructor hands on what it makes": [
+      (body) =>
+        `${from}class Made {\n  constructor() {\n    ${body}\n  }\n  run() {}\n}\nexport function each(call: (made: any) => void): void {\n  call(new Made());\n}\nexport function add(): void {}\n`,
+      'import { each } from "./lib";\neach((made) => made.run());\n',
+      ["keep(this);", "return two as never;", "this.run = () => {};"],
+    ],
+    "a function is written to": [
+      (body) =>
+        `${from}class Made {\n  run() {}\n}\nexport function each(call: (made: any) => void): void {\n  call(new Made());\n}\nexport function add(): void {\n  ${body}\n}\n`,
+      'import { each } from "./lib";\neach((made) => made.run());\n',
+      ["(each as unknown) = keep;", "keep(Made);", 'eval("each = 1");'],
+    ],
+    "an implementation gives something else": [
+      (body) =>
+        `import { one, merged, type Runs } from "./kinds";\nexport function give(x: string): Runs;\nexport function give(x: number): Runs;\nexport function give(x: string | number) {\n  ${body}\n  return one;\n}\n`,
+      'import type { give } from "./lib";\ndeclare const made: ReturnType<typeof give>;\nmade.run();\n',
+      ["if (x) return merged.get();"],
+    ],
+    "an object hands itself on": [
+      (body) =>
+        `${from}export const held = {\n  h: one,\n  set(): void {\n    ${body}\n  },\n};\n`,
+      'import { held } from "./lib";\nheld.h.run();\n',
+      ["keep(this);", "this.h = two;"],
+    ],
+    "a variable is assigned": [
+      (body) =>
+        `${from}let current = one;\nexport const now = () => current;\nexport function add(): void {\n  ${body}\n}\n`,
+      'import { now } from "./lib";\nnow().run();\n',
+      ["[current] = [two];", "current = two;", "current ??= one;"],
+    ],
+    "a parameter is assigned": [
+      (body) =>
+        `${from}function same(x = one) {\n  ${body}\n  return x;\n}\nexport const given = () => same();\n`,
+      'import { given } from "./lib";\ngiven().run();\n',
+      ["[x] = [two];", "x = two;", "x ??= one;"],
+    ],
+    "a callback reads its arguments": [
+      (body) =>
+        `${from}const list = [one];\nlist.forEach(function (item) {\n  ${body}\n  void item;\n});\nexport const first = () => list[0]!;\n`,
+      'import { first } from "./lib";\nfirst().run();\n',
+      [
+        "keep(arguments[2]);",
+        "(arguments[2] as unknown as (typeof one)[])[0] = two;",
+      ],
+    ],
+  };
+  await Promise.all(
+    Object.entries(searched).map(async ([name, [library, user, uses]]) => {
+      const text = (body) =>
+        `import { keep } from "./sinks";\n${library(body)}`;
+      await equalAfterEdits(
+        {
+          "tsconfig.json": tsconfig(),
+          "src/kinds.ts": kinds,
+          "src/sinks.ts": sinks,
+          "src/state.ts":
+            'import { one } from "./kinds";\nexport const state = { h: one };\n',
+          "src/lib.ts": text("void keep;"),
+          "src/user.ts": user,
+        },
+        // Each beside nothing, then one in place of the other.
+        [
+          ...uses.flatMap((use) => [use, "void keep;"]),
+          ...(uses.length > 1 ? [...uses, "void keep;"] : []),
+        ].map((use, at) => ({
+          name: `${name}: ${use} (${at})`,
+          edit: { "src/lib.ts": text(use) },
+        })),
+        typescriptModule(),
+      );
+    }),
   );
 });
 

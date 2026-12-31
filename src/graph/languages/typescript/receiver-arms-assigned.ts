@@ -3,7 +3,11 @@
 import ts from "typescript";
 import { identifiersNamed } from "./identifier-index.js";
 import { preservesMethods, stableDeclaration } from "./receiver-arms-fresh.js";
-import { declarationsOf, type Walk } from "./receiver-arms-walk.js";
+import {
+  declarationsOf,
+  keptAnswers,
+  type Walk,
+} from "./receiver-arms-walk.js";
 
 function methodCall(receiver: ts.Expression) {
   const access = receiver.parent;
@@ -174,7 +178,10 @@ function results(w: Walk, binding: ts.VariableDeclaration) {
 }
 
 export function assignedResults(w: Walk) {
-  const cache = new WeakMap<ts.Node, Map<string, ts.NewExpression> | null>();
+  const answers = keptAnswers<
+    ts.Node,
+    Map<string, ts.NewExpression> | undefined
+  >();
   return (call: ts.CallExpression) => {
     const access = call.expression;
     if (
@@ -194,7 +201,7 @@ export function assignedResults(w: Walk) {
       !ts.isVariableDeclaration(binding)
     )
       return undefined;
-    const known = w.guarded(cache, binding, () => results(w, binding));
+    const known = w.guarded(answers, binding, () => results(w, binding));
     const result = known?.get(access.name.text);
     return result && w.arms(result);
   };
