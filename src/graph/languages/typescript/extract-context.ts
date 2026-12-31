@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { typesAsked, type TypesAsked } from "./endless-types.js";
 import ts from "typescript";
 import { globalTypeAvailability } from "./global-types.js";
 import type { LibraryTarget, LinkDraft, SymbolDraft } from "../../types.js";
@@ -254,6 +255,8 @@ export interface ExtractionState {
   openCalls: OpenCall[];
   limitHit: boolean;
   limited: boolean;
+  /** What the compiler gave up on in this file (endless-types.ts). */
+  types: TypesAsked;
 }
 /** Makes the shared values of one file's extraction. */
 export function extractionState(
@@ -377,6 +380,7 @@ export function extractionState(
     // node in `skip`, whose links are then `compiler-limit` without asking.
     limitHit: false,
     limited: false,
+    types: typesAsked(checker),
   };
 }
 type TargetPart = ReturnType<typeof targetResolution>;

@@ -29,7 +29,7 @@ import {
   type HistoryWriter,
 } from "../storage/recorded-history.js";
 import { localHistoryWriter } from "../storage/writer.js";
-import { authorHere, dropLoginName } from "./recorded-author.js";
+import { authorHere } from "./recorded-author.js";
 import { checkProjectFiles } from "../project/workspace.js";
 import { openDatabase } from "../storage/local.js";
 import { rmSync } from "node:fs";
@@ -255,13 +255,11 @@ export async function openArchitectureStore(
     // Code link writes marked by triggers (code-link-changes.ts).
     if (codeLinkMark(db) === null)
       await withWriteLock(db, () => markCodeLinkChanges(db));
-    const author = options.writer ? undefined : await authorHere(root);
     store.recorded = createRecordedHistory(
       db,
-      options.writer ?? localHistoryWriter(root, author!),
+      options.writer ?? localHistoryWriter(root, await authorHere(root)),
       () => enforceHistorySpace(db, root),
     );
-    if (author !== undefined) await dropLoginName(store, author);
     // Fills the rows for a store made before they existed, and catches up
     // after any change made while they were not refreshed.
     await refreshStorePlanRowsLocked(store);

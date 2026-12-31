@@ -245,6 +245,7 @@ function extractGroup(
       session.drops ||
       session.rebuilds ||
       session.renewals ||
+      session.releases ||
       [...unseen].some((asked) => !quiet(asked))
     ) {
       scope.broken = true;
@@ -339,7 +340,7 @@ function analyzeShared(
   const open = openGroup(run, shared);
   const { session } = open;
   const asIntended = () =>
-    session.builds === 1 &&
+    session.builds === 1 + session.releases &&
     flowLimit.reports === open.reportsBefore &&
     !open.requested?.size &&
     !model.dependencyLimit(shared);

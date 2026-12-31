@@ -75,8 +75,8 @@ const SHARED_PROJECTS = 512;
 export const sharingTesting = { withoutGuess: false };
 
 /** What of a project's config can give its files another meaning. */
-function settingsOf(
-  { options, directory }: ProjectGroup,
+export function settingsOf(
+  { options, directory }: Pick<ProjectGroup, "options" | "directory">,
   ownOutput: boolean,
 ): string {
   const values: Record<string, unknown> = { ...options };
