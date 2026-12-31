@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The questions of the plan: the list, and one of them beside it; where there
 // is no room for both, one after the other. The open one is in the address.
-import { useContext, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import type {
   FeedbackPage,
   QuestionPage,
@@ -21,6 +21,7 @@ import { asYou, useYourName } from "./your-name";
 import "./questions.css";
 import { Slot } from "../Slots";
 import { StudioAway, WhileUnread } from "../StudioAway";
+import { isFocusFree } from "../free-focus";
 import { usePhone, useTalkInTurns } from "../useCompactArchitecture";
 
 const pageSize = 20;
@@ -60,6 +61,12 @@ export function QuestionsView({
     "questions",
   );
   const inTurns = useTalkInTurns();
+  // Where it takes the place of the list, the focus goes with it.
+  const back = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (selected && inTurns && back.current && isFocusFree(back.current))
+      back.current.focus();
+  }, [selected, inTurns]);
   const first = useShownFirst(list.value, !!selected || inTurns, onBegun),
     shown = selected || first.question;
   const one = useRead<({ kind: "question" } & QuestionPage) | FeedbackPage>(
@@ -119,6 +126,7 @@ export function QuestionsView({
         {shown && (
           <OnSend value={selected ? null : () => onBegun(shown)}>
             <button
+              ref={back}
               type="button"
               className="button way-back questions-back"
               onClick={() => onSelect("")}

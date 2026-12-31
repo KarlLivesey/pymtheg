@@ -410,6 +410,8 @@ try {
   });
   await page.clock.runFor(60_000);
   await list.getByText("Where do copies go?").click();
+  // The focus goes along, onto the way back.
+  await expect(page.getByRole("button", { name: "← All talk" })).toBeFocused();
   const inWords = page.getByPlaceholder("Or say it in your own words…"),
     decide = page.getByRole("button", { name: "Decide" });
   // A finger has no tooltip: a press says why it does nothing yet.

@@ -14,6 +14,7 @@ import {
 import type { Place } from "./address";
 import { IconButton } from "./ui/IconButton";
 import { footSigns, placeNames, Rail } from "./Rail";
+import { isFocusFree } from "./free-focus";
 import { SlotsContext, type SlotElements } from "./Slots";
 import { NoticeLine } from "./ui/Notice";
 import { Sheet } from "./ui/Sheet";
@@ -124,6 +125,14 @@ export function Shell({
   useEffect(() => {
     if (byKey) main.current?.focus({ preventScroll: true });
   }, [byKey, main]);
+  // What was pressed is gone with the place that held it, as after Back.
+  const placeBefore = useRef(place);
+  useLayoutEffect(() => {
+    if (placeBefore.current === place) return;
+    placeBefore.current = place;
+    const view = main.current;
+    if (view && isFocusFree(view)) view.focus({ preventScroll: true });
+  }, [place, main]);
   return (
     <div
       className={`app-shell ${place === "designs" ? "" : "architecture-mode"}`.trim()}

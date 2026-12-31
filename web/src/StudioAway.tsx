@@ -2,6 +2,7 @@
 // Why nothing of Studio can be read now: said on the page where nothing was
 // read yet. What was read stays, with the line at the lower edge.
 import { createContext, useContext, type ReactNode } from "react";
+import { focusPage } from "./free-focus";
 import { Button } from "./ui/Button";
 import { Empty } from "./ui/Empty";
 
@@ -56,9 +57,7 @@ export function WhileUnread({ children = null }: { children?: ReactNode }) {
         <Empty title="Studio could not open the project">
           <p>{away.why}</p>
           <p>Nothing in it was changed. Put it right, then try again.</p>
-          <Button look="primary" onClick={away.askAgain}>
-            Try again
-          </Button>
+          <AskAgain onAsk={away.askAgain} />
         </Empty>
       );
     case "silent":
@@ -69,10 +68,20 @@ export function WhileUnread({ children = null }: { children?: ReactNode }) {
             once Studio answers. If you ended Studio, copy what you need from
             here and open its new address.
           </p>
-          <Button look="primary" onClick={away.askAgain}>
-            Try again
-          </Button>
+          <AskAgain onAsk={away.askAgain} />
         </Empty>
       );
   }
 }
+
+const AskAgain = ({ onAsk }: { onAsk: () => void }) => (
+  <Button
+    look="primary"
+    onClick={({ currentTarget }) => {
+      focusPage(currentTarget);
+      onAsk();
+    }}
+  >
+    Try again
+  </Button>
+);

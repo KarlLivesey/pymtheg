@@ -5,6 +5,7 @@
 // again. What was read before stays instead, and says that it is from before.
 import { useEffect, useState } from "react";
 import { capital } from "../../../src/shared/project-sentence";
+import { focusPage } from "../free-focus";
 import { WhileUnread } from "../StudioAway";
 import { ReadStatus } from "../ReadStatus";
 import { Button } from "./Button";
@@ -47,8 +48,7 @@ export function Awaited({
             <Button
               bar
               onClick={({ currentTarget }) => {
-                // The button goes; the focus stays with the page.
-                currentTarget.closest("main")?.focus({ preventScroll: true });
+                focusPage(currentTarget);
                 onRetry();
               }}
             >

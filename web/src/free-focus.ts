@@ -10,3 +10,8 @@ export function isFocusFree(next: Element) {
     !at.getClientRects().length
   );
 }
+
+/** From a control that goes with its press: the focus stays with the page. */
+export function focusPage(from: Element) {
+  from.closest("main")?.focus({ preventScroll: true });
+}

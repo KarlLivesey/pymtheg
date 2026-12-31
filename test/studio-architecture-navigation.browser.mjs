@@ -128,6 +128,21 @@ try {
   await page.goBack();
   await expect(opened("Second record")).toHaveCount(0);
   await expect(page).toHaveURL(/#view=plan$/);
+  // On a phone, where the record had the list's place, it is the same.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await row("Second record").click();
+  await expect(opened("Second record")).toBeVisible();
+  await page.goBack();
+  await expect(row("Second record")).toBeFocused();
+  // Back in another place what had it is not there: the page has it then.
+  for (const name of ["Home", "Plan"])
+    await page.getByRole("link", { name, exact: true }).click();
+  await row("Second record").focus();
+  await page.goBack();
+  await expect(page.locator(".main-workspace")).toBeFocused();
+  await page.goForward();
+  await page.setViewportSize(wide);
   // With a record open the list leads: it follows the arrow keys, as one
   // step for Back. Enter goes into it, Escape out of it and then closes it.
   await row("First record").click();

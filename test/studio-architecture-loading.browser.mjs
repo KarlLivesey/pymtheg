@@ -159,6 +159,8 @@ try {
   });
   await writeFile(settings, healthy);
   await refused.getByRole("button", { name: "Try again" }).click();
+  // The button goes: the focus stays with the page.
+  await expect(page.locator(".main-workspace")).toBeFocused();
   letGo();
   await expect(refused).toHaveCount(0);
   await page.unroute("**/api/project");

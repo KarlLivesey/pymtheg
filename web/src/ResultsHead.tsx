@@ -11,6 +11,7 @@ import {
 import type { StudioRun } from "../../src/studio/protocol";
 import { runProgress } from "./app-helpers";
 import type { RunContext } from "./run-context";
+import { focusPage } from "./free-focus";
 import { Button } from "./ui/Button";
 import "./results-head.css";
 
@@ -151,7 +152,13 @@ export function ResultsHead({
           </Button>
         ) : (
           (again || hasFailed) && (
-            <Button bar onClick={onCheck}>
+            <Button
+              bar
+              onClick={({ currentTarget }) => {
+                focusPage(currentTarget);
+                onCheck();
+              }}
+            >
               {hasFailed ? "Try again" : "Check again"}
             </Button>
           )
