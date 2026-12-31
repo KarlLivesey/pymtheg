@@ -595,7 +595,17 @@ export function Inspector({
               >
                 <StateMark
                   state={answer ? waitsForYou : drift ? drifted(state) : state}
-                />
+                >
+                  {answer && (
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => goTo(".next-step.waits .button")}
+                    >
+                      {waitsForYou.word}
+                    </button>
+                  )}
+                </StateMark>
               </span>
               {editable && !past && (
                 <span data-field="status">

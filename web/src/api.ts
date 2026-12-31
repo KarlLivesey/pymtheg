@@ -170,13 +170,6 @@ export class NoAnswer extends SaidError {
     super("Studio did not answer. Check that it is still running.");
   }
 }
-/** It never left: this computer had no connection when it was to be sent. */
-export class NotSent extends NoAnswer {
-  override message = "This computer has no connection.";
-}
-/** Whether that says anything of the way to Studio: one on this computer needs
- * no network. */
-const isElsewhere = !/^(localhost|127\.|\[::1\])/.test(location.hostname);
 const unknown = "It is not known whether that was kept: Studio did not answer.";
 /** Nor could it be found out since. */
 export class NotKnown extends SaidError {
@@ -211,8 +204,7 @@ function endAsked() {
   before.abort(new NoAnswer());
 }
 async function reach(path: string, { signal, ...options }: RequestInit) {
-  const ends = asked.signal,
-    isOff = isElsewhere && !navigator.onLine;
+  const ends = asked.signal;
   try {
     const response = await fetch(path, {
       ...options,
@@ -221,7 +213,6 @@ async function reach(path: string, { signal, ...options }: RequestInit) {
     noteLastPlan(response.headers.get(lastPlanHeader));
     return response;
   } catch (error) {
-    if (isOff && error instanceof TypeError) throw new NotSent();
     // The browser's own words for it differ and say less.
     throw error instanceof TypeError || (ends.aborted && !signal?.aborted)
       ? new NoAnswer()
@@ -330,9 +321,7 @@ export async function api(
     !(record(data) && "once" in data);
   return isLost
     ? answer.catch((error: unknown) => {
-        throw error instanceof NoAnswer && !(error instanceof NotSent)
-          ? new MaybeDone()
-          : error;
+        throw error instanceof NoAnswer ? new MaybeDone() : error;
       })
     : answer;
 }
