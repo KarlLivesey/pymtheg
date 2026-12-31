@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Which address opens a file in one's own editor.
+import { notKept } from "./api";
 import { Fragment, useId, useRef, useState, type MouseEvent } from "react";
 import {
   editorTrouble,
@@ -60,8 +61,7 @@ export function EditorSetting({
       });
     } catch (error) {
       isChanged.current = true;
-      const why = error instanceof Error ? error.message : String(error);
-      say({ words: `Not kept: ${why}`, isTrouble: true });
+      say({ words: notKept(error), isTrouble: true });
     }
   };
   return (

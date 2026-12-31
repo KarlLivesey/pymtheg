@@ -46,6 +46,7 @@ import { Structure } from "./Structure";
 import { traceTargets } from "./TraceLink";
 import { TraceView } from "./TraceView";
 import { findingPresenter } from "../../src/reporting/explain";
+import { usePhone } from "./useCompactArchitecture";
 import { CannotTry } from "./CannotTry";
 import { TryInputs } from "./TryInputs";
 import {
@@ -254,6 +255,7 @@ export function AnalysisPane({
       <p>{location.label} · source unavailable</p>
     );
   }
+  const isPhone = usePhone();
   const ownActive = active?.request.file === file ? active : undefined;
   const isOlder = isBefore || !!ownActive || !!evidence?.warning;
   const titleOf = useMemo(() => shown && titlesOf(shown), [shown]);
@@ -361,6 +363,16 @@ export function AnalysisPane({
         selectedEntry &&
         stands?.untried.includes(selectedEntry.name)
           ? { name: selectedEntry.name, onVerify }
+          : undefined
+      }
+      onTry={
+        isPhone &&
+        selectedEntry?.kind === "flow" &&
+        checkedCurrent &&
+        !tryOpen &&
+        !cannotTry &&
+        !isOlder
+          ? onTryOpen
           : undefined
       }
       onCheck={onRecheck}

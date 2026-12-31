@@ -12,7 +12,7 @@ import {
   type RecordCandidates,
   type RecordCodeLinks as Links,
 } from "../../src/shared/record-code-links";
-import { api, ApiError, readUntilAnswered } from "./api";
+import { api, ApiError, readUntilAnswered, whyNot } from "./api";
 import { recordId } from "./display";
 import { GraphReadError } from "./GraphReadError";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
@@ -173,7 +173,7 @@ export function RecordCodeLinks({
       return;
     }
     setNotice("");
-    setEditError(`Could not update linked code: ${errorMessage(e)}`);
+    setEditError(whyNot("Could not update linked code", e));
   };
   // A done change is told by the code's name, not the link's ID; any other
   // answer (unchanged, refused) as the server words it.
@@ -242,7 +242,7 @@ export function RecordCodeLinks({
       .then(told("created", name, (n) => `Linked ${n} to this record.`))
       .catch((e: unknown) => {
         setNotice("");
-        setEditError(`Could not link code: ${errorMessage(e)}`);
+        setEditError(whyNot("Could not link code", e));
       });
   const moved = (name: string) => changed(`The link goes to ${name} now`, name);
   /** The link whose code is gone goes to this declaration instead. */

@@ -140,6 +140,17 @@ export function putAway(db: Database): ReadonlySet<string> {
     .all(open.id);
   return new Set(rows.map(({ item }) => String(item)));
 }
+/** The records (`plan:R1`) that the open version dropped. */
+export function droppedNow(db: Database): string[] {
+  const open = openVersion(db);
+  if (!open) return [];
+  return db
+    .prepare(
+      "SELECT item FROM plan_version_entries WHERE version = ? AND state = 'dropped' ORDER BY position",
+    )
+    .all(open.id)
+    .map(({ item }) => "plan:" + String(item));
+}
 /** The named version, else the open one, else the latest. */
 export function chooseVersion(db: Database, id?: string): PlanVersion | null {
   if (!hasPlanVersionTables(db)) return null;

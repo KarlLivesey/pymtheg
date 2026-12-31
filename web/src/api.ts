@@ -170,25 +170,53 @@ export class NoAnswer extends SaidError {
     super("Studio did not answer. Check that it is still running.");
   }
 }
+const unknown = "It is not known whether that was kept: Studio did not answer.";
 /** Nor could it be found out since. */
 export class NotKnown extends SaidError {
   constructor() {
-    super("It is not known whether that was kept: Studio did not answer.");
+    super(unknown);
   }
 }
-/** Why something is not kept, or that nobody can say whether it is. */
-export const notKept = (error: unknown) =>
-  error instanceof NotKnown
-    ? error.message
-    : `Not kept: ${error instanceof Error ? error.message : String(error)}`;
-async function reach(path: string, options: RequestInit) {
+/** The same of a change that was sent, before anybody has looked: it may have
+ * come and be done, and only its answer is lost. */
+export class MaybeDone extends NoAnswer {
+  override message = `${unknown} Look before you do it again.`;
+}
+export const isNotKnown = (error: unknown) =>
+  error instanceof NotKnown || error instanceof MaybeDone;
+/** Why something is `not` done ("Not sent"), or that nobody can say whether it
+ * is: `then` is what to do about that, where it is not to look first. */
+export function whyNot(not: string, error: unknown, then?: string) {
+  if (isNotKnown(error)) return then ? `${unknown} ${then}` : String(error);
+  return `${not}: ${error instanceof Error ? error.message : String(error)}`;
+}
+export const notKept = (error: unknown) => whyNot("Not kept", error);
+/** Studio sends a sign of life every 15 seconds (server.ts). After so long
+ * without any it is away, also where nobody said that the connection broke: a
+ * computer slept, a tunnel ended. */
+const longestSilence = 60_000;
+/** Everything asked of Studio since it was last heard of anew. */
+let asked = new AbortController();
+/** It is not there: what was asked of it gets no answer any more. */
+function endAsked() {
+  const before = asked;
+  asked = new AbortController();
+  before.abort(new NoAnswer());
+}
+async function reach(path: string, { signal, ...options }: RequestInit) {
+  const ends = asked.signal;
   try {
-    const response = await fetch(path, options);
+    const response = await fetch(path, {
+      ...options,
+      signal: signal ? AbortSignal.any([signal, ends]) : ends,
+    });
     noteLastPlan(response.headers.get(lastPlanHeader));
     return response;
   } catch (error) {
     // The browser's own words for it differ and say less.
-    throw error instanceof TypeError ? new NoAnswer() : error;
+    throw error instanceof TypeError || (ends.aborted && !signal?.aborted)
+      ? new NoAnswer()
+      : error;
   }
 }
 /** The workspace's events come in: Studio is there. */
@@ -280,12 +308,22 @@ export async function api(
   signal?: AbortSignal,
   progress?: (message: string) => void,
 ): Promise<unknown> {
-  return apiJson(
+  const answer = apiJson(
     path,
     data === undefined ? undefined : { body: JSON.stringify(data) },
     signal,
     progress,
   );
+  // With a key of its own (`once`) whoever sent it asks what became of it.
+  const isLost =
+    data !== undefined &&
+    (isChange(path) || path === "preferences") &&
+    !(record(data) && "once" in data);
+  return isLost
+    ? answer.catch((error: unknown) => {
+        throw error instanceof NoAnswer ? new MaybeDone() : error;
+      })
+    : answer;
 }
 
 /** What is no JSON: a photo's bytes. */
@@ -351,7 +389,10 @@ async function ask(
     }
     throw Error("The planning check ended before it returned a result.");
   }
-  const value: unknown = await response.json();
+  const value: unknown = await response.json().catch((error: unknown) => {
+    // It broke off within the answer.
+    throw error instanceof TypeError ? new NoAnswer() : error;
+  });
   if (!response.ok)
     throw new ApiError(
       response.status,
@@ -377,24 +418,50 @@ export async function events(
   signal: AbortSignal,
   onConnected: () => Promise<void>,
 ): Promise<void> {
-  const response = await reach("/api/events", {
-    // Firefox can queue another tab's GET behind this never-ending one
-    // before it sees the server's no-store response.
-    cache: "no-store",
-    headers: {
-      Authorization: "Bearer " + session,
-      [runBuffersHeader]: "omit",
-    },
-    signal,
-  });
-  if (!response.ok || !response.body)
-    throw new ApiError(
-      response.status,
-      "Could not connect to the workspace event stream.",
-    );
+  let heard = performance.now(),
+    timer: ReturnType<typeof setTimeout> | undefined;
+  const listen = () => {
+    const left = heard + longestSilence - performance.now();
+    if (left <= 0) endAsked();
+    else timer = setTimeout(listen, left);
+  };
+  listen();
   try {
-    await eventsFrom(response.body, onEvent, onConnected, signal);
+    const response = await reach("/api/events", {
+      // Firefox can queue another tab's GET behind this never-ending one
+      // before it sees the server's no-store response.
+      cache: "no-store",
+      headers: {
+        Authorization: "Bearer " + session,
+        [runBuffersHeader]: "omit",
+      },
+      signal,
+    });
+    if (!response.ok || !response.body)
+      throw new ApiError(
+        response.status,
+        "Could not connect to the workspace event stream.",
+      );
+    // It is read as it comes, also while what came before is still worked on:
+    // a sign of life counts when it is there.
+    const heardOf = new TransformStream<Uint8Array, Uint8Array>(
+      {
+        transform(part, on) {
+          heard = performance.now();
+          on.enqueue(part);
+        },
+      },
+      undefined,
+      { highWaterMark: Infinity },
+    );
+    await eventsFrom(
+      response.body.pipeThrough(heardOf),
+      onEvent,
+      onConnected,
+      signal,
+    );
   } finally {
+    clearTimeout(timer);
     isConnected = false;
   }
 }

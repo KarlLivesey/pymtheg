@@ -716,6 +716,25 @@ test("each design keeps what its last check of each kind found, until it is mend
     );
     await version("drop", { item: "X", reason: "Too much" });
     assert.deepEqual(await toldOf(), []);
+    // What the version drops is decided by that; the list has each under what
+    // is wrong with it, and a row says only what that does not.
+    const undecided = async () => {
+      const { sections, items } = await get(
+        "plan-list?view=attention&limit=20",
+      );
+      return [
+        sections.find(({ name }) => name === "Nobody has decided yet")?.rows,
+        items.find(({ id }) => id === "plan:D2")?.trouble.brief,
+      ];
+    };
+    await version("plan", {
+      items: [
+        { item: "D2", title: "Free", kind: "decision", status: "proposed" },
+      ],
+    });
+    assert.deepEqual(await undecided(), [1, ""]);
+    await version("drop", { item: "D2", reason: "Not now" });
+    assert.deepEqual(await undecided(), [undefined, undefined]);
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });

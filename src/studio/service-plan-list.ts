@@ -23,6 +23,7 @@ import {
   versionEntry,
 } from "../architecture/plan-versions-table.js";
 import { entryDigest } from "../architecture/plan-versions.js";
+import { capital } from "../shared/project-sentence.js";
 import { howFar } from "../shared/version-progress.js";
 import { planningRecordsFor } from "../architecture/plan-entities.js";
 import { inGroup } from "../architecture/plan-search-rows.js";
@@ -124,6 +125,11 @@ const briefs: [kind: WorkIssue["kind"], brief: string][] = [
 const rankOf = new Map(
   briefs.map(([kind], i) => [kind, kind === "plan-drift" ? 0 : i]),
 );
+/** Above the rows whose worst is of this rank. */
+const reasonAt = (rank: number) =>
+  capital(
+    briefs.findLast(([kind]) => rankOf.get(kind) === rank % briefs.length)![1],
+  ) + (rank < briefs.length ? "" : ", in imported plans");
 const briefOf = (issue: WorkIssue) =>
   issue.brief ?? briefs[rankOf.get(issue.kind)!]![1];
 
@@ -293,7 +299,7 @@ function grouped(
   if (!version) return undefined;
   const found = kept(reading, "temp.grouped", "w.place", "0", {
     states,
-    bySection: true,
+    bySection: "grp",
   });
   return found.total === total
     ? {
@@ -492,8 +498,9 @@ function kept(
   }: {
     /** Only those that stand so. */
     states?: readonly string[] | undefined;
-    /** How many there are in each `grp` of the table, in its order. */
-    bySection?: boolean;
+    /** How many there are in each `grp` of the table, in its order, or of each
+     * `rank`. */
+    bySection?: "grp" | "rank";
   } = {},
 ): {
   total: number;
@@ -537,7 +544,7 @@ function kept(
           conditions.map(([sql]) => sql).join(" AND ")
         : "");
     const sections =
-      bySection &&
+      bySection === "grp" &&
       db
         .prepare(
           // Of the version as it counts them (plan-roof.ts), what was dropped
@@ -551,13 +558,25 @@ function kept(
           total: Number(row.counted ?? row.n),
           done: Number(row.done ?? 0),
         }));
+    const reasons =
+      bySection === "rank" &&
+      db
+        .prepare(
+          `SELECT w.rank, COUNT(*) AS n ${rows} GROUP BY w.rank ORDER BY w.rank`,
+        )
+        .all(...args)
+        .map(({ rank, n }) => ({
+          name: reasonAt(Number(rank)),
+          rows: Number(n),
+          total: Number(n),
+        }));
     const count = db
       .prepare(`SELECT COUNT(*) AS n, SUM(${ready}) AS ready ${rows}`)
       .get(...args)!;
     return {
       total: Number(count.n),
       ready: Number(count.ready ?? 0),
-      ...(sections ? { sections } : {}),
+      ...(sections || reasons ? { sections: sections || reasons || [] } : {}),
       ...(ask.withoutQuestions
         ? {
             questions: Number(
@@ -793,20 +812,22 @@ async function findWrong(
     // Whatever ends this before its end leaves nothing to answer from.
     standing.wrong = undefined;
     db.exec(
-      "CREATE TEMP TABLE IF NOT EXISTS wrong (place INTEGER PRIMARY KEY, id TEXT NOT NULL, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS temp.wrong_id ON wrong (id); DELETE FROM temp.wrong;",
+      "CREATE TEMP TABLE IF NOT EXISTS wrong (place INTEGER PRIMARY KEY, id TEXT NOT NULL, brief TEXT NOT NULL, more INTEGER NOT NULL, drift INTEGER NOT NULL, rank INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS temp.wrong_id ON wrong (id); DELETE FROM temp.wrong;",
     );
-    const keep = db.prepare("INSERT INTO temp.wrong VALUES (NULL, ?, ?, ?, ?)");
+    const keep = db.prepare(
+      "INSERT INTO temp.wrong VALUES (NULL, ?, ?, ?, ?, ?)",
+    );
     const keepCause = causesKeeper(db);
     const { add, end } = pagedWrites(db);
     const withoutCheck = ask.withoutCheck
       ? keepUnsaid(issues, (id) =>
-          add(() => keep.run(id, briefs.at(-1)![1], 0, 0)),
+          add(() => keep.run(id, briefs.at(-1)![1], 0, 0, briefs.length - 1)),
         )
       : keepWrong(
           issues,
           (...cause) => add(() => keepCause(...cause)),
-          ({ id, brief }, more, drift) =>
-            add(() => keep.run(id, brief, more, Number(drift))),
+          ({ id, brief }, more, drift, rank) =>
+            add(() => keep.run(id, brief, more, Number(drift), rank)),
         );
     end();
     standing.wrong = { from, key: found, withoutCheck, designs };
@@ -839,7 +860,7 @@ interface Worst {
 function keepWrong(
   items: Iterable<WorkItem>,
   each: (issue: WorkIssue, rank: number, brief: string) => void,
-  keep: (worst: Worst, more: number, drift: boolean) => void,
+  keep: (worst: Worst, more: number, drift: boolean, rank: number) => void,
 ): number {
   const rows = new Map<
     string,
@@ -882,10 +903,10 @@ function keepWrong(
       for (const issue of item.issues()) take(issue);
   }
   // Among equals as the plan has them.
-  for (const { worst, briefs, drift } of [...rows.values()].sort(
+  for (const { worst, briefs, drift, rank } of [...rows.values()].sort(
     (a, b) => a.rank - b.rank,
   ))
-    keep(worst, briefs.size - 1, drift);
+    keep(worst, briefs.size - 1, drift, rank);
   return withoutCheck;
 }
 function keepUnsaid(items: Iterable<WorkItem>, keep: (id: string) => void) {
@@ -900,16 +921,24 @@ function keepUnsaid(items: Iterable<WorkItem>, keep: (id: string) => void) {
 }
 
 function attentionList(reading: Reading): Listed {
-  const listed = rowsOf(reading, kept(reading, "temp.wrong", "w.place", "0"));
+  const found = kept(reading, "temp.wrong", "w.place", "0", {
+      bySection: "rank",
+    }),
+    listed = rowsOf(reading, found);
   const wrong = reading.store.db.prepare(
-    "SELECT brief, more, drift FROM temp.wrong WHERE id = ?",
+    "SELECT brief, more, drift, rank FROM temp.wrong WHERE id = ?",
   );
   return {
     ...listed,
-    items: listed.items.map((row) => ({
-      ...row,
-      trouble: troubleOf(wrong.get(row.id)!),
-    })),
+    ...(found.sections ? { sections: found.sections } : {}),
+    items: listed.items.map((row) => {
+      const why = wrong.get(row.id)!,
+        trouble = troubleOf(why);
+      const isSaid =
+        found.sections &&
+        reasonAt(Number(why.rank)).startsWith(capital(trouble.brief));
+      return { ...row, trouble: isSaid ? { ...trouble, brief: "" } : trouble };
+    }),
   };
 }
 
@@ -942,13 +971,35 @@ export async function recordIssues(
 
 /** How many of the records round one say how they stand. */
 const mostAround = 500;
+/** What it names, what names it, and then, where that is asked for, what rests
+ * on those, the nearest first. */
+function recordsRound(view: ArchitectureView, id: string, isFurther: boolean) {
+  const round = new Set(view.edgesFrom(id).map((edge) => edge.to)),
+    behind = new Set([id]);
+  // A set goes on with what is added to it meanwhile.
+  for (const next of behind)
+    for (const { from } of view.edgesInto(next)) {
+      if (round.size >= mostAround) return [...round].slice(0, mostAround);
+      if (isFurther) behind.add(from);
+      round.add(from);
+    }
+  return round;
+}
 /** States of a part that is not waited for. */
 const gone = ["dropped", "disabled", "superseded"];
 /** How a record stands and what to do with it next. Its links are read as
  * its page lists them, its faults as they are told there. */
 export async function recordInVersion(
   source: PlanListSource,
-  { id, revision }: { id: string; revision?: string | undefined },
+  {
+    id,
+    revision,
+    withFurther,
+  }: {
+    id: string;
+    revision?: string | undefined;
+    withFurther?: boolean;
+  },
   signal: AbortSignal,
 ): Promise<RecordInVersion> {
   const { architecture, standing } = source;
@@ -994,19 +1045,12 @@ export async function recordInVersion(
     .filter((edge) => edge.kind === "part-of" && !edge.unresolved)
     .map((edge) => edge.from);
   const shown = states.get(id.slice(5));
-  const around = [
-    ...new Set([
-      ...view.edgesFrom(id).map((edge) => edge.to),
-      ...view.edgesInto(id).map((edge) => edge.from),
-    ]),
-  ]
-    .slice(0, mostAround)
-    .flatMap((other) => {
-      const status = stateOf(other.slice(5));
-      return status === undefined || other === id
-        ? []
-        : [{ id: other, kind: view.entity(other)?.kind ?? "", status }];
-    });
+  const around = [...recordsRound(view, id, !!withFurther)].flatMap((other) => {
+    const status = stateOf(other.slice(5));
+    return status === undefined || other === id
+      ? []
+      : [{ id: other, kind: view.entity(other)?.kind ?? "", status }];
+  });
   const before = questionsBefore(store, view, [
     ...around,
     { id, kind: record.kind, status: shown?.state ?? record.status },

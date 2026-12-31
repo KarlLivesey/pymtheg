@@ -2,7 +2,7 @@
 // To say what a declaration was built for, where one reads it: a search for the
 // record, and a press on what is found links it. It can be taken back.
 import { useRef, useState } from "react";
-import { api } from "../api";
+import { api, whyNot } from "../api";
 import { useSavingWaits } from "../SaveButton";
 import { RecordField, type Likely } from "../search/RecordField";
 import { tellDone } from "../ui/undo";
@@ -74,9 +74,7 @@ export function LinkRecord({
         focus: () => opener.current?.focus(),
       });
     } catch (error) {
-      setTrouble(
-        `Not linked: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      setTrouble(whyNot("Not linked", error));
     } finally {
       setBusy(false);
     }

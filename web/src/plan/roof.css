@@ -1,13 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 .roof {
   display: grid;
-  /* As wide as its slates need, so that what explains them stands near. */
-  grid-template-columns:
-    minmax(0, min(880px, 15.5rem + var(--longest) * 50px))
-    auto;
-  justify-content: start;
-  gap: var(--space-4) 48px;
-  align-items: end;
+  /* What explains the slates stands under them, from the same edge. */
+  grid-template-columns: minmax(0, 880px);
+  gap: var(--space-3);
 }
 .roof,
 .folder-rows {
@@ -71,7 +67,7 @@
   position: relative;
   box-sizing: border-box;
   flex: none;
-  width: calc(var(--wide) * var(--cut, 1) - var(--apart));
+  width: calc(var(--wide) - var(--apart));
   height: var(--line-high);
   border: 1.4px solid var(--edge);
   border-radius: 0 0 4px 4px;
@@ -97,7 +93,7 @@
 }
 .roof-slate.waits {
   --laid: 100%;
-  --tone: var(--slate-waits) !important;
+  --tone: var(--slate-waits);
   --edge: var(--slate-waits-edge);
 }
 /* With the hole for its nail, as the small one has: known without colour. */
@@ -171,9 +167,9 @@ a.roof-slate.slipped:is(:hover, :focus-visible)::after {
   color: var(--ink-2);
 }
 .roof-legend {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 10rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
   margin: 0;
   padding: 0;
   color: var(--ink-2);
@@ -188,16 +184,6 @@ a.roof-slate.slipped:is(:hover, :focus-visible)::after {
 .roof-legend .roof-slate {
   width: 13px;
   height: 13px;
-}
-@media (max-width: 1100px) {
-  .roof {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .roof-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-4);
-  }
 }
 @media (max-width: 700px) {
   .roof-courses {

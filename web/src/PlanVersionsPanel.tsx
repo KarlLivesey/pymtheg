@@ -693,13 +693,13 @@ export function PlanVersionsPanel({
           {v.note ? <p className="version-note">{v.note}</p> : null}
           {open && (
             <>
-              <VersionRoof
-                list={roof}
-                isYours={isYours}
-                onOpenRecord={onOpenRecord}
-                onOpenGroup={onOpenGroup}
-              />
               <div className="version-now">
+                <VersionRoof
+                  list={roof}
+                  isYours={isYours}
+                  onOpenRecord={onOpenRecord}
+                  onOpenGroup={onOpenGroup}
+                />
                 <NextToBuild
                   key={v.id}
                   version={v.id}

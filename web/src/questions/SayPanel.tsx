@@ -8,7 +8,7 @@ import type {
   TalkPage,
   WhyPage,
 } from "../../../src/studio/questions-protocol";
-import { api } from "../api";
+import { api, whyNot } from "../api";
 import { useRead } from "../home/useRead";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
@@ -319,9 +319,7 @@ function SayForm({
             },
       });
     } catch (error) {
-      fail(
-        `Not sent: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      fail(whyNot("Not sent", error, "Look in Talk before you send it again."));
     } finally {
       setSaving(false);
     }

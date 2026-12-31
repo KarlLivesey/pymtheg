@@ -5,6 +5,7 @@ import {
   factIssues,
   factKinds,
   factMessages,
+  walkedForWork,
 } from "./work-facts.js";
 import type { WorkSummary } from "./plan-rows.js";
 import { nativePlanDocuments } from "./plan-pages.js";
@@ -229,6 +230,9 @@ export function* workIssues(
   only?: WorkIssue["origin"],
   /** Only this record's, without walking the others. */
   record?: string,
+  /** Those that the open version dropped: that decides them, whatever their
+   * own status says. */
+  dropped: readonly string[] = [],
 ): Generator<WorkItem> {
   if (!only) {
     for (const one of ["authored", "imported"] as const)
@@ -240,10 +244,12 @@ export function* workIssues(
         answers,
         one,
         record,
+        dropped,
       );
     return;
   }
   const origin: WorkIssue["origin"] = only;
+  const isDropped = new Set(dropped);
   const view = asView(source);
   const authored = authoredDocuments(view, documents, records);
   const originOf = (document: string) =>
@@ -320,6 +326,16 @@ export function* workIssues(
       for (const one of walked([entity])) yield* issuesOf(one);
     return;
   }
+  // Of how many of a document its summary says so all the same.
+  const decidedIn = new Map<string, number>();
+  for (const part of chunks(dropped))
+    for (const record of records.getMany(part).values()) {
+      if (!record?.planning) continue;
+      const { kind, status, planning, document } = record,
+        facts = { kind, status, planning };
+      if (!walkedForWork(facts) && factIssues(facts).includes("open-decision"))
+        decidedIn.set(document, (decidedIn.get(document) ?? 0) + 1);
+    }
   let held: (WorkListing | FrozenEntity)[] = [];
   for (const item of workInIndexOrder(
     view,
@@ -348,12 +364,16 @@ export function* workIssues(
       WorkIssue["kind"],
       { at: [number, number]; count: number; message: string | null }
     >();
-    for (const { kind, count, first } of summary.kinds)
-      kinds.set(kind, {
-        at: [first, factKinds.indexOf(kind)],
-        count,
-        message: factMessages[kind],
-      });
+    for (const { kind, count, first } of summary.kinds) {
+      const left =
+        count - (kind === "open-decision" ? (decidedIn.get(path) ?? 0) : 0);
+      if (left)
+        kinds.set(kind, {
+          at: [first, factKinds.indexOf(kind)],
+          count: left,
+          message: factMessages[kind],
+        });
+    }
     const listed = records.workAt!(path, summary.walk);
     for (const part of chunks(listed)) {
       prefetch(part.map(([, work]) => work));
@@ -419,12 +439,14 @@ export function* workIssues(
       status: entity.status,
       planning: plan,
     }))
-      add(kind, factMessages[kind]);
+      if (kind !== "open-decision" || !isDropped.has(entity.id))
+        add(kind, factMessages[kind]);
     // A question is answered by a settled record that satisfies it (a
     // decision, once accepted), as plan progress reads it.
     if (
       entity.kind === "question" &&
       entity.status !== "superseded" &&
+      !isDropped.has(entity.id) &&
       !answered(entity.id)
     )
       add(

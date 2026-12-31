@@ -115,6 +115,13 @@
   padding: 0;
   list-style: none;
 }
+.needed-further > summary {
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.needed-further[open] > summary {
+  margin-bottom: var(--space-1);
+}
 /* Each with its slate, as in the list. */
 .inspector-links li {
   display: flex;

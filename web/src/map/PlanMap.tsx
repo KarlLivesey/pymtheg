@@ -22,7 +22,7 @@ import type {
 } from "../../../src/shared/plan-map";
 import type { SlateKind } from "../../../src/shared/plan-list";
 import { writeAddress } from "../address";
-import { cutOf, lookOf, type IsYours } from "../plan/slates";
+import { lookOf, type IsYours } from "../plan/slates";
 import { follow } from "../Rail";
 import { StateMark } from "../ui/StateMark";
 import {
@@ -137,7 +137,6 @@ export function PlanMap({
         aria-label={goes ? `${says}, ${goes}` : says}
         data-says={isNamed || isInLine ? undefined : says}
         title={isNamed ? one.title : isInLine ? says : undefined}
-        style={isNamed || isInLine ? undefined : toneOf(one.id)}
         tabIndex={one.id === stop ? 0 : -1}
         onFocus={() => {
           focused.current = one.id;
@@ -152,7 +151,7 @@ export function PlanMap({
       >
         {isInLine && (
           <>
-            <span className={small} style={toneOf(one.id)} />
+            <span className={small} />
             <span>{one.title}</span>
           </>
         )}
@@ -383,13 +382,6 @@ export function stateOf(one: SlateKind, isYours: IsYours): ShownState {
   if (lookOf(one, isYours).look === "waits") return waitsForYou;
   const own = shownItemState(one.state, one.kind);
   return one.drift ? drifted(own) : own;
-}
-
-function toneOf(id: string): React.CSSProperties {
-  const { tone } = cutOf(id);
-  return {
-    "--tone": tone ? `var(--slate-${tone + 1})` : "var(--slate)",
-  } as React.CSSProperties;
 }
 
 /** The arrow keys go along the records, and up and down to what lies

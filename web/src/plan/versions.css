@@ -85,9 +85,24 @@
 }
 .version-now {
   display: grid;
-  grid-template-columns: minmax(0, 660px) minmax(260px, 1fr);
+  grid-template-columns: minmax(0, 760px) minmax(260px, 1fr);
   gap: var(--space-8) 64px;
   align-items: start;
+}
+/* It begins where the tools above it do. */
+@media (min-width: 1101px) {
+  .plan-versions {
+    margin-inline: calc(var(--space-4) - var(--space-6));
+    padding-inline: 0;
+  }
+}
+/* What is still in the way stands at the top, beside how far it is. */
+.version-now > .version-before {
+  grid-area: 1 / 2 / span 2;
+}
+/* The note goes with the name above it. */
+.plan-versions > .version-note {
+  margin-top: calc(-1 * var(--space-4));
 }
 .version-now > section {
   display: grid;
@@ -240,6 +255,9 @@
 @media (max-width: 1100px) {
   .version-now {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .version-now > .version-before {
+    grid-area: auto;
   }
 }
 @media (max-width: 700px) {

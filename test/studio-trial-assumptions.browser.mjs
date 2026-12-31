@@ -24,12 +24,15 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
+  // On a phone, too, it is there without opening a menu.
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Try inputs", exact: true }).click();
   const panel = page.getByRole("region", { name: "Try inputs", exact: true });
   await panel
     .getByRole("button", { name: "Run these inputs", exact: true })
     .click();
   await expect(panel.locator(".trial-result")).toContainText("true");
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await panel
     .locator("summary")
     .filter({ hasText: "Assumptions for this example" })

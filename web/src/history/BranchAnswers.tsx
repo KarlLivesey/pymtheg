@@ -8,7 +8,7 @@ import type {
   Acknowledgement,
 } from "../../../src/architecture/acknowledgements";
 import type { TakenBack } from "../../../src/shared/plan-changes";
-import { api } from "../api";
+import { api, whyNot } from "../api";
 import { BranchWithdrawals } from "../BranchWithdrawals";
 import { moment } from "../home/moment";
 import { useRead } from "../home/useRead";
@@ -77,7 +77,7 @@ export function BranchAnswers({
         return onChanged();
       })
       .then(() => setRound((n) => n + 1))
-      .catch((reason: unknown) => setError(String(reason)));
+      .catch((reason: unknown) => setError(whyNot("Not saved", reason)));
   };
   // The button that was pressed is gone: one goes on where it is said by now
   // how it stands.
@@ -127,7 +127,7 @@ export function BranchAnswers({
           onKeep={(said) => send("architecture/review-branch", branch.id, said)}
         />
       )}
-      {error && <p role="alert">Not saved: {error}</p>}
+      {error && <p role="alert">{error}</p>}
       {read.error && (
         <p role="alert">
           Who looked at it before could not be read. {read.error}

@@ -312,6 +312,21 @@
 .plan-list > ul[data-empty~="group"] .plan-row-group {
   display: none;
 }
+/* Its first row does not touch the tools, as a group's name does not. */
+.plan-list > ul[data-plain] {
+  margin-top: var(--space-2);
+}
+/* There one reads what is wrong with each: its section's name says it, and
+   what is only its own has as much room as what it is called. */
+.plan-list > ul[data-view="attention"] :is(.plan-row-name, .plan-row-trouble) {
+  flex: 1 1 24rem;
+}
+.plan-list > ul[data-view="attention"] .plan-row-trouble {
+  color: var(--ink);
+}
+.plan-list > ul[data-view="attention"] .plan-row-gist {
+  color: var(--ink-2);
+}
 @container plan-list (max-width: 56rem) {
   .plan-row-name {
     flex: 1 1 22rem;

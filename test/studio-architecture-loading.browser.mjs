@@ -159,12 +159,73 @@ try {
   });
   await writeFile(settings, healthy);
   await refused.getByRole("button", { name: "Try again" }).click();
+  // The button goes: the focus stays with the page.
+  await expect(page.locator(".main-workspace")).toBeFocused();
   letGo();
   await expect(refused).toHaveCount(0);
   await page.unroute("**/api/project");
   await page.goto("about:blank");
   await page.goto(`${app.url}&view=home`);
   await expect(page.locator(".home-none")).toBeVisible();
+  // Studio gives no sign of life for a minute, as after a sleep: what was asked
+  // has an end, and is asked again by itself.
+  const quiet = await browser.newPage(),
+    unanswered = Promise.withResolvers();
+  await quiet.clock.install();
+  let hasAsked = false;
+  await quiet.route("**/api/architecture/plan-list?*", async (route) => {
+    if (hasAsked) return route.continue();
+    hasAsked = true;
+    unanswered.resolve();
+  });
+  await quiet.goto(`${app.url}&view=plan`);
+  await unanswered.promise;
+  await expect(quiet.locator(".plan-row")).toHaveCount(0);
+  await quiet.clock.fastForward(61_000);
+  await quiet.clock.runFor(5_000);
+  await expect(quiet.locator(".plan-row")).not.toHaveCount(0);
+  await quiet.close();
+  // One that only takes long is there: its signs of life count while its first
+  // answer is waited for, and nothing is asked twice.
+  const slow = await browser.newPage();
+  await slow.clock.install();
+  await slow.addInitScript(() => {
+    const { fetch } = window;
+    window.fetch = async (path, options) =>
+      path === "/api/events"
+        ? new Response(
+            new ReadableStream({
+              start(events) {
+                window.sign = (kind) =>
+                  events.enqueue(
+                    new TextEncoder().encode(JSON.stringify({ kind }) + "\n"),
+                  );
+                window.sign("connected");
+              },
+            }),
+          )
+        : fetch(path, options);
+  });
+  let asks = 0;
+  const projectAsked = Promise.withResolvers(),
+    mayAnswer = Promise.withResolvers();
+  await slow.route("**/api/project", async (route) => {
+    asks++;
+    projectAsked.resolve();
+    await mayAnswer.promise;
+    await route.continue();
+  });
+  await slow.goto(`${app.url}&view=plan`);
+  await projectAsked.promise;
+  for (let i = 0; i < 4; i++) {
+    await slow.clock.fastForward(40_000);
+    await slow.evaluate(() => window.sign("heartbeat"));
+  }
+  await expect(slow.getByText(/does not answer/)).toHaveCount(0);
+  mayAnswer.resolve();
+  await expect(slow.locator(".plan-row")).not.toHaveCount(0);
+  assert.equal(asks, 1);
+  await slow.close();
   // Studio is ended: a place that was not read yet says so, also one whose part
   // of the page was never shown. Nobody is told to load the page again.
   const port = Number(new URL(app.url).port);

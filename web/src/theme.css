@@ -38,11 +38,6 @@
   --slate-waits: light-dark(#dba32e, #efbd58);
   --slate-waits-edge: light-dark(#9a6a08, #efbd58);
 
-  /* Slates of a roof differ a little, as slates do; it means nothing. */
-  --slate-2: light-dark(#525f7e, #8796ba);
-  --slate-3: light-dark(#5a667f, #8f9cb8);
-  --slate-4: light-dark(#55597b, #8f94bd);
-
   /* What it means. Lichen: look here, not checked, drifted. */
   --lichen: light-dark(#8a5a00, #f0c36b);
   --lichen-bg: light-dark(#fbf1d8, #3d3420);
