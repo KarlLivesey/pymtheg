@@ -91,7 +91,7 @@ export function useRunSaid({
       mark: { mark: "unchecked", word: "not started", tone: "look" },
       items: [
         { label: "Go to the design", onSelect: onDesigns },
-        { label: "Dismiss run status", onSelect: onSeen },
+        { label: "Do not show it here", onSelect: onSeen },
       ],
     };
   if (!run || run.status === "superseded") return;
@@ -113,17 +113,25 @@ export function useRunSaid({
   const items: MenuAction[] = cancellation
     ? [
         {
-          label: cancellation.pending ? "Cancelling…" : "Cancel design run",
+          label: cancellation.pending ? "Stopping…" : "Stop it",
           disabled: cancellation.pending,
           onSelect: cancellation.cancel,
         },
       ]
     : [
-        { label: "Inspect run", onSelect: () => onOpen(run, "findings") },
+        {
+          label: "See what was found",
+          onSelect: () => onOpen(run, "findings"),
+        },
         ...(run.report
-          ? [{ label: "Compare run", onSelect: () => onOpen(run, "compare") }]
+          ? [
+              {
+                label: "Compare it with another",
+                onSelect: () => onOpen(run, "compare"),
+              },
+            ]
           : []),
-        { label: "Dismiss run status", onSelect: () => setSeen(undefined) },
+        { label: "Do not show it here", onSelect: () => setSeen(undefined) },
       ];
   const whole = `${kinds[run.request.kind]} of ${run.request.file}: ${active ? said : (outcome ?? run.status)}${open && beside ? `, ${open} open here and ${beside} in other files` : ""}`;
   return { whole, file, mark, items };

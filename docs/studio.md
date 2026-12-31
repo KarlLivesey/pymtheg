@@ -52,11 +52,11 @@ to see only its unresolved checks in Evidence.
 
 A check, simulation or verification that runs, or has just ended, stands as a
 small mark at the top right of every place, with its file and how it stands.
-Its menu has **Cancel design run** while it works. Afterwards **Inspect run**
-opens its snapshot and Findings, **Compare run** compares it with the report
-you were reading, or lets you choose or import one, and **Dismiss run status**
-leaves the result in History. In Designs the mark tells only of a run other
-than the one you are reading.
+Its menu has **Stop it** while it works. Afterwards **See what was found** opens
+its Findings, **Compare it with another** compares it with the report you were
+reading, or lets you choose or import one, and **Do not show it here** leaves the
+result in History. In Designs the mark tells only of a run other than the one you
+are reading.
 
 Notices share one line at the lower edge, the most important first. **1 more**
 shows the others.
