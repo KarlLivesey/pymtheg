@@ -12,6 +12,7 @@ import {
   type Arms,
   ELEMENT_CALLBACKS,
   NO_ARMS,
+  keptAnswers,
   noteRead,
   type Walk,
 } from "./receiver-arms-walk.js";
@@ -61,9 +62,9 @@ const REORDERING_ARRAY = new Set([
 export function arraySteps(w: Walk) {
   const { checker, isWrite, merge, arraysActive, enter, leaf } = w;
 
-  const mutationCache = new WeakMap<
+  const mutations = keptAnswers<
     ts.Node,
-    { values: ts.Expression[]; reordered: boolean } | null
+    { values: ts.Expression[]; reordered: boolean } | undefined
   >();
 
   /**
@@ -78,10 +79,15 @@ export function arraySteps(w: Walk) {
   function arrayMutations(
     node: ts.ArrayLiteralExpression,
   ): { values: ts.Expression[]; reordered: boolean } | undefined {
-    // It reads its literal's own file only, cached or not.
     noteRead(node);
-    const known = mutationCache.get(node);
-    if (known !== undefined) return known ?? undefined;
+    const known = mutations.get(node);
+    return known
+      ? known.value
+      : mutations.compute(node, () => computeMutations(node));
+  }
+  function computeMutations(
+    node: ts.ArrayLiteralExpression,
+  ): { values: ts.Expression[]; reordered: boolean } | undefined {
     let at: ts.Node = node;
     while (
       ts.isParenthesizedExpression(at.parent) ||
@@ -91,20 +97,14 @@ export function arraySteps(w: Walk) {
     )
       at = at.parent;
     const holder = at.parent;
-    const done = (
-      result: { values: ts.Expression[]; reordered: boolean } | undefined,
-    ) => {
-      mutationCache.set(node, result ?? null);
-      return result;
-    };
     if (
       !ts.isVariableDeclaration(holder) ||
       holder.initializer !== at ||
       !ts.isIdentifier(holder.name)
     )
       // Used in place: nothing else can reach it.
-      return done(inPlace(at) ? { values: [], reordered: false } : undefined);
-    if (!(holder.parent.flags & ts.NodeFlags.Const)) return done(undefined);
+      return inPlace(at) ? { values: [], reordered: false } : undefined;
+    if (!(holder.parent.flags & ts.NodeFlags.Const)) return undefined;
     const own = checker.getSymbolAtLocation(holder.name);
     const values: ts.Expression[] = [];
     let reordered = false;
@@ -123,11 +123,9 @@ export function arraySteps(w: Walk) {
         }
       }
     }
-    return done(
-      unknown
-        ? undefined
-        : { values, reordered: reordered || values.length > 0 },
-    );
+    return unknown
+      ? undefined
+      : { values, reordered: reordered || values.length > 0 };
   }
 
   /** Whether an unbound array literal is used where nothing else can reach it. */

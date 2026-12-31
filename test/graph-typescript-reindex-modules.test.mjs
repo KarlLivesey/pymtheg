@@ -7,7 +7,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as graphStore from "../dist/graph/store.js";
 import { graphWork } from "../dist/graph/work.js";
-import { typescriptModule } from "../dist/graph/languages/typescript/index.js";
+import { languageRegistry } from "../dist/graph/index.js";
+import {
+  statistics,
+  typescriptModule,
+} from "../dist/graph/languages/typescript/index.js";
+import { project } from "./graph-typescript-fixture.ts";
 import {
   equalAfterEdits,
   shapeTest,
@@ -886,4 +891,120 @@ test("TypeScript re-index equals cold: an edit compared in several processes", a
     delete process.env.PYMTHEG_TEST_TS_COMPARISON;
     delete process.env.PYMTHEG_TEST_TS_COMPARISON_HANGS;
   }
+});
+
+// Reading a member of an enum whose files know each other only by a reference
+// trips an assertion of the compiler, in whatever program it is.
+test("a file the compiler throws on costs its own projects a shared program, and each says what it does in a program of its own", async () => {
+  const PROJECTS = [1, 2, 3, 4, 5, 6, 7, 8];
+  const thrown = (n) => ({
+    [`p${n}/a.ts`]: `enum E${n} { A = E${n}["B"] }\n`,
+    [`p${n}/b.ts`]: `enum E${n} { B = 1 }\n`,
+    [`p${n}/c.ts`]: `/// <reference path="a.ts" />\n/// <reference path="b.ts" />\nconst v${n} = { x: E${n}.A };\nv${n}.x.toFixed();\nfunction only${n}() {}\n`,
+  });
+  const without = (...numbers) =>
+    Object.fromEntries(
+      numbers.flatMap((n) =>
+        Object.keys(thrown(n)).map((path) => [path, null]),
+      ),
+    );
+  const with_ = (...numbers) => Object.assign({}, ...numbers.map(thrown));
+  // One project before the file's own and one after it load it too.
+  const reads = (from, n) => ({
+    [`p${from}/reads.ts`]: `/// <reference path="../p${n}/c.ts" />\nonly${n}();\n`,
+  });
+  const files = {
+    "lib/shared.ts": "export function shared() {}\n",
+    ...Object.fromEntries(
+      PROJECTS.flatMap((n) => [
+        [`p${n}/tsconfig.json`, tsconfig(["."])],
+        [
+          `p${n}/use.ts`,
+          `import { shared } from "../lib/shared";\nshared();\n`,
+        ],
+      ]),
+    ),
+  };
+  const failed =
+    (...numbers) =>
+    (_store, report) =>
+      assert.deepEqual(
+        report.failed,
+        numbers.map((n) => `p${n}/c.ts`),
+      );
+  // A module with a hook gives every project a program of its own.
+  const eachItsOwn = languageRegistry([typescriptModule({ syntaxFault() {} })]);
+  await equalAfterEdits(
+    files,
+    [
+      { name: "the first", edit: with_(1), check: failed(1) },
+      {
+        name: "the last",
+        edit: { ...without(1), ...with_(8) },
+        check: failed(8),
+      },
+      {
+        name: "two between, one of them read by others",
+        edit: {
+          ...without(8),
+          ...with_(3, 6),
+          ...reads(2, 3),
+          ...reads(5, 3),
+        },
+        check: failed(3, 6),
+      },
+      {
+        name: "more than shared programs are tried for",
+        edit: with_(1, 2, 4, 5, 7),
+        check: failed(1, 2, 3, 4, 5, 6, 7),
+      },
+      {
+        name: "none",
+        edit: {
+          ...without(1, 2, 3, 4, 5, 6, 7),
+          "p2/reads.ts": null,
+          "p5/reads.ts": null,
+        },
+        check: failed(),
+      },
+    ],
+    typescriptModule(),
+    eachItsOwn,
+  );
+  // The checker's stack runs over in one project: the others are as they were.
+  const checkerFault = (_method, node) => {
+    if (node?.getSourceFile()?.fileName.endsWith("/p4/use.ts"))
+      throw RangeError("Maximum call stack size exceeded");
+  };
+  await equalAfterEdits(
+    files,
+    [
+      {
+        name: "a stack that runs over",
+        edit: { "p1/more.ts": "export const more = 1;\n" },
+        check: (store) => {
+          for (const { path, result } of graphStore.files(store))
+            assert.notEqual(result?.status, "failed", path);
+          const limited = graphStore
+            .links(store)
+            .filter(({ data }) => data.reason === "compiler-limit");
+          assert.deepEqual(
+            [...new Set(limited.map(({ file }) => file))],
+            ["p4/use.ts"],
+          );
+        },
+      },
+    ],
+    // A hook that is not listed leaves the projects in one program.
+    typescriptModule(
+      Object.defineProperty({}, "checkerFault", { value: checkerFault }),
+    ),
+    languageRegistry([typescriptModule({ checkerFault })]),
+  );
+  // One program for all, one without the file, and its own project's.
+  const before = statistics.programs;
+  await project({ ...files, ...with_(1) }, (graph, report) => {
+    failed(1)(graph, report);
+    assert.equal(statistics.programs - before, 5);
+  });
 });

@@ -21,6 +21,7 @@
  * own declaration positions (`rekey`). Anything the descriptions do not
  * cover makes them `undefined`: the caller then runs the full analysis.
  */
+import { bodiesWithin } from "./function-bodies.js";
 import ts from "typescript";
 import { parseWithinLimit, parsedWithinLimit } from "./nesting-limit.js";
 import { NODE_NAMES } from "./extract-context.js";
@@ -46,45 +47,27 @@ if (!syntax.bindSourceFile)
   throw Error("The pinned TypeScript compiler no longer exposes its binder");
 
 /**
- * The values a bound node declares, by the binder's escaped name, each
- * with what a scan reads of its declaration: whether it is constant, and
- * the only one.
+ * The values a bound node declares, by name, each with what a scan reads of
+ * its declaration: whether it is constant, and the only one. The binder keeps
+ * a name that begins with two underscores under another one: only here are its
+ * names read, and given as an identifier's `text` has them.
  */
 function declaredValues(node: ts.Node): Map<string, string> {
   const found = new Map<string, string>();
-  const { locals } = node as { locals?: ReadonlyMap<string, ts.Symbol> };
+  const { locals } = node as { locals?: ReadonlyMap<ts.__String, ts.Symbol> };
   for (const [name, { flags, declarations = [] }] of locals ?? [])
     if (flags & (ts.SymbolFlags.Value | ts.SymbolFlags.Alias))
       found.set(
-        name,
+        ts.unescapeLeadingUnderscores(name),
         `${flags} ${declarations.map((item) => ts.getCombinedNodeFlags(item) & ts.NodeFlags.BlockScoped).join()}`,
       );
   if (
     (ts.isFunctionExpression(node) || ts.isClassExpression(node)) &&
     node.name
   ) {
-    const own = node.name.escapedText as string;
+    const own = node.name.text;
     if (!found.has(own)) found.set(own, "own name");
   }
-  return found;
-}
-
-/** The body blocks of function-like nodes in `node` (itself included), outermost only. */
-function bodiesWithin(node: ts.Node): ts.Block[] {
-  const found: ts.Block[] = [];
-  const visit = (child: ts.Node): void => {
-    if (
-      ts.isFunctionLike(child) &&
-      "body" in child &&
-      child.body &&
-      ts.isBlock(child.body)
-    ) {
-      found.push(child.body);
-      return;
-    }
-    ts.forEachChild(child, visit);
-  };
-  visit(node);
   return found;
 }
 
@@ -258,15 +241,9 @@ const SCANNED_WRITES = new Set<SurfacePart>([
 
 /** A file's writes, each in the scopes that declare a name written in one of
  * them: these decide whose variable it is. */
-function scannedWrites(parts: readonly [SurfacePart, string][] | undefined) {
-  const names = new Set(
-    parts
-      // An assignment's value is read in this file: only what it writes to.
-      ?.filter(([part]) => SCANNED_WRITES.has(part) && part !== "assign")
-      .flatMap(
-        ([, text]) => text.match(/[\p{ID_Start}$_][\p{ID_Continue}$]*/gu) ?? [],
-      ),
-  );
+function scannedWrites(path: string, text: string, source: ts.SourceFile) {
+  const names = new Set<string>();
+  const parts = surfaceParts(path, text, source, names);
   const kept: string[][] = [];
   /** Whether each open scope declares such a name. */
   const open: boolean[] = [];
@@ -296,7 +273,7 @@ export function scannedSurface(
   source: ts.SourceFile,
 ): string {
   return JSON.stringify([
-    scannedWrites(surfaceParts(path, text, source)),
+    scannedWrites(path, text, source),
     source.statements
       .filter(
         (statement) =>
@@ -313,6 +290,9 @@ function surfaceParts(
   path: string,
   text: string,
   parsed?: ts.SourceFile,
+  /** Takes every name in what is written to: an assignment's value is read in
+   * this file. */
+  written?: Set<string>,
 ): [SurfacePart, string][] | undefined {
   if (declarationFile(path)) return undefined;
   const source = parsed ?? readSurface(path, text);
@@ -320,6 +300,14 @@ function surfaceParts(
   /** One record of a named part (PROGRAM_READERS names the parts). */
   const add = (part: SurfacePart, text: string) => {
     if (!surfaceTesting.omit.has(part)) parts.push([part, text]);
+  };
+  const addWrite = (part: SurfacePart, text: string, node: ts.Node) => {
+    add(part, text);
+    const visit = (child: ts.Node): void => {
+      if (ts.isIdentifier(child)) written?.add(child.text);
+      ts.forEachChild(child, visit);
+    };
+    if (written) visit(node);
   };
   add("hashbang", /^#!.*/.exec(text)?.[0] ?? "");
   // The module's own test of a CommonJS file (index.ts `moduleKind`).
@@ -383,7 +371,7 @@ function surfaceParts(
         (callee.expression.text === "Object" ||
           callee.expression.text === "Reflect")
       )
-        add("reflect", tokens(node, source));
+        addWrite("reflect", tokens(node, source), node);
     } else if (ts.isReturnStatement(node))
       add("return", node.expression ? tokens(node.expression, source) : "");
     else if (ts.isArrowFunction(node) && !ts.isBlock(node.body))
@@ -394,7 +382,7 @@ function surfaceParts(
         `${tokens(node.name, source)} = ${tokens(node.initializer, source)}`,
       );
     else if (ts.isDeleteExpression(node))
-      add("delete", tokens(node.expression, source));
+      addWrite("delete", tokens(node.expression, source), node);
     // An assignment, with its value: object-producers.ts follows a binding
     // or property through the values assigned to it (`binding`,
     // `knownWrites`), from every file of the program.
@@ -410,9 +398,10 @@ function surfaceParts(
         ts.isElementAccessExpression(node)) &&
       syntax.getAssignmentTargetKind(node)
     )
-      add(
+      addWrite(
         "write",
         `${syntax.getAssignmentTargetKind(node)} ${tokens(node, source)}`,
+        node,
       );
     // A direct `eval` may write any binding in scope (extract-targets.ts
     // provenLocalCall reads that from the declaring file).
@@ -429,7 +418,7 @@ function surfaceParts(
     ) {
       const kinds: (number | string)[] = [];
       for (let at = node.parent; at; at = at.parent)
-        kinds.push(at.kind, valuesOf(at).get(node.escapedText as string) ?? "");
+        kinds.push(at.kind, valuesOf(at).get(node.text) ?? "");
       const named = (node.parent as ts.NamedDeclaration).name === node;
       add("node-name", `${node.text} ${named} ${kinds.join(",")}`);
     }

@@ -2,7 +2,7 @@
 /** Shared checks for fresh instances supplied to untyped receivers. */
 import ts from "typescript";
 import { identifiersNamed } from "./identifier-index.js";
-import { declarationsOf, type Walk } from "./receiver-arms-walk.js";
+import { declarationsOf, noteRead, type Walk } from "./receiver-arms-walk.js";
 
 /** A direct module binding, possibly imported. Function and class names
  * are live bindings, so a write anywhere in their module rules them out. */
@@ -59,6 +59,7 @@ export function preservesMethods(
 ): boolean {
   const methods = new Set<string>();
   for (const member of members) {
+    noteRead(member);
     if (ts.isConstructorDeclaration(member)) continue;
     if (
       !ts.isMethodDeclaration(member) ||

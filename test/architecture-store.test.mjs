@@ -324,16 +324,18 @@ test("saved versions keep their exact documents, names and order across reopen",
         // The work list and comparisons, both ways with the revision before,
         // answer from the rows' view as from the whole index.
         const previous = views.at(-1)?.[2] ?? index;
+        const bothWays = (one, other) => [
+          compareArchitecture(one, other),
+          compareArchitecture(other, one),
+        ];
         assert.deepEqual(
           [
             openArchitectureWork(view, new Map(), documents, planning),
-            compareArchitecture(view, previous),
-            compareArchitecture(previous, view),
+            ...bothWays(view, previous),
           ],
           [
             openArchitectureWork(index, new Map(), documents),
-            compareArchitecture(index, previous),
-            compareArchitecture(previous, index),
+            ...bothWays(index, previous),
           ],
           `${name}: work and compare`,
         );

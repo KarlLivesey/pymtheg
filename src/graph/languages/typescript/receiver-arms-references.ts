@@ -10,16 +10,18 @@ import ts from "typescript";
 import { identifiersNamed } from "./identifier-index.js";
 import { staticName } from "./object-producers.js";
 import {
-  addReads,
-  collectReads,
+  keptAnswers,
   noteRead,
+  noteSearch,
   type Walk,
 } from "./receiver-arms-walk.js";
+
+/** How many names deep the references of an object are followed. */
+const MOST_DEEP = 4;
 
 export function referenceSteps(w: Walk) {
   const { checker, isWrite, program } = w;
 
-  /** Known references of fresh objects (see references); null: may escape. */
   let importIndex:
     | {
         importers: Map<
@@ -37,12 +39,15 @@ export function referenceSteps(w: Walk) {
         wholeImports: Set<ts.SourceFile>;
       }
     | undefined;
-  const referenceCache = new WeakMap<ts.Node, (Set<ts.Node> | null)[]>();
-  /** The reads of each cached answer's computation, by entry depth. */
-  const referenceReads = new WeakMap<ts.Node, Set<ts.SourceFile>[]>();
-  const namespaceCache = new WeakMap<
+  /** Known references of fresh objects (see references); undefined: may escape.
+   * By entry depth: a result reached with less remaining depth cannot answer
+   * a shallower lookup, so warm and cold walks use the same bound. */
+  const referencesAt = Array.from({ length: MOST_DEEP + 1 }, () =>
+    keptAnswers<ts.Node, Set<ts.Node> | undefined>(),
+  );
+  const namespaces = keptAnswers<
     ts.NamespaceImport,
-    Map<string, ts.Expression[]> | null
+    Map<string, ts.Expression[]> | undefined
   >();
 
   /**
@@ -57,30 +62,17 @@ export function referenceSteps(w: Walk) {
    */
   function references(node: ts.Node, depth = 0): Set<ts.Node> | undefined {
     noteRead(node);
-    if (depth > 4) return undefined;
-    // A result reached with less remaining depth cannot answer a shallower
-    // lookup. Cache by entry depth so warm and cold walks use the same bound.
-    const atDepth = referenceCache.get(node) ?? [];
-    const known = atDepth[depth];
-    if (known !== undefined) {
-      addReads(referenceReads.get(node)?.[depth]);
-      return known ?? undefined;
-    }
-    atDepth[depth] = null;
-    referenceCache.set(node, atDepth);
-    const { value, reads } = collectReads(() =>
-      referencesValue(node, depth, atDepth),
-    );
-    const entries = referenceReads.get(node) ?? [];
-    entries[depth] = reads;
-    referenceReads.set(node, entries);
-    return value;
+    const answers = referencesAt[depth];
+    if (!answers) return undefined;
+    const known = answers.get(node);
+    if (known) return known.value;
+    answers.meanwhile(node, undefined);
+    return answers.compute(node, () => referencesValue(node, depth));
   }
 
   function referencesValue(
     node: ts.Node,
     depth: number,
-    atDepth: (Set<ts.Node> | null)[],
   ): Set<ts.Node> | undefined {
     const found = computeReferences(node, depth);
     // `this` in the literal's own methods is the object too. A callable
@@ -125,6 +117,7 @@ export function referenceSteps(w: Walk) {
           found.add(child);
         ts.forEachChild(child, visit);
       };
+      noteSearch(node.getSourceFile(), ["this"]);
       visit(node);
     }
     if (
@@ -134,7 +127,6 @@ export function referenceSteps(w: Walk) {
       )
     )
       return undefined;
-    atDepth[depth] = found;
     return found;
   }
 
@@ -253,10 +245,13 @@ export function referenceSteps(w: Walk) {
 
   /** A known namespace may supply named member references, or escape whole. */
   function namespaceReferences(binding: ts.NamespaceImport) {
-    // It scans its binding's own file only, cached or not.
     noteRead(binding);
-    const cached = namespaceCache.get(binding);
-    if (cached !== undefined) return cached ?? undefined;
+    const known = namespaces.get(binding);
+    return known
+      ? known.value
+      : namespaces.compute(binding, () => computeNamespace(binding));
+  }
+  function computeNamespace(binding: ts.NamespaceImport) {
     const symbol = checker.getSymbolAtLocation(binding.name);
     if (!symbol) return undefined;
     const members = new Map<string, ts.Expression[]>();
@@ -297,7 +292,6 @@ export function referenceSteps(w: Walk) {
           escaped = true;
       }
     }
-    namespaceCache.set(binding, escaped ? null : members);
     return escaped ? undefined : members;
   }
 
@@ -343,8 +337,6 @@ export function referenceSteps(w: Walk) {
     if (modifiers.some((item) => item.kind === ts.SyntaxKind.ExportKeyword))
       exportNames.add(name.text);
     const scan = (source: ts.SourceFile, texts: ReadonlySet<string>) => {
-      // Read even where no use is found: a use added there is a change.
-      noteRead(source);
       // The uses of these names, in file order (identifier-index.ts).
       for (const child of identifiersNamed(source, texts)) {
         if (escaped) break;

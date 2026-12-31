@@ -5,6 +5,7 @@
 // file for each name: on a large minified file that was quadratic. Only the
 // file's own nodes are held, keyed weakly by the file.
 import ts from "typescript";
+import { noteSearch } from "./read-notes.js";
 
 const byFile = new WeakMap<ts.SourceFile, Map<string, ts.Identifier[]>>();
 
@@ -30,9 +31,20 @@ export function indexIdentifiers(
 
 /**
  * The identifiers of `file` whose text is one of `texts`, in walk order
- * (identifiers never overlap, so that is position order).
+ * (identifiers never overlap, so that is position order). The search is noted
+ * for the analysis that asks (read-notes.ts).
  */
 export function identifiersNamed(
+  file: ts.SourceFile,
+  texts: Iterable<string>,
+): readonly ts.Identifier[] {
+  const names = new Set(texts);
+  noteSearch(file, names);
+  return identifiersNotNoted(file, names);
+}
+/** The same for a search whose answer the comparison of a program before and
+ * after an edit covers (scoped-checker.ts): not noted. */
+export function identifiersNotNoted(
   file: ts.SourceFile,
   texts: Iterable<string>,
 ): readonly ts.Identifier[] {
