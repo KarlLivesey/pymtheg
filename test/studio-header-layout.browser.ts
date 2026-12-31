@@ -338,7 +338,7 @@ try {
   );
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(unstarted).toContainText(
-    /^The check could not start\. Before that: /,
+    "The check could not start. Before that: ",
   );
   await expect(
     unstarted.getByRole("button", { name: "Try again" }),
