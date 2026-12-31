@@ -87,8 +87,9 @@ function lookedPlaces(looked: ReadonlySet<LookedPlace>, path: string) {
   };
 }
 /**
- * The project files that a file's receiver walks read, other than the file itself, sorted; and of each, in the same order, the
- * numbers of the function bodies they read there, or null for the whole file.
+ * The project files that a file's receiver walks read, other than the file
+ * itself, sorted; and of each, in the same order, the numbers of the function
+ * bodies they read there, or null for the whole file.
  * Library and default-library files are not project files.
  */
 function readPlaces(reads: ReadonlySet<ReadPlace>, path: string) {
@@ -348,7 +349,12 @@ export function groupExtractor(env: GroupExtraction) {
       statistics.extracted++;
       // Record calls into caches shared across files.
       const objectProducers = producerStatistics.lookups !== lookups;
-      const receiverWalk = receiverStatistics.calls !== receiverCalls;
+      // A function's own name that another file calls is noted without a walk
+      // (extract-targets.ts `provenLocalCall`).
+      const places = readPlaces(reads, path);
+      const receiverWalk =
+        receiverStatistics.calls !== receiverCalls ||
+        places.followedInto.length > 0;
       const result =
         objectProducers || receiverWalk
           ? {
@@ -360,7 +366,7 @@ export function groupExtractor(env: GroupExtraction) {
                   ...lookedPlaces(looked, path),
                 }),
                 ...(receiverWalk && { receiverWalk: true }),
-                ...readPlaces(reads, path),
+                ...places,
               },
             }
           : extracted;
