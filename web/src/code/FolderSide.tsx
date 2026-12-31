@@ -196,7 +196,7 @@ export function Differing({
 }) {
   const all = new Map(
     entries
-      .flatMap((entry) => entry.records.slates ?? [])
+      .flatMap(({ records }) => records.slates ?? records.differing ?? [])
       .filter(({ id, drift }) => drift && !told.has(id))
       .map((slate) => [slate.id, slate]),
   );

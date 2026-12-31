@@ -29,14 +29,15 @@ export function FolderPlan({
   const { records, noCode } = page,
     differ = differInWords(page);
   if (!records.total && !noCode?.total) return null;
-  // One with code in two of them is one. Where some are not named there, how
-  // many there are is all that is said.
+  // One with code in two of them is one. Where not all are named there, those
+  // that differ are.
   const named = new Map(
-      entries.flatMap(({ records: { slates = [] } }) =>
-        slates.map((slate) => [slate.id, slate] as const),
+      entries.flatMap(({ records: { slates, differing } }) =>
+        (slates ?? differing ?? []).map((slate) => [slate.id, slate] as const),
       ),
     ),
-    isWhole = named.size === records.total;
+    isWhole = named.size === records.total,
+    shown = [...named.values()].filter(({ drift }) => isWhole || drift);
   const waits = ({ waitsForAnswers }: PlanSlate) =>
     !!waitsForAnswers?.some(isYours);
   const lines = (slates: readonly PlanSlate[]) =>
@@ -78,9 +79,9 @@ export function FolderPlan({
               </button>
             </p>
           )}
-          {isWhole && (
-            <FewLines count={named.size}>
-              {lines(first(({ drift }) => !!drift, named.values()))}
+          {shown.length > 0 && (
+            <FewLines count={shown.length}>
+              {lines(first(({ drift }) => !!drift, shown))}
             </FewLines>
           )}
         </section>

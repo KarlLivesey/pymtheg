@@ -11,6 +11,9 @@ export interface FolderRecords {
   counts: SlateCount[];
   /** Each of them, where no entry of the page has too many to be told apart. */
   slates?: PlanSlate[];
+  /** Where they are too many for that, those of them whose code differs, as
+   * far as `namedAtMost`. */
+  differing?: PlanSlate[];
 }
 export interface FolderEntry {
   /** Its name in this folder. */

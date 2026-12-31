@@ -98,22 +98,52 @@ function counted(db: Database, these: string, values: Values) {
   }
   return found;
 }
+/** Names those of the groups that are `named`, all of them or only those that
+ * differ from their code. */
 function nameThem(
   db: Database,
   these: string,
   values: Values,
   found: ReadonlyMap<string, FolderRecords>,
+  named: Iterable<string> = found.keys(),
+  as: "slates" | "differing" = "slates",
 ) {
-  for (const row of db
-    .prepare(
-      `SELECT h.child, h.id, (SELECT r.title FROM plan_records AS r WHERE r.id = h.id LIMIT 1) AS title, ${kinds} ${standingOf(these)} ORDER BY 1, o.place, 2`,
-    )
-    .iterate(values))
-    (found.get(String(row.child))!.slates ??= []).push({
+  const which = JSON.stringify([...named]);
+  if (which === "[]") return;
+  const rows = db.prepare(
+    `SELECT * FROM (SELECT h.child, h.id, (SELECT r.title FROM plan_records AS r WHERE r.id = h.id LIMIT 1) AS title, ${kinds}, o.place,
+       row_number() OVER (PARTITION BY h.child ORDER BY o.place, h.id) AS nth ${standingOf(these)}
+       WHERE h.child IN (SELECT value FROM json_each(:named))${as === "differing" ? " AND t.id IS NOT NULL" : ""})
+     WHERE nth <= ${namedAtMost} ORDER BY child, nth`,
+  );
+  rows.setAllowUnknownNamedParameters(true);
+  for (const row of rows.iterate({ ...values, named: which }))
+    (found.get(String(row.child))![as] ??= []).push({
       id: "plan:" + String(row.id),
       title: String(row.title ?? row.id),
       ...kindOf(row),
     });
+}
+/** Names each of the groups that are not too large, and of a larger one those
+ * that differ: how many there are leads to them. */
+function nameMost(
+  db: Database,
+  these: string,
+  values: Values,
+  found: ReadonlyMap<string, FolderRecords>,
+) {
+  const all = [...found],
+    isSmall = ([, { total }]: (typeof all)[number]) => total <= namedAtMost;
+  const names = (some: typeof all) => some.map(([child]) => child);
+  nameThem(db, these, values, found, names(all.filter(isSmall)));
+  nameThem(
+    db,
+    these,
+    values,
+    found,
+    names(all.filter((one) => !isSmall(one))),
+    "differing",
+  );
 }
 
 /** The records of `these` by their `child`, each named where none has too many
@@ -153,11 +183,8 @@ export async function planOfFolder(
   const ofVersion = { version: version ?? "" };
   const without =
     version === undefined ? undefined : counted(db, waiting, ofVersion);
-  const rows = [...found.values(), ...(without?.values() ?? [])];
-  if (rows.every(({ total }) => total <= namedAtMost)) {
-    nameThem(db, inEntries, ofEntries, found);
-    if (without) nameThem(db, waiting, ofVersion, without);
-  }
+  nameMost(db, inEntries, ofEntries, found);
+  if (without) nameMost(db, waiting, ofVersion, without);
   return {
     records: whole.get("") ?? none,
     noCode: without ? (without.get("") ?? none) : null,
