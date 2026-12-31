@@ -423,9 +423,12 @@ export function BlockEditor(props: BlockEditorProps) {
                   ? "Something in the text is not finished. Nothing is lost: put it right, and check."
                   : ""}
         {!structuring && !loading && !(current && document.parsed) && (
-          <button className="text-link" onClick={props.onCheck}>
-            Check
-          </button>
+          <>
+            {" "}
+            <button className="text-link" onClick={props.onCheck}>
+              Check
+            </button>
+          </>
         )}
       </div>
       {(history?.canUndo || history?.canRedo) && (
