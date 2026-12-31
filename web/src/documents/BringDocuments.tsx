@@ -111,7 +111,13 @@ export function BringDocuments({
           )}
         </p>
       )}
-      {!stage && !hasRead && <Choose bring={bring} />}
+      {!stage && !hasRead && (
+        <Choose
+          bring={bring}
+          // There is something else to do first: to read them once more.
+          isSecond={bring.files.length > 0 && !nothing}
+        />
+      )}
       {asked.length > 0 && (
         <WhichStays
           conflicts={asked}
@@ -137,7 +143,9 @@ export function BringDocuments({
         </div>
       )}
       {archive && <ArchiveReview archive={archive} />}
-      {!archive && !stage && <More bring={bring} sources={sources} />}
+      {!archive && (hasRead || !stage) && (
+        <More bring={bring} sources={sources} />
+      )}
       <div className="bring-end">
         <p className="muted">
           {undecided
@@ -151,7 +159,7 @@ export function BringDocuments({
               : ""}
         </p>
         <span className="bring-other">
-          {bring.files.length ? (
+          {hasRead || stage ? (
             <Again bring={bring} />
           ) : (
             <Button
@@ -173,7 +181,7 @@ export function BringDocuments({
         ) : hasRead && (does || remembers || undecided > 0 || stage) ? (
           <SaveButton
             look="primary"
-            disabled={busy || !preview || undecided > 0 || isBlocked}
+            disabled={busy || !preview || !!stage || undecided > 0 || isBlocked}
             onClick={bring.add}
           >
             {does || (remembers && counts ? "Let it stay so" : "Add documents")}
@@ -191,7 +199,7 @@ export function BringDocuments({
 const kinds = `.json,.md,.txt,.rst,.svg,.dot,.html,${identity.extension}`;
 
 /** Asks for files or a folder. */
-function Choose({ bring }: { bring: Bringing }) {
+function Choose({ bring, isSecond }: { bring: Bringing; isSecond: boolean }) {
   const one = useRef<HTMLInputElement>(null),
     all = useRef<HTMLInputElement>(null);
   const [isOver, setIsOver] = useState(false);
@@ -221,12 +229,15 @@ function Choose({ bring }: { bring: Bringing }) {
         onDrop={drop}
       >
         {!bring.needsFolder && (
-          <Button look="primary" onClick={() => one.current?.click()}>
+          <Button
+            look={isSecond ? "secondary" : "primary"}
+            onClick={() => one.current?.click()}
+          >
             Choose files
           </Button>
         )}
         <Button
-          look={bring.needsFolder ? "primary" : "secondary"}
+          look={bring.needsFolder && !isSecond ? "primary" : "secondary"}
           onClick={() => all.current?.click()}
         >
           Choose a folder
@@ -354,6 +365,7 @@ function More({ bring, sources }: { bring: Bringing; sources: Source[] }) {
                     [field]: event.target.value,
                   })
                 }
+                onBlur={bring.takePatterns}
               />
             </label>
           ))}

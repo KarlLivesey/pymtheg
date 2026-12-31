@@ -4,16 +4,20 @@ import { useId, useState, type Ref } from "react";
 import { SaveButton } from "../SaveButton";
 import { Button } from "../ui/Button";
 
-/** "How we deliver" is kept as how-we-deliver.md, or -2 where that is here. */
+const signs = new Intl.Segmenter(undefined, { granularity: "grapheme" }),
+  longest = 80;
+/** "How we deliver" is kept as how-we-deliver.md, or -2 where that is here, in
+ * whatever letters: Delivery.md and delivery.md are one file on many
+ * machines. */
 function pathFor(title: string, taken: ReadonlySet<string>) {
-  const name =
-    title
-      .toLowerCase()
-      .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 80) || "document";
+  const words = title.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-"),
+    cut = Array.from(signs.segment(words), ({ segment }) => segment)
+      .slice(0, longest)
+      .join(""),
+    name = cut.replace(/^-|-$/g, "") || "document",
+    here = new Set(Array.from(taken, (path) => path.toLowerCase()));
   let path = `${name}.md`;
-  for (let i = 2; taken.has(path); i++) path = `${name}-${i}.md`;
+  for (let i = 2; here.has(path); i++) path = `${name}-${i}.md`;
   return path;
 }
 

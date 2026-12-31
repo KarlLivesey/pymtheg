@@ -12,7 +12,7 @@ import {
 import { api, ApiError, apiJson } from "../api";
 import { tellDone } from "../ui/undo";
 import { useChanged } from "../useChanged";
-import { addedWords, countsOf } from "./bringing";
+import { addedWords, addWords, countsOf } from "./bringing";
 import {
   folderOf,
   noPatterns,
@@ -64,6 +64,9 @@ export function useBringing({
   const [files, setFiles] = useState<File[]>([]);
   const [isFolderChosen, setIsFolder] = useState(false);
   const [name, setName] = useState("");
+  /** The patterns as they are being written, and those that count: from when
+   * one is done with writing them. */
+  const [written, setWritten] = useState(noPatterns);
   const [patterns, setPatterns] = useState(noPatterns);
   /** The source whose documents they replace: chosen, or recognised by the
    * folder's name unless that was denied. */
@@ -84,6 +87,8 @@ export function useBringing({
   const [asked, setAsked] = useState<Conflict[]>([]);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [read, setRead] = useState<Read | null>(null);
+  /** The patterns and the name that what is shown was read with. */
+  const [readWith, setReadWith] = useState({ patterns, name });
   const running = useRef<AbortController>(undefined);
   useEffect(() => () => running.current?.abort(), []);
 
@@ -100,7 +105,7 @@ export function useBringing({
 
   // All of this is about one choice of files and one way to take them.
   if (
-    useChanged([isOpen, files, isFolder, source?.id, name, patterns]) &&
+    useChanged([isOpen, files, isFolder, source?.id]) &&
     (preview || archive || read || asked.length || trouble)
   ) {
     setPreview(null);
@@ -128,10 +133,10 @@ export function useBringing({
     running.current = controller;
     const { signal } = controller;
     setTrouble("");
-    setPreview(null);
     setPercent(undefined);
     try {
-      let now = read;
+      // What is shown stays until there is something newer.
+      let now = readWith.patterns === patterns ? read : null;
       if (!now) {
         setStage(
           files.length === 1
@@ -153,6 +158,7 @@ export function useBringing({
         signal.throwIfAborted();
         setRead(now);
       }
+      setReadWith({ patterns, name });
       if (now.archive) {
         setStage("Reading the archive…");
         // The whole archive is what is sent: not taken apart and put together
@@ -166,7 +172,8 @@ export function useBringing({
         setArchive(archiveSchema.parse(found));
         return;
       }
-      if ("documents" in now.body && !now.body.documents.length) return;
+      if ("documents" in now.body && !now.body.documents.length)
+        return void setPreview(null);
       setStage("Comparing them with what is here…");
       const from = source
         ? {
@@ -232,8 +239,10 @@ export function useBringing({
       setPreview(found);
       return found;
     } catch (error) {
-      if (!signal.aborted)
+      if (!signal.aborted) {
+        setPreview(null);
         setTrouble(error instanceof Error ? error.message : String(error));
+      }
     } finally {
       if (running.current === controller) {
         running.current = undefined;
@@ -245,7 +254,7 @@ export function useBringing({
   const lookAt = useEffectEvent(() => {
     if (files.length) void look();
   });
-  useEffect(() => lookAt(), [files, source?.id]);
+  useEffect(() => lookAt(), [files, source?.id, patterns]);
   const lookAnew = useEffectEvent(() => {
     if (isSaving.current || !(preview || archive || asked.length)) return;
     setIsAnew(true);
@@ -257,6 +266,7 @@ export function useBringing({
     if (!chosen.length) return;
     setIsOther(false);
     setPassed(0);
+    setPatterns(written);
     setIsFolder(folderOnes);
     setFiles(chosen);
   }
@@ -275,7 +285,28 @@ export function useBringing({
     setPassed(0);
     setRenewed("");
     setName("");
+    setWritten(noPatterns);
     setPatterns(noPatterns);
+  }
+  /** Adds them as they are shown: under a name that was written since, only if
+   * that does the same. */
+  async function add() {
+    if (!preview) return;
+    let now: Preview | undefined = preview;
+    if (name !== readWith.name) {
+      now = await look(choices);
+      if (!now || addWords(countsOf(now)) !== addWords(countsOf(preview)))
+        return;
+    }
+    const { token, baseRevision } = now;
+    await save(
+      () => api("architecture/import-commit", { token }),
+      addedWords(countsOf(now)),
+      async () => {
+        const later = await look();
+        return later && later.baseRevision !== baseRevision;
+      },
+    );
   }
   async function save(
     what: () => Promise<unknown>,
@@ -326,8 +357,16 @@ export function useBringing({
     folder,
     name,
     setName,
-    patterns,
-    setPatterns,
+    patterns: written,
+    setPatterns: setWritten,
+    /** One is done with writing the patterns. */
+    takePatterns: () => {
+      if (
+        written.include !== patterns.include ||
+        written.exclude !== patterns.exclude
+      )
+        setPatterns(written);
+    },
     source,
     isRecognised: !!recognised,
     /** They come from somewhere else, although the folder is called the same. */
@@ -348,16 +387,7 @@ export function useBringing({
     choices,
     decide,
     again: () => void look(),
-    add: () =>
-      preview &&
-      void save(
-        () => api("architecture/import-commit", { token: preview.token }),
-        addedWords(countsOf(preview)),
-        async () => {
-          const now = await look();
-          return now && now.baseRevision !== preview.baseRevision;
-        },
-      ),
+    add: () => void add(),
     addArchive: () =>
       archive &&
       void save(async () => {
