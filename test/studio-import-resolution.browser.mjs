@@ -148,7 +148,11 @@ try {
   await more.click();
   await called.fill("Book");
   await expect(ofPart).toContainText("came from somewhere else");
-  await called.press("Tab");
+  // Left by a press on an answer: nothing moves from under it, and it holds.
+  await ofPart.getByRole("radio", { name: /^Both/ }).click();
+  await expect(ofPart).not.toContainText("came from somewhere else");
+  await expect(ofPart.getByRole("radio", { name: /^Both/ })).toBeChecked();
+  await expect(add).toHaveText("Add 1 document");
   await ofPart.getByRole("radio", { name: /The one from your/ }).check();
   await expect(add).toHaveText("Replace 1 document");
   await add.click();

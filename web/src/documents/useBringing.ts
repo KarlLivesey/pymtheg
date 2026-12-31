@@ -86,6 +86,10 @@ export function useBringing({
   /** Those that two versions were found of, and what was said of each. */
   const [asked, setAsked] = useState<Conflict[]>([]);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
+  /** The same, for an answer that comes while something newer is read. */
+  const said = useRef<Record<string, Choice>>({});
+  /** The source that they were asked for. */
+  const [askedInto, setAskedInto] = useState<string>();
   const [read, setRead] = useState<Read | null>(null);
   /** What that which is shown was read with: the patterns, the name, and the
    * source they go to by it. */
@@ -140,7 +144,7 @@ export function useBringing({
   /** What adding them would do, with what was said of each that has two
    * versions. */
   async function look(
-    said: Record<string, Choice> = {},
+    answers: Record<string, Choice> = {},
     of = asked,
     /** Because somebody else saved. */
     anew = false,
@@ -149,7 +153,6 @@ export function useBringing({
     const controller = new AbortController();
     running.current = controller;
     const { signal } = controller;
-    if (anew) setIsAnew(true);
     setTrouble("");
     setPercent(undefined);
     try {
@@ -215,7 +218,7 @@ export function useBringing({
             source: from,
             mode: source ? "refresh" : "add",
             resolutions: of.flatMap(({ path, localHash, incomingHash }) => {
-              const choice = said[path];
+              const choice = answers[path];
               return choice ? [{ path, localHash, incomingHash, choice }] : [];
             }),
           },
@@ -225,15 +228,19 @@ export function useBringing({
       signal.throwIfAborted();
       // The same name alone does not make it the same folder: something of it
       // came before, or what is not in it would be taken out for nothing.
-      if (recognised && !found.broughtBefore?.length)
+      if (recognised && !found.broughtBefore?.length) {
+        said.current = {};
         return void setPassed(passed + 1);
+      }
+      // Said with what it brings, so that nothing moves before.
+      if (anew) setIsAnew(true);
       if (found.conflicts.length) {
         // An answer is about two texts, and holds as long as both are these.
         const held = Object.fromEntries(
           found.conflicts.flatMap((one) => {
             const { path, localHash, incomingHash, choices: may } = one;
             const before = asked.find((other) => other.path === path),
-              choice = choices[path];
+              choice = said.current[path];
             return choice &&
               may.includes(choice) &&
               before?.localHash === localHash &&
@@ -242,11 +249,14 @@ export function useBringing({
               : [];
           }),
         );
+        said.current = held;
         setAsked(found.conflicts);
+        setAskedInto(joined?.id);
         setChoices(held);
         if (found.conflicts.every(({ path }) => held[path]))
           return await look(held, found.conflicts);
-      } else if (!Object.keys(said).length) {
+      } else if (!Object.keys(answers).length) {
+        said.current = {};
         setAsked([]);
         setChoices({});
       }
@@ -279,6 +289,7 @@ export function useBringing({
 
   function choose(chosen: File[], folderOnes = false) {
     if (!chosen.length) return;
+    said.current = {};
     setIsOther(false);
     setPassed(0);
     setPatterns(written);
@@ -287,12 +298,17 @@ export function useBringing({
   }
   /** Which version stays; once it is said of all, what that does is read. */
   function decide(more: Record<string, Choice>) {
-    const said = { ...choices, ...more };
-    setChoices(said);
-    if (asked.every(({ path }) => said[path])) void look(said);
+    const all = { ...said.current, ...more };
+    said.current = all;
+    setChoices(all);
+    if (!asked.every(({ path }) => all[path])) return;
+    // What they were asked for may be another source by now: then what can be
+    // chosen is to be known first.
+    void (askedInto === joined?.id ? look(all) : look());
   }
   function close() {
     running.current?.abort();
+    said.current = {};
     setIsOpen(false);
     setFiles([]);
     setIsFolder(false);
@@ -390,7 +406,10 @@ export function useBringing({
     source,
     isRecognised: !!recognised,
     /** They come from somewhere else, although the folder is called the same. */
-    deny: () => setIsOther(true),
+    deny: () => {
+      said.current = {};
+      setIsOther(true);
+    },
     /** One that is called so came before, with none of these documents. */
     isOtherOfName: !source && !isOther && passed > 0,
     isAnew,

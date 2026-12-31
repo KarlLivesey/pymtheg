@@ -56,6 +56,8 @@ export function BringDocuments({
   /** Of a source that is brought again: what was decided is not asked anew. */
   const remembers = !!bring.source && asked.length > 0 && isDecided;
   const hasRead = !!(preview || archive || asked.length);
+  // What was found stays where it is while something newer is read.
+  const isStill = hasRead || !stage;
   const nothing =
     !stage && !trouble && read && !hasRead && !read.archive
       ? bring.root
@@ -79,7 +81,7 @@ export function BringDocuments({
               : nothing ||
                 (stage && bring.files.length ? stage : "Which files?")}
       </h2>
-      {bring.isRecognised && !stage && (
+      {bring.isRecognised && isStill && (
         <p>
           They are taken for the ones that came from {bring.root} before.{" "}
           <button type="button" className="text-link" onClick={bring.deny}>
@@ -87,29 +89,24 @@ export function BringDocuments({
           </button>
         </p>
       )}
-      {bring.isOtherOfName && !stage && (
+      {bring.isOtherOfName && isStill && (
         <p>
           Another folder {bring.root} came before, with none of these documents.
           What came from it stays.
         </p>
       )}
-      {bring.isAnew && !stage && (
+      {bring.isAnew && isStill && (
         <p role="status">
           Something was saved here meanwhile. This is how it is now.
         </p>
       )}
       {trouble && <p role="alert">{trouble}</p>}
-      {stage && (
-        <p role="status">
-          {hasRead ? stage : ""}
-          {bring.percent !== undefined && (
-            <progress
-              aria-label="Read of the large files"
-              value={bring.percent}
-              max={100}
-            />
-          )}
-        </p>
+      {stage && !hasRead && bring.percent !== undefined && (
+        <progress
+          aria-label="Read of the large files"
+          value={bring.percent}
+          max={100}
+        />
       )}
       {!stage && !hasRead && (
         <Choose
@@ -148,16 +145,19 @@ export function BringDocuments({
       {/* What one opened in it stays open while the files are read. */}
       {!archive && <More bring={bring} sources={sources} />}
       <div className="bring-end">
-        <p className="muted">
-          {undecided
-            ? asked.length === 1
-              ? "First say which one stays."
-              : `First say which ones stay: ${undecided.toLocaleString("en")} of ${asked.length.toLocaleString("en")} are open.`
-            : counts && !does && !stage && isDecided
-              ? remembers
-                ? "Nothing changes here. That it stays so is remembered."
-                : "There is nothing to add."
-              : ""}
+        {/* There is always room for it: nothing moves when it comes. */}
+        <p className="muted" role="status">
+          {stage && hasRead
+            ? stage
+            : undecided
+              ? asked.length === 1
+                ? "First say which one stays."
+                : `First say which ones stay: ${undecided.toLocaleString("en")} of ${asked.length.toLocaleString("en")} are open.`
+              : counts && !does && !stage && isDecided
+                ? remembers
+                  ? "Nothing changes here. That it stays so is remembered."
+                  : "There is nothing to add."
+                : ""}
         </p>
         <span className="bring-other">
           {hasRead || stage ? (
