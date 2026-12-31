@@ -12,7 +12,7 @@ import {
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   answerQuestion,
@@ -424,6 +424,18 @@ try {
       return button.contains(document.elementFromPoint(left + 9, bottom - 3));
     }),
   );
+  // Where Git leaves out what is written, nobody is told that others read it;
+  // once the rule is gone, that is said again.
+  const rules = join(root, ".gitignore"),
+    whoReads = page.locator(".answer-actions").first();
+  await expect(whoReads).toContainText("All who have the project");
+  await mkdir(join(root, ".git"));
+  await writeFile(rules, ".pymtheg/\n");
+  await page.reload();
+  await expect(whoReads).toContainText("Git leaves out .pymtheg here");
+  await writeFile(rules, "");
+  await page.reload();
+  await expect(whoReads).toContainText("All who have the project");
   console.log(
     "Asking GUI: asked from a record and from the search, taken back, refused and sent again, and found again; accessibility passed.",
   );

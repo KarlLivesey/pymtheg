@@ -21,7 +21,8 @@ import { aboutOf, aboutWords, type AskedAbout } from "./asked-about";
 import { said, sayDrafts, type SayDraft } from "./say-draft";
 import { useStaysInSight } from "./in-sight";
 import { sentPhotos, usePhotos } from "../photos/chosen-photos";
-import { PhotoField, whoReads } from "../photos/PhotoField";
+import { PhotoField } from "../photos/PhotoField";
+import { WhoReads } from "./WhoReads";
 import { WhoAreYou } from "./WhoAreYou";
 import { useYourName } from "./your-name";
 import "./questions.css";
@@ -373,7 +374,7 @@ function SayForm({
       {trouble && <p role="alert">{trouble}</p>}
       <div className="answer-actions">
         <span>
-          {whoReads(photos.photos.length)}
+          <WhoReads photos={photos.photos.length} />
           {by && ` You are ${by}.`}
         </span>
         <Button

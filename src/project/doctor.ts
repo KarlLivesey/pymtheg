@@ -8,6 +8,7 @@ import {
   storagePath,
 } from "../storage/local.js";
 import { errorMessage } from "../shared/error-message.js";
+import { talkLeftOut } from "../architecture/left-out.js";
 import {
   closeArchitectureStore,
   openArchitectureStore,
@@ -262,13 +263,13 @@ function designFolder(root: string): Check | undefined {
   const name = "Project design";
   try {
     const files = checkDesignText(root);
-    return files
-      ? {
-          name,
-          status: "ready",
-          detail: `.pymtheg/design loads (${files} file${files === 1 ? "" : "s"})`,
-        }
-      : undefined;
+    if (!files) return undefined;
+    const leftOut = talkLeftOut(root);
+    return {
+      name,
+      status: "ready",
+      detail: `.pymtheg/design loads (${files} file${files === 1 ? "" : "s"})${leftOut ? `. Git's ignore rules leave out ${leftOut}, so it stays on this machine: remove that rule to share it` : ""}`,
+    };
   } catch (error) {
     return {
       name,

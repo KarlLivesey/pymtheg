@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Setting up a project: what it is called, whether the languages' tools may run
 // on it, and the documents that were found in it.
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { LeftOut, LeftOutHere } from "./LeftOut";
 import type { z } from "zod";
 import { capacitySummary } from "../../src/architecture/import-policy";
 import type { importResolutionSchema } from "../../src/architecture/schema";
@@ -291,15 +292,18 @@ export function ProjectSetup({
 }
 
 /** Whoever reads it decides by it what they write. */
-const IntoGit = () => (
-  <>
-    Into Git with the project go its name, the plan and its versions, its
-    documents, and what is asked, answered and said. Whoever says or changes
-    something is named there, by the name Git has for them or the one they give
-    here. Drafts, private documents and what is said “only here” stay on this
-    machine.
-  </>
-);
+const IntoGit = () =>
+  useContext(LeftOut) ? (
+    <LeftOutHere />
+  ) : (
+    <>
+      Into Git with the project go its name, the plan and its versions, its
+      documents, and what is asked, answered and said. Whoever says or changes
+      something is named there, by the name Git has for them or the one they
+      give here. Drafts, private documents and what is said “only here” stay on
+      this machine.
+    </>
+  );
 
 function MayToolsRun({
   isBound,

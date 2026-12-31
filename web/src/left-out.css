@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: MIT */
+.left-out {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 62ch;
+}
+.left-out > strong {
+  font-weight: 600;
+}
+.left-out > span {
+  color: var(--ink-2);
+}
+.home-left-out {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-4);
+}

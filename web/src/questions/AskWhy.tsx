@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Asks why, where nothing says it. It goes to anyone: only who decided it knows,
 // and that is seldom an agent.
+import { WhoReads } from "./WhoReads";
 import { useId, useRef, useState } from "react";
 import type { AskResult } from "../../../src/studio/questions-protocol";
 import { api } from "../api";
@@ -241,7 +242,9 @@ export function AskWhy({
             ))}
           </select>
         </label>
-        <span className="why-quiet">All who have the project read it.</span>
+        <span className="why-quiet">
+          <WhoReads />
+        </span>
         <Button onClick={() => onOpen(false)}>Cancel</Button>
         <Button
           type="submit"

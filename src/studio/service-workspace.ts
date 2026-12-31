@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { storagePath } from "../storage/local.js";
 import { checkoutTrust, readWorkspace } from "../project/workspace.js";
 import { loadConfig } from "../project/config.js";
+import { talkLeftOut } from "../architecture/left-out.js";
 import {
   emitOutput,
   emptyOutputRegistry,
@@ -581,8 +582,10 @@ export async function project(service: StudioWorkspace): Promise<ProjectView> {
     service,
     service.initialFile ?? config.defaultFile,
   );
-  const workspace = await readWorkspace(service.root);
+  const workspace = await readWorkspace(service.root),
+    leftOut = talkLeftOut(service.root);
   return {
+    ...(leftOut ? { leftOut } : {}),
     inventoryWarnings: inventory.warnings,
     workspace,
     ...(workspace ? { trust: await checkoutTrust(service.root) } : {}),

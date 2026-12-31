@@ -118,6 +118,8 @@ export interface ProjectView {
   inventoryWarnings?: string[];
   outputTargets?: { id: string; label: string; builtin: boolean }[];
   root: string;
+  /** What Git's ignore rules keep from going along with the project. */
+  leftOut?: string;
   architectureAvailable?: boolean;
   files: StudioFile[];
   /** When it began to list them: what the list lacks was not there then. */

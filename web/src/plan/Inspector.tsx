@@ -983,7 +983,7 @@ export function Inspector({
           <InPlace
             label="tickets"
             most={mostTickets * 101}
-            hint="A space between two. The names go into Git with the plan."
+            hint="A space between two. The names are kept with the plan."
             {...field("tickets")}
           >
             {tickets && (

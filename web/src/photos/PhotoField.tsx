@@ -153,23 +153,3 @@ export function PhotoField({
     </div>
   );
 }
-
-/** Who gets what is sent, for beside the button that sends it. */
-export function whoReads(
-  photos: number,
-  {
-    isYetTo,
-    withChoice,
-  }: {
-    isYetTo?: boolean;
-    /** There are choices, and this goes along with one. */
-    withChoice?: boolean;
-  } = {},
-) {
-  const all = `All who have the project ${isYetTo ? "will read" : "read"} it.`,
-    [they, go, stay] =
-      photos === 1 ? ["photo", "goes", "stays"] : ["photos", "go", "stay"];
-  if (!photos)
-    return withChoice ? `${all} Your words go along with a choice.` : all;
-  return `${all} The ${they} ${withChoice ? `${go} along with a choice, and ${stay}` : stay} on this machine.`;
-}
