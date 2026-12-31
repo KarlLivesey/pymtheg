@@ -396,7 +396,9 @@ try {
     .click();
   await page.getByRole("button", { name: "Change status" }).click();
   await expect(
-    page.getByText(/^Set to proposed\. Shown as built/),
+    page.getByText(
+      /^Set to proposed\. Shown as drifted: built, but it and its code differ/,
+    ),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   const headNow = async () =>
@@ -607,7 +609,7 @@ try {
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   const [pastRow, ...pastState] = await recordStatus(builtAt);
   assert.match(pastRow, /function/);
-  assert.doesNotMatch(pastRow, /proposed|built/);
+  assert.doesNotMatch(pastRow, /proposed|built|drifted/);
   assert.deepEqual(pastState, ["", ""]);
   // The row already knows the code status. Opening it must not briefly
   // show the recorded status while the revision-wide lookup is still pending.
@@ -624,10 +626,10 @@ try {
   assert.doesNotMatch(notYet, /as recorded/);
   lookup.resolve();
   await expect(page.locator(".architecture-detail .eyebrow")).toHaveText(
-    "its linked code is there",
+    "built, but it and its code differ",
   );
-  assert.match(nowRow, /function[^]*\bbuilt\nits code \w+ changed$/);
-  assert.equal(nowBadge, "built");
+  assert.match(nowRow, /function[^]*\bdrifted\nits code \w+ changed$/);
+  assert.equal(nowBadge, "drifted");
   const works = page.getByRole("region", { name: "How it works" });
   await expect(works).toContainText("Line amounts");
   await works
