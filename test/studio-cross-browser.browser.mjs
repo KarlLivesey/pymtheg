@@ -14,6 +14,9 @@ import { tmpdir } from "node:os";
 import { addAndGoOn, sayOf } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
+import { architectureHead } from "../dist/architecture/access.js";
 import { browserEvidence } from "./browser-evidence.ts";
 import { finding } from "./studio-places.ts";
 const engines = { chromium, firefox, webkit },
@@ -72,6 +75,32 @@ try {
     "when it is done",
     "A repeated import keeps one record.",
   );
+  // What was just done can be undone for as long as one points at it. Then
+  // somebody else saves, and the record is read again: held here, so that both
+  // lines are at the edge.
+  const undo = page
+      .getByRole("region", { name: "Just done" })
+      .getByRole("button", { name: /^Undo/ }),
+    cancel = page.getByRole("button", { name: "Cancel", exact: true }),
+    recordPath = "**/api/architecture/record?*",
+    held = Promise.withResolvers();
+  await undo.hover();
+  await page.route(recordPath, async (route) => {
+    await held.promise;
+    await route.continue().catch(() => {});
+  });
+  await studio.savePlanItem(
+    app.service,
+    (await architectureHead(app.service.architecture)) ?? "",
+    { ...newPlanItem("other"), title: "Written by somebody else" },
+    "Another",
+    new AbortController().signal,
+    undefined,
+    "Test",
+  );
+  await expect(cancel).toBeVisible();
+  // With the focus on it, it stays wherever one points.
+  await undo.focus();
   const audit = await new AxeBuilder({ page }).withTags(wcag).analyze();
   assert.deepEqual(
     audit.violations.map((v) => ({
@@ -80,6 +109,22 @@ try {
     })),
     [],
   );
+  // Neither line covers the other, nor does what one says of the page.
+  for (const width of [1440, 390]) {
+    await resize(page, { width, height: 844 });
+    await cancel.click({ trial: true });
+    await undo.click({ trial: true });
+  }
+  await page.getByRole("button", { name: "Say something" }).click();
+  await expect(page.locator(".say")).toBeVisible();
+  await cancel.click();
+  await expect(cancel).toHaveCount(0);
+  held.resolve();
+  await page.unroute(recordPath);
+  await page.getByRole("button", { name: /^Close; what you wrote/ }).click();
+  await resize(page, { width: 1440, height: 1000 });
+  // What was not read again cannot be written in, and leads on from there.
+  await page.getByRole("button", { name: "Read it again" }).click();
   await page.getByRole("button", { name: "Change title" }).click();
   await expect(page.getByLabel("title", { exact: true })).toHaveValue(
     "Keep one customer record",

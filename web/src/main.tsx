@@ -917,6 +917,18 @@ function App() {
         }
       >
         <Shell
+          lower={
+            <>
+              <NewWaiting
+                news={newWaiting.news}
+                onGone={newWaiting.forget}
+                onLook={(question) =>
+                  places.open({ view: "plan", show: "questions", question })
+                }
+              />
+              <UndoLine blocked={modalOpen} />
+            </>
+          }
           sheet={
             phone && editorOpen && project
               ? {
@@ -1545,14 +1557,6 @@ function App() {
             </>
           )}
         </Shell>
-        <UndoLine blocked={modalOpen} />
-        <NewWaiting
-          news={newWaiting.news}
-          onGone={newWaiting.forget}
-          onLook={(question) =>
-            places.open({ view: "plan", show: "questions", question })
-          }
-        />
         {saying && !modalOpen && (
           <SayPanel
             key={saying.opened}
