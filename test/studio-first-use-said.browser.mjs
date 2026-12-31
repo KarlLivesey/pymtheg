@@ -2,7 +2,7 @@
 // What one says of a design, with photos: about nothing, about a record and
 // about a line of a design. How one comes to have these: studio-first-use.
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect as baseExpect } from "@playwright/test";
@@ -369,6 +369,24 @@ try {
   ).toBeVisible();
   await expect(page.locator(".cm-content")).toHaveCount(0);
   await expect(page.locator(".file-row.selected")).toHaveCount(0);
+  // Somebody makes it meanwhile: back at the window it opens.
+  const rows = page.locator(".file-row"),
+    comesBack = () =>
+      page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await writeFile(join(root, "gone.pym"), "rule Late(n: Nat) -> Bool = n > 2;");
+  await comesBack();
+  await expect(page.locator(".cm-content")).toContainText("rule Late");
+  // It is called something else elsewhere. Back leads to a name that is not
+  // there any more, and the list has the new one alone.
+  await page.goto(new URL(`/#view=designs&file=${design}`, app.url).href);
+  await expect(page.locator(".cm-content")).not.toContainText("rule Late");
+  await rename(join(root, "gone.pym"), join(root, "moved.pym"));
+  await page.goBack();
+  await expect(
+    page.getByRole("heading", { name: "There is no design gone.pym here" }),
+  ).toBeVisible();
+  await expect(rows.filter({ hasText: "moved.pym" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "gone.pym" })).toHaveCount(0);
   await page.goto(
     new URL(`/#view=designs&file=${design}&side=text`, app.url).href,
   );

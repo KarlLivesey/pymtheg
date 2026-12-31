@@ -778,6 +778,7 @@ function App() {
     files: project?.files,
     missing: source.missing,
     onMissing: source.setMissing,
+    listAgain: source.listAgain,
     sides,
     isDialogOpen: modalOpen,
     openFile,
