@@ -10,13 +10,23 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import type { ProjectView } from "../../src/studio/protocol";
+import { aboutDesign } from "../../src/language/about";
+import type { ProjectView, StudioFile } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
 import { designWords } from "./design-words";
 import "./fault-marks.css";
 import { narrowingSearch } from "./narrowing-search";
 import { Button } from "./ui/Button";
 import { IconButton } from "./ui/IconButton";
+
+/** What each says of itself, read once for each text of it. */
+const abouts = new WeakMap<StudioFile, string>();
+function aboutOf(file: StudioFile): string {
+  let about = abouts.get(file);
+  if (about === undefined)
+    abouts.set(file, (about = aboutDesign(file.text) ?? ""));
+  return about;
+}
 
 /** So many of those that need a look stand before all others. */
 const mostFirst = 8;
@@ -100,7 +110,11 @@ export function FileExplorer({
     () =>
       narrowingSearch(ordered, (files, needle) => ({
         rows: needle
-          ? files.filter((f) => f.path.toLowerCase().includes(needle))
+          ? files.filter(
+              (f) =>
+                f.path.toLowerCase().includes(needle) ||
+                aboutOf(f).toLowerCase().includes(needle),
+            )
           : files,
       })),
     [ordered],
@@ -169,17 +183,31 @@ export function FileExplorer({
       row.focus();
     }
   }, []);
+  // The text of some comes only as they are opened: their rows would grow then.
+  const [late, setLate] = useState<ReadonlySet<string>>();
+  if (!late && sources)
+    setLate(
+      new Set(
+        sources.filter((f) => f.loaded === false).map(({ path }) => path),
+      ),
+    );
+  const aboutOfPath = (path: string) => {
+    if (late?.has(path)) return "";
+    const at = filePosition(ordered, path);
+    return at < 0 ? "" : aboutOf(ordered[at]!);
+  };
   function fileButton(path: string, label = basename(path), isSaid = false) {
-    const { words, sign } = wordOf(path);
+    const { words, sign } = wordOf(path),
+      about = aboutOfPath(path);
     return (
       <button
         ref={focusNewRow}
         className={`file-row ${file === path ? "selected" : ""}`}
         onClick={() => onOpen(path)}
         aria-current={file === path ? "true" : undefined}
-        title={`${path}: ${words}`}
+        title={[path, about, words].filter(Boolean).join("\n")}
         aria-label={path}
-        aria-description={words}
+        aria-description={[about, words].filter(Boolean).join(" ")}
       >
         <strong>{label}</strong>
         {isSaid && <span className="file-words">{words}</span>}
@@ -187,6 +215,7 @@ export function FileExplorer({
         {draftPaths.has(path) && (
           <i className="dirty-dot" aria-label="Unsaved changes" />
         )}
+        {about && <span className="file-about">{about}</span>}
       </button>
     );
   }

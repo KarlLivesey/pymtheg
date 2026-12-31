@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatSource } from "../dist/language/format.js";
+import { aboutDesign } from "../dist/language/about.js";
 import { lex } from "../dist/language/lexer.js";
 
 const tokens = (source) => lex("x.pym", source).tokens.map((t) => t.text);
@@ -25,6 +26,25 @@ test("shipped examples are formatter-canonical", () => {
     const source = readFileSync("examples/mvp/" + file, "utf8");
     assert.equal(formatSource(file, source), source, file);
   }
+});
+
+test("a design says what it is about in the comment it begins with", () => {
+  for (const [source, about] of [
+    [
+      "// Paying by card. What\n// comes later is open.\nop a();",
+      "Paying by card.",
+    ],
+    ["// It goes on\n// here, e.g. twice.\n", "It goes on here, e.g. twice."],
+    [
+      "// SPDX-License-Identifier: MIT\r\n//\r\n// ----\r\n// Prices.\r\n",
+      "Prices.",
+    ],
+    ["\uFEFF\n/// A\n\n// Another\n", "A"],
+    ["op a();\n// Of the next.\nop b();", undefined],
+    ["// ---\nop a();", undefined],
+    ["", undefined],
+  ])
+    assert.equal(aboutDesign(source), about, JSON.stringify(source));
 });
 
 test("formatting indents, collapses blank runs and keeps every token and comment", () => {

@@ -85,6 +85,18 @@
   min-width: 0;
   color: var(--ink-2);
 }
+.file-about {
+  display: -webkit-box;
+  flex: 1 0 100%;
+  overflow: hidden;
+  color: var(--ink-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.file-row:has(> .file-about) {
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
 .file-row:has(> .file-words) {
   flex-wrap: wrap;
   gap: 0 var(--space-2);
@@ -1819,14 +1831,6 @@
 }
 .architecture-import input {
   margin-left: var(--space-2);
-}
-.document-import {
-  overflow-wrap: anywhere;
-}
-.document-import input[type="file"] {
-  display: block;
-  max-width: 100%;
-  margin: var(--space-2) 0 0;
 }
 .architecture-import textarea {
   display: block;
