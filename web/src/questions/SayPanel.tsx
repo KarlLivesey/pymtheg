@@ -139,6 +139,35 @@ export function SayPanel({
     document.addEventListener("keydown", press);
     return () => document.removeEventListener("keydown", press);
   }, []);
+  // The page behind stays in use: what has the focus there is not hidden.
+  const [isLeft, setLeft] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const look = ({ target }: FocusEvent) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const over = panel.current;
+        if (!over || !(target instanceof Element) || over.contains(target))
+          return;
+        const at = target.getBoundingClientRect(),
+          own = over.getBoundingClientRect(),
+          across = (at.left + at.right) / 2,
+          down = (at.top + at.bottom) / 2;
+        if (
+          across > own.left &&
+          across < own.right &&
+          down > own.top &&
+          down < own.bottom
+        )
+          setLeft((is) => !is);
+      });
+    };
+    document.addEventListener("focusin", look);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("focusin", look);
+    };
+  }, []);
   // What had the focus before it was called has it again.
   useEffect(() => {
     const node = panel.current;
@@ -152,6 +181,7 @@ export function SayPanel({
     <section
       ref={panel}
       className="say"
+      data-at={isLeft ? "left" : undefined}
       aria-label="Say something"
       tabIndex={-1}
     >

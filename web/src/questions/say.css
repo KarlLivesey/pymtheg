@@ -20,6 +20,13 @@
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
 }
+/* Where it would lie over what has the focus. */
+@media (min-width: 701px) {
+  .say[data-at="left"] {
+    right: auto;
+    left: var(--space-4);
+  }
+}
 .say > header {
   display: flex;
   align-items: center;

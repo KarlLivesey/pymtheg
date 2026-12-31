@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The line between two parts side by side, moved by pointer or keys. It sets
-// the width of the part after it, which is remembered.
+// The line between two parts side by side, moved by pointer or keys; for who
+// cannot drag, a press makes the part after it as wide as it can be, and the
+// next as wide as it was. That width is remembered.
 import { useRef, useState } from "react";
 import "./divider.css";
 
@@ -41,7 +42,9 @@ export function Divider({
   setWidth: (width: number) => void;
 }) {
   const width = within(asked, widths);
-  const from = useRef<{ x: number; width: number } | null>(null);
+  const from = useRef<{ x: number; width: number } | null>(null),
+    wasDragged = useRef(false),
+    before = useRef(widths.narrowest);
   const keep = (next: number) => {
     setWidth(next);
     try {
@@ -64,16 +67,26 @@ export function Divider({
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         from.current = { x: event.clientX, width };
+        wasDragged.current = false;
       }}
       onPointerMove={(event) => {
         const start = from.current;
-        if (start)
-          setWidth(within(start.width + start.x - event.clientX, widths));
+        if (!start || (event.clientX === start.x && !wasDragged.current))
+          return;
+        wasDragged.current = true;
+        setWidth(within(start.width + start.x - event.clientX, widths));
       }}
       onLostPointerCapture={() => {
         const hasMoved = from.current && from.current.width !== width;
         from.current = null;
         if (hasMoved) keep(width);
+      }}
+      onClick={() => {
+        if (wasDragged.current) return;
+        const widest = within(Infinity, widths);
+        if (width === widest) return keep(within(before.current, widths));
+        before.current = width;
+        keep(widest);
       }}
       onKeyDown={(event) => {
         const step = { ArrowLeft: 24, ArrowRight: -24 }[event.key];
