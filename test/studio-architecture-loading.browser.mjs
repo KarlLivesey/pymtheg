@@ -2,7 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
@@ -134,14 +134,18 @@ try {
   await expect(page.getByLabel("Next version name")).toBeFocused();
   // Studio answers, but cannot open the project: it is said why, and nothing
   // can be written in a design before that is read.
-  await page.route("**/api/project", (route) =>
-    route.fulfill({ status: 500, json: { error: "The settings are broken." } }),
-  );
+  const settings = join(root, ".pymtheg/settings.json"),
+    healthy = await readFile(settings, "utf8");
+  await writeFile(settings, '{\n  "version": 1,\n');
   await page.goto("about:blank");
   await page.goto(`${app.url}&view=designs`);
-  const refused = page.locator(".no-designs .empty-state");
+  const refused = page.locator("main .empty-state");
   await expect(refused).toContainText("Studio could not open the project");
-  await expect(refused).toContainText("The settings are broken.");
+  await expect(refused).toContainText(
+    ".pymtheg/settings.json is not valid JSON at line 3",
+  );
+  // Once: neither the lower edge nor any place says more of it.
+  await expect(page.getByText("not valid JSON")).toHaveCount(1);
   await expect(
     page.getByRole("button", { name: "Try again" }).filter({ visible: true }),
   ).toHaveCount(1);
@@ -149,11 +153,11 @@ try {
   // It also tries again by itself, so the next answer waits for the press.
   let letGo;
   const pressed = new Promise((resolve) => (letGo = resolve));
-  await page.unroute("**/api/project");
   await page.route("**/api/project", async (route) => {
     await pressed;
     await route.continue().catch(() => {});
   });
+  await writeFile(settings, healthy);
   await refused.getByRole("button", { name: "Try again" }).click();
   letGo();
   await expect(refused).toHaveCount(0);

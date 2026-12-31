@@ -8,6 +8,8 @@ import {
   storagePath,
 } from "../storage/local.js";
 import { errorMessage } from "../shared/error-message.js";
+import { designLeftOut } from "../architecture/left-out.js";
+import type { LeftOut } from "../shared/left-out.js";
 import {
   closeArchitectureStore,
   openArchitectureStore,
@@ -262,13 +264,13 @@ function designFolder(root: string): Check | undefined {
   const name = "Project design";
   try {
     const files = checkDesignText(root);
-    return files
-      ? {
-          name,
-          status: "ready",
-          detail: `.pymtheg/design loads (${files} file${files === 1 ? "" : "s"})`,
-        }
-      : undefined;
+    if (!files) return undefined;
+    const leftOut = designLeftOut(root);
+    return {
+      name,
+      status: "ready",
+      detail: `.pymtheg/design loads (${files} file${files === 1 ? "" : "s"})${leftOut ? leftOutLine(leftOut) : ""}`,
+    };
   } catch (error) {
     return {
       name,
@@ -277,6 +279,12 @@ function designFolder(root: string): Check | undefined {
     };
   }
 }
+const leftOutLine = ({ all, parts }: LeftOut) =>
+  `. Git's ignore rules leave out ${
+    all === undefined
+      ? `a part of it: ${parts.join(", ")}. Others do not get all of the design`
+      : `${all}, so it stays on this machine`
+  }: remove that from the rules to share it`;
 /** One small source per production language module; each must index clean. */
 const graphProbes: Record<
   string,
@@ -397,7 +405,7 @@ async function dependencyDownloads(): Promise<Check> {
     return {
       name: "Dependency downloads",
       status: "failed",
-      detail: `.pymtheg/settings.json could not be read: ${error instanceof Error ? error.message : String(error)}`,
+      detail: error instanceof Error ? error.message : String(error),
     };
   }
 }

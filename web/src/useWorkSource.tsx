@@ -45,7 +45,7 @@ export function useWorkSource(
         aria-label={`${label} declaration: ${path}`}
         onClick={() => onInspect(run, span)}
       >
-        {label} declaration ↗
+        {label} declaration
       </button>
     );
   };

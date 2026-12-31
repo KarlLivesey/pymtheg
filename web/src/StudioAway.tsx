@@ -9,7 +9,13 @@ import { Empty } from "./ui/Empty";
 export type Away =
   | { is: "silent"; askAgain: () => void }
   /** It answers, and says why it could not open the project. */
-  | { is: "refusing"; why: string; askAgain: () => void }
+  | {
+      is: "refusing";
+      why: string;
+      /** Nothing of the project was read before. */
+      isShut: boolean;
+      askAgain: () => void;
+    }
   /** Nothing in this tab can reach it: `enter` starts the page anew, once its
    * new address was opened here. */
   | { is: "started again"; enter: (() => void) | null };
@@ -49,6 +55,7 @@ export function WhileUnread({ children = null }: { children?: ReactNode }) {
       return (
         <Empty title="Studio could not open the project">
           <p>{away.why}</p>
+          <p>Nothing in it was changed. Put it right, then try again.</p>
           <Button look="primary" onClick={away.askAgain}>
             Try again
           </Button>

@@ -30,6 +30,8 @@ import {
   settingsOf,
   type ScenarioState,
 } from "./useScenarioSettings";
+import { Button } from "./ui/Button";
+import { useStaysOpen } from "./ui/useStaysOpen";
 
 // Keep invalid input in the draft. scenario() reports the offending limit.
 function limit(text: string) {
@@ -118,6 +120,8 @@ export function ScenarioDialog({
     return () => window.removeEventListener(browsed, back);
   }, []);
   const [settingsError, setSettingsError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const { close, waits } = useStaysOpen(isSaving, onClose);
   const selection = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState<{ path: string; name?: string }>();
   const [imported, setImported] = useState("");
@@ -229,6 +233,7 @@ export function ScenarioDialog({
   }
   async function saveScenario() {
     if (invalid) return;
+    setIsSaving(true);
     try {
       const problems = scopeProblems(selectedEntry, scenarioOperations, scope);
       if (problems.length) throw Error(problems.join(" "));
@@ -254,6 +259,8 @@ export function ScenarioDialog({
       setSettingsError("");
     } catch (e) {
       setSettingsError(String(e));
+    } finally {
+      setIsSaving(false);
     }
   }
   const saved =
@@ -342,7 +349,7 @@ export function ScenarioDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (loading || unavailable || invalid) return;
+            if (loading || unavailable || invalid || isSaving) return;
             try {
               const problems = scopeProblems(
                 selectedEntry,
@@ -508,19 +515,17 @@ export function ScenarioDialog({
             </p>
           )}
           <div className="modal-actions">
-            <button
-              type="button"
-              className="button secondary"
-              onClick={onClose}
-            >
+            <Button reason={waits} onClick={close}>
               Close
-            </button>
-            <button
-              className="button primary"
+            </Button>
+            <Button
+              type="submit"
+              look="primary"
+              reason={waits}
               disabled={!!loading || unavailable || invalid}
             >
               Apply scenario
-            </button>
+            </Button>
           </div>
         </form>
       </div>

@@ -20,6 +20,9 @@ import {
   type SourceEditPreview,
 } from "../../src/editing/interface-data";
 import { Button } from "./ui/Button";
+import { useStaysOpen } from "./ui/useStaysOpen";
+const applying = "Applying…";
+
 export function InterfaceEditor({
   description,
   projectRoot,
@@ -57,6 +60,8 @@ export function InterfaceEditor({
     [error, setError] = useState(""),
     /** What is under way, in words. */
     [busy, setBusy] = useState("");
+  // A preview only reads: one can leave meanwhile, and the form is kept.
+  const { close, waits } = useStaysOpen(busy === applying, onClose);
   const types = useMemo(
     () =>
       description.types.filter(
@@ -306,9 +311,9 @@ export function InterfaceEditor({
           </section>
         )}
         <div className="modal-actions">
-          <button className="button secondary" onClick={onClose}>
+          <Button reason={waits} onClick={close}>
             Close and keep form
-          </button>
+          </Button>
           <button
             className="button secondary"
             aria-disabled={!!busy || undefined}
@@ -360,7 +365,7 @@ export function InterfaceEditor({
             }
             onClick={() => {
               if (!preview) return;
-              setBusy("Applying…");
+              setBusy(applying);
               setError("");
               void Promise.resolve(onApply(preview))
                 .catch((e) => setError(String(e)))

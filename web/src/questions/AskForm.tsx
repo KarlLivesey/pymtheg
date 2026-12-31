@@ -10,7 +10,8 @@ import type {
 } from "../../../src/studio/questions-protocol";
 import { api } from "../api";
 import { sentPhotos, usePhotos } from "../photos/chosen-photos";
-import { PhotoField, whoReads } from "../photos/PhotoField";
+import { PhotoField } from "../photos/PhotoField";
+import { WhoReads } from "./WhoReads";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { asked, askDrafts, notBegun, type AskDraft } from "./ask-draft";
@@ -310,7 +311,7 @@ export function AskForm({
       {trouble && <p role="alert">{trouble}</p>}
       <div className="answer-actions">
         <span>
-          {whoReads(photos.photos.length)}
+          <WhoReads photos={photos.photos.length} />
           {by && ` You are ${by}.`}
         </span>
         {/* Enter in a field asks. */}

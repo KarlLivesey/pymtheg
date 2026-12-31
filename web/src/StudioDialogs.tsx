@@ -94,7 +94,9 @@ export function SettingsDialog({
                 ? "Trusted: official build tools may run on this project."
                 : trust === "source-only"
                   ? "Source only: none of the project’s code runs."
-                  : "Not answered: no build tool runs on this project yet."}
+                  : onSetup
+                    ? "Not answered: no build tool runs on this project yet."
+                    : "Not known before the project is open."}
             </small>
           </dd>
         </div>

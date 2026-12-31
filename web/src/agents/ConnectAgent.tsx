@@ -175,7 +175,7 @@ function Steps({
         <Here agents={here ?? []} />
         {!isSetUp ? (
           <p>
-            Set up this folder too, on Home. Studio can only tell that an agent
+            Set up this project too, on Home. Studio can only tell that an agent
             has come where there is a project.
           </p>
         ) : (

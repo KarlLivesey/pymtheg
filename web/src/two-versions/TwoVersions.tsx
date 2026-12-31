@@ -16,6 +16,7 @@ import { Chosen } from "./Chosen";
 import { Question } from "./Question";
 import { Sorting, groupsOf, losslessOf, type Lossless } from "./Sorting";
 import "./two-versions.css";
+import { useStaysOpen } from "../ui/useStaysOpen";
 
 export function TwoVersions({
   waiting,
@@ -60,6 +61,9 @@ function Questions({
   const [taken, setTaken] = useState<ReadonlySet<Lossless>>(new Set());
   const [at, setAt] = useState(start);
   const [busy, setBusy] = useState(false);
+  /** The answer has arrived: what is left is only to be read. */
+  const [isKept, setIsKept] = useState(false);
+  const { close, waits } = useStaysOpen(busy && !isKept, onClose);
   const [error, setError] = useState(
     isAgain
       ? "Something changed meanwhile, or an answer led to another question. This is what is asked now."
@@ -111,6 +115,7 @@ function Questions({
           ]),
         ),
       });
+      setIsKept(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
       setBusy(false);
@@ -131,7 +136,9 @@ function Questions({
           {at > start ? (
             <Button onClick={() => go(at - 1)}>Back</Button>
           ) : (
-            <Button onClick={onClose}>Decide later</Button>
+            <Button reason={waits} onClick={close}>
+              Decide later
+            </Button>
           )}
           {!isLast && !single ? (
             <Button

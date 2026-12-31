@@ -20,6 +20,12 @@
   clip-path: inset(50%);
   pointer-events: none;
 }
+/* It would hide the buttons at the foot of a dialog that is open. */
+@media (max-width: 700px) {
+  .undo-line[inert] {
+    visibility: hidden;
+  }
+}
 .undo-line[data-shown] {
   animation: undo-line-in var(--calm);
 }

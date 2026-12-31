@@ -264,7 +264,7 @@ async function validateInitConfig(root: string) {
     if ((error as NodeJS.ErrnoException).code) throw error;
     const message = error instanceof Error ? error.message : String(error);
     throw Error(
-      `Invalid project settings at ${storagePath(root, "settings")}: ${message}. Repair invalid metadata without deleting your designs.`,
+      `Invalid project settings in ${root}: ${message}. Repair invalid metadata without deleting your designs.`,
       { cause: error },
     );
   }

@@ -10,10 +10,9 @@ const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-trial-assumptions-ui-"));
 let app, browser;
 try {
-  await writeFile(
-    join(root, "main.pym"),
-    "op fetch() -> Unit effects(remote.Store) atomic; flow main() -> Bool effects(remote.Store) { call fetch(); return true; }",
-  );
+  const source =
+    "op fetch() -> Unit effects(remote.Store) atomic; flow main() -> Bool effects(remote.Store) { call fetch(); return true; }";
+  await writeFile(join(root, "main.pym"), source);
   app = await startStudio({ path: root });
   browser = await browserType().launch({
     headless: true,
@@ -44,6 +43,16 @@ try {
   await expect(panel.locator(".trial-result")).toContainText(
     "cancellation is not injected",
   );
+  // Without that word no inputs could give a result: what is missing is said,
+  // and none are asked for.
+  await page.locator(".cm-content").press("ControlOrMeta+a");
+  await page.keyboard.insertText(source.replace(" atomic;", ";"));
+  await page.getByRole("button", { name: /Check design/ }).click();
+  await expect(panel).toContainText("main cannot be tried out yet");
+  await expect(panel).toContainText("write atomic at fetch");
+  await expect(
+    panel.getByRole("button", { name: "Run these inputs" }),
+  ).toHaveCount(0);
   console.log(
     "The returned model value shows its environmental and cancellation assumptions.",
   );

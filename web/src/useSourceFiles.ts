@@ -65,6 +65,8 @@ export function useSourceFiles({
   const [project, setProject] = useState<ProjectView | null>(null),
     [buffers, setBuffers] = useState<Record<string, string>>({}),
     [file, setFile] = useState(""),
+    /** Asked for by an address, and not among the project's. */
+    [missing, setMissing] = useState(""),
     [externalSnapshot, setExternalSnapshot] = useState<string | null>(null),
     [revision, setRevision] = useState(0),
     [diskConflict, setDiskConflict] = useState<StudioFile | null>(null);
@@ -131,18 +133,24 @@ export function useSourceFiles({
     [unsaved],
   );
   // Save acknowledgements can advance the base without replacing the buffer.
+  /** Whether somebody wrote in it. A text whose file is gone has nothing on
+   * disk to go by, so it is told by the version it was read as. */
+  const isWritten = (path: string, text: string, hash: string | null) =>
+    textHash(text) !== bufferBase.expected(bufferBases, path, hash);
   const unsavedDrafts = project
-    ? unsaved.map(([path, text]) => {
-        const file = sourceByPath.get(path);
-        return {
-          path,
-          text,
-          baseHash: bufferBase.expected(
-            bufferBases,
-            path,
-            file?.exists === false ? null : (file?.hash ?? null),
-          ),
-        };
+    ? unsaved.flatMap(([path, text]) => {
+        const disk = sourceByPath.get(path),
+          hash = disk?.exists === false ? null : (disk?.hash ?? null);
+        // What is open stays, whatever became of its file.
+        return path === file || isWritten(path, text, hash)
+          ? [
+              {
+                path,
+                text,
+                baseHash: bufferBase.expected(bufferBases, path, hash),
+              },
+            ]
+          : [];
       })
     : [];
   function replaceBuffer(path: string, text: string) {
@@ -198,6 +206,36 @@ export function useSourceFiles({
       else bufferBase.observed(bufferBases, file, text);
     }
   }
+  /** Somebody wrote in it what is not on disk; that it was only looked at
+   * keeps no file. */
+  function hasDraft(path: string) {
+    const text = buffersRef.current[path];
+    return (
+      text !== undefined &&
+      isWritten(path, text, currentSource(path)?.hash ?? null)
+    );
+  }
+  /** What the list lacks was not there, unless it was seen later. What is open
+   * stays, and what has a draft. */
+  function takeList(data: ProjectView) {
+    const listed = new Set(data.files.map(({ path }) => path));
+    const files = sourceFilesRef.current.flatMap((source) =>
+      listed.has(source.path) || source.seen > data.filesSeen
+        ? [source]
+        : source.path === fileRef.current || hasDraft(source.path)
+          ? [{ ...source, loaded: false, seen: data.filesSeen }]
+          : [],
+    );
+    sourceFilesRef.current = files;
+    setProject({ ...data, files });
+    return files;
+  }
+  /** Others make, rename and remove designs too: the list as it is now. */
+  async function listAgain() {
+    const data = readProject(await api("project"));
+    learn(data.files);
+    return takeList(data);
+  }
   /** The newest text that is known after this answer. */
   function newestText(answer: StudioFile) {
     learn([answer]);
@@ -238,7 +276,7 @@ export function useSourceFiles({
     } catch (error) {
       if (signal.aborted) return;
       const seen = goneAt(error);
-      if (seen !== undefined && buffersRef.current[path] !== undefined) {
+      if (seen !== undefined && hasDraft(path)) {
         // Asked once: from then on the file's own notice says it.
         if (currentSource(path)?.exists === false) learnGone(path, seen);
         else {
@@ -246,6 +284,11 @@ export function useSourceFiles({
           if (!check) return false;
         }
         setError("");
+      } else if (seen !== undefined) {
+        learnGone(path, seen);
+        setMissing(path);
+        void listAgain().catch(() => {});
+        return;
       } else {
         setError(`Could not open ${path}. ${String(error)}`);
         return;
@@ -269,6 +312,7 @@ export function useSourceFiles({
     setExternalSnapshot(null);
     setFile(path);
     fileRef.current = path;
+    setMissing("");
   }
   function navigateToFile(path: string) {
     // An imported snapshot can name a file outside this project. Show it
@@ -333,7 +377,6 @@ export function useSourceFiles({
       }
       const data = readProject(await api("project", undefined, signal));
       if (signal.aborted) return;
-      const listed = new Set(data.files.map(({ path }) => path));
       learn(data.files);
       // What is asked for by name is read, whatever the list says of it.
       const answer = await fetchSource(target, signal);
@@ -345,17 +388,7 @@ export function useSourceFiles({
       const fresh = newestText(answer);
       bufferBase.loaded(bufferBases, target, fresh.hash);
       saves.settle(target);
-      // What the list lacks was not there, unless it was seen later. It may
-      // still have a draft.
-      const files = sourceFilesRef.current.flatMap((source) =>
-        listed.has(source.path) || source.seen > data.filesSeen
-          ? [source]
-          : Object.hasOwn(buffersRef.current, source.path)
-            ? [{ ...source, loaded: false, seen: data.filesSeen }]
-            : [],
-      );
-      sourceFilesRef.current = files;
-      setProject({ ...data, files });
+      takeList(data);
       edit(fresh.text);
       setNotice("Reloaded " + basename(target));
       void runCheck("check", target);
@@ -480,6 +513,9 @@ export function useSourceFiles({
     reviewGone,
     openFile,
     selectFile,
+    missing,
+    setMissing,
+    listAgain,
     navigateToFile,
     jump,
     acknowledgeSave: saves.acknowledgeSave,

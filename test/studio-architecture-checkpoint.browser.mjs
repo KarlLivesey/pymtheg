@@ -17,6 +17,7 @@ import {
 } from "../dist/architecture/questions-change.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import { until } from "./until.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-name-version-ui-"));
@@ -184,7 +185,7 @@ try {
   const today = page.getByRole("region", { name: /^Today, \w+ records? / });
   const scan = await new AxeBuilder({ page })
     .include(".plan-history")
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .withTags(wcag)
     .analyze();
   assert.deepEqual(
     scan.violations.map((v) => v.id),

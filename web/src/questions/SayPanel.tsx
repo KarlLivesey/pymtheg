@@ -13,6 +13,7 @@ import { useRead } from "../home/useRead";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { withMod } from "../ui/keys";
+import { useRoomBelow } from "../ui/useRoomBelow";
 import { Segmented } from "../ui/Segmented";
 import { AskForm, type AskedNow } from "./AskForm";
 import { asked, askDrafts, isBegun, isOnlyWords, notBegun } from "./ask-draft";
@@ -20,7 +21,8 @@ import { aboutOf, aboutWords, type AskedAbout } from "./asked-about";
 import { said, sayDrafts, type SayDraft } from "./say-draft";
 import { useStaysInSight } from "./in-sight";
 import { sentPhotos, usePhotos } from "../photos/chosen-photos";
-import { PhotoField, whoReads } from "../photos/PhotoField";
+import { PhotoField } from "../photos/PhotoField";
+import { WhoReads } from "./WhoReads";
 import { WhoAreYou } from "./WhoAreYou";
 import { useYourName } from "./your-name";
 import "./questions.css";
@@ -108,6 +110,7 @@ export function SayPanel({
   onFailed: (why: string) => void;
 }) {
   const panel = useRef<HTMLElement>(null);
+  useRoomBelow(panel, "--say-height");
   // Where the declaration stands is told only if that is certain.
   const place = useRead<WhyPage>(
     symbol ? `questions/why?about=${encodeURIComponent(symbol)}` : null,
@@ -137,6 +140,35 @@ export function SayPanel({
     document.addEventListener("keydown", press);
     return () => document.removeEventListener("keydown", press);
   }, []);
+  // The page behind stays in use: what has the focus there is not hidden.
+  const [isLeft, setLeft] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const look = ({ target }: FocusEvent) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const over = panel.current;
+        if (!over || !(target instanceof Element) || over.contains(target))
+          return;
+        const at = target.getBoundingClientRect(),
+          own = over.getBoundingClientRect(),
+          across = (at.left + at.right) / 2,
+          down = (at.top + at.bottom) / 2;
+        if (
+          across > own.left &&
+          across < own.right &&
+          down > own.top &&
+          down < own.bottom
+        )
+          setLeft((is) => !is);
+      });
+    };
+    document.addEventListener("focusin", look);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("focusin", look);
+    };
+  }, []);
   // What had the focus before it was called has it again.
   useEffect(() => {
     const node = panel.current;
@@ -150,6 +182,7 @@ export function SayPanel({
     <section
       ref={panel}
       className="say"
+      data-at={isLeft ? "left" : undefined}
       aria-label="Say something"
       tabIndex={-1}
     >
@@ -341,7 +374,7 @@ function SayForm({
       {trouble && <p role="alert">{trouble}</p>}
       <div className="answer-actions">
         <span>
-          {whoReads(photos.photos.length)}
+          <WhoReads photos={photos.photos.length} />
           {by && ` You are ${by}.`}
         </span>
         <Button

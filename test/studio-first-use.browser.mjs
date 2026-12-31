@@ -7,10 +7,11 @@ import { browserEvidence } from "./browser-evidence.ts";
 // Run the entire controller through pc-tools headless.
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import { startStudio } from "../dist/studio/server.js";
 import { askQuestion } from "../dist/architecture/questions-change.js";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
+import { mkdtemp, rm, readFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { interceptFirst } from "./browser-intercept.ts";
@@ -57,27 +58,39 @@ try {
   // A folder that is no project yet: Home begins with that.
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Set up this project" }),
+    page.getByRole("button", { name: "Set up", exact: true }),
   ).toBeVisible();
+  // It is said from the first on where Git would leave out what one writes.
+  await mkdir(join(root, ".git"));
+  await writeFile(join(root, ".gitignore"), ".pymtheg/\n");
+  await page.reload();
+  await expect(page.locator(".home-left-out")).toContainText(
+    "Git leaves out .pymtheg here",
+  );
+  await rm(join(root, ".gitignore"));
+  await rm(join(root, ".git"), { recursive: true });
   // Where Studio cannot open the project nobody knows whether it is one.
   await page.route("**/api/project", (route) =>
     route.fulfill({ status: 500, json: { error: "The settings are broken." } }),
   );
   await page.goto("about:blank");
   await page.goto(app.url + "&view=home");
-  const steps = page.getByRole("region", { name: "First steps" });
-  await expect(steps).toContainText("Whether that is done is not known yet");
-  await expect(steps).not.toContainText("is set up");
+  const main = page.locator("main");
+  await expect(main).toContainText("Studio could not open the project");
+  await expect(main).toContainText("The settings are broken.");
+  await expect(page.getByRole("region", { name: "First steps" })).toHaveCount(
+    0,
+  );
   await page.unroute("**/api/project");
   await page.goto("about:blank");
   await page.goto(app.url + "&view=home");
   await expect(
-    page.getByRole("button", { name: "Set up this project" }),
+    page.getByRole("button", { name: "Set up", exact: true }),
   ).toBeVisible();
   // Pressed twice it asks, and does nothing yet: nobody has read the question.
   const asked = page.getByRole("dialog");
   await page
-    .getByRole("button", { name: "Set up this project" })
+    .getByRole("button", { name: "Set up", exact: true })
     .press("Enter");
   await page.keyboard.press("Enter");
   await expect(asked).toContainText("May the languages’ own tools run here?");
@@ -169,9 +182,7 @@ try {
     path: browserEvidence("product-audit/guided-work.png"),
     fullPage: true,
   });
-  const audit = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const audit = await new AxeBuilder({ page }).withTags(wcag).analyze();
   if (audit.violations.length) throw Error(JSON.stringify(audit.violations));
   await page.getByRole("button", { name: "New design file" }).click();
   await page.getByLabel("In one sentence").fill("Work Budget!");

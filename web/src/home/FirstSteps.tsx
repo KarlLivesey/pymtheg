@@ -31,7 +31,7 @@ export function FirstSteps({
           number={1}
           done={isSetUp}
           now={isSetUp === false}
-          title={isSetUp ? "This folder is set up" : "Set up this folder"}
+          title={isSetUp ? "This project is set up" : "Set up this project"}
           say={
             isSetUp === undefined
               ? "Whether that is done is not known yet: the project was not read."
@@ -40,7 +40,7 @@ export function FirstSteps({
         >
           {isSetUp === false && (
             <Button look="primary" onClick={onSetup}>
-              Set up this project
+              Set up
             </Button>
           )}
         </Step>

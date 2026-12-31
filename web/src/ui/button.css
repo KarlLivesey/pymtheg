@@ -112,8 +112,8 @@
   text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
   text-underline-offset: 3px;
 }
-/* Alone in a list it has the height of a target, not of a line. */
-:where(li, td, summary) > .text-link,
+/* Outside of a sentence it has the height of a target, not of a line. */
+:where(li, td, summary, div, section, header, fieldset) > .text-link,
 .text-link:is(.comparison-action),
 .view-intro > .text-link {
   min-height: 24px;

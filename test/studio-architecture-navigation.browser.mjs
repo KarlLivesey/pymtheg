@@ -151,6 +151,12 @@ try {
   await expect(divider).toHaveAttribute("aria-valuenow", String(width + 24));
   await page.reload();
   await expect(divider).toHaveAttribute("aria-valuenow", String(width + 24));
+  // Without dragging: as wide as it can be, and as it was.
+  const widest = await divider.getAttribute("aria-valuemax");
+  await divider.click();
+  await expect(divider).toHaveAttribute("aria-valuenow", widest);
+  await divider.click();
+  await expect(divider).toHaveAttribute("aria-valuenow", String(width + 24));
   await expect(opened("Second record")).toBeVisible();
   await row("Second record").focus();
   await page.keyboard.press("Escape");

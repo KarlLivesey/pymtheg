@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { designLeftOut } from "../architecture/left-out.js";
 import { decodeUtf8 } from "../shared/text.js";
 import { setupProject } from "../project/setup.js";
 import { importResolutionSchema } from "../architecture/schema.js";
@@ -172,6 +173,8 @@ export function projectRoutes(root: string) {
         project.runs = project.runs.map(withoutRunBuffers);
       return send(project);
     }
+    if (req.method === "GET" && url.pathname === "/api/left-out")
+      return send({ leftOut: designLeftOut(service.root) ?? null });
     if (req.method === "GET" && url.pathname === "/api/recovery")
       return send(studio.readRecovery(service));
     if (req.method === "POST" && url.pathname === "/api/recovery") {

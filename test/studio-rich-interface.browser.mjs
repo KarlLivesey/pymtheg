@@ -4,6 +4,7 @@ import { browserEvidence } from "./browser-evidence.ts";
 // Run entirely through pc-tools headless. User actions construct types without source syntax.
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -123,9 +124,7 @@ try {
     .getByRole("button", { name: "Add an effect", exact: true })
     .click();
   await page.getByLabel("Effect 1 target", { exact: true }).fill("Payments");
-  const accessibility = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const accessibility = await new AxeBuilder({ page }).withTags(wcag).analyze();
   assert.deepEqual(accessibility.violations, []);
   await page.screenshot({
     path: browserEvidence("product-audit/rich-interface-builder.png"),

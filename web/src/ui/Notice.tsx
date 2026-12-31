@@ -2,15 +2,10 @@
 // What has to be said on the screen as a whole. All notices stand in one
 // line at the lower edge, the most important first; the others are behind a
 // button that tells how many there are.
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Slot } from "../Slots";
 import { Button } from "./Button";
+import { useRoomBelow } from "./useRoomBelow";
 import "./notice.css";
 
 export function Notice({
@@ -82,21 +77,8 @@ export function NoticeLine({
       onElement(null);
     };
   }, [onElement]);
-  // The page keeps as much room free below as the line takes.
   const line = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const element = line.current;
-    if (!element) return;
-    const { style } = document.documentElement;
-    const room = new ResizeObserver(() =>
-      style.setProperty("--notices-height", `${element.offsetHeight}px`),
-    );
-    room.observe(element, { box: "border-box" });
-    return () => {
-      room.disconnect();
-      style.removeProperty("--notices-height");
-    };
-  }, []);
+  useRoomBelow(line, "--notices-height");
   const more = count > 1 || cut;
   if (open && !count) setOpen(false);
   return (

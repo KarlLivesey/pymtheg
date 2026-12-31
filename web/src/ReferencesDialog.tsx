@@ -98,7 +98,7 @@ export function ReferencesDialog({
                   onClose();
                 }}
               >
-                <span>{location(span)}</span> <span>Go to source ↗</span>
+                <span>{location(span)}</span> <span>Go to source</span>
               </button>
             )}
           </AnalysisList>

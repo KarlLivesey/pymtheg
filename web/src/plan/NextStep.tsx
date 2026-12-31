@@ -4,6 +4,7 @@
 import { Fragment, type ReactNode } from "react";
 import type { RecordInVersion } from "../../../src/shared/plan-list";
 import type { NamedRecord, RecordNext } from "../../../src/shared/record-next";
+import { writeAddress } from "../address";
 import { useSavingWaits } from "../SaveButton";
 import { Named } from "./Named";
 
@@ -279,7 +280,15 @@ export function NextStep({
       case "plan":
         return `Not in ${next.version} yet: plan it there to work on it.`;
       case "start-version":
-        return "No version is open: start one to work on it.";
+        return (
+          <>
+            No version is open:{" "}
+            <a href={writeAddress({ view: "plan", show: "versions" })}>
+              start one
+            </a>{" "}
+            to work on it.
+          </>
+        );
     }
   }
   const isPast =

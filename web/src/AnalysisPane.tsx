@@ -45,6 +45,8 @@ import { ScaffoldView } from "./ScaffoldView";
 import { Structure } from "./Structure";
 import { traceTargets } from "./TraceLink";
 import { TraceView } from "./TraceView";
+import { findingPresenter } from "../../src/reporting/explain";
+import { CannotTry } from "./CannotTry";
 import { TryInputs } from "./TryInputs";
 import {
   useComparisonSettings,
@@ -244,7 +246,7 @@ export function AnalysisPane({
     return location.available ? (
       <>
         <button className="text-link" onClick={() => onJump(span)}>
-          {location.label} · {action} ↗
+          {location.label} · {action}
         </button>
         {location.excerpt && <code>{location.excerpt}</code>}
       </>
@@ -295,6 +297,17 @@ export function AnalysisPane({
         (a.span.file === b.span.file ? a.span.start - b.span.start : 0),
     )[0];
   }
+  // One set of inputs cannot be run either where something works outside of the
+  // design; of what is only too large for all of them, one can.
+  const cannotTry =
+    checkedCurrent && current === chosen
+      ? shown?.diagnostics.find(
+          ({ about }) =>
+            about?.kind === "not-tried" &&
+            about.name === selectedEntry?.name &&
+            "operation" in about.because,
+        )
+      : undefined;
   const theFault = firstOf("error"),
     theLook = firstOf("other");
   // Beside the list its first row would stand there twice.
@@ -437,7 +450,13 @@ export function AnalysisPane({
           }}
         />
       )}
-      {tryOpen && selectedEntry?.kind === "flow" && chosen && (
+      {tryOpen && cannotTry && shown && (
+        <CannotTry
+          finding={findingPresenter(shown)(cannotTry)}
+          onShow={() => onJump(cannotTry.span)}
+        />
+      )}
+      {tryOpen && !cannotTry && selectedEntry?.kind === "flow" && chosen && (
         <TryInputs
           entry={selectedEntry}
           runId={chosen.id}

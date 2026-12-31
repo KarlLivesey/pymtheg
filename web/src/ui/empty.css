@@ -36,6 +36,11 @@
   min-height: 0;
   overflow: auto;
 }
+.no-designs > .sidebar {
+  width: auto;
+  border: 0;
+  background: none;
+}
 @media (max-width: 700px) {
   .code-graph-view {
     --empty-lower: 45px;

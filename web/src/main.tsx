@@ -47,7 +47,7 @@ import { CodeGraphView } from "./CodeGraphView";
 import { MapView } from "./map/MapView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { FileExplorer } from "./FileExplorer";
-import { NoDesigns } from "./NoDesigns";
+import { NoDesigns, NoSuchDesign } from "./NoDesigns";
 import { Awaited } from "./ui/Awaited";
 import { Home } from "./home/Home";
 import { FormDialogs } from "./FormDialogs";
@@ -127,6 +127,8 @@ import { session } from "./session";
 import { NoSession } from "./NoSession";
 import { tellDone } from "./ui/undo";
 import { UndoLine } from "./ui/UndoLine";
+import { LeftOut } from "./LeftOut";
+import { useLeftOut } from "./useLeftOut";
 import { isDialogHeld } from "./ui/useStaysOpen";
 import { useCheckAsIEdit } from "./useCheckAsIEdit";
 import { useChanged } from "./useChanged";
@@ -314,6 +316,10 @@ function App() {
       ),
     [declared, sourcePath],
   );
+  const hasNoEntry =
+    current?.status === "completed" &&
+    !entries.length &&
+    symbols.some((s) => s.span.file === sourcePath);
   // Never transfer an explicit choice's scope to a different entry if the
   // declaration disappears. A jump to another file already clears the scope.
   const { entry, selectedEntry } = useMemo(() => {
@@ -770,6 +776,9 @@ function App() {
     places,
     file: source.recoveryFile,
     files: project?.files,
+    missing: source.missing,
+    onMissing: source.setMissing,
+    listAgain: source.listAgain,
     sides,
     isDialogOpen: modalOpen,
     openFile,
@@ -835,7 +844,7 @@ function App() {
   const fileActions: MenuAction[] = [
     {
       label: dirty ? "Revert to saved…" : "Read again from disk",
-      disabled: frozen,
+      disabled: frozen || !!source.missing,
       onSelect: () => void reloadFile(),
     },
     {
@@ -849,6 +858,24 @@ function App() {
   }, [connected]);
   const asksTrust = project?.trust === "unanswered";
   const hasNoDesign = !file && project?.files.length === 0;
+  const designList = (
+    <FileExplorer
+      project={project}
+      file={source.missing ? "" : file}
+      draftPaths={source.unsavedPaths}
+      focus={listFocus}
+      modalOpen={modalOpen}
+      architectureOpen={false}
+      onNewDesign={openNewDesign}
+      onOpen={(path) => {
+        sides.closeOver();
+        void openFile(path);
+      }}
+      onClose={
+        sides.isListBehind && !source.missing ? sides.closeOver : undefined
+      }
+    />
+  );
   // On a phone under the text, where there is one.
   const statusBar = (
     <StatusBar
@@ -878,865 +905,872 @@ function App() {
     onOpen: inspectRun,
   });
   const isRunInBar = phone && !editorOpen;
+  const notInGit = useLeftOut(project, `${places.place} ${recordChanges}`),
+    leftOut = notInGit && { ...notInGit, root: root ?? "" };
   return (
-    <SavingWaits
-      value={
-        refused
-          ? `The plan cannot be saved${isLater ? "" : ` until ${asks ? "you have chosen which of two texts goes on" : "the design files are mended"}`}. ${refused}`
-          : undefined
-      }
-    >
-      <Shell
-        sheet={
-          phone && editorOpen && project
-            ? {
-                label: "More",
-                isOpen: sides.over === "actions",
-                onOpen: () => sides.setOver("actions"),
-                onClose: sides.closeOver,
-                buttonRef: projectButton,
-              }
+    <LeftOut value={leftOut}>
+      <SavingWaits
+        value={
+          refused
+            ? `The plan cannot be saved${isLater ? "" : ` until ${asks ? "you have chosen which of two texts goes on" : "the design files are mended"}`}. ${refused}`
             : undefined
         }
-        project={projectName}
-        projectTitle={project?.root}
-        place={places.place}
-        waits={waitingQuestions.count}
-        runInDesigns={isRunInBar ? run : undefined}
-        connected={connected}
-        blocked={modalOpen}
-        isCovered={editorOpen && sides.isListBehind && sides.over === "list"}
-        main={main}
-        onGo={places.go}
-        onKeys={() => setKeysOpen(true)}
-        onSay={say}
-        away={away}
-        foot={[
-          {
-            label: "Say something",
-            key: "F",
-            icon: footSigns.say,
-            onSelect: saySomething,
-          },
-          // On a phone the header has no room for it.
-          ...(asksTrust && phone
-            ? [
-                {
-                  label: "Trust this repository?",
-                  icon: footSigns.guide,
-                  asks: true,
-                  onSelect: () => setSetupOpen(true),
-                },
-              ]
-            : []),
-          {
-            label: "Connect agent",
-            icon: footSigns.agent,
-            onSelect: () => setConnectHelp(true),
-          },
-          {
-            label: "Settings",
-            icon: footSigns.settings,
-            onSelect: () => setPreferencesOpen(true),
-          },
-          {
-            label: "Guide",
-            icon: footSigns.guide,
-            onSelect: () => setHelp(true),
-          },
-        ]}
-        search={
-          <SearchEverywhere
-            blocked={modalOpen}
-            main={main}
-            designs={designRows}
-            place={places.place}
-            act={{
-              go: places.go,
-              showInPlan: places.openRecords,
-              showMap: places.openMap,
-              newRecord: beginRecord,
-              newDesign: openNewDesign,
-              check:
-                file && connected && !active
-                  ? () => {
-                      places.openDesigns();
-                      void runCheck();
-                    }
-                  : undefined,
-              save: dirty && !frozen ? () => void save() : undefined,
-              // The code's own screen shows how the index goes on.
-              reindex: () =>
-                void api("code-index", {}).then(
-                  () => places.openCode("project"),
-                  (e) => setError(String(e)),
-                ),
-              settings: () => setPreferencesOpen(true),
-              setup: project ? () => setSetupOpen(true) : undefined,
-              connect: () => setConnectHelp(true),
-              keys: () => setKeysOpen(true),
-              guide: () => setHelp(true),
-            }}
-            codeChanges={codeChanges}
-            onAddress={places.open}
-            onDeclaration={(path, start) => void openDeclaration(path, start)}
-            onNewRecord={(title) =>
-              places.requestRecord({ action: "add", title })
-            }
-          />
-        }
-        end={
-          <>
-            {asksTrust && !phone && (
-              // D22: a checkout with no trust answer on this machine (a clone)
-              // runs nothing until the question is answered.
-              <Button
-                bar
-                className="trust-unanswered"
-                title="No build tool runs on this repository until you answer."
-                onClick={() => setSetupOpen(true)}
-              >
-                Trust this repository?
-              </Button>
-            )}
-            {project && !connected && (
-              <span className="connection">Offline</span>
-            )}
-            {run &&
-              (isRunInBar ? (
-                // Its sign is on Designs, whose name says it when one gets there.
-                <span className="sr-only" role="status">
-                  {run.whole}
-                </span>
-              ) : (
-                <RunMark
-                  said={run}
-                  content={editorOpen ? selection.contentRef : undefined}
-                />
-              ))}
-          </>
-        }
-        side={
-          editorOpen &&
-          (!sides.isListBehind || sides.over === "list") && (
-            <FileExplorer
-              project={project}
-              file={file}
-              draftPaths={source.unsavedPaths}
-              focus={listFocus}
-              modalOpen={modalOpen}
-              architectureOpen={false}
-              onNewDesign={openNewDesign}
-              onOpen={(path) => {
-                sides.closeOver();
-                void openFile(path);
-              }}
-              onClose={sides.isListBehind ? sides.closeOver : undefined}
-            />
-          )
-        }
       >
-        {cancellation?.error && (
-          <Notice level="danger" role="alert">
-            Could not cancel the design run. {cancellation.error} Try again.
-          </Notice>
-        )}
-        {source.readProgress && (
-          <Notice
-            role="status"
-            actions={
-              <Button bar onClick={source.readProgress.cancel}>
-                Cancel file load
-              </Button>
-            }
-          >
-            {source.readProgress.message}
-          </Notice>
-        )}
-        <input
-          ref={reportInput}
-          hidden
-          type="file"
-          accept=".json"
-          onChange={onImport}
-        />
-        {previousInput}
-        {refused && !noPlan && (
-          <LastPlanNotice
-            refused={refused}
-            isLater={isLater}
-            questions={waiting?.questions.length ?? 0}
-            onLook={() => setVersionsOpen(true)}
-          />
-        )}
-        {importMessage}
-        {/* Where the designs should stand it is said already. */}
-        {connectionMessage && !(editorOpen && !project && away) && (
-          <Notice
-            role="status"
-            actions={
-              <>
-                {retryConnection && (
-                  <Button bar onClick={retryConnection}>
-                    Try again
-                  </Button>
-                )}
-                {startAnew && (
-                  <Button bar onClick={startAnew}>
-                    Start here again
-                  </Button>
-                )}
-              </>
-            }
-          >
-            <span title={connectionDetail || undefined}>
-              {connectionMessage}
-            </span>
-          </Notice>
-        )}
-        {!!project?.inventoryWarnings?.length && (
-          <details className="message notice-message">
-            <summary>
-              Source inventory notes ({project.inventoryWarnings.length})
-            </summary>
-            {project.inventoryWarnings.map((note, i) => (
-              <p key={i}>{note}</p>
-            ))}
-          </details>
-        )}
-        {refused && noPlan && ["home", "map", "records"].includes(shown) && (
-          <NoPlanToShow refused={refused} isLater={isLater} />
-        )}
-        {shown === "home" && !noPlan && (
-          <Home
-            address={places.home}
-            onAddress={places.onHome}
-            changes={planningChange.count}
-            waiting={waitingQuestions}
-            onQuestion={(question) =>
-              places.open({ view: "plan", show: "questions", question })
-            }
-            isSetUp={project ? !!project.workspace : undefined}
-            onSetup={() => setSetupOpen(true)}
-            onConnect={() => setConnectHelp(true)}
-            onRecord={(id) => places.requestRecord({ id })}
-            onPlan={places.openRecords}
-            designs={project?.known.designs ?? []}
-            cleanDesigns={project?.known.clean.length ?? 0}
-            onDesign={({ file, run }) => {
-              const kept = runs.find(({ id }) => id === run);
-              if (kept) inspectRun(kept, "findings");
-              else {
-                askPlace({ view: "findings" });
-                places.openDesigns();
-                void openFile(file);
-              }
-            }}
-            onDesigns={({ file }) => {
-              places.openDesigns();
-              void openFile(file).then(() =>
-                setListFocus((old) => ({ file, count: (old?.count ?? 0) + 1 })),
-              );
-            }}
-            onCodeRead={observeCode}
-            onFirstRecord={beginRecord}
-          />
-        )}
-        {shown === "code" && (
-          <EditorPlace
-            value={{ root, onSettings: () => setPreferencesOpen("editor") }}
-          >
-            <CodeGraphView
-              start={places.code}
-              ask={ask}
-              onShown={places.onShown}
-              codeChanges={codeChanges}
-              saidRound={waitingQuestions.saidRound}
-              isYours={isYours}
-              onIndexed={observeCode}
-              planningChanges={planningChange.count}
-              onOpenRecord={(item) =>
-                places.requestRecord({ id: "plan:" + item })
-              }
-              onVersions={() => places.openRecords("versions")}
-            />
-          </EditorPlace>
-        )}
-        {shown === "map" && !noPlan && (
-          <MapView
-            start={places.design}
-            ask={ask}
-            onShown={places.onShown}
-            onOpenView={places.openRecords}
-            waits={waitingQuestions.count}
-            isYours={isYours}
-            recordChanges={recordChanges}
-            planningChanges={planningChange.count}
-            symbols={symbols}
-            dependencies={report?.dependencies ?? []}
-            onOpenDeclaration={(span) => {
-              places.openDesigns();
-              jump(span);
-            }}
-            onOpenRecord={places.openRecordFromMap}
-            onFirstRecord={beginRecord}
-          />
-        )}
-        {places.visited && (
-          <div hidden={shown !== "records" || noPlan}>
-            <ShownSlots
-              shown={shown === "records" && !noPlan}
-              inPlan={places.place === "plan"}
-            >
-              <ArchitectureWorkspace
-                ask={places.due}
-                visible={shown === "records"}
-                onShown={places.onShown}
-                onOpenMap={places.openMap}
-                moves={places.moves}
-                onReturn={() => places.openRecords("records")}
-                onGraphEditorClosed={places.graphEditorClosed}
-                onReturnToDesign={
-                  places.design ? places.returnToMap : undefined
-                }
-                fromMap={places.fromMap}
-                onRecordEdited={places.recordEdited}
-                onOpenCode={(file, id, opener) =>
-                  places.openCodeFrom({ file, id }, opener)
-                }
-                refresh={architectureRefresh}
-                planningChange={planningChange}
-                openRecord={places.openRecord}
-                onOpenPlanRecord={(item) =>
-                  places.requestRecord({ id: "plan:" + item })
-                }
-                openView={places.openView}
-                onOtherLine={places.onOtherLine}
-                questions={waitingQuestions}
-                onAsk={saySomething}
-                onOpenSource={(file) => {
-                  askPlace("line");
-                  void openFile(file);
-                  places.openDesigns();
-                }}
-              />
-            </ShownSlots>
-          </div>
-        )}
-        {editorOpen && (
-          <>
-            {!project ? (
-              // What stands there needs the project; its place is kept.
-              <Slot name="filter">
-                <span className="filter-place" />
-              </Slot>
-            ) : phone ? (
-              <ActionGroup
-                title="This file"
-                order={4}
-                items={fileActions}
-                onDone={sides.closeOver}
-              />
-            ) : (
-              // Alone it would have a line for itself.
-              <Slot name={hasNoDesign ? "more" : "end"}>
-                <Menu
-                  label="More"
-                  className="button secondary in-bar"
-                  buttonRef={projectButton}
-                  items={fileActions}
-                />
-              </Slot>
-            )}
-            {project && file && (
-              <WorkspaceToolbar
-                sides={sides}
-                file={file}
-                modalOpen={modalOpen}
-                saving={source.saving}
-                lastSave={source.lastSave}
-                dirty={dirty}
-                frozen={frozen}
-                entry={entry}
-                entries={entries}
-                selectedEntry={selectedEntry}
-                onEntry={chooseEntry}
-                tryOpen={tryOpen && side !== "text"}
-                onTryToggle={() => {
-                  // It stands with the results: open behind the text, it comes.
-                  const isSeen = tryOpen && side !== "text";
-                  setTryOpen(!isSeen);
-                  if (isSeen) return;
-                  setTriesAsked((n) => n + 1);
-                  askPlace("results");
-                }}
-                onScenario={scenarioState.openScenario}
-                scopes={scopes}
-                scopeName={
-                  scenarioState.choice?.configHash === project?.configHash
-                    ? scenarioState.choice?.name
-                    : undefined
-                }
-                onScope={(name) => {
-                  const chosen =
-                    name !== undefined && project?.config.scenarios[name];
-                  setEntry(entry, file);
-                  scenarioState.applyScenario(
-                    chosen
-                      ? settingsOf(chosen)
-                      : scenarioState.customSettings(
-                          project?.configHash ?? null,
-                        ),
-                    name,
-                    project?.configHash ?? null,
-                  );
-                }}
-                isStale={source.staleBuffer}
-                hasFailed={source.hasFailedSave}
-                onSave={() => void save()}
-                onCompare={() => void reloadFile()}
-                onRun={(kind) => void checkNow(kind)}
-                onCheckDeadlocks={() =>
-                  void runCheck("verify", fileRef.current, {
-                    deadlockFree: true,
-                  })
-                }
-                connected={connected}
-                otherRun={otherRun}
-                cancellation={cancellation}
-              />
-            )}
-            <WorkspaceNotices
-              recoveryError={
-                recovery.status === "error" ? recovery.error : null
-              }
-              project={project}
-              onRecoveryReview={setRecoveryReview}
-              onError={setError}
-              persistenceError={current?.persistenceError}
-              drafts={drafts}
-              newFile={newFile}
-              onResumeNewDesign={openNewDesign}
-              interfaceForm={interfaceForm}
-              typeForm={typeForm}
-              declarationForms={declarationForms}
-              onOpenRange={(draft) => {
-                askPlace("blocks");
-                setAskedRange(draft);
-                void openFile(draft.file);
-              }}
-              recoveryNotice={recoveryNotice}
-              onDismissRecoveryNotice={() => setRecoveryNotice("")}
-              staleFile={source.staleBuffer ? file : null}
-              onCompareSaved={() => void reloadFile()}
-              error={error}
-              notice={notice}
-              onDismissMessage={() => {
-                setError("");
-                setNotice("");
-              }}
-            />
-            {!project ? (
-              // What is written before it is read would have no file to go to.
-              <section className="no-designs" aria-label="Design">
-                <Awaited
-                  what="the designs"
-                  rows={8}
-                  error=""
-                  onRetry={() => {}}
-                />
-              </section>
-            ) : hasNoDesign ? (
-              <NoDesigns onNew={openNewDesign} />
-            ) : (
-              <WorkArea
-                side={side}
-                text={
-                  <SourcePane
-                    side={side}
-                    isOneSided={sides.isOneSided}
-                    standsAt={setStandsAt}
-                    onPlace={askPlace}
-                    over={sides.over}
-                    onOver={sides.setOver}
-                    below={phone && statusBar}
-                    file={file}
-                    path={sourcePath}
-                    saidOf={{
-                      file:
-                        shown === "designs" && project
-                          ? relativePath(project.root, file)
-                          : null,
-                      round: waitingQuestions.saidRound,
-                      disk: source.diskFile?.hash,
-                    }}
-                    deleted={source.diskFile?.exists === false}
-                    current={current}
-                    clientId={clientId}
-                    value={value}
-                    offsets={offsets}
-                    frozen={frozen}
-                    checkedText={checkedText}
-                    checkedCurrent={checkedCurrent}
-                    editorMode={editorMode}
-                    cursor={cursor}
-                    setCursor={external ? setSnapshotCursor : setEditorCursor}
-                    range={range}
-                    setRange={setRange}
-                    auto={checkAsIEdit.isOn}
-                    setAuto={checkAsIEdit.choose}
-                    onUnfreeze={() => {
-                      setFrozen(false);
-                      setRange(null);
-                    }}
-                    symbols={symbols}
-                    hover={(offset) => symbolAt(offset)?.signature ?? null}
-                    onChange={edit}
-                    onCheck={() => void runCheck()}
-                    onCheckNow={() => void checkNow()}
-                    asked={
-                      isAsked && current.request.kind === "check"
-                        ? current.id
-                        : undefined
-                    }
-                    onSave={() => void save()}
-                    onNavigate={navigate}
-                    onJump={jumpToSource}
-                    onTrace={selection.openTrace}
-                    onFormat={() => void formatBuffer()}
-                    onReviewDeleted={() => source.reviewGone(file)}
-                    hintSymbol={authoringSymbol}
-                    onEditInterface={
-                      !frozen && !interfaceForm.pendingInterface
-                        ? () => void interfaceForm.openInterface()
-                        : undefined
-                    }
-                    rangeDrafts={rangeDrafts}
-                    askedRange={
-                      askedRange?.file === file ? askedRange.key : undefined
-                    }
-                    onRangeShown={() => setAskedRange(null)}
-                    setRangeDrafts={setRangeDrafts}
-                    onInterface={(id) => void interfaceForm.openInterface(id)}
-                    onType={(id) => void typeForm.openType(id)}
-                    onResource={(id) => void declarationForms.openResource(id)}
-                    onOperation={(id) =>
-                      void declarationForms.openOperation(id)
-                    }
-                    onCreate={() => void declarationForms.openDeclaration()}
-                    appliedFocus={
-                      !modalOpen ? (appliedFocus ?? undefined) : undefined
-                    }
-                    onAppliedFocus={() => setAppliedFocus(null)}
-                  />
-                }
-                results={
-                  <AnalysisPane
-                    isAlone={side !== "both"}
-                    headAt={
-                      editorMode === "blocks" && side === "text"
-                        ? standsAt
-                        : null
-                    }
-                    onOpen={() => askPlace("results")}
-                    onClose={
-                      editorMode === "blocks" && side === "both"
-                        ? () => askPlace("blocks")
-                        : undefined
-                    }
-                    project={project}
-                    file={file}
-                    value={value}
-                    frozen={frozen}
-                    checkedCurrent={checkedCurrent}
-                    runs={runs}
-                    current={current}
-                    chosen={chosen}
-                    isBefore={isBefore}
-                    onNewer={
-                      isHeld
-                        ? () => {
-                            setFrozen(false);
-                            setRange(null);
-                          }
-                        : undefined
-                    }
-                    active={otherRun ? undefined : active}
-                    evidence={evidence}
-                    symbols={symbols}
-                    selectedEntry={selectedEntry}
-                    scenarioScope={settings.scope}
-                    onDraftScenario={scenarioState.draftScenario}
-                    onDraftFromRun={scenarioState.draftFromRun}
-                    scenarioOperations={scenarioOperations}
-                    tryOpen={tryOpen}
-                    triesAsked={triesAsked}
-                    onTryOpen={() => setTryOpen(true)}
-                    recipeDraft={recipeDraft}
-                    onRecipeDraft={setRecipeDraft}
-                    selection={selection}
-                    scaffold={scaffold}
-                    importPreviousButton={importPreviousButton}
-                    runCheck={runCheck}
-                    onRecheck={() => {
-                      // Changed on disk, it is read anew first: what is found
-                      // is of the text that is shown.
-                      if (current && changedNow?.[current.id]?.includes(file))
-                        void openFile(file);
-                      else void checkNow();
-                    }}
-                    onVerify={
-                      connected && !scopes.needsScope
-                        ? () => void checkNow("verify")
-                        : undefined
-                    }
-                    onVerifyEvent={
-                      connected && !active && !scopes.needsScope
-                        ? (name) =>
-                            void runCheck("verify", file, { cover: name })
-                        : undefined
-                    }
-                    edit={edit}
-                    onJump={jumpToSource}
-                    goneTo={range}
-                    onOpenSnapshot={(path) => {
-                      if (!current) return;
-                      navigation.onHistoryInspect(current, path);
-                      askPlace("text");
-                    }}
-                    {...navigation}
-                  />
-                }
-              />
-            )}
-            {project && (!phone || hasNoDesign) && statusBar}
-          </>
-        )}
-      </Shell>
-      <UndoLine blocked={modalOpen} />
-      <NewWaiting
-        news={newWaiting.news}
-        onGone={newWaiting.forget}
-        onLook={(question) =>
-          places.open({ view: "plan", show: "questions", question })
-        }
-      />
-      {saying && !modalOpen && (
-        <SayPanel
-          key={saying.opened}
-          as={saying.as}
-          about={saying.about}
-          symbol={saying.symbol}
-          call={saying.call}
-          from={saying.from}
-          isUnknown={isUnknown}
-          list={waitingQuestions.list.value}
-          onTurn={say}
-          onClose={() =>
-            setSaying((now) => (now?.opened === saying.opened ? null : now))
-          }
-          onFailed={(why) =>
-            tellDone({
-              text: why,
-              here: () => false,
-            })
-          }
-          onSaid={({ said, question, undo }, as) => {
-            const from = places.moves();
-            waitingQuestions.readAgain();
-            tellDone({
-              text: said,
-              look: () =>
-                places.open({ view: "plan", show: "questions", question }),
-              undo:
-                undo &&
-                (async () => {
-                  await undo();
-                  waitingQuestions.readAgain();
-                  if (as === "feedback") say(as);
-                }),
-              here: () => places.moves() === from,
-            });
-          }}
-        />
-      )}
-      {versionsOpen && waiting && (
-        <TwoVersions
-          waiting={waiting}
-          onClose={() => setVersionsOpen(false)}
-          onAnswered={waiting.readAgain}
-        />
-      )}
-      {keysOpen && <KeysDialog onClose={() => setKeysOpen(false)} />}
-      {preferencesOpen && (
-        <SettingsDialog
-          isForEditor={preferencesOpen === "editor"}
-          root={root}
-          // The one that is shown, or else any.
-          file={
-            readAddress(location.hash)?.file ||
-            project?.files.find(({ exists }) => exists !== false)?.path
-          }
-          trust={project?.trust}
-          onSetup={
-            project
-              ? () => {
-                  setPreferencesOpen(false);
-                  setSetupOpen(true);
+        <Shell
+          sheet={
+            phone && editorOpen && project
+              ? {
+                  label: "More",
+                  isOpen: sides.over === "actions",
+                  onOpen: () => sides.setOver("actions"),
+                  onClose: sides.closeOver,
+                  buttonRef: projectButton,
                 }
               : undefined
           }
-          onHistorySpace={() => {
-            setPreferencesOpen(false);
-            setHistorySpace(true);
-          }}
-          onKeys={() => {
-            setPreferencesOpen(false);
-            setKeysOpen(true);
-          }}
-          onClose={() => setPreferencesOpen(false)}
-        />
-      )}
-      {historySpace && (
-        <HistorySpaceDialog
-          activeRevision={planningChange.revision ?? ""}
-          close={() => setHistorySpace(false)}
-        />
-      )}
-      {connectHelp && <ConnectAgent onClose={() => setConnectHelp(false)} />}
-      {referenceSymbol && (
-        <ReferencesDialog
-          root={root}
-          symbol={referenceSymbol}
-          report={report}
-          onJump={jumpToSource}
-          onClose={() => setReferenceSymbol(null)}
-        />
-      )}
-      {recoveryReview && (
-        <RecoveryReviewDialog
-          review={recoveryReview}
-          buffers={buffers}
-          onClose={() => setRecoveryReview(null)}
-          onResume={recovery.resume}
-        />
-      )}
-      {diskConflict && (
-        <DiskConflictDialog
-          conflict={diskConflict}
-          bufferBases={bufferBases}
-          buffers={buffers}
-          readBuffer={(path) => buffersRef.current[path]}
-          rangeDraftCount={rangeDrafts.length}
-          copyPath={copyPath}
-          onCopyPath={setCopyPath}
-          onError={setError}
-          onNotice={setNotice}
-          onSaved={source.acknowledgeSave}
-          onUseDisk={(...taken) => {
-            goOnFromDialog();
-            return source.takeDiskVersion(...taken);
-          }}
-          onEdit={
-            !frozen && file === diskConflict.path ? editDifference : undefined
+          project={projectName}
+          projectTitle={project?.root}
+          place={places.place}
+          waits={waitingQuestions.count}
+          runInDesigns={isRunInBar ? run : undefined}
+          connected={connected}
+          blocked={modalOpen}
+          isCovered={
+            editorOpen &&
+            sides.isListBehind &&
+            sides.over === "list" &&
+            !source.missing
           }
-          onClose={() => setDiskConflict(null)}
-        />
-      )}
-      {settingsOpen && (
-        <ScenarioDialog
-          runs={runs}
-          file={file}
-          entry={entry}
-          selectedEntry={selectedEntry}
-          scenarioOperations={scenarioOperations}
-          scenarios={project?.config.scenarios ?? {}}
-          configHash={project?.configHash ?? null}
-          scenarioState={scenarioState}
-          checking={!!active}
-          onChooseScenario={async (file, entry, signal) => {
-            if (buffersRef.current[file] !== undefined) source.selectFile(file);
-            else if (!(await openFile(file, false, signal))) return false;
-            setEntry(entry, file);
-            void runCheck("check", file);
-            return true;
-          }}
-          onApply={(settings, name) => {
-            // The current entry may only be selected because it is first.
-            // Keep its scope with it if the declarations are reordered.
-            setEntry(entry, file);
-            scenarioState.applyScenario(
-              settings,
-              name,
-              project?.configHash ?? null,
-            );
-            closeScenario();
-          }}
-          onConfigSaved={(config, configHash) =>
-            setProject((old) => (old ? { ...old, config, configHash } : old))
+          main={main}
+          onGo={places.go}
+          onKeys={() => setKeysOpen(true)}
+          onSay={say}
+          away={away}
+          foot={[
+            {
+              label: "Say something",
+              key: "F",
+              icon: footSigns.say,
+              onSelect: saySomething,
+            },
+            // On a phone the header has no room for it.
+            ...(asksTrust && phone
+              ? [
+                  {
+                    label: "Trust this repository?",
+                    icon: footSigns.guide,
+                    asks: true,
+                    onSelect: () => setSetupOpen(true),
+                  },
+                ]
+              : []),
+            {
+              label: "Connect agent",
+              icon: footSigns.agent,
+              onSelect: () => setConnectHelp(true),
+            },
+            {
+              label: "Settings",
+              icon: footSigns.settings,
+              onSelect: () => setPreferencesOpen(true),
+            },
+            {
+              label: "Guide",
+              icon: footSigns.guide,
+              onSelect: () => setHelp(true),
+            },
+          ]}
+          search={
+            <SearchEverywhere
+              blocked={modalOpen}
+              main={main}
+              designs={designRows}
+              place={places.place}
+              act={{
+                go: places.go,
+                showInPlan: places.openRecords,
+                showMap: places.openMap,
+                newRecord: beginRecord,
+                newDesign: openNewDesign,
+                check:
+                  file && connected && !active
+                    ? () => {
+                        places.openDesigns();
+                        void runCheck();
+                      }
+                    : undefined,
+                save: dirty && !frozen ? () => void save() : undefined,
+                // The code's own screen shows how the index goes on.
+                reindex: () =>
+                  void api("code-index", {}).then(
+                    () => places.openCode("project"),
+                    (e) => setError(String(e)),
+                  ),
+                settings: () => setPreferencesOpen(true),
+                setup: project ? () => setSetupOpen(true) : undefined,
+                connect: () => setConnectHelp(true),
+                keys: () => setKeysOpen(true),
+                guide: () => setHelp(true),
+              }}
+              codeChanges={codeChanges}
+              onAddress={places.open}
+              onDeclaration={(path, start) => void openDeclaration(path, start)}
+              onNewRecord={(title) =>
+                places.requestRecord({ action: "add", title })
+              }
+            />
           }
-          onClose={closeScenario}
-        />
-      )}
-      {setupOpen && project && (
-        <ProjectSetup
-          name={basename(project.root)}
-          workspace={project.workspace ?? null}
-          trust={project.trust ?? null}
-          isBound={project.config.graph?.trust === "source-only"}
-          onClose={() => setSetupOpen(false)}
-          onUpdate={(value) => {
-            setProject((old) =>
-              old
-                ? {
-                    ...old,
-                    workspace: value.workspace,
-                    ...(value.trust ? { trust: value.trust } : {}),
-                    architectureAvailable:
-                      old.architectureAvailable ||
-                      value.documentation.status === "imported" ||
-                      value.documentation.status === "unchanged",
+          end={
+            <>
+              {asksTrust && !phone && (
+                // D22: a checkout with no trust answer on this machine (a clone)
+                // runs nothing until the question is answered.
+                <Button
+                  bar
+                  className="trust-unanswered"
+                  title="No build tool runs on this repository until you answer."
+                  onClick={() => setSetupOpen(true)}
+                >
+                  Trust this repository?
+                </Button>
+              )}
+              {project && !connected && (
+                <span className="connection">Offline</span>
+              )}
+              {run &&
+                (isRunInBar ? (
+                  // Its sign is on Designs, whose name says it when one gets there.
+                  <span className="sr-only" role="status">
+                    {run.whole}
+                  </span>
+                ) : (
+                  <RunMark
+                    said={run}
+                    content={editorOpen ? selection.contentRef : undefined}
+                  />
+                ))}
+            </>
+          }
+          side={
+            editorOpen &&
+            (!sides.isListBehind ||
+              (sides.over === "list" && !source.missing)) &&
+            designList
+          }
+        >
+          {cancellation?.error && (
+            <Notice level="danger" role="alert">
+              Could not cancel the design run. {cancellation.error} Try again.
+            </Notice>
+          )}
+          {source.readProgress && (
+            <Notice
+              role="status"
+              actions={
+                <Button bar onClick={source.readProgress.cancel}>
+                  Cancel file load
+                </Button>
+              }
+            >
+              {source.readProgress.message}
+            </Notice>
+          )}
+          <input
+            ref={reportInput}
+            hidden
+            type="file"
+            accept=".json"
+            onChange={onImport}
+          />
+          {previousInput}
+          {refused && !noPlan && (
+            <LastPlanNotice
+              refused={refused}
+              isLater={isLater}
+              questions={waiting?.questions.length ?? 0}
+              onLook={() => setVersionsOpen(true)}
+            />
+          )}
+          {importMessage}
+          {/* Where the designs should stand it is said already. */}
+          {connectionMessage && !(editorOpen && !project && away) && (
+            <Notice
+              role="status"
+              actions={
+                <>
+                  {retryConnection && (
+                    <Button bar onClick={retryConnection}>
+                      Try again
+                    </Button>
+                  )}
+                  {startAnew && (
+                    <Button bar onClick={startAnew}>
+                      Start here again
+                    </Button>
+                  )}
+                </>
+              }
+            >
+              <span title={connectionDetail || undefined}>
+                {connectionMessage}
+              </span>
+            </Notice>
+          )}
+          {!!project?.inventoryWarnings?.length && (
+            <details className="message notice-message">
+              <summary>
+                Source inventory notes ({project.inventoryWarnings.length})
+              </summary>
+              {project.inventoryWarnings.map((note, i) => (
+                <p key={i}>{note}</p>
+              ))}
+            </details>
+          )}
+          {refused && noPlan && ["home", "map", "records"].includes(shown) && (
+            <NoPlanToShow refused={refused} isLater={isLater} />
+          )}
+          {shown === "home" && !noPlan && (
+            <Home
+              address={places.home}
+              onAddress={places.onHome}
+              changes={planningChange.count}
+              waiting={waitingQuestions}
+              onQuestion={(question) =>
+                places.open({ view: "plan", show: "questions", question })
+              }
+              isSetUp={project ? !!project.workspace : undefined}
+              onSetup={() => setSetupOpen(true)}
+              onConnect={() => setConnectHelp(true)}
+              onRecord={(id) => places.requestRecord({ id })}
+              onPlan={places.openRecords}
+              designs={project?.known.designs ?? []}
+              cleanDesigns={project?.known.clean.length ?? 0}
+              onDesign={({ file, run }) => {
+                const kept = runs.find(({ id }) => id === run);
+                if (kept) inspectRun(kept, "findings");
+                else {
+                  askPlace({ view: "findings" });
+                  places.openDesigns();
+                  void openFile(file);
+                }
+              }}
+              onDesigns={({ file }) => {
+                places.openDesigns();
+                void openFile(file).then(() =>
+                  setListFocus((old) => ({
+                    file,
+                    count: (old?.count ?? 0) + 1,
+                  })),
+                );
+              }}
+              onCodeRead={observeCode}
+              onFirstRecord={beginRecord}
+            />
+          )}
+          {shown === "code" && (
+            <EditorPlace
+              value={{ root, onSettings: () => setPreferencesOpen("editor") }}
+            >
+              <CodeGraphView
+                start={places.code}
+                ask={ask}
+                onShown={places.onShown}
+                codeChanges={codeChanges}
+                saidRound={waitingQuestions.saidRound}
+                isYours={isYours}
+                onIndexed={observeCode}
+                planningChanges={planningChange.count}
+                onOpenRecord={(item) =>
+                  places.requestRecord({ id: "plan:" + item })
+                }
+                onVersions={() => places.openRecords("versions")}
+              />
+            </EditorPlace>
+          )}
+          {shown === "map" && !noPlan && (
+            <MapView
+              start={places.design}
+              ask={ask}
+              onShown={places.onShown}
+              onOpenView={places.openRecords}
+              waits={waitingQuestions.count}
+              isYours={isYours}
+              recordChanges={recordChanges}
+              planningChanges={planningChange.count}
+              symbols={symbols}
+              dependencies={report?.dependencies ?? []}
+              onOpenDeclaration={(span) => {
+                places.openDesigns();
+                jump(span);
+              }}
+              onOpenRecord={places.openRecordFromMap}
+              onFirstRecord={beginRecord}
+            />
+          )}
+          {places.visited && (
+            <div hidden={shown !== "records" || noPlan}>
+              <ShownSlots
+                shown={shown === "records" && !noPlan}
+                inPlan={places.place === "plan"}
+              >
+                <ArchitectureWorkspace
+                  ask={places.due}
+                  visible={shown === "records"}
+                  onShown={places.onShown}
+                  onOpenMap={places.openMap}
+                  moves={places.moves}
+                  onReturn={() => places.openRecords("records")}
+                  onGraphEditorClosed={places.graphEditorClosed}
+                  onReturnToDesign={
+                    places.design ? places.returnToMap : undefined
                   }
-                : old,
-            );
-            if (value.documentation.status === "imported") {
-              places.openRecords("records");
-              setArchitectureRefresh((old) => old + 1);
+                  fromMap={places.fromMap}
+                  onRecordEdited={places.recordEdited}
+                  onOpenCode={(file, id, opener) =>
+                    places.openCodeFrom({ file, id }, opener)
+                  }
+                  refresh={architectureRefresh}
+                  planningChange={planningChange}
+                  openRecord={places.openRecord}
+                  onOpenPlanRecord={(item) =>
+                    places.requestRecord({ id: "plan:" + item })
+                  }
+                  openView={places.openView}
+                  onOtherLine={places.onOtherLine}
+                  questions={waitingQuestions}
+                  onAsk={saySomething}
+                  onOpenSource={(file) => {
+                    askPlace("line");
+                    void openFile(file);
+                    places.openDesigns();
+                  }}
+                />
+              </ShownSlots>
+            </div>
+          )}
+          {editorOpen && (
+            <>
+              {!project ? (
+                // What stands there needs the project; its place is kept.
+                <Slot name="filter">
+                  <span className="filter-place" />
+                </Slot>
+              ) : phone ? (
+                <ActionGroup
+                  title="This file"
+                  order={4}
+                  items={fileActions}
+                  onDone={sides.closeOver}
+                />
+              ) : (
+                // Alone it would have a line for itself.
+                <Slot name={hasNoDesign ? "more" : "end"}>
+                  <Menu
+                    label="More"
+                    className="button secondary in-bar"
+                    buttonRef={projectButton}
+                    items={fileActions}
+                  />
+                </Slot>
+              )}
+              {project && file && !source.missing && (
+                <WorkspaceToolbar
+                  sides={sides}
+                  file={file}
+                  modalOpen={modalOpen}
+                  saving={source.saving}
+                  lastSave={source.lastSave}
+                  dirty={dirty}
+                  frozen={frozen}
+                  entry={entry}
+                  entries={entries}
+                  hasNoEntry={hasNoEntry}
+                  selectedEntry={selectedEntry}
+                  onEntry={chooseEntry}
+                  tryOpen={tryOpen && side !== "text"}
+                  onTryToggle={() => {
+                    // It stands with the results: open behind the text, it comes.
+                    const isSeen = tryOpen && side !== "text";
+                    setTryOpen(!isSeen);
+                    if (isSeen) return;
+                    setTriesAsked((n) => n + 1);
+                    askPlace("results");
+                  }}
+                  onScenario={scenarioState.openScenario}
+                  scopes={scopes}
+                  scopeName={
+                    scenarioState.choice?.configHash === project?.configHash
+                      ? scenarioState.choice?.name
+                      : undefined
+                  }
+                  onScope={(name) => {
+                    const chosen =
+                      name !== undefined && project?.config.scenarios[name];
+                    setEntry(entry, file);
+                    scenarioState.applyScenario(
+                      chosen
+                        ? settingsOf(chosen)
+                        : scenarioState.customSettings(
+                            project?.configHash ?? null,
+                          ),
+                      name,
+                      project?.configHash ?? null,
+                    );
+                  }}
+                  isStale={source.staleBuffer}
+                  hasFailed={source.hasFailedSave}
+                  onSave={() => void save()}
+                  onCompare={() => void reloadFile()}
+                  onRun={(kind) => void checkNow(kind)}
+                  onCheckDeadlocks={() =>
+                    void runCheck("verify", fileRef.current, {
+                      deadlockFree: true,
+                    })
+                  }
+                  connected={connected}
+                  otherRun={otherRun}
+                  cancellation={cancellation}
+                />
+              )}
+              <WorkspaceNotices
+                recoveryError={
+                  recovery.status === "error" ? recovery.error : null
+                }
+                project={project}
+                onRecoveryReview={setRecoveryReview}
+                onError={setError}
+                persistenceError={current?.persistenceError}
+                drafts={drafts}
+                newFile={newFile}
+                onResumeNewDesign={openNewDesign}
+                interfaceForm={interfaceForm}
+                typeForm={typeForm}
+                declarationForms={declarationForms}
+                onOpenRange={(draft) => {
+                  askPlace("blocks");
+                  setAskedRange(draft);
+                  void openFile(draft.file);
+                }}
+                recoveryNotice={recoveryNotice}
+                onDismissRecoveryNotice={() => setRecoveryNotice("")}
+                staleFile={source.staleBuffer ? file : null}
+                onCompareSaved={() => void reloadFile()}
+                error={error}
+                notice={notice}
+                onDismissMessage={() => {
+                  setError("");
+                  setNotice("");
+                }}
+              />
+              {!project ? (
+                // What is written before it is read would have no file to go to.
+                <section className="no-designs" aria-label="Design">
+                  <Awaited
+                    what="the designs"
+                    rows={8}
+                    error=""
+                    onRetry={() => {}}
+                  />
+                </section>
+              ) : source.missing ? (
+                <NoSuchDesign path={source.missing}>
+                  {sides.isListBehind && designList}
+                </NoSuchDesign>
+              ) : hasNoDesign ? (
+                <NoDesigns onNew={openNewDesign} />
+              ) : (
+                <WorkArea
+                  side={side}
+                  text={
+                    <SourcePane
+                      side={side}
+                      isOneSided={sides.isOneSided}
+                      standsAt={setStandsAt}
+                      onPlace={askPlace}
+                      over={sides.over}
+                      onOver={sides.setOver}
+                      below={phone && statusBar}
+                      file={file}
+                      path={sourcePath}
+                      saidOf={{
+                        file:
+                          shown === "designs" && project
+                            ? relativePath(project.root, file)
+                            : null,
+                        round: waitingQuestions.saidRound,
+                        disk: source.diskFile?.hash,
+                      }}
+                      deleted={source.diskFile?.exists === false}
+                      current={current}
+                      clientId={clientId}
+                      value={value}
+                      offsets={offsets}
+                      frozen={frozen}
+                      checkedText={checkedText}
+                      checkedCurrent={checkedCurrent}
+                      editorMode={editorMode}
+                      cursor={cursor}
+                      setCursor={external ? setSnapshotCursor : setEditorCursor}
+                      range={range}
+                      setRange={setRange}
+                      auto={checkAsIEdit.isOn}
+                      setAuto={checkAsIEdit.choose}
+                      onUnfreeze={() => {
+                        setFrozen(false);
+                        setRange(null);
+                      }}
+                      symbols={symbols}
+                      hover={(offset) => symbolAt(offset)?.signature ?? null}
+                      onChange={edit}
+                      onCheck={() => void runCheck()}
+                      onCheckNow={() => void checkNow()}
+                      asked={
+                        isAsked && current.request.kind === "check"
+                          ? current.id
+                          : undefined
+                      }
+                      onSave={() => void save()}
+                      onNavigate={navigate}
+                      onJump={jumpToSource}
+                      onTrace={selection.openTrace}
+                      onFormat={() => void formatBuffer()}
+                      onReviewDeleted={() => source.reviewGone(file)}
+                      hintSymbol={authoringSymbol}
+                      onEditInterface={
+                        !frozen && !interfaceForm.pendingInterface
+                          ? () => void interfaceForm.openInterface()
+                          : undefined
+                      }
+                      rangeDrafts={rangeDrafts}
+                      askedRange={
+                        askedRange?.file === file ? askedRange.key : undefined
+                      }
+                      onRangeShown={() => setAskedRange(null)}
+                      setRangeDrafts={setRangeDrafts}
+                      onInterface={(id) => void interfaceForm.openInterface(id)}
+                      onType={(id) => void typeForm.openType(id)}
+                      onResource={(id) =>
+                        void declarationForms.openResource(id)
+                      }
+                      onOperation={(id) =>
+                        void declarationForms.openOperation(id)
+                      }
+                      onCreate={() => void declarationForms.openDeclaration()}
+                      appliedFocus={
+                        !modalOpen ? (appliedFocus ?? undefined) : undefined
+                      }
+                      onAppliedFocus={() => setAppliedFocus(null)}
+                    />
+                  }
+                  results={
+                    <AnalysisPane
+                      isAlone={side !== "both"}
+                      headAt={
+                        editorMode === "blocks" && side === "text"
+                          ? standsAt
+                          : null
+                      }
+                      onOpen={() => askPlace("results")}
+                      onClose={
+                        editorMode === "blocks" && side === "both"
+                          ? () => askPlace("blocks")
+                          : undefined
+                      }
+                      project={project}
+                      file={file}
+                      value={value}
+                      frozen={frozen}
+                      checkedCurrent={checkedCurrent}
+                      runs={runs}
+                      current={current}
+                      chosen={chosen}
+                      isBefore={isBefore}
+                      onNewer={
+                        isHeld
+                          ? () => {
+                              setFrozen(false);
+                              setRange(null);
+                            }
+                          : undefined
+                      }
+                      active={otherRun ? undefined : active}
+                      evidence={evidence}
+                      symbols={symbols}
+                      selectedEntry={selectedEntry}
+                      scenarioScope={settings.scope}
+                      onDraftScenario={scenarioState.draftScenario}
+                      onDraftFromRun={scenarioState.draftFromRun}
+                      scenarioOperations={scenarioOperations}
+                      tryOpen={tryOpen}
+                      triesAsked={triesAsked}
+                      onTryOpen={() => setTryOpen(true)}
+                      recipeDraft={recipeDraft}
+                      onRecipeDraft={setRecipeDraft}
+                      selection={selection}
+                      scaffold={scaffold}
+                      importPreviousButton={importPreviousButton}
+                      runCheck={runCheck}
+                      onRecheck={() => {
+                        // Changed on disk, it is read anew first: what is found
+                        // is of the text that is shown.
+                        if (current && changedNow?.[current.id]?.includes(file))
+                          void openFile(file);
+                        else void checkNow();
+                      }}
+                      onVerify={
+                        connected && !scopes.needsScope
+                          ? () => void checkNow("verify")
+                          : undefined
+                      }
+                      onVerifyEvent={
+                        connected && !active && !scopes.needsScope
+                          ? (name) =>
+                              void runCheck("verify", file, { cover: name })
+                          : undefined
+                      }
+                      edit={edit}
+                      onJump={jumpToSource}
+                      goneTo={range}
+                      onOpenSnapshot={(path) => {
+                        if (!current) return;
+                        navigation.onHistoryInspect(current, path);
+                        askPlace("text");
+                      }}
+                      {...navigation}
+                    />
+                  }
+                />
+              )}
+              {project && (!phone || hasNoDesign) && statusBar}
+            </>
+          )}
+        </Shell>
+        <UndoLine blocked={modalOpen} />
+        <NewWaiting
+          news={newWaiting.news}
+          onGone={newWaiting.forget}
+          onLook={(question) =>
+            places.open({ view: "plan", show: "questions", question })
+          }
+        />
+        {saying && !modalOpen && (
+          <SayPanel
+            key={saying.opened}
+            as={saying.as}
+            about={saying.about}
+            symbol={saying.symbol}
+            call={saying.call}
+            from={saying.from}
+            isUnknown={isUnknown}
+            list={waitingQuestions.list.value}
+            onTurn={say}
+            onClose={() =>
+              setSaying((now) => (now?.opened === saying.opened ? null : now))
             }
+            onFailed={(why) =>
+              tellDone({
+                text: why,
+                here: () => false,
+              })
+            }
+            onSaid={({ said, question, undo }, as) => {
+              const from = places.moves();
+              waitingQuestions.readAgain();
+              tellDone({
+                text: said,
+                look: () =>
+                  places.open({ view: "plan", show: "questions", question }),
+                undo:
+                  undo &&
+                  (async () => {
+                    await undo();
+                    waitingQuestions.readAgain();
+                    if (as === "feedback") say(as);
+                  }),
+                here: () => places.moves() === from,
+              });
+            }}
+          />
+        )}
+        {versionsOpen && waiting && (
+          <TwoVersions
+            waiting={waiting}
+            onClose={() => setVersionsOpen(false)}
+            onAnswered={waiting.readAgain}
+          />
+        )}
+        {keysOpen && <KeysDialog onClose={() => setKeysOpen(false)} />}
+        {preferencesOpen && (
+          <SettingsDialog
+            isForEditor={preferencesOpen === "editor"}
+            root={root}
+            // The one that is shown, or else any.
+            file={
+              readAddress(location.hash)?.file ||
+              project?.files.find(({ exists }) => exists !== false)?.path
+            }
+            trust={project?.trust}
+            onSetup={
+              project
+                ? () => {
+                    setPreferencesOpen(false);
+                    setSetupOpen(true);
+                  }
+                : undefined
+            }
+            onHistorySpace={() => {
+              setPreferencesOpen(false);
+              setHistorySpace(true);
+            }}
+            onKeys={() => {
+              setPreferencesOpen(false);
+              setKeysOpen(true);
+            }}
+            onClose={() => setPreferencesOpen(false)}
+          />
+        )}
+        {historySpace && (
+          <HistorySpaceDialog
+            activeRevision={planningChange.revision ?? ""}
+            close={() => setHistorySpace(false)}
+          />
+        )}
+        {connectHelp && <ConnectAgent onClose={() => setConnectHelp(false)} />}
+        {referenceSymbol && (
+          <ReferencesDialog
+            root={root}
+            symbol={referenceSymbol}
+            report={report}
+            onJump={jumpToSource}
+            onClose={() => setReferenceSymbol(null)}
+          />
+        )}
+        {recoveryReview && (
+          <RecoveryReviewDialog
+            review={recoveryReview}
+            buffers={buffers}
+            onClose={() => setRecoveryReview(null)}
+            onResume={recovery.resume}
+          />
+        )}
+        {diskConflict && (
+          <DiskConflictDialog
+            conflict={diskConflict}
+            bufferBases={bufferBases}
+            buffers={buffers}
+            readBuffer={(path) => buffersRef.current[path]}
+            rangeDraftCount={rangeDrafts.length}
+            copyPath={copyPath}
+            onCopyPath={setCopyPath}
+            onError={setError}
+            onNotice={setNotice}
+            onSaved={source.acknowledgeSave}
+            onUseDisk={(...taken) => {
+              goOnFromDialog();
+              return source.takeDiskVersion(...taken);
+            }}
+            onEdit={
+              !frozen && file === diskConflict.path ? editDifference : undefined
+            }
+            onClose={() => setDiskConflict(null)}
+          />
+        )}
+        {settingsOpen && (
+          <ScenarioDialog
+            runs={runs}
+            file={file}
+            entry={entry}
+            selectedEntry={selectedEntry}
+            scenarioOperations={scenarioOperations}
+            scenarios={project?.config.scenarios ?? {}}
+            configHash={project?.configHash ?? null}
+            scenarioState={scenarioState}
+            checking={!!active}
+            onChooseScenario={async (file, entry, signal) => {
+              if (buffersRef.current[file] !== undefined)
+                source.selectFile(file);
+              else if (!(await openFile(file, false, signal))) return false;
+              setEntry(entry, file);
+              void runCheck("check", file);
+              return true;
+            }}
+            onApply={(settings, name) => {
+              // The current entry may only be selected because it is first.
+              // Keep its scope with it if the declarations are reordered.
+              setEntry(entry, file);
+              scenarioState.applyScenario(
+                settings,
+                name,
+                project?.configHash ?? null,
+              );
+              closeScenario();
+            }}
+            onConfigSaved={(config, configHash) =>
+              setProject((old) => (old ? { ...old, config, configHash } : old))
+            }
+            onClose={closeScenario}
+          />
+        )}
+        {setupOpen && project && (
+          <ProjectSetup
+            name={basename(project.root)}
+            workspace={project.workspace ?? null}
+            trust={project.trust ?? null}
+            isBound={project.config.graph?.trust === "source-only"}
+            onClose={() => setSetupOpen(false)}
+            onUpdate={(value) => {
+              setProject((old) =>
+                old
+                  ? {
+                      ...old,
+                      workspace: value.workspace,
+                      ...(value.trust ? { trust: value.trust } : {}),
+                      architectureAvailable:
+                        old.architectureAvailable ||
+                        value.documentation.status === "imported" ||
+                        value.documentation.status === "unchanged",
+                    }
+                  : old,
+              );
+              if (value.documentation.status === "imported") {
+                places.openRecords("records");
+                setArchitectureRefresh((old) => old + 1);
+              }
+            }}
+          />
+        )}
+        {help && (
+          <GuideDialog
+            onKeys={() => {
+              setHelp(false);
+              setKeysOpen(true);
+            }}
+            onClose={() => setHelp(false)}
+          />
+        )}
+        <FormDialogs
+          project={project}
+          runs={runs}
+          relative={relative}
+          absolute={absolute}
+          recoverySaved={recovery.currentAcknowledged}
+          applySourcePreview={source.applySourcePreview}
+          showBlocks={() => askPlace({ behind: { form: "blocks" } })}
+          drafts={drafts}
+          interfaceForm={interfaceForm}
+          typeForm={typeForm}
+          declarationForms={declarationForms}
+          newFile={newFile}
+          onCloseNewDesign={() => setNewFile(false)}
+          typeCatalogue={typeCatalogue}
+          projectTypes={projectTypes}
+          onReloadTypes={() => {
+            void runCheck();
           }}
+          onCreateDesign={createRecipe}
         />
-      )}
-      {help && (
-        <GuideDialog
-          onKeys={() => {
-            setHelp(false);
-            setKeysOpen(true);
-          }}
-          onClose={() => setHelp(false)}
-        />
-      )}
-      <FormDialogs
-        project={project}
-        runs={runs}
-        relative={relative}
-        absolute={absolute}
-        recoverySaved={recovery.currentAcknowledged}
-        applySourcePreview={source.applySourcePreview}
-        showBlocks={() => askPlace({ behind: { form: "blocks" } })}
-        drafts={drafts}
-        interfaceForm={interfaceForm}
-        typeForm={typeForm}
-        declarationForms={declarationForms}
-        newFile={newFile}
-        onCloseNewDesign={() => setNewFile(false)}
-        typeCatalogue={typeCatalogue}
-        projectTypes={projectTypes}
-        onReloadTypes={() => {
-          void runCheck();
-        }}
-        onCreateDesign={createRecipe}
-      />
-    </SavingWaits>
+      </SavingWaits>
+    </LeftOut>
   );
 }
 const page = createRoot(document.getElementById("root")!);

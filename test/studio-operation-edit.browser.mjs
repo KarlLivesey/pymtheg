@@ -2,6 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { wcag } from "./accessibility.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -170,9 +171,7 @@ try {
     await dialog.evaluate((el) => el.scrollWidth > el.clientWidth),
     false,
   );
-  const a11y = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const a11y = await new AxeBuilder({ page }).withTags(wcag).analyze();
   assert.deepEqual(
     a11y.violations.map((v) => ({
       id: v.id,
