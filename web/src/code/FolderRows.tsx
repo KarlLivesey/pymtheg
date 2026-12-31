@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What is in a folder of the code, a row for each: beside its name what it is,
 // or what others use of it, and who does; then what the plan has there.
-import type { ReactNode, RefObject } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { FolderEntry, FolderPage } from "../../../src/shared/code-folder";
 import { Awaited } from "../ui/Awaited";
 import type { useRowKeys } from "../ui/useRowKeys";
@@ -53,6 +53,16 @@ export function FolderRows({
   onMore: () => void;
 }) {
   const isNarrow = useFoldedCode();
+  // The last "Show more" goes with its press: on to the first that it brought.
+  const before = useRef(0);
+  useLayoutEffect(() => {
+    if (!before.current || entries.length <= before.current) return;
+    if (document.activeElement === document.body)
+      list.current
+        ?.querySelectorAll<HTMLElement>("[data-row]")
+        [before.current]?.focus();
+    before.current = 0;
+  }, [entries, list]);
   const row = (dir: string) => (entry: FolderEntry) => {
     const { id, records } = entry,
       name = nameIn(dir, entry),
@@ -122,7 +132,14 @@ export function FolderRows({
         </ul>
         {total > entries.length && (
           <p className="folder-more">
-            <button type="button" className="text-link" onClick={onMore}>
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                before.current = entries.length;
+                onMore();
+              }}
+            >
               Show {Math.min(80, total - entries.length)} more
             </button>{" "}
             of {(total - entries.length).toLocaleString("en")}

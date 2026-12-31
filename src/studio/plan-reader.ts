@@ -61,7 +61,11 @@ import type {
   PlanOfFolder,
   RecordsAt,
 } from "../shared/code-folder.js";
-import { changedUnderRecords, recordsOfDocuments } from "./plan-documents.js";
+import {
+  changedUnderRecords,
+  recordsOfDocument,
+  recordsOfDocuments,
+} from "./plan-documents.js";
 import { emptyMap, mapTies, planMap } from "./plan-map.js";
 import { storagePath } from "../storage/local.js";
 import type { Remarks } from "../shared/elsewhere.js";
@@ -106,6 +110,7 @@ export interface PlanAnswers {
   folder: PlanOfFolder | null;
   file: PlanOfFile | null;
   recordsAt: RecordsAt;
+  ofDocument: RecordsAt;
   changes: PlanChanges;
   changesOf: RecordHistory;
   /** None where that is no save of the plan. */
@@ -160,6 +165,8 @@ export type PlanAsk =
    * many of them it changed since. `designs` as in the list of what needs
    * attention. */
   | { what: "documents" }
+  /** Of one of them those records, a page at a time. */
+  | { what: "ofDocument"; path: string; offset: number }
   | { what: "changedUnder"; designs: PlanListAsk["designs"] };
 
 /** Documents that changed since somebody was here, by name. */
@@ -256,12 +263,15 @@ export function answerPlan(
       if (asked.what === "list") return planList(source, asked.ask, signal);
       if (asked.what === "outside")
         return recordsOutside(architecture, standing, asked.version);
-      if (asked.what === "documents") {
-        const revision = storeActiveRevisionId(standing.store);
-        if (!revision) return [];
+      if (asked.what === "documents" || asked.what === "ofDocument") {
+        const revision = storeActiveRevisionId(standing.store),
+          isOne = asked.what === "ofDocument";
+        if (!revision) return isOne ? { total: 0, offset: 0, items: [] } : [];
         await checkStanding(standing, true);
         await orderStanding(standing, signal);
-        return recordsOfDocuments(architecture, standing, revision);
+        return isOne
+          ? recordsOfDocument(architecture, standing, revision, asked)
+          : recordsOfDocuments(architecture, standing, revision);
       }
       if (asked.what === "changedUnder")
         return changedUnderRecords(source, asked.designs, signal);

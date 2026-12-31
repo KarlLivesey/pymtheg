@@ -147,17 +147,15 @@ function nameMost(
   );
 }
 
-/** The records of `these` by their `child`, of each the first by name: how many
- * another has says nothing of it. */
-/** Of so many the names go along with a line of something else. */
-const namedBeside = 20;
+/** The records of `these` by their `child`, of each the first page by name:
+ * how many another has says nothing of it. */
 export function recordsOf(
   db: Database,
   these: string,
   values: Values = {},
 ): ReadonlyMap<string, FolderRecords> {
   const found = counted(db, these, values);
-  nameThem(db, these, values, found, found.keys(), "slates", namedBeside);
+  nameThem(db, these, values, found, found.keys(), "slates", recordsListed);
   return found;
 }
 
@@ -225,9 +223,19 @@ export async function recordsAt(
     { prefix = "", end = "" } = path ? folderRange(path) : {};
   const at = `SELECT DISTINCT '' AS child, id FROM temp.code_at ${symbol ? "WHERE symbol = :symbol" : path ? "WHERE path = :path OR (path >= :prefix AND path < :end)" : ""}`,
     values: Values = symbol ? { symbol } : path ? { path, prefix, end } : {};
+  return recordsPage(db, at, values, asked.offset);
+}
+/** Of the records of `at`, all with the one `child` "", a page by their order in
+ * the plan: the last there is where that one is gone. */
+export function recordsPage(
+  db: Database,
+  at: string,
+  values: Values,
+  from: number,
+): RecordsAt {
   const total = counted(db, at, values).get("")?.total ?? 0;
   const last = Math.floor(Math.max(0, total - 1) / recordsListed);
-  const offset = Math.min(asked.offset, last * recordsListed);
+  const offset = Math.min(from, last * recordsListed);
   const items = db
     .prepare(
       `SELECT h.id, r.title, substr(json_extract(r.body, '$.detail'), 1, 300) AS gist, ${kinds} ${standingOf(at)}

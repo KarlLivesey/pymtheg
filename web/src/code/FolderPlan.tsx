@@ -7,7 +7,7 @@ import type { PlanSlate } from "../../../src/shared/plan-list";
 import { FewLines } from "../plan/Few";
 import { recordNames } from "../plan/RecordNames";
 import type { IsYours } from "../plan/slates";
-import { differInWords, waitInWords } from "./folder-words";
+import { differing, differInWords, waitInWords } from "./folder-words";
 import { counted } from "./tie-words";
 
 export function FolderPlan({
@@ -15,6 +15,7 @@ export function FolderPlan({
   entries,
   isYours,
   onDiffers,
+  onAll,
   onOpen,
 }: {
   page: FolderPage;
@@ -22,6 +23,8 @@ export function FolderPlan({
   isYours: IsYours;
   /** To what differs, with what can be done about it. */
   onDiffers: () => void;
+  /** To all with code here, page by page. */
+  onAll: () => void;
   onOpen: (record: string) => void;
 }) {
   const { records, noCode } = page,
@@ -50,12 +53,20 @@ export function FolderPlan({
           <p>
             {counted(records.total, "record")}{" "}
             {records.total === 1 ? "has" : "have"} code here.
+            {!isWhole && (
+              <>
+                {" "}
+                <button type="button" className="text-link" onClick={onAll}>
+                  All of them
+                </button>
+              </>
+            )}
           </p>
           {differ && (
             <p>
               {differ}{" "}
               <button type="button" className="text-link" onClick={onDiffers}>
-                Look at {records.total === 1 ? "it" : "them"}
+                Look at {differing(records) === 1 ? "it" : "them"}
               </button>
             </p>
           )}

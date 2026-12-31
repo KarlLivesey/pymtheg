@@ -2,16 +2,20 @@
 // The document that leads to the others: its title, and what it says first.
 import { openingOf } from "../markdown-words";
 import type { ReactNode } from "react";
+import { LocalMark } from "./LocalMark";
 import type { ListedDocument } from "./documents-of";
 
 export function BeginHere({
   document: { path, title },
   beginning,
+  isLocal,
   onOpen,
   children,
 }: {
   document: ListedDocument;
   beginning: string;
+  /** Of a private source. */
+  isLocal: boolean;
   onOpen: (row: HTMLButtonElement) => void;
   /** What rests on it. */
   children: ReactNode;
@@ -29,6 +33,7 @@ export function BeginHere({
         >
           {title}
         </button>
+        {isLocal && <LocalMark />}
       </h2>
       {says && <p className="begin-says">{says}</p>}
       {children}

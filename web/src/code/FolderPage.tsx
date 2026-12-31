@@ -15,7 +15,7 @@ import { EntryTies } from "./EntryTies";
 import { FolderHead } from "./FolderHead";
 import { FolderPlan } from "./FolderPlan";
 import { FolderRows } from "./FolderRows";
-import { AboutEntry, Differing, FolderSide } from "./FolderSide";
+import { AboutEntry, BuiltFor, Differing, FolderSide } from "./FolderSide";
 import { NotReadFiles } from "./NotReadFiles";
 import { nameIn } from "./folder-words";
 import { goingWith } from "./tie-words";
@@ -25,7 +25,8 @@ import "./folder-page.css";
 /** What stands beside the rows for who asked for it, chosen as a row is. */
 const differs = "@differs",
   itself = "@itself",
-  notRead = "@not-read";
+  notRead = "@not-read",
+  withCode = "@records";
 /** Where a project has no more than so many of them, what is in the largest is
  * shown below, up to as many rows. */
 const few = 4,
@@ -127,7 +128,8 @@ export function FolderPage({
   const isAsked =
     !!selected?.startsWith(differs) ||
     selected === itself ||
-    selected === notRead;
+    selected === notRead ||
+    selected === withCode;
   const list = useRef<HTMLDivElement>(null),
     side = useRef<HTMLElement>(null);
   /** What was pressed for what stands beside the rows. */
@@ -280,22 +282,37 @@ export function FolderPage({
                   />
                 ),
               }
-            : selected === itself
+            : selected === withCode
               ? {
-                  name: "What goes with it",
+                  name: "What has code here",
                   shows: (
                     <>
-                      <h2 className="folder-called">{called}/</h2>
-                      <EntryTies
-                        type="dir"
+                      <h2>What has code here</h2>
+                      <BuiltFor
+                        key={dir}
                         path={dir}
-                        onGo={(level) => onGo(level)}
-                        codeChanges={codeChanges}
+                        round={round}
+                        onOpen={openRecord}
                       />
                     </>
                   ),
                 }
-              : null;
+              : selected === itself
+                ? {
+                    name: "What goes with it",
+                    shows: (
+                      <>
+                        <h2 className="folder-called">{called}/</h2>
+                        <EntryTies
+                          type="dir"
+                          path={dir}
+                          onGo={(level) => onGo(level)}
+                          codeChanges={codeChanges}
+                        />
+                      </>
+                    ),
+                  }
+                : null;
   return (
     <div className="folder-page" data-beside={inSide ? "" : undefined}>
       <div ref={main} className="folder-main">
@@ -351,6 +368,7 @@ export function FolderPage({
             entries={entries}
             isYours={isYours}
             onDiffers={() => ask(differs)}
+            onAll={() => ask(withCode)}
             onOpen={openRecord}
           />
         </div>

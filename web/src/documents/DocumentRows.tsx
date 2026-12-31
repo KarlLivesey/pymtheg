@@ -3,6 +3,7 @@ import { memo, useDeferredValue } from "react";
 import type { FolderRecords } from "../../../src/shared/code-folder";
 import type { IsYours } from "../plan/slates";
 import { isOpeningRead, openingOf, wordsIn } from "../markdown-words";
+import { LocalMark } from "./LocalMark";
 import { saysMore, type ListedDocument } from "./documents-of";
 import { RestingRecords } from "./RestingRecords";
 import "./document-rows.css";
@@ -29,6 +30,7 @@ export function DocumentRows({
   query,
   inPlan,
   changedUnder,
+  round,
   isFound,
   counts,
   selected,
@@ -46,6 +48,8 @@ export function DocumentRows({
   inPlan: InPlan;
   /** Empty while it is not known. */
   changedUnder: ChangedUnder;
+  /** Another whenever the plan is. */
+  round: number;
   isFound: boolean;
   /** How many each folder has, also of those that are not shown yet. */
   counts: ReadonlyMap<string, number>;
@@ -96,14 +100,7 @@ export function DocumentRows({
             {(isFound ? path !== title : saysMore(file, title)) && (
               <code aria-hidden="true">{isFound ? path : file}</code>
             )}
-            {local.has(path) && (
-              <span
-                className="badge local-marker"
-                title="From a private source: kept on this machine, never committed or exported"
-              >
-                local
-              </span>
-            )}
+            {local.has(path) && <LocalMark />}
             {found && found.line !== title ? (
               <Found {...found} query={query} />
             ) : (
@@ -112,6 +109,8 @@ export function DocumentRows({
           </button>
           {plan && (
             <RestingRecords
+              path={path}
+              round={round}
               records={plan}
               changed={changed}
               title={title}

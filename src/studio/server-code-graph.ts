@@ -27,7 +27,13 @@ import {
 } from "./code-graph-plan.js";
 import { pageArgument } from "../architecture/plan-version-status.js";
 import { StudioError } from "./service.js";
-import { abortOnClose, body, object, type StudioRoute } from "./server-http.js";
+import {
+  abortOnClose,
+  body,
+  object,
+  type StudioRoute,
+  wholeNumber,
+} from "./server-http.js";
 import { planVersionStudioError } from "./server-plan-versions.js";
 import {
   applyDriftChange,
@@ -72,22 +78,6 @@ function pageNumber(url: URL, size: number) {
   )
     throw new StudioError(400, "Choose a whole page number starting at 1");
   return page;
-}
-
-function wholeNumber(
-  url: URL,
-  name: string,
-  least: number,
-  most: number,
-  usual = least,
-) {
-  const value = Number(url.searchParams.get(name) ?? usual);
-  if (!Number.isInteger(value) || value < least || value > most)
-    throw new StudioError(
-      400,
-      `Choose a whole number of ${name} from ${least} to ${most}`,
-    );
-  return value;
 }
 
 function folderOrder(order: string): FolderOrder {

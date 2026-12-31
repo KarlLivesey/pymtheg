@@ -87,9 +87,6 @@
 .document-in-plan .record-name:is(:hover, :focus-visible) {
   text-decoration: underline;
 }
-.document-more {
-  color: var(--ink-2);
-}
 .document-in-plan > small {
   display: block;
   color: var(--lichen);

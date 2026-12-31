@@ -648,6 +648,42 @@ try {
   await expect(since).toBeHidden();
   await page.goBack();
   await expect(readIt).toBeFocused();
+  // Of many records how many there are leads to each of them, page by page.
+  for (let i = 10; i < 32; i++)
+    await studio.savePlanItem(
+      app.service,
+      await head(),
+      {
+        ...newPlanItem(`cut-${i}`),
+        title: `Cut ${i}`,
+        links: [{ kind: "depends-on", target: "heading:README.md#the-tool" }],
+      },
+      "Rests on it",
+      signal,
+      undefined,
+      "Test",
+    );
+  await page.reload();
+  const resting = begin.getByRole("list", { name: "What rests on The tool" }),
+    ofDocument = "**/api/architecture/document-records?*";
+  await begin
+    .getByRole("button", { name: "22 records rest on The tool" })
+    .press("Enter");
+  await expect(resting.getByRole("listitem")).toHaveCount(20);
+  await page.route(ofDocument, (route) =>
+    route.fulfill({ status: 503, json: { error: "Not now." } }),
+  );
+  await begin.getByRole("button", { name: "Next" }).press("Enter");
+  await expect(begin.getByRole("alert")).toContainText("Not now.");
+  await expect(resting.getByRole("listitem")).toHaveCount(20);
+  await page.unroute(ofDocument);
+  await begin.getByRole("button", { name: "Try again" }).click();
+  await expect(resting.getByRole("listitem")).toHaveCount(2);
+  await expect(begin).toContainText("21 to 22 of 22");
+  await begin.getByRole("button", { name: "Before" }).press("Enter");
+  await expect(resting.getByRole("listitem")).toHaveCount(20);
+  await begin.getByRole("button", { name: "Next" }).press("Enter");
+  await expect(begin.getByText("21 to 22 of 22")).toBeFocused();
   // Its reader leaves nothing out, whatever stands above the text.
   const prose = page.locator(".document-prose");
   const { url } = app,

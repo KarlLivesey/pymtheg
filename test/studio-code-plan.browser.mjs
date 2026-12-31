@@ -423,7 +423,25 @@ try {
   // One line says that something differs; what, stands beside the rows then.
   const says = page.getByRole("region", { name: "In the plan" });
   await expect(says).toContainText("One of them differs from its code.");
-  await says.getByRole("button", { name: "Look at them" }).click();
+  // Where they are too many to be named, how many there are leads to them.
+  const folders = "**/api/code-graph/folder-page?*";
+  await page.route(folders, async (route) => {
+    const response = await route.fetch(),
+      json = await response.json();
+    for (const { records } of json.entries) delete records.slates;
+    await route.fulfill({ response, json });
+  });
+  await page.reload();
+  await says.getByRole("button", { name: "All of them" }).press("Enter");
+  await expect(aside).toBeFocused();
+  await expect(aside.getByRole("region", { name: "Built for" })).toContainText(
+    "Compute the total",
+  );
+  await page.keyboard.press("Escape");
+  await expect(says.getByRole("button", { name: "All of them" })).toBeFocused();
+  await page.unroute(folders);
+  await page.reload();
+  await says.getByRole("button", { name: "Look at it" }).click();
   await expect(aside).toBeFocused();
   const drift = page.getByRole("region", { name: "Plan and code drift" });
   await expect(drift).toContainText("Compute the total → Tax");
@@ -434,7 +452,7 @@ try {
   await page.setViewportSize({ width: 1000, height: 1000 });
   await expect(page.locator(".folder-rows")).toBeHidden();
   await aside.getByRole("button", { name: "← The project" }).click();
-  const looks = says.getByRole("button", { name: "Look at them" });
+  const looks = says.getByRole("button", { name: "Look at it" });
   await expect(looks).toBeFocused();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await looks.press("Enter");

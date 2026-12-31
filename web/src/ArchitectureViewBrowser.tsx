@@ -294,6 +294,7 @@ export function ArchitectureViewBrowser({
               <BeginHere
                 document={begins}
                 beginning={beginnings[begins.path] ?? ""}
+                isLocal={localDocuments.has(begins.path)}
                 onOpen={(row) => {
                   remember(row);
                   void openDocument(begins.path);
@@ -301,6 +302,8 @@ export function ArchitectureViewBrowser({
               >
                 {Object.hasOwn(inPlanNow, begins.path) && (
                   <RestingRecords
+                    path={begins.path}
+                    round={changes}
                     records={inPlanNow[begins.path]!}
                     changed={changedNow[begins.path] ?? 0}
                     title={begins.title}
@@ -335,6 +338,7 @@ export function ArchitectureViewBrowser({
             query={query}
             inPlan={inPlanNow}
             changedUnder={changedNow}
+            round={changes}
             isFound={searching}
             counts={
               isWholeList && begins

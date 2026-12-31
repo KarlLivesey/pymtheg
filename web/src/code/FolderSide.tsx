@@ -12,6 +12,7 @@ import { GraphReadError } from "../GraphReadError";
 import { RecordLink } from "../home/RecordLink";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
+import { Paging } from "../ui/Paging";
 import { drifted, shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { usePanelRead } from "../usePanelRead";
@@ -131,8 +132,7 @@ export function BuiltFor({
     );
   if (!last?.total) return null;
   // What stands there, while the next page is read as well.
-  const { total, offset, items } = last,
-    end = offset + items.length;
+  const { total, offset, items } = last;
   return (
     <section aria-label="Built for">
       <h3>Built for</h3>
@@ -156,30 +156,12 @@ export function BuiltFor({
           );
         })}
       </ul>
-      {total > recordsListed && (
-        <p className="muted">
-          {(offset + 1).toLocaleString("en")} to {end.toLocaleString("en")} of{" "}
-          {total.toLocaleString("en")}{" "}
-          {offset > 0 && (
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => setAsked(offset - recordsListed)}
-            >
-              Before
-            </button>
-          )}{" "}
-          {end < total && (
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => setAsked(offset + recordsListed)}
-            >
-              Next
-            </button>
-          )}
-        </p>
-      )}
+      <Paging
+        {...{ offset, total }}
+        shown={items.length}
+        size={recordsListed}
+        onAsk={setAsked}
+      />
     </section>
   );
 }
