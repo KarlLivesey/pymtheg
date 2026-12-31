@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { keepDraftPlace, type NewPlace } from "./plan/draft-place";
 import type { OpenCode } from "./CodeLinkActions";
+import { isNotKnown } from "./api";
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { PlanItem } from "../../src/architecture/schema";
 import { useGraphEditor, type RecordRequest } from "./useGraphEditor";
@@ -374,7 +375,7 @@ export function ArchitectureView({
   const savedAt = useRef(0);
   const [refused, setRefused] = useState<{
     title: string;
-    reason: string;
+    reason: unknown;
   } | null>(null);
   const openAtSave = useRef<string>(undefined);
   /** The form was left since it was sent, also for what lay under it. */
@@ -1066,7 +1067,7 @@ export function ArchitectureView({
       setError={setError}
       onRefused={(reason, isSaidHere) => {
         if (isLeft()) setRefused({ title: written.path, reason });
-        else if (!isSaidHere) setError(reason);
+        else if (!isSaidHere) setError(String(reason));
       }}
       activeRevision={activeRevision}
       onSaved={(saved, revision) => {
@@ -1181,7 +1182,9 @@ export function ArchitectureView({
             </>
           }
         >
-          “{refused.title}” was not saved, its text is kept. {refused.reason}
+          {isNotKnown(refused.reason)
+            ? `“${refused.title}”: ${String(refused.reason)} Its text is kept.`
+            : `“${refused.title}” was not saved, its text is kept. ${String(refused.reason)}`}
         </Notice>
       )}
       {privateConflicts.length > 0 && (

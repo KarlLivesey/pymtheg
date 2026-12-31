@@ -98,7 +98,7 @@ export function PlanEditor({
    * answer: the text is saved or a draft, never both. */
   busy: boolean;
   onSaving: (saving: boolean) => void;
-  onRefused: (title: string, reason: string) => void;
+  onRefused: (title: string, reason: unknown) => void;
   onSaved: (id: string, title: string) => Promise<void>;
   onCancel: () => void;
   /** The record while it differs from the one opened; null once it is
@@ -223,7 +223,7 @@ export function PlanEditor({
       await onSaved(saved.record, item.title);
     } catch (e) {
       setError(String(e));
-      onRefused(item.title, String(e));
+      onRefused(item.title, e);
       if (e instanceof ApiError && e.conflictKind === "architecture")
         setConflict(true);
     }

@@ -373,6 +373,21 @@ try {
   await askWords("Go on with your question");
   await expect(asksOfWords).toHaveValue("Who pays?");
   await expect(found.getByLabel("To")).toHaveValue("person");
+  // Where it came and only its answer is lost, nobody says that it was not
+  // asked; sent again it is the same question.
+  await page.route(
+    "**/api/questions/ask",
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await asksOfWords.press("Control+Enter");
+  await expect(found.getByRole("alert")).toHaveText(
+    /^It is not known whether that was kept: .* it is not asked twice\.$/,
+  );
+  await expect(asksOfWords).toHaveValue("Who pays?");
   await asksOfWords.press("Control+Enter");
   // It leads to what was asked, though the search does not find it.
   await expect(found.getByRole("link", { name: "Who pays?" })).toHaveAttribute(

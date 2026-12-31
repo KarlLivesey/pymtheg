@@ -8,7 +8,7 @@ import type {
   TalkPage,
   WithdrawResult,
 } from "../../../src/studio/questions-protocol";
-import { api } from "../api";
+import { api, whyNot } from "../api";
 import { sentPhotos, usePhotos } from "../photos/chosen-photos";
 import { PhotoField } from "../photos/PhotoField";
 import { WhoReads } from "./WhoReads";
@@ -157,9 +157,7 @@ export function AskForm({
             : ` ${photosLeftWords(photosLeft)} They are in its field.`),
       });
     } catch (error) {
-      fail(
-        `Not asked: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      fail(whyNot("Not asked", error, "Send it again: it is not asked twice."));
     } finally {
       setSaving(false);
     }

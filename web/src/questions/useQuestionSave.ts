@@ -6,7 +6,7 @@ import type {
   Outcome,
   QuestionPage,
 } from "../../../src/studio/questions-protocol";
-import { api } from "../api";
+import { api, isNotKnown, whyNot } from "../api";
 import type { Draft } from "./answer-drafts";
 
 type Route = "answer" | "take-back" | "write" | "share" | "draft" | "discard";
@@ -68,10 +68,12 @@ export function useQuestionSave(
         if (refused !== "answer-is-built") onStale();
       }
     } catch (error) {
+      // What became of it shows on the page, once that is read again.
+      if (isNotKnown(error)) onStale();
       setTrouble({
         route,
         stood: stands,
-        message: `Not saved: ${error instanceof Error ? error.message : String(error)}`,
+        message: whyNot("Not saved", error),
       });
     } finally {
       setSaving(false);

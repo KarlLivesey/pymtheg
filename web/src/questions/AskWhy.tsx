@@ -4,7 +4,7 @@
 import { WhoReads } from "./WhoReads";
 import { useId, useRef, useState } from "react";
 import type { AskResult } from "../../../src/studio/questions-protocol";
-import { api } from "../api";
+import { api, whyNot } from "../api";
 import { shortened } from "../display";
 import { keepFocus } from "../home/NotRead";
 import { Button } from "../ui/Button";
@@ -172,7 +172,7 @@ export function AskWhy({
       }
     } catch (error) {
       failed(
-        `Not asked: ${error instanceof Error ? error.message : String(error)}`,
+        whyNot("Not asked", error, "Send it again: it is not asked twice."),
       );
     } finally {
       setSaving(false);

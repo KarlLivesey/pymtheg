@@ -87,10 +87,12 @@ export async function takeBack(done: Told) {
   try {
     if (done.undo) await countSaving(done.undo());
   } catch (error) {
-    // Nothing came of it: it can be tried again, with its time renewed.
+    // Nobody can say what came of it: it can be tried again, with its time
+    // renewed.
     if (error instanceof NoAnswer) {
       const until = (held ?? performance.now()) + shownFor;
-      const trouble = "Not taken back: no connection. Try again.";
+      const trouble =
+        "It is not known whether that was taken back: Studio did not answer.";
       set([...told, { ...done, trouble, until }]);
       return;
     }

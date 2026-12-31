@@ -448,7 +448,9 @@ try {
   noConnection.on();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(
-    page.getByText("Planned again: R2. Not taken back: no connection."),
+    page.getByText(
+      "Planned again: R2. It is not known whether that was taken back: Studio did not answer.",
+    ),
   ).toBeVisible();
   noConnection.off();
   await page.getByRole("button", { name: /^Undo/ }).click();

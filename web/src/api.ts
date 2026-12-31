@@ -170,17 +170,27 @@ export class NoAnswer extends SaidError {
     super("Studio did not answer. Check that it is still running.");
   }
 }
+const unknown = "It is not known whether that was kept: Studio did not answer.";
 /** Nor could it be found out since. */
 export class NotKnown extends SaidError {
   constructor() {
-    super("It is not known whether that was kept: Studio did not answer.");
+    super(unknown);
   }
 }
-/** Why something is not kept, or that nobody can say whether it is. */
-export const notKept = (error: unknown) =>
-  error instanceof NotKnown
-    ? error.message
-    : `Not kept: ${error instanceof Error ? error.message : String(error)}`;
+/** The same of a change that was sent, before anybody has looked: it may have
+ * come and be done, and only its answer is lost. */
+export class MaybeDone extends NoAnswer {
+  override message = `${unknown} Look before you do it again.`;
+}
+export const isNotKnown = (error: unknown) =>
+  error instanceof NotKnown || error instanceof MaybeDone;
+/** Why something is `not` done ("Not sent"), or that nobody can say whether it
+ * is: `then` is what to do about that, where it is not to look first. */
+export function whyNot(not: string, error: unknown, then?: string) {
+  if (isNotKnown(error)) return then ? `${unknown} ${then}` : String(error);
+  return `${not}: ${error instanceof Error ? error.message : String(error)}`;
+}
+export const notKept = (error: unknown) => whyNot("Not kept", error);
 /** Studio sends a sign of life every 15 seconds (server.ts). After so long
  * without any it is away, also where nobody said that the connection broke: a
  * computer slept, a tunnel ended. */
@@ -298,12 +308,22 @@ export async function api(
   signal?: AbortSignal,
   progress?: (message: string) => void,
 ): Promise<unknown> {
-  return apiJson(
+  const answer = apiJson(
     path,
     data === undefined ? undefined : { body: JSON.stringify(data) },
     signal,
     progress,
   );
+  // With a key of its own (`once`) whoever sent it asks what became of it.
+  const isLost =
+    data !== undefined &&
+    (isChange(path) || path === "preferences") &&
+    !(record(data) && "once" in data);
+  return isLost
+    ? answer.catch((error: unknown) => {
+        throw error instanceof NoAnswer ? new MaybeDone() : error;
+      })
+    : answer;
 }
 
 /** What is no JSON: a photo's bytes. */
@@ -369,7 +389,10 @@ async function ask(
     }
     throw Error("The planning check ended before it returned a result.");
   }
-  const value: unknown = await response.json();
+  const value: unknown = await response.json().catch((error: unknown) => {
+    // It broke off within the answer.
+    throw error instanceof TypeError ? new NoAnswer() : error;
+  });
   if (!response.ok)
     throw new ApiError(
       response.status,
