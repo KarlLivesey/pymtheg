@@ -47,9 +47,13 @@ export function FolderPlan({
       return (
         <li key={id}>
           <StateMark state={shown}>
-            <RecordLink id={id} className="folder-record" onOpen={onOpen}>
+            <RecordLink
+              id={id}
+              className="folder-record"
+              onOpen={onOpen}
+              label={`${title}, ${shown.word}`}
+            >
               {title}
-              <span className="sr-only">, {shown.word}</span>
             </RecordLink>
           </StateMark>
         </li>

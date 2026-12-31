@@ -114,6 +114,14 @@ try {
   await node("service").focus();
   await page.keyboard.press("Tab");
   await expect(withoutCode("Refunds")).toBeFocused();
+  // Into a folder and back: its row, chosen still, has the focus.
+  await node("service").press("Space");
+  await expect(aside).toBeVisible();
+  await node("service").press("Enter");
+  await expect(node("service")).toHaveCount(0);
+  await page.goBack();
+  await expect(node("service")).toBeFocused();
+  await page.keyboard.press("Escape");
   // What is planned goes into the folder that is shown, also while the other
   // request for it is not answered yet.
   let letFolders;

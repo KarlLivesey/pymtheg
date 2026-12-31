@@ -142,11 +142,13 @@ export function BuiltFor({
           return (
             <li key={id}>
               <StateMark state={drift ? drifted(shown) : shown}>
-                <RecordLink id={id} className="folder-record" onOpen={onOpen}>
+                <RecordLink
+                  id={id}
+                  className="folder-record"
+                  onOpen={onOpen}
+                  label={`${title}, ${(drift ? drifted(shown) : shown).word}`}
+                >
                   {title}
-                  <span className="sr-only">
-                    , {drift ? drifted(shown).word : shown.word}
-                  </span>
                 </RecordLink>
               </StateMark>
               {gist && !isBrief && <small title={gist}>{gist}</small>}
