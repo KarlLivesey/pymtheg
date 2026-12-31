@@ -5,7 +5,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { editText } from "./studio-places.ts";
+import { beginWith, editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-trial-ui-"));
 let app, browser;
@@ -20,9 +20,7 @@ try {
   });
   await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Start a design" }).click();
-  await page
-    .getByRole("button", { name: /Define a reusable decision/ })
-    .click();
+  await beginWith(page, "A rule");
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();

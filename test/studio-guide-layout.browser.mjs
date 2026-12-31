@@ -7,6 +7,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import { beginWith } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-guide-hit-"));
 let app, browser;
@@ -25,9 +26,7 @@ try {
   await page
     .getByRole("button", { name: "Start a design", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: /Describe inputs and outputs/ })
-    .click();
+  await beginWith(page, "What goes in");
   await page.getByLabel("Component name", { exact: true }).fill("refund");
   await page.getByLabel("Input 1 name", { exact: true }).fill("amount");
   await page

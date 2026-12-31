@@ -33,8 +33,27 @@ export async function openVersion(page: Page, revision: string) {
 }
 export async function openImport(page: Page) {
   await press(page, "link", "Documents");
-  await press(page, "button", "More");
-  await press(page, "menuitem", "Import documents");
+  await press(page, "button", "Add documents");
+}
+/** The files to add replace what came before from this source. */
+export async function renew(page: Page, source: string) {
+  const form = page.getByRole("region", { name: "Add documents" });
+  await form
+    .locator("summary")
+    .filter({ hasText: /^More$/ })
+    .click();
+  await form
+    .getByLabel("They replace what came before from")
+    .selectOption(source);
+}
+/** What a new design begins with, in the open form. */
+export async function beginWith(page: Page, what: string) {
+  await page.getByRole("radio", { name: new RegExp(`^${what}`) }).check();
+}
+/** What its file is called, where that is said. */
+export async function callFile(page: Page, path: string) {
+  await press(page, "button", "Call it something else");
+  await page.getByLabel("Design file name").fill(path);
 }
 /** One of the actions on the text of a design. */
 export async function editText(page: Page, action: string) {

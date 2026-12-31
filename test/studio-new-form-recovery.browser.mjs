@@ -7,6 +7,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import { beginWith } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-new-draft-ui-"));
 let app, browser;
@@ -24,9 +25,7 @@ try {
   await page
     .getByRole("button", { name: "Start a design", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: /Describe inputs and outputs/ })
-    .click();
+  await beginWith(page, "What goes in");
   await page.getByLabel("Component name", { exact: true }).fill("makeQuote");
   await page.getByLabel("Input 1 type", { exact: true }).selectOption("record");
   await page.getByLabel("Input 1 record name", { exact: true }).fill("");

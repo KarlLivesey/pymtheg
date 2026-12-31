@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
+import { beginWith } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-recovered-types-"));
 let app, browser, release;
@@ -29,9 +30,7 @@ try {
   await page
     .getByRole("button", { name: "New design file", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: /Describe inputs and outputs/ })
-    .click();
+  await beginWith(page, "What goes in");
   let dialog = page.getByRole("dialog");
   await expect(
     dialog
@@ -86,11 +85,14 @@ try {
   ).toHaveCount(1);
   // Await a real successful catalogue load, not merely the retained option label.
   await expect(
-    dialog.getByText("Existing project types could not be loaded.", {
+    dialog.getByText("The types of the project could not be read.", {
       exact: false,
     }),
   ).toHaveCount(0);
-  await expect(dialog).toHaveAttribute("data-type-catalogue", "ready");
+  await expect(dialog.locator("form")).toHaveAttribute(
+    "data-type-catalogue",
+    "ready",
+  );
   await expect(
     dialog.getByRole("button", { name: "Create and check", exact: true }),
   ).toBeEnabled();

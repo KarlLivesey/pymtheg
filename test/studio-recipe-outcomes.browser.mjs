@@ -5,6 +5,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { beginWith } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-recipe-outcomes-"));
 let app, browser;
@@ -19,7 +20,7 @@ try {
   });
   await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Start a design" }).click();
-  await page.getByRole("button", { name: /See why a retry/ }).click();
+  await beginWith(page, "A request that is sent twice");
   // Pressed the moment it is offered, it runs: what a check found is told a
   // little before what can be run.
   await page.evaluate(() => {
@@ -44,9 +45,7 @@ try {
   await page.getByRole("button", { name: "Trace", exact: true }).click();
   await expect(page.locator(".trace-way .is-end .broken")).toHaveText("2");
   await page.getByRole("button", { name: "New design file" }).click();
-  await page
-    .getByRole("button", { name: /Describe inputs and outputs/ })
-    .click();
+  await beginWith(page, "What goes in");
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();

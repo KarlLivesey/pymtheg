@@ -164,6 +164,6 @@ async function previewInto(
     conflicts: preview.conflicts,
     newlyBrokenAuthoredLinks: preview.newlyBrokenAuthoredLinks,
     warnings: preview.warnings,
-    review: preview,
+    review: { ...preview, unchanged: undefined, broughtBefore: undefined },
   };
 }

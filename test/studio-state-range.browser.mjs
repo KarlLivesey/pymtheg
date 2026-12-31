@@ -11,6 +11,8 @@ import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import {
   askBehaviour,
+  beginWith,
+  callFile,
   editAs,
   finding,
   openDesignList,
@@ -247,13 +249,11 @@ try {
   // A new design made from the list is what one sees then.
   await openDesignList(page);
   await page.getByRole("button", { name: "New design file" }).click();
-  await page
-    .getByRole("button", { name: /Describe inputs and outputs/ })
-    .click();
+  await beginWith(page, "What goes in");
   await page
     .getByRole("button", { name: "Next: return value", exact: true })
     .click();
-  await page.getByLabel("Design file name").fill("fresh.pym");
+  await callFile(page, "fresh.pym");
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();

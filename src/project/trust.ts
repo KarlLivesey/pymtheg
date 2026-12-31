@@ -2,15 +2,9 @@
 import { createInterface } from "node:readline/promises";
 import type { Readable, Writable } from "node:stream";
 import type { ProjectTrust } from "../shared/config.js";
+import { sourceOnlyMeaning, trustedMeaning } from "../shared/trust-words.js";
 
-/**
- * D22: what source only means, said the same way on every surface. None of
- * the repository's code runs; fetching its declared dependencies into the
- * package cache from a copy of the manifests is allowed, as the download
- * answer says (decisions: Rust modules).
- */
-export const sourceOnlyMeaning =
-  "Pymtheg runs none of the repository's code (no build scripts, macros or tests) and no Git on it. It reads the repository's files and writes its own .pymtheg/ files; as your download answer allows, a package tool may fetch the declared dependencies into your package cache from a copy of the manifests.";
+export { sourceOnlyMeaning };
 
 /** D22: the question init asks once, worded as trust. */
 export const trustQuestion = [
@@ -39,7 +33,7 @@ export const trustAnswerHow = `No trust answer on this machine, so it is treated
 /** What each answer means, as reported after init. */
 export function trustSummary(trust: ProjectTrust): string {
   return trust === "trusted"
-    ? "Trusted: the languages' official build tools may run on this project; for some languages that runs its build scripts and macros, as building it would."
+    ? `Trusted: ${trustedMeaning}`
     : `Source only: ${sourceOnlyMeaning}`;
 }
 

@@ -44,31 +44,30 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await openSetup(page);
-  const dialog = page.getByRole("dialog", { name: "Set up this project" });
-  await dialog
-    .getByRole("button", { name: "Review project setup", exact: true })
-    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Set it up", exact: true }).click();
   const conflicts = dialog.getByRole("region", {
-    name: "Resolve import conflicts",
+    name: "Documents with two versions",
   });
   await expect(conflicts).toContainText("README.md");
-  await conflicts.getByText("Your current version", { exact: true }).click();
-  await conflicts.getByText("Incoming version", { exact: true }).click();
-  await expect(conflicts).toContainText("Local review");
-  await expect(conflicts).toContainText("Incoming revision");
+  await conflicts.getByText("Look at both", { exact: true }).click();
+  await expect(conflicts.getByRole("region", { name: "Here" })).toContainText(
+    "Local review",
+  );
+  await expect(
+    conflicts.getByRole("region", { name: "In your files" }),
+  ).toContainText("Incoming revision");
+  await conflicts.getByRole("radio", { name: /^Both/ }).check();
   await conflicts
-    .getByLabel("Keep which version of README.md?")
-    .selectOption("keep-both");
-  await conflicts
-    .getByRole("button", { name: "Review resolved import", exact: true })
+    .getByRole("button", { name: "See what that does", exact: true })
     .click();
   await expect(
-    dialog.getByRole("region", { name: "Resolve import conflicts" }),
+    dialog.getByRole("region", { name: "Documents with two versions" }),
   ).toHaveCount(0);
   await dialog
-    .getByRole("button", { name: "Import 1 document", exact: true })
+    .getByRole("button", { name: "Add 1 document", exact: true })
     .click();
-  await expect(dialog).toContainText("imported into this project");
+  await expect(dialog).toHaveCount(0);
   const overview = await queries.architectureOverview(app.service.architecture);
   const documents = await Promise.all(
     overview.index.documents.map((d) =>

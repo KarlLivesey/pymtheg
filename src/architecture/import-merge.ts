@@ -353,6 +353,7 @@ export function mergeArchitectureImport(
   const added: string[] = [],
     changed: string[] = [],
     removed: string[] = [],
+    unchanged: string[] = [],
     keptLocal: string[] = [],
     keptShared: string[] = [],
     adopted: string[] = [],
@@ -421,6 +422,7 @@ export function mergeArchitectureImport(
       currentHash = before ? hash(before.text) : null;
     if (before && currentHash === nextHash) {
       if (!native.has(d.path)) track(sourcePath, d.path, nextHash);
+      unchanged.push(d.path);
       continue;
     }
     if (before) {
@@ -509,6 +511,12 @@ export function mergeArchitectureImport(
   byPath.set(sourceRegistryPath, registryDocument(registry));
   return {
     conflicts,
+    /** Those that are here already, word for word. */
+    unchanged,
+    /** Those among them that this source brought before. */
+    broughtBefore: incoming.flatMap(({ path }) =>
+      old.has(path) && !path.startsWith(".pymtheg") ? [path] : [],
+    ),
     documents: [...byPath.values()],
     summary: {
       added,

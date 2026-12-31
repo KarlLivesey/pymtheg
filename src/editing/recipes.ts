@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { aboutLongest } from "../language/about.js";
 import { sourceFileName } from "../shared/identity-values.js";
 import type { PassMode } from "../language/ast.js";
 import { readSignatureEdit } from "./interface-data.js";
@@ -194,6 +195,8 @@ machine RetryDesign {
 }
 
 export interface RecipeFormDraft {
+  /** What it is about, in one sentence. */
+  about?: string;
   id: RecipeId;
   options: RecipeOptions;
   path: string;
@@ -208,6 +211,8 @@ export function readRecipeFormDraft(value: unknown): RecipeFormDraft {
     typeof v.path !== "string" ||
     v.path.length > 4096 ||
     typeof v.choosing !== "boolean" ||
+    (v.about !== undefined &&
+      (typeof v.about !== "string" || v.about.length > aboutLongest)) ||
     !v.options ||
     typeof v.options !== "object"
   )
@@ -227,6 +232,7 @@ export function readRecipeFormDraft(value: unknown): RecipeFormDraft {
     true,
   );
   return {
+    ...(typeof v.about === "string" ? { about: v.about } : {}),
     id: v.id as RecipeId,
     path: v.path,
     choosing: v.choosing,

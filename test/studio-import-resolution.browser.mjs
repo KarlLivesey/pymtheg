@@ -12,8 +12,7 @@ import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as edits from "../dist/architecture/edits.js";
 import { architectureDocument } from "../dist/architecture/store-document.js";
 import * as imports from "../dist/architecture/imports.js";
-import { interceptFirst } from "./browser-intercept.ts";
-import { openImport } from "./studio-places.ts";
+import { openImport, renew } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-import-review-ui-"));
 let app, browser;
@@ -46,57 +45,34 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await openImport(page);
-  await page.getByLabel("Import action").selectOption("spec");
-  const files = page.getByLabel("Architecture files", { exact: true });
+  await renew(page, "spec");
+  const files = page.getByLabel("Files to add", { exact: true });
   const upstream = {
     name: "design.md",
     mimeType: "text/markdown",
     buffer: Buffer.from("Upstream decision"),
   };
   await files.setInputFiles(upstream);
-  await page
-    .getByRole("button", { name: "Preview import", exact: true })
-    .click();
-  const conflict = page.getByRole("region", {
-    name: "Resolve import conflicts",
-  });
+  const form = page.getByRole("region", { name: "Add documents" });
+  const conflict = form.getByRole("group", { name: /design\.md/ });
   await expect(conflict).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Save reviewed import", exact: true }),
-  ).toBeDisabled();
-  await conflict.getByText("Your current version", { exact: true }).click();
-  await conflict.getByText("Incoming version", { exact: true }).click();
-  await expect(conflict).toContainText("Local decision");
-  await expect(conflict).toContainText("Upstream decision");
-  const choice = conflict.getByLabel("Keep which version of design.md?");
-  await choice.selectOption("keep-both");
-  // Keep the submitted choice visible until the review returns.
-  const held = Promise.withResolvers();
-  await interceptFirst(
-    page,
-    "**/api/architecture/import-preview",
-    async (route) => {
-      await held.promise;
-      await route.continue();
-    },
+  const add = form.locator(".bring-end .primary");
+  await expect(add).toBeDisabled();
+  await expect(form).toContainText("First say which one stays.");
+  await conflict.getByText("Look at both", { exact: true }).click();
+  await expect(conflict.getByRole("region", { name: "Here" })).toContainText(
+    "Local decision",
   );
-  try {
-    const request = page.waitForRequest("**/api/architecture/import-preview");
-    await conflict
-      .getByRole("button", { name: "Review resolved import", exact: true })
-      .click();
-    await request;
-    assert.ok(await choice.isDisabled());
-  } finally {
-    held.resolve();
-  }
-  await expect(conflict).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Save reviewed import", exact: true })
-    .click();
   await expect(
-    page.getByText("Architecture updated.", { exact: false }),
-  ).toBeVisible();
+    conflict.getByRole("region", { name: "In your files" }),
+  ).toContainText("Upstream decision");
+  // What is said can be said anew, and the button says what it does.
+  await conflict.getByRole("radio", { name: /The one from your/ }).check();
+  await expect(add).toHaveText("Replace 1 document");
+  await conflict.getByRole("radio", { name: /^Both/ }).check();
+  await expect(add).toHaveText("Add 1 document");
+  await add.click();
+  await expect(form).toHaveCount(0);
   const index = (await queries.architectureOverview(app.service.architecture))
     .index;
   assert.equal(
@@ -117,35 +93,121 @@ try {
     "Upstream decision",
   );
   await openImport(page);
-  await page.getByLabel("Import action").selectOption("spec");
+  await renew(page, "spec");
   await files.setInputFiles(upstream);
-  await page
-    .getByRole("button", { name: "Preview import", exact: true })
-    .click();
-  await expect(
-    page.getByRole("region", { name: "Resolve import conflicts" }),
-  ).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Save reviewed import", exact: true })
-    .click();
+  await expect(form).toContainText("nothing changed");
+  await expect(form).toContainText("There is nothing to add.");
+  await expect(add).toHaveCount(0);
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await openImport(page);
+  await renew(page, "spec");
   await files.setInputFiles({
     ...upstream,
     buffer: Buffer.from("Upstream revision 3"),
   });
-  await page
-    .getByRole("button", { name: "Preview import", exact: true })
-    .click();
-  await expect(
-    page.getByRole("region", { name: "Resolve import conflicts" }),
-  ).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Save reviewed import", exact: true })
-    .click();
-  // Saved and shown: the reviewed import closes once its commit is read back.
-  await expect(
-    page.getByRole("button", { name: "Save reviewed import", exact: true }),
-  ).toHaveCount(0);
+  await expect(add).toHaveText("Replace 1 document");
+  await add.click();
+  await expect(form).toHaveCount(0);
+  // A file that is added again, changed, can take the place of the first.
+  const hooks = (text) => ({
+    ...upstream,
+    name: "hooks.md",
+    buffer: Buffer.from(text),
+  });
+  await openImport(page);
+  await files.setInputFiles(hooks("# Hooks\n\nTwo."));
+  await expect(add).toHaveText("Add 1 document");
+  await add.click();
+  await expect(form).toHaveCount(0);
+  await openImport(page);
+  await files.setInputFiles(hooks("# Hooks\n\nThree."));
+  await form.getByRole("radio", { name: /The one from your/ }).check();
+  await expect(add).toHaveText("Replace 1 document");
+  await add.click();
+  await expect(form).toHaveCount(0);
+  // A name that is said only after the file was chosen leads to its source too:
+  // the first one there can be replaced then.
+  const part = (name, text) => ({
+    ...upstream,
+    name,
+    buffer: Buffer.from(text),
+  });
+  const more = form.locator("summary").filter({ hasText: /^More$/ }),
+    called = form.getByLabel("A name for where they come from");
+  await openImport(page);
+  await more.click();
+  await called.fill("Book");
+  await files.setInputFiles([part("part.md", "One"), part("rest.md", "Two")]);
+  await expect(add).toHaveText("Add 2 documents");
+  await add.click();
+  await expect(form).toHaveCount(0);
+  await openImport(page);
+  await files.setInputFiles(part("part.md", "One, changed"));
+  const ofPart = form.getByRole("group", { name: /part\.md/ });
+  await expect(ofPart).toContainText("came from somewhere else");
+  await more.click();
+  await called.fill("Book");
+  await expect(ofPart).toContainText("came from somewhere else");
+  // Left by a press on an answer: nothing moves from under it, and it holds.
+  await ofPart.getByRole("radio", { name: /^Both/ }).click();
+  await expect(ofPart).not.toContainText("came from somewhere else");
+  await expect(ofPart.getByRole("radio", { name: /^Both/ })).toBeChecked();
+  await expect(add).toHaveText("Add 1 document");
+  await ofPart.getByRole("radio", { name: /The one from your/ }).check();
+  await expect(add).toHaveText("Replace 1 document");
+  await add.click();
+  await expect(form).toHaveCount(0);
+  // An answer for all is held as it was meant: pressed straight from the name,
+  // it counts for what its source offers, and not for what was offered before.
+  await openImport(page);
+  await more.click();
+  await called.fill("Pair");
+  await files.setInputFiles([part("left.md", "L"), part("right.md", "R")]);
+  await add.click();
+  await expect(form).toHaveCount(0);
+  await openImport(page);
+  await files.setInputFiles([
+    part("left.md", "L, changed"),
+    part("right.md", "R, changed"),
+    part("middle.md", "M"),
+  ]);
+  const all = form.getByRole("group", { name: /Which ones stay/ }),
+    theirs = all.getByRole("radio", { name: /The ones from your/ });
+  await expect(all).toContainText("2 cannot be replaced, and stay.");
+  await more.click();
+  await called.fill("Pair");
+  await theirs.click();
+  await expect(add).toHaveText("Add 1, replace 2");
+  await expect(theirs).toBeChecked();
+  await expect(all).not.toContainText("cannot be replaced");
+  await add.click();
+  await expect(form).toHaveCount(0);
+  const now = (await queries.architectureOverview(app.service.architecture))
+    .index;
+  for (const [path, text] of [
+    ["left.md", "L, changed"],
+    ["right.md", "R, changed"],
+    ["middle.md", "M"],
+  ])
+    assert.equal(
+      (await architectureDocument(app.service.architecture, now.id, path)).text,
+      text,
+    );
+  // Somebody else saves while the form is open: all is compared anew, and it
+  // is asked what was not to be asked before.
+  await openImport(page);
+  await files.setInputFiles({ ...upstream, name: "ropes.md" });
+  await expect(add).toHaveText("Add 1 document");
+  await imports.importArchitecture(
+    app.service.architecture,
+    "Somebody",
+    [{ path: "ropes.md", text: "Theirs" }],
+    new AbortController().signal,
+  );
+  await expect(form).toContainText("Something was saved here meanwhile.");
+  await expect(form.getByRole("group", { name: /ropes\.md/ })).toBeVisible();
+  await expect(add).toBeDisabled();
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
   const refreshed = (
     await queries.architectureOverview(app.service.architecture)
   ).index;

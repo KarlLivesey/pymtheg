@@ -57,6 +57,7 @@ function searchFindings(rows: Finding[], needle: string) {
 export function FindingsView({
   root,
   report,
+  isChecking,
   file,
   isOlder,
   goneTo,
@@ -80,6 +81,8 @@ export function FindingsView({
 }: {
   root: string | undefined;
   report: Report | null;
+  /** A check is on its way, and says how far it is. */
+  isChecking: boolean;
   file: string;
   /** It is not of the text as it is now. */
   isOlder: boolean;
@@ -341,14 +344,13 @@ export function FindingsView({
           )}
         </Empty>
       )}
-      {!report && (
-        <Empty title="Describe, check, refine">
+      {!report && !isChecking && (
+        <Empty title="Not checked yet">
           <p>
-            Run a check to explore your design’s types, effects, lifecycles and
-            work.
+            A check says what is wrong in this design, and what it leaves open.
           </p>
           <button className="button primary" onClick={onCheck} disabled={!file}>
-            Check this specification
+            Check it
           </button>
         </Empty>
       )}

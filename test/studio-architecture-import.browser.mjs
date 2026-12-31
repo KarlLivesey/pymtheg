@@ -36,16 +36,18 @@ try {
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await openImport(page);
-  const files = page.getByLabel("Architecture files", { exact: true });
+  const files = page.getByLabel("Files to add", { exact: true });
   await files.setInputFiles({
     name: "invalid.json",
     mimeType: "application/json",
     buffer: Buffer.from([0xff, 0xfe]),
   });
-  await page
-    .getByRole("button", { name: "Preview import", exact: true })
-    .click();
-  await expect(page.getByRole("alert")).toContainText("not valid UTF-8");
+  await expect(
+    page.getByRole("heading", { name: "None of them can be read here." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Files that stay out" }),
+  ).toHaveText("invalid.json no text in UTF-8");
   assert.equal(
     (await queries.architectureOverview(app.service.architecture)).index,
     null,
@@ -57,15 +59,15 @@ try {
     mimeType: "application/json",
     buffer: Buffer.from(original, "utf8"),
   });
-  await page
-    .getByRole("button", { name: "Preview import", exact: true })
-    .click();
+  await expect(
+    page.getByRole("heading", { name: "1 new document", exact: true }),
+  ).toBeVisible();
   assert.equal(
     (await queries.architectureOverview(app.service.architecture)).index,
     null,
   );
   await page
-    .getByRole("button", { name: "Save reviewed import", exact: true })
+    .getByRole("button", { name: "Add 1 document", exact: true })
     .click();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await expect(

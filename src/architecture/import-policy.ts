@@ -6,6 +6,12 @@ import {
   projectDocumentationPath,
   documentationDirectory,
 } from "../shared/document-selection.js";
+/** Said of every plan, whatever is in it. */
+export const claimsNotice =
+  "Retained architecture records are claims; importing them does not prove the claims or that code implements them.";
+/** Said of a plan that has documents alone. */
+export const noRecordsNotice =
+  "Documents retained; no supported catalogue or structured planning records were found.";
 const generated = new Set(["node_modules", "target", "dist"]);
 export function excludedDirectory(name: string) {
   return name.startsWith(".") || generated.has(name);

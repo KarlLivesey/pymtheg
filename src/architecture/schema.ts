@@ -310,6 +310,10 @@ export const importPreviewSchema = z
       sources: z.array(importSourceSchema),
     }),
     conflicts: z.array(importConflictSchema),
+    /** Those that are here already, word for word. */
+    unchanged: z.array(z.string()).optional(),
+    /** Those among the incoming that this source brought before. */
+    broughtBefore: z.array(z.string()).optional(),
     unresolvedLinks: z.number(),
     newlyBrokenAuthoredLinks: z.array(
       z.object({

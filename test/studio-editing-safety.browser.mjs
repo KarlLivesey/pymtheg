@@ -6,7 +6,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { finding } from "./studio-places.ts";
+import { beginWith, finding } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-edit-safety-"));
 let app, browser;
@@ -22,6 +22,7 @@ try {
     page = await context.newPage();
   await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Start a design" }).click();
+  await beginWith(page, "Something done again");
   await page.getByRole("button", { name: "Create and check" }).click();
   const coach = page.getByRole("region", { name: "Guided design" });
   await expect(coach).toContainText("600 external calls");
@@ -63,9 +64,7 @@ try {
   await expect(coach).not.toContainText("fits the declared budget");
   await expect(coach).not.toContainText("null external");
   await page.getByRole("button", { name: "New design file" }).click();
-  await page
-    .getByRole("button", { name: /Define a reusable decision/ })
-    .click();
+  await beginWith(page, "A rule");
   await page.getByRole("button", { name: "Create and check" }).click();
   await expect(page.locator(".where")).toContainText("eligibility.pym");
   await expect(page.locator(".cm-content")).toContainText("rule eligible");

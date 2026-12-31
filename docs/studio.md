@@ -52,11 +52,11 @@ to see only its unresolved checks in Evidence.
 
 A check, simulation or verification that runs, or has just ended, stands as a
 small mark at the top right of every place, with its file and how it stands.
-Its menu has **Cancel design run** while it works. Afterwards **Inspect run**
-opens its snapshot and Findings, **Compare run** compares it with the report
-you were reading, or lets you choose or import one, and **Dismiss run status**
-leaves the result in History. In Designs the mark tells only of a run other
-than the one you are reading.
+Its menu has **Stop it** while it works. Afterwards **See what was found** opens
+its Findings, **Compare it with another** compares it with the report you were
+reading, or lets you choose or import one, and **Do not show it here** leaves the
+result in History. In Designs the mark tells only of a run other than the one you
+are reading.
 
 Notices share one line at the lower edge, the most important first. **1 more**
 shows the others.
@@ -835,7 +835,11 @@ For a connection missing from the plan, choose **Preview** to read the
 indexed declaration behind an example, copy its location or open it in
 **Code**.
 
-In **Documents**, **Import documents** retains selected text documents and unfamiliar fields.
+In **Documents**, **Add documents** asks which files. Choose files or a folder, or
+drop files there. It says what is new, what is here already and what cannot be
+read, and its button says what it will do. **Write one instead** begins a document
+of your own. The files are copied: what changes in a file later comes in when you
+add it again.
 For a complete design folder, use `pymtheg import-architecture SOURCE --into
 PROJECT --name "Baseline"`; inspect the stored import inventory for exclusions.
 Documents stay attached to immutable revisions. Source files in the original
@@ -939,33 +943,30 @@ recorded authors, branch reviewers (including withdrawals), actor and machine ID
 and counts of included revisions and verification runs. Check for unfinished work
 in recovery drafts and source text in code links and saved runs before sharing.
 **Download history** saves the archive you reviewed. Bring it back through
-**Import documents**. The preview counts document paths in the archive's
+**Add documents**. The review counts document paths in the archive's
 active checkpoint and shows how many verification runs it carries. Expand
 **Archive checkpoint and document hash** to compare with the sender's
 `pymtheg history inspect` output before importing.
 A 64 MiB transfer limit is explicit; stored history is never evicted automatically.
 
-Source refresh conflicts show your current text and incoming text for each affected
-document. Choose keep current, use incoming, or keep both, then **Review resolved
-import**. Nothing is saved until **Save reviewed import**. Native planning and
-shared-source content cannot be replaced through a conflict choice; keep both
-retains incoming material in a separate imported document. Full versions can be
-downloaded when the inline preview is truncated. A later edit invalidates the
-choice and requires another review. Give new sources recognisable names in the
-import form; refresh selects the stored identity even if a folder moved.
-When adding a folder, open **Filter folder files** to include or exclude paths
-such as `docs/**` or `**/*.md`, one per line. Exclusions take priority.
-Saving the import keeps the filters for future refreshes.
-Studio selects **Choose a folder** automatically for sources with saved include,
-exclude or attachment patterns. On folder refresh, attachments stay in the
-source folder. The browser sends only their paths, sizes and SHA-256 hashes.
-**Cancel preview** stops file reads, attachment checks or a pending document
-or history preview. You can retry with the same files and conflict choices.
+Where a document is here with other words than in your file, you are asked which
+one stays: the one here, the one from your files, or both side by side. For many it
+can be said at once. The plan itself and what comes from another source too are
+never replaced. If somebody saves here while the form is open, everything is
+compared anew before you can add.
+A folder of the same name that brought at least one of these documents before is
+taken for the same folder: what is no longer in it is named and taken out, and the
+history keeps it. **It is another folder** denies that. For files, choose under
+**More** what they replace; what is not among them is then taken out.
+**More** also has a name for where the files come from, and patterns such as
+`docs/**` or `**/*.md` for the files of a folder, one per line. What is left out
+wins. The patterns are kept for the next time. Files a source keeps as attachments
+stay in your folder; only their paths, sizes and SHA-256 hashes are sent.
 
 In **Attention**, your own records come before imported ones. If a page of the
 list fails, **Retry** keeps the others and requests that page again.
 After a transfer, expand **Missing revisions** to see which checkpoints a
-link comparison needs. Use **Import documents** to bring in a history archive
+link comparison needs. Use **Add documents** to bring in a history archive
 with those revisions, then reopen **Attention**.
 
 Import preview highlights newly broken native
@@ -974,9 +975,8 @@ coverage limitations, not a claim that the original project is invalid.
 
 The component recipe now separates **Inputs**, **Return value** and optional
 **Effects**. Records, lists and named success/error outcomes have nested controls;
-a defined record or outcome can be reused from a dropdown. Selecting a recipe
-collapses the initial choices; **Change starting point** reopens them. Generated
-text remains inspectable and is checked with the ordinary compiler.
+a defined record or outcome can be reused from a dropdown. **See its
+text** shows what is written, which is checked with the ordinary compiler.
 
 Extra output languages can be registered by the person launching Studio:
 `pymtheg studio PROJECT --plugin javascript=/absolute/emitter.mjs`.

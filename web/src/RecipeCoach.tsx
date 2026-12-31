@@ -7,7 +7,7 @@ import {
   type RecipeOptions,
 } from "../../src/editing/recipes";
 import type { Report } from "../../src/reporting/report";
-import { RecipeFields, type RecipeDraft } from "./RecipeForm";
+import { aboutFirst, RecipeFields, type RecipeDraft } from "./RecipeForm";
 export function RecipeCoach({
   draft,
   report,
@@ -172,7 +172,10 @@ export function RecipeCoach({
           disabled={!editable}
           onClick={() => {
             try {
-              const source = recipeSource(draft.id, options, draft.context);
+              const source = aboutFirst(
+                draft.about,
+                recipeSource(draft.id, options, draft.context),
+              );
               setError("");
               void Promise.resolve(onUpdate(options, source)).catch((e) =>
                 setError(String(e)),

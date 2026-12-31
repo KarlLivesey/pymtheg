@@ -50,28 +50,23 @@ try {
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   const startImport = async (value) => {
     await openImport(page);
-    await page.getByLabel("Architecture files", { exact: true }).setInputFiles({
+    await page.getByLabel("Files to add", { exact: true }).setInputFiles({
       name: "bundle.json",
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(value)),
     });
-    await page
-      .getByRole("button", { name: "Preview import", exact: true })
-      .click();
   };
   await startImport(bundle);
   await expect(
-    page.getByRole("button", { name: "Save reviewed import", exact: true }),
+    page.getByRole("button", { name: /^Add \d+ documents?$/ }),
   ).toBeVisible();
   assert.equal(
     (await queries.architectureOverview(app.service.architecture)).index,
     null,
   );
-  await page
-    .getByRole("button", { name: "Save reviewed import", exact: true })
-    .click();
+  await page.getByRole("button", { name: /^Add \d+ documents?$/ }).click();
   await expect(
-    page.getByRole("button", { name: "Save reviewed import", exact: true }),
+    page.getByRole("button", { name: /^Add \d+ documents?$/ }),
   ).toHaveCount(0);
   const current = (await queries.architectureOverview(app.service.architecture))
     .index;
