@@ -76,7 +76,8 @@ export function Menu({
   const introId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  // Right-aligned under its button, and moved to where it is seen whole.
+  // Right-aligned under its button, and moved to where it is seen whole:
+  // again whenever it is drawn, as what comes into it can make it wider.
   useLayoutEffect(() => {
     const list = menu.current;
     if (!open || !list) return;
@@ -96,7 +97,7 @@ export function Menu({
     }
     const shift = Math.max(from + edge - left, Math.min(0, to - edge - right));
     list.style.translate = `${shift}px`;
-  }, [open, isLeft]);
+  });
   useEffect(() => {
     if (!open) return;
     (

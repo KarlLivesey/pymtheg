@@ -386,8 +386,8 @@ try {
   await expect(statuses).not.toHaveCount(3);
   // Each is seen from its first letter to its end: a press on its middle goes
   // well too where the panel cuts off the words.
-  assert.deepEqual(
-    await statuses.evaluateAll((choices) =>
+  const cutOff = () =>
+    statuses.evaluateAll((choices) =>
       choices
         .filter((choice) => {
           const { left, right, top, bottom } = choice.getBoundingClientRect();
@@ -399,12 +399,29 @@ try {
           );
         })
         .map((choice) => choice.textContent),
-    ),
-    [],
-    "choices of status that are cut off",
-  );
+    );
+  assert.deepEqual(await cutOff(), [], "choices of status that are cut off");
+  await page.keyboard.press("Escape");
+  // Opened before its state is read, it grows with what that adds.
+  const lists = "**/api/architecture/plan-list?*",
+    listed = Promise.withResolvers();
+  await page.route(lists, async (route) => {
+    const response = await route.fetch(),
+      json = await response.json();
+    for (const row of json.items) row.status = "planned";
+    await listed.promise;
+    await route.fulfill({ response, json });
+  });
+  await page.reload();
+  await onPage.getByRole("button", { name: "Change status" }).click();
+  await expect(statuses.first()).toBeVisible();
+  listed.resolve();
+  await expect(onPage.getByRole("menu")).toContainText("Shown as planned");
+  assert.deepEqual(await cutOff(), [], "cut off once it is wider");
+  await page.unroute(lists);
   await page.keyboard.press("Escape");
   await expect(statuses).toHaveCount(0);
+  await page.reload();
   await addTo("What it is part of");
   const partOf = onPage.getByLabel("What it is part of", { exact: true });
   await expect(partOf).toBeFocused();
