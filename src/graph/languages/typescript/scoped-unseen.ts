@@ -244,9 +244,9 @@ function captured(fn: ts.Node): string {
   const names: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && isWritten(node)) {
-      let at = node as ts.Node & { locals?: ReadonlyMap<string, unknown> };
-      while (at !== fn && !at.locals?.has(node.text)) at = at.parent;
-      if (!at.locals?.has(node.text)) names.push(node.text);
+      let at = node as ts.Node & { locals?: ReadonlyMap<ts.__String, unknown> };
+      while (at !== fn && !at.locals?.has(node.escapedText)) at = at.parent;
+      if (!at.locals?.has(node.escapedText)) names.push(node.text);
     }
     ts.forEachChild(node, visit);
   };

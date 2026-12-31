@@ -80,9 +80,10 @@ test("the index report names the TypeScript analysis path", async () => {
       join(root, ".pymtheg/rebuildable/code-graph.sqlite"),
     );
     try {
+      const { data } = graphStore.getFile(store, "src/k.ts").result;
       assert.deepEqual(
-        graphStore.getFile(store, "src/k.ts").result.data.followedInto,
-        ["src/h.ts"],
+        [data.followedInto, data.followedBodies],
+        [["src/h.ts"], [[0]]],
       );
     } finally {
       graphStore.close(store);

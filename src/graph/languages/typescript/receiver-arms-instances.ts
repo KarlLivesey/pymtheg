@@ -8,10 +8,10 @@
  */
 import ts from "typescript";
 import {
-  addReads,
-  collectReads,
+  keptAnswers,
   hasBody,
   noteRead,
+  noteSearch,
   type Walk,
 } from "./receiver-arms-walk.js";
 
@@ -19,9 +19,7 @@ export function instanceSteps(w: Walk) {
   const { checker } = w;
 
   /** Known references of a class's instances (see instanceReferences). */
-  const instanceCache = new WeakMap<ts.Node, Set<ts.Node> | null>();
-  /** The reads of each cached answer's computation. */
-  const instanceReads = new WeakMap<ts.Node, Set<ts.SourceFile>>();
+  const instances = keptAnswers<ts.Node, Set<ts.Node> | undefined>();
 
   /**
    * Every expression that evaluates to an instance of the class `cls` (or
@@ -38,18 +36,12 @@ export function instanceSteps(w: Walk) {
     depth = 0,
   ): Set<ts.Node> | undefined {
     noteRead(cls);
-    const known = instanceCache.get(cls);
-    if (known !== undefined) {
-      addReads(instanceReads.get(cls));
-      return known ?? undefined;
-    }
-    instanceCache.set(cls, null);
-    const { value: found, reads } = collectReads(() =>
+    const known = instances.get(cls);
+    if (known) return known.value;
+    instances.meanwhile(cls, undefined);
+    return instances.compute(cls, () =>
       depth > 4 ? undefined : computeInstances(cls, depth),
     );
-    instanceCache.set(cls, found ?? null);
-    instanceReads.set(cls, reads);
-    return found;
   }
 
   function computeInstances(
@@ -105,6 +97,7 @@ export function instanceSteps(w: Walk) {
     for (const owner of classes) {
       // Its members' bodies are scanned for `this` below.
       noteRead(owner);
+      noteSearch(owner.getSourceFile(), ["this"]);
       if (
         owner.getSourceFile().isDeclarationFile ||
         ts.getCombinedModifierFlags(owner) & ts.ModifierFlags.Ambient

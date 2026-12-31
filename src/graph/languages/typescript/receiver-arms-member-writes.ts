@@ -9,8 +9,7 @@
 import ts from "typescript";
 import { staticName, writingNodes } from "./object-producers.js";
 import {
-  addReads,
-  collectReads,
+  keptAnswers,
   declarationsOf,
   noteRead,
   type Walk,
@@ -19,9 +18,7 @@ import {
 export function memberWriteSteps(w: Walk) {
   const { program, checker, isWrite } = w;
 
-  const fixedReceiverCache = new WeakMap<ts.Node, boolean>();
-  /** The reads of each cached answer's computation. */
-  const fixedReceiverReads = new WeakMap<ts.Node, Set<ts.SourceFile>>();
+  const fixedReceivers = keptAnswers<ts.Node, boolean>();
   /** Every property write in the program, by property name (lazily). */
   let propertyWrites:
     | Map<string, { target: ts.Node; value: ts.Expression | undefined }[]>
@@ -275,17 +272,10 @@ export function memberWriteSteps(w: Walk) {
       return true;
     noteRead(member);
     noteRead(owner);
-    const cached = fixedReceiverCache.get(member);
-    if (cached !== undefined) {
-      addReads(fixedReceiverReads.get(member));
-      return cached;
-    }
-    const { value: fixed, reads } = collectReads(() =>
-      fixedReceiver(member, owner),
-    );
-    fixedReceiverCache.set(member, fixed);
-    fixedReceiverReads.set(member, reads);
-    return fixed;
+    const known = fixedReceivers.get(member);
+    return known
+      ? known.value
+      : fixedReceivers.compute(member, () => fixedReceiver(member, owner));
   }
   function fixedReceiver(
     member:

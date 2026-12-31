@@ -3,6 +3,7 @@
 // checker overflows and compiler exceptions, and the failed files its
 // program would include.
 import { endlessTypes } from "./endless-types.js";
+import type { ReadPlace } from "./function-bodies.js";
 import { absentBaseAssumption } from "./absent-base.js";
 import ts from "typescript";
 import { validSourceRange } from "../../identity.js";
@@ -62,15 +63,42 @@ export interface GroupExtraction {
 
 /**
  * The project files that a file's receiver walks and object-producer lookups
- * read, other than the file itself, sorted. Library and default-library files are not project files.
+ * read, other than the file itself, sorted; and of each, in the same order, the
+ * numbers of the function bodies they read there, or null for the whole file.
+ * Library and default-library files are not project files.
  */
-function readPaths(reads: ReadonlySet<ts.SourceFile>, path: string): string[] {
-  const paths = new Set<string>();
-  for (const file of reads) {
+function readPlaces(reads: ReadonlySet<ReadPlace>, path: string) {
+  const byPath = new Map<string, Set<number> | null>();
+  const namesBy = new Map<string, Set<string>>();
+  for (const { file, body } of reads) {
     const read = fromVirtual(file.fileName);
-    if (read !== undefined && read !== path) paths.add(read);
+    if (read === undefined || read === path) continue;
+    if (typeof body === "object") {
+      const names = namesBy.get(read) ?? new Set<string>();
+      namesBy.set(read, names.add(body.name));
+      if (!byPath.has(read)) byPath.set(read, new Set());
+      continue;
+    }
+    const bodies = byPath.get(read);
+    if (body === "whole" || bodies === null) byPath.set(read, null);
+    else {
+      const known = bodies ?? new Set<number>();
+      if (body !== "outside") known.add(body);
+      byPath.set(read, known);
+    }
   }
-  return [...paths].sort();
+  const followedInto = [...byPath.keys()].sort();
+  return {
+    followedInto,
+    followedBodies: followedInto.map((read) => {
+      const bodies = byPath.get(read);
+      return bodies ? [...bodies].sort((a, b) => a - b) : null;
+    }),
+    // What each was searched for; nothing where the whole file counts.
+    followedNames: followedInto.map((read) =>
+      byPath.get(read) ? [...(namesBy.get(read) ?? [])].sort() : [],
+    ),
+  };
 }
 
 /**
@@ -300,7 +328,7 @@ export function groupExtractor(env: GroupExtraction) {
                 ...(extracted.data as { [key: string]: Json }),
                 ...(objectProducers && { objectProducers: true }),
                 ...(receiverWalk && { receiverWalk: true }),
-                followedInto: readPaths(reads, path),
+                ...readPlaces(reads, path),
               },
             }
           : extracted;

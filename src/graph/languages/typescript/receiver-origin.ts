@@ -20,7 +20,12 @@
  */
 import ts from "typescript";
 import { staticName } from "./object-producers.js";
-import { declarationsOf, noteRead, skipValue } from "./receiver-arms-walk.js";
+import {
+  declarationsOf,
+  keptAnswers,
+  noteRead,
+  skipValue,
+} from "./receiver-arms-walk.js";
 
 /** Where the way back ends. */
 type Origin =
@@ -62,8 +67,8 @@ const isInferred = (declaration: ts.Declaration): boolean =>
 const MAX_STEPS = 24;
 
 export function receiverOrigins(checker: ts.TypeChecker) {
-  const named = new WeakMap<ts.Node, readonly TypeDeclaration[]>();
-  const returns = new WeakMap<ts.Node, ts.Expression | null>();
+  const named = keptAnswers<ts.Node, readonly TypeDeclaration[]>();
+  const returns = keptAnswers<ts.Node, ts.Expression | undefined>();
 
   const behind = (symbol: ts.Symbol | undefined) =>
     symbol && symbol.flags & ts.SymbolFlags.Alias
@@ -113,8 +118,11 @@ export function receiverOrigins(checker: ts.TypeChecker) {
 
   /** What the only `return` of a function gives. */
   function onlyReturn(fn: ts.SignatureDeclaration): ts.Expression | undefined {
+    noteRead(fn);
     const known = returns.get(fn);
-    if (known !== undefined) return known ?? undefined;
+    return known ? known.value : returns.compute(fn, () => returnOf(fn));
+  }
+  function returnOf(fn: ts.SignatureDeclaration): ts.Expression | undefined {
     const body = (fn as ts.FunctionLikeDeclaration).body;
     const found: ts.Expression[] = [];
     const visit = (node: ts.Node): void => {
@@ -126,9 +134,7 @@ export function receiverOrigins(checker: ts.TypeChecker) {
     if (body && !(fn as ts.FunctionLikeDeclaration).asteriskToken)
       if (ts.isBlock(body)) ts.forEachChild(body, visit);
       else found.push(body);
-    const only = found.length === 1 ? found[0]! : null;
-    returns.set(fn, only);
-    return only ?? undefined;
+    return found.length === 1 ? found[0] : undefined;
   }
 
   /** Where the type of the value that `declaration` declares is written. */
@@ -274,7 +280,9 @@ export function receiverOrigins(checker: ts.TypeChecker) {
   /** The type declarations that a written type, or one of them, names. */
   function namedIn(type: ts.Node): readonly TypeDeclaration[] {
     const known = named.get(type);
-    if (known) return known;
+    return known ? known.value : named.compute(type, () => typesIn(type));
+  }
+  function typesIn(type: ts.Node): readonly TypeDeclaration[] {
     const found = new Set<TypeDeclaration>();
     const visit = (node: ts.Node): void => {
       // A body writes no type of its class.
@@ -292,9 +300,7 @@ export function receiverOrigins(checker: ts.TypeChecker) {
       ts.forEachChild(node, visit);
     };
     visit(type);
-    const list = [...found];
-    named.set(type, list);
-    return list;
+    return [...found];
   }
   /** What a class declares it is: itself and what it extends. */
   const basesOf = (type: TypeDeclaration): readonly TypeDeclaration[] =>
