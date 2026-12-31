@@ -4,7 +4,7 @@
 // exports that carry no machine-local paths.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -35,10 +35,16 @@ import { newPlanItem } from "../dist/architecture/planning.js";
 import { openDatabase, storagePath } from "../dist/storage/local.js";
 import { sharedProjectPath } from "../dist/storage/paths.js";
 import { compareRecordedChanges } from "../dist/storage/recorded-history.js";
-import { localHistoryWriter } from "../dist/storage/writer.js";
+import { setupProject } from "../dist/project/setup.js";
 import * as studio from "../dist/studio/service.js";
-import { architectureHead } from "../dist/architecture/access.js";
+import {
+  architectureHead,
+  close as closeArchitecture,
+  createArchitectureAccess,
+  open as openForWrite,
+} from "../dist/architecture/access.js";
 import * as edits from "../dist/architecture/edits.js";
+import { exportArchitectureHistory } from "../dist/architecture/history-file.js";
 
 async function withRoot(run) {
   const root = await mkdtemp(join(tmpdir(), "pymtheg-history-"));
@@ -632,34 +638,119 @@ test("shared history and Studio recovery store project-relative paths only", () 
     }
   }));
 
-test("the recorded author comes from the account, then USER or LOGNAME, and a saved name wins", () =>
-  withRoot(async (root) => {
-    for (const [lookup, environment, expected] of [
-      [null, { USER: " CI author ", LOGNAME: "Other" }, "CI author"],
-      [null, { USER: " ", LOGNAME: "Build bot" }, "Build bot"],
-      [null, {}, "Unknown author"],
-      [" Named author ", { USER: "Other" }, "Named author"],
-    ]) {
-      const lookupAuthor = () => {
-        if (lookup === null) throw Error("uv_os_get_passwd returned ENOENT");
-        return lookup;
-      };
-      const directory = join(root, String(expected).replace(/ /g, "-"));
-      await mkdir(directory);
-      const first = localHistoryWriter(directory, {
-        lookupAuthor,
-        environment,
+test("a change is recorded with the name Git has, never the login name", () =>
+  withRoot(async (root, open) => {
+    const project = join(root, "project"),
+      config = join(root, "gitconfig");
+    const before = { ...process.env };
+    const login = { USER: "login-name", LOGNAME: "login-name" };
+    const nameIs = (name) =>
+      writeFile(config, name ? `[user]\n\tname = ${name}\n` : "");
+    const authors = (store) =>
+      exportStoreRecordedHistory(store).changes.map((c) => c.origin.author);
+    let links = 0;
+    const link = (store) =>
+      writeStoreCodeLink(store, `link-${++links}`, { n: links });
+    const studioProject = createArchitectureAccess(project, {
+      isClosed: () => false,
+      firstWrite: () => ({ initialize: false, trust: undefined }),
+    });
+    try {
+      Object.assign(process.env, login, {
+        GIT_CONFIG_GLOBAL: config,
+        GIT_CONFIG_NOSYSTEM: "1",
       });
-      assert.equal(first.origin.author, expected);
-      await writeFile(
-        join(directory, ".pymtheg/local/writer.json"),
-        JSON.stringify({ ...first.origin, author: "Configured author" }),
+      await mkdir(project);
+      await setupProject(
+        project,
+        "Names",
+        false,
+        new AbortController().signal,
+        {
+          trust: "trusted",
+        },
       );
-      assert.equal(
-        localHistoryWriter(directory, { lookupAuthor, environment }).origin
-          .author,
-        "Configured author",
+      // Recorded before 0.10.0, by this machine: one is in the folder.
+      const own = { machine: "machine", actor: "actor", author: "login-name" };
+      const local = join(project, ".pymtheg/local");
+      await mkdir(local, { recursive: true });
+      await writeFile(join(local, "writer.json"), JSON.stringify(own));
+      const old = await open("project", {
+        writer: { origin: own, now: () => "2040-01-01T00:00:00.000Z" },
+      });
+      await link(old);
+      const [first] = exportStoreRecordedHistory(old).changes;
+      const folder = join(project, ".pymtheg/design/history");
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, `${first.id}.json`), JSON.stringify(first));
+      await link(old);
+      closeArchitectureStore(old);
+      await nameIs("Ada");
+      let store = await open("project");
+      assert.deepEqual(authors(store), ["login-name", "Ada"]);
+      await link(store);
+      assert.deepEqual(
+        exportStoreRecordedHistory(store).changes.at(-1).origin,
+        { ...own, author: "Ada" },
       );
+      closeArchitectureStore(store);
+      await nameIs("");
+      store = await open("project");
+      await link(store);
+      assert.deepEqual(authors(store).slice(1), [
+        "Ada",
+        "Ada",
+        "Unknown author",
+      ]);
+      closeArchitectureStore(store);
+      await rm(folder, { recursive: true });
+      // A store that stays open asks at each write.
+      const kept = await openForWrite(studioProject, true);
+      assert.equal(kept.recorded.writer.origin.author, "Unknown author");
+      await nameIs("Grace");
+      await openForWrite(studioProject, true);
+      assert.equal(kept.recorded.writer.origin.author, "Grace");
+      // So does an archive, also for what was recorded with the login name; a
+      // project that has that change as it was takes the archive all the same.
+      await closeArchitecture(studioProject);
+      const last = await open("project");
+      studioProject.architectureStore = Promise.resolve(last);
+      await saveStoreCheckpoint(last, "plan", "saved", plan());
+      const { archive } = await exportArchitectureHistory(studioProject);
+      assert.deepEqual(archive.design.changes[0].origin, {
+        ...own,
+        author: "Grace",
+      });
+      assert.doesNotMatch(JSON.stringify(archive), /login-name/);
+      const other = await open("other"),
+        firstOf = (store) =>
+          exportStoreRecordedHistory(store).changes.find(
+            (c) => c.id === first.id,
+          ).origin.author;
+      await importStoreHistory(other, exportStoreHistory(last));
+      assert.equal(firstOf(other), "login-name");
+      await link(last);
+      const later = await exportArchitectureHistory(studioProject);
+      await importStoreHistory(other, later.archive);
+      assert.equal(firstOf(other), "login-name");
+      assert.deepEqual(
+        exportStoreHistory(other).design.codeLinks.length,
+        links,
+      );
+      assert.deepEqual(
+        JSON.parse(await readFile(join(local, "writer.json"), "utf8")),
+        own,
+      );
+    } finally {
+      await closeArchitecture(studioProject);
+      for (const name of [
+        "USER",
+        "LOGNAME",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_NOSYSTEM",
+      ])
+        if (before[name] === undefined) delete process.env[name];
+        else process.env[name] = before[name];
     }
   }));
 
