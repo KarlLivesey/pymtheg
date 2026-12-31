@@ -454,6 +454,7 @@ try {
   await expect(
     aside.getByRole("region", { name: "What differs here" }).getByRole("link"),
   ).toHaveText(["Compute the total"]);
+  await aside.getByRole("button", { name: "Close it" }).click();
   await page.unroute(folders);
   await page.reload();
   await says.getByRole("button", { name: "Look at it" }).click();
