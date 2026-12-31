@@ -160,6 +160,14 @@ try {
     path: browserEvidence("product-audit/cross-browser-" + name + ".png"),
     fullPage: true,
   });
+  // How it stands now cannot be read: what was recorded is said, as that.
+  await page.route("**/api/architecture/record-in-version?*", (route) =>
+    route.fulfill({ status: 503, json: { error: "Not now." } }),
+  );
+  await page.reload();
+  const state = page.locator(".inspector-state");
+  await expect(state.locator(".record-state")).toBeVisible();
+  await expect(state).toContainText(/proposed[^]*as recorded/);
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({

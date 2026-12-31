@@ -242,8 +242,12 @@ export function Inspector({
     takenOff.some((one) => one.target === target && read.began < one.at);
   const stands = read.value;
   const shown = stands?.shown;
-  // Before that only its own status is known, which can be another.
-  const isStateKnown = past || !!stands || status !== entity.status;
+  // Before that only its own status is known, which can be another. Where that
+  // cannot be read, it is what was recorded that stands there.
+  const isRecordedOnly =
+      !past && !stands && !!read.error && status === entity.status,
+    isStateKnown =
+      past || !!stands || status !== entity.status || isRecordedOnly;
   const next = stands?.next;
   const issues = stands?.issues ?? [];
   // Said beside what they are about, or offered at the end: not twice.
@@ -643,7 +647,7 @@ export function Inspector({
                 </span>
               )}
               <small className="eyebrow">
-                {past
+                {past || isRecordedOnly
                   ? "as recorded"
                   : isStateKnown &&
                     !answer &&
