@@ -286,8 +286,8 @@ BEFORE handoff.jsonl`, then `pymtheg handoff check handoff.jsonl AFTER`
   is the name Git has for you, or "Unknown author" where the project is not
   trusted or Git has none. Versions before 0.10.0 recorded your login name:
   `pymtheg history remove-login-name [--preview]` replaces it in every change
-  of this copy of the project, with `--all-copies` in all that carry it. UUIDs are not yet shown anywhere, and there is no
-  move/rename resolution or merge.
+  of this copy of the project, with `--all-copies` in all that carry it. UUIDs
+  are not yet shown anywhere, and there is no move/rename resolution or merge.
 - **Archives.** History archives carry named revisions, text, an unfinished
   draft, plan versions, code links and their history (format v4), up to
   64 MiB. Import adds what the project lacks and refuses, changing nothing,

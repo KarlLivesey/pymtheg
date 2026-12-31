@@ -64,11 +64,11 @@ function fileError(error: unknown, shown: string): Error {
 const noNameLines = ({ noName }: LoginNameRemoval) =>
   noName === "not trusted"
     ? [
-        `You do not trust this project, so Git is not asked for your name: "Unknown author" will stand there. To have your name, run ${identity.cli} init --trust first, or add --yes to go on.`,
+        `You have not said that you trust this project, so Pymtheg does not ask Git for your name, and "Unknown author" would stand there. To have your name there, run ${identity.cli} init --trust first. To go on without it, add --yes.`,
       ]
     : noName
       ? [
-          'Git has no name for you here: "Unknown author" will stand there. To have your name, run git config user.name "NAME" first, or add --yes to go on.',
+          'Git has no name for you here, so "Unknown author" would stand there. To have your name there, run git config user.name "NAME" first. To go on without it, add --yes.',
         ]
       : [];
 /** Asks in a terminal; without one, the answer is no. */
@@ -91,53 +91,57 @@ async function agreesToNoName(found: LoginNameRemoval, signal: AbortSignal) {
 }
 /** The most files named one by one. */
 const NAMED = 10;
+/** What is done or would be, what to do next, and what stays. */
 function loginNameLines(
   result: LoginNameRemoval,
   allCopies: boolean,
 ): string[] {
   const { changes, files, name, otherCopies, isSameName, applied } = result;
+  const count = (many: number) =>
+    `${many} ${many === 1 ? "change" : "changes"}`;
   const others =
     otherCopies && !allCopies
       ? [
-          `${otherCopies} ${changes ? "more " : ""}${otherCopies === 1 ? "carries" : "carry"} the same login name and ${otherCopies === 1 ? "was" : "were"} recorded in another copy of this project (each copy has an identity of its own, on the same computer too). If all of them are yours, add --all-copies: another person can have the same login name.`,
+          `${otherCopies} ${changes ? "more " : ""}${otherCopies === 1 ? "change has" : "changes have"} the same login name, but ${otherCopies === 1 ? "was" : "were"} made in another copy of this project, on this computer or another. If that copy was yours, run this again with --all-copies. If somebody else has the same login name, their changes would get your name.`,
         ]
       : [];
   if (!changes)
     return [
-      `No change recorded in this copy of the project carries your login name.${others.length ? "" : " Nothing to do."}`,
+      `No change made in this copy of the project carries the name you log in with.${others.length ? "" : " Nothing to do."}`,
       ...others,
     ];
-  const count = `${changes} recorded ${changes === 1 ? "change" : "changes"}`;
   if (isSameName)
     return [
-      `Git has the same name for you as your login name, so nothing would change in ${count}. To have another name there, run git config user.name "NAME" first. No changes saved.`,
+      `The name Git has for you is the name you log in with, so ${count(changes)} would stay as ${changes === 1 ? "it is" : "they are"}. To have another name there, run git config user.name "NAME" first. Nothing has been changed.`,
       ...others,
     ];
   const more = files.length - NAMED;
   return [
-    applied
-      ? `${count} carried your login name and now ${changes === 1 ? "carries" : "carry"} ${JSON.stringify(name)}. The record itself stays.`
-      : `${count} ${changes === 1 ? "carries" : "carry"} your login name and would carry ${JSON.stringify(name)} instead. No changes saved.`,
-    ...(allCopies && otherCopies
+    ...(applied
       ? [
-          `${otherCopies} of them ${otherCopies === 1 ? "was" : "were"} recorded in another copy of this project. Another person can have the same login name: ${applied ? "look at the files before you commit them" : "look at the files first"}.`,
-        ]
-      : []),
-    ...(files.length
-      ? [
-          `${files.length} of them ${files.length === 1 ? "has a file" : "have files"} in the design folder${applied ? ", for you to commit" : ""}:`,
+          `Replaced in ${count(changes)}: ${changes === 1 ? "it carries" : "they carry"} ${JSON.stringify(name)} now.`,
         ]
       : [
-          `${changes === 1 ? "It is" : "They are"} only in this copy's own store, so there is nothing to commit.`,
+          `${count(changes)} in this design ${changes === 1 ? "carries" : "carry"} the name you log in with. It would be replaced by ${JSON.stringify(name)}. When each change was made, and what it was, stays.`,
+          "This is a preview: nothing has been changed. To replace it, run this again without --preview.",
+          ...noNameLines(result),
+          "First ask everybody who shares this design to update to 0.10.1 or later: versions before 0.10.0 write login names again.",
         ]),
+    ...(allCopies && otherCopies
+      ? [
+          `${otherCopies} of them ${otherCopies === 1 ? "was" : "were"} made in another copy of this project. Somebody else can have the same login name: look at ${files.length ? "these files" : "them"} ${applied ? "before you commit" : "first"}.`,
+        ]
+      : []),
+    files.length
+      ? applied
+        ? `Next, commit ${files.length === 1 ? "this file" : `these ${files.length} files`}:`
+        : `${files.length === 1 ? "This file" : `These ${files.length} files`} would change:`
+      : `Only this copy's own store has ${changes === 1 ? "it" : "them"}: there is nothing to commit.`,
     ...files.slice(0, NAMED).map((file) => `  ${file}`),
     ...(more > 0 ? [`  and ${more} more (--json names all)`] : []),
-    ...(applied ? [] : noNameLines(result)),
     ...others,
-    "Earlier commits and archives you have exported still have your login name.",
-    "Another person's login name is for that person to replace, in their copy.",
-    "Everybody who shares this design should have 0.10.1 or later first: 0.9 writes the login name again.",
-    ...(applied ? [] : ["Repeat without --preview to replace it."]),
+    "The login name stays in earlier commits, and in archives you exported before. It also stays in files of .pymtheg that Git ignores, which only this computer has.",
+    "Each person replaces their own, in their own copy.",
   ];
 }
 
@@ -276,7 +280,7 @@ export async function historyCommand(
       if (isAsked && !(await agreesToNoName(found, signal)))
         return report(
           { ...found },
-          [...noNameLines(found), "No changes saved."],
+          [...noNameLines(found), "Nothing has been changed."],
           1,
         );
       const result = preview

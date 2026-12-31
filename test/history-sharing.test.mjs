@@ -875,7 +875,7 @@ test("history remove-login-name gives this machine's old changes Git's name, in 
     await nameIs("");
     const nobody = run();
     assert.equal(nobody.status, 1);
-    assert.match(nobody.said, /"Unknown author" will stand there/);
+    assert.match(nobody.said, /"Unknown author" would stand there/);
     await nameIs("Ada");
     const { said } = run("--preview", "--json");
     const preview = JSON.parse(said);
@@ -895,7 +895,7 @@ test("history remove-login-name gives this machine's old changes Git's name, in 
     const after = await files();
     assert.match(
       run().said,
-      /No change recorded in this copy .*\n1 carries the same login name and was recorded in another copy/,
+      /No change made in this copy .*\n1 change has the same login name, but was made in another copy/,
     );
     assert.deepEqual(await files(), after);
     // Another branch has less: what only the store still holds does not count.
@@ -905,7 +905,7 @@ test("history remove-login-name gives this machine's old changes Git's name, in 
     await rm(join(folder, fourth));
     assert.match(run("--preview", "--all-copies").said, /Nothing to do/);
     await writeFile(join(folder, fourth), after[fourth]);
-    assert.match(run("--all-copies").said, /1 of them was recorded in another/);
+    assert.match(run("--all-copies").said, /1 of them was made in another/);
     assert.deepEqual(await authors(), ["Ada", "Bob", "Ada", "Ada"]);
     assert.match(run("--all-copies").said, /Nothing to do/);
     // A branch whose design has no history yet: what the store still holds is
