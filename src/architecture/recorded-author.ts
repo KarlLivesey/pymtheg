@@ -9,7 +9,7 @@ import { originWithLoginName, unknownAuthor } from "../storage/writer.js";
 import { unpackText, packedText } from "../storage/packed-text.js";
 import { setMeta } from "./design-marks.js";
 import { fileName } from "./design-text.js";
-import type { RecordedChange } from "../storage/recorded-history.js";
+import type { Origin, RecordedChange } from "../storage/recorded-history.js";
 import type { ArchitectureStore } from "./store.js";
 
 /** The name for a change made now. */
@@ -39,35 +39,61 @@ export async function dropLoginName(
   const origin = originWithLoginName(projectRoot);
   if (!origin) return;
   const history = join(projectRoot, designFolder, "history");
-  const ids =
-    seen ??
-    db
-      .prepare("SELECT id FROM recorded_changes")
-      .all()
-      .map((row) => String(row.id));
+  const ids = seen ?? everyChange(db);
+  const old = rowsWith(db, origin, ids).filter(
+    ({ id }) => !existsSync(join(history, `${fileName(id)}.json`)),
+  );
+  if (old.length)
+    await nameRows(store, origin, old, await authorHere(projectRoot));
+}
+export interface NamedRow {
+  id: string;
+  text: string;
+  isPacked: boolean;
+}
+/** Those of these changes that this machine recorded under `origin`. */
+export function rowsWith(
+  db: ArchitectureStore["db"],
+  origin: Origin,
+  ids: Iterable<string>,
+): NamedRow[] {
   const was = JSON.stringify(origin);
   const read = db.prepare("SELECT body FROM recorded_changes WHERE id = ?");
-  const old = ids.flatMap((id) => {
+  const rows: NamedRow[] = [];
+  for (const id of ids) {
     const row = read.get(id);
-    if (!row || existsSync(join(history, `${fileName(id)}.json`))) return [];
+    if (!row) continue;
     const text = unpackText(row.body, 2 ** 30);
-    return text.includes(was)
-      ? [{ id, text, isPacked: typeof row.body !== "string" }]
-      : [];
-  });
-  if (!old.length) return;
-  const now = JSON.stringify({
-    ...origin,
-    author: await authorHere(projectRoot),
-  });
-  await setMeta(store, {}, () => {
-    const write = db.prepare("UPDATE recorded_changes SET body=? WHERE id=?");
-    for (const { id, text, isPacked } of old) {
+    if (text.includes(was))
+      rows.push({ id, text, isPacked: typeof row.body !== "string" });
+  }
+  return rows;
+}
+export const everyChange = (db: ArchitectureStore["db"]) =>
+  db
+    .prepare("SELECT id FROM recorded_changes")
+    .all()
+    .map((row) => String(row.id));
+/** Gives these changes another author, in one transaction. */
+export const nameRows = (
+  store: ArchitectureStore,
+  origin: Origin,
+  rows: readonly NamedRow[],
+  author: string,
+  also?: () => void,
+) =>
+  setMeta(store, {}, () => {
+    const was = JSON.stringify(origin),
+      now = JSON.stringify({ ...origin, author });
+    const write = store.db.prepare(
+      "UPDATE recorded_changes SET body=? WHERE id=?",
+    );
+    for (const { id, text, isPacked } of rows) {
       const named = text.replace(was, () => now);
       write.run(isPacked ? packedText(named) : named, id);
     }
+    also?.();
   });
-}
 
 /** Changes as they are shown, or leave this machine in an archive: those it
  * recorded before 0.10.0 with the name of whoever works here now in place of the login name.

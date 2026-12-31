@@ -10,6 +10,7 @@ import {
   historyStatusLines,
 } from "../architecture/history-status-lines.js";
 import { resolve } from "node:path";
+import type { LoginNameRemoval } from "../architecture/login-name-removal.js";
 import { compareManifests } from "../architecture/manifest.js";
 import { identity } from "../shared/identity.js";
 import { initialiseForCliWrite } from "./main-trust.js";
@@ -24,6 +25,12 @@ ${identity.cli} history compact [--apply] [--root DIRECTORY] [--json]
 ${identity.cli} history prune --keep N [--apply TOKEN] [--root DIRECTORY] [--json]
   prune                             preview removal of the oldest unprotected revisions.
                                     Only --apply with the preview token removes anything.
+${identity.cli} history remove-login-name [--preview] [--yes] [--root DIRECTORY] [--json]
+  remove-login-name                 versions before 0.10.0 recorded each change with your
+                                    login name. Put the name Git has for you there instead,
+                                    in every change recorded on this machine; the record
+                                    stays. --preview shows what would change; --yes goes on
+                                    where Git has no name for you.
 ${identity.cli} history compare BEFORE AFTER [--json]
   compare BEFORE AFTER              compare active document paths and hashes. Exit 0 if
                                     they match, 1 if different, 3 on error.
@@ -51,6 +58,70 @@ function fileError(error: unknown, shown: string): Error {
   return plain ? Error(`${shown}: ${plain}`) : (error as Error);
 }
 
+/** Why "Unknown author" would stand there, and how to have a name. */
+const noNameLines = ({ noName }: LoginNameRemoval) =>
+  noName === "not trusted"
+    ? [
+        `You do not trust this project, so Git is not asked for your name: "Unknown author" will stand there. To have your name, run ${identity.cli} init --trust first, or add --yes to go on.`,
+      ]
+    : noName
+      ? [
+          'Git has no name for you here: "Unknown author" will stand there. To have your name, run git config user.name "NAME" first, or add --yes to go on.',
+        ]
+      : [];
+/** Asks in a terminal; without one, the answer is no. */
+async function agreesToNoName(found: LoginNameRemoval, signal: AbortSignal) {
+  if (!(process.stdin.isTTY && process.stderr.isTTY)) return false;
+  const { createInterface } = await import("node:readline/promises");
+  const prompt = createInterface({
+    input: process.stdin,
+    output: process.stderr,
+  });
+  try {
+    const answer = await prompt.question(
+      `${noNameLines(found).join("\n")}\nGo on? [y/N] `,
+      { signal },
+    );
+    return /^y(es)?$/i.test(answer.trim());
+  } finally {
+    prompt.close();
+  }
+}
+/** The most files named one by one. */
+const NAMED = 10;
+function loginNameLines(result: LoginNameRemoval): string[] {
+  const { changes, files, name, isSameName, applied } = result;
+  if (!changes)
+    return [
+      "No change recorded on this machine carries your login name. Nothing to do.",
+    ];
+  const count = `${changes} recorded ${changes === 1 ? "change" : "changes"}`;
+  if (isSameName)
+    return [
+      `Git has the same name for you as your login name, so ${count} would stay as they are. To have another name there, run git config user.name "NAME" first. No changes saved.`,
+    ];
+  const more = files.length - NAMED;
+  return [
+    applied
+      ? `${count} carried your login name and now ${changes === 1 ? "carries" : "carry"} ${JSON.stringify(name)}. The record itself stays.`
+      : `${count} ${changes === 1 ? "carries" : "carry"} your login name and would carry ${JSON.stringify(name)} instead. No changes saved.`,
+    ...(files.length
+      ? [
+          `${files.length} of them ${files.length === 1 ? "has a file" : "have files"} in the design folder${applied ? ", for you to commit" : ""}:`,
+        ]
+      : []),
+    ...files.slice(0, NAMED).map((file) => `  ${file}`),
+    ...(more > 0 ? [`  and ${more} more (--json names all)`] : []),
+    ...(applied ? [] : noNameLines(result)),
+    "Earlier commits and archives you have exported still have your login name.",
+    "Changes recorded on another machine carry the name from there: run this once on each.",
+    "Everybody who shares this design should have 0.10.1 or later first: 0.9 writes the login name again.",
+    ...(applied || changes === 0
+      ? []
+      : ["Repeat without --preview to replace it."]),
+  ];
+}
+
 export async function historyCommand(
   args: string[],
   signal: AbortSignal,
@@ -74,6 +145,8 @@ export async function historyCommand(
     let second: string | undefined;
     let includePrivate = false;
     let applyCompact = false;
+    let preview = false,
+      yes = false;
     let keep: number | undefined, apply: string | undefined;
     for (let i = 1; i < args.length; i++) {
       const arg = args[i]!;
@@ -94,11 +167,22 @@ export async function historyCommand(
         apply = args[++i];
       else if (action === "compact" && arg === "--apply" && !applyCompact)
         applyCompact = true;
+      else if (
+        action === "remove-login-name" &&
+        arg === "--preview" &&
+        !preview
+      )
+        preview = true;
+      else if (action === "remove-login-name" && arg === "--yes" && !yes)
+        yes = true;
       else if (arg === "--include-private" && action === "export")
         includePrivate = true;
       else if (
         arg === "--root" &&
-        ["import", "export", "prune", "status", "compact"].includes(action) &&
+        [
+          ...["import", "export", "prune", "status", "compact"],
+          "remove-login-name",
+        ].includes(action) &&
         root === undefined &&
         args[i + 1]
       )
@@ -147,6 +231,26 @@ export async function historyCommand(
             ]
           : []),
       ]);
+    }
+    if (action === "remove-login-name") {
+      if (file !== undefined) throw Error(`Use: ${historyUsage}`);
+      const { projectRoot } = await import(
+        "../architecture/code-links-store.js"
+      );
+      const { previewLoginNameRemoval, removeLoginName } = await import(
+        "../architecture/login-name-removal.js"
+      );
+      const project = await projectRoot(root ?? ".");
+      const found = await previewLoginNameRemoval(project, signal);
+      const isAsked = !preview && !!found.changes && !!found.noName && !yes;
+      if (isAsked && !(await agreesToNoName(found, signal)))
+        return report(
+          { ...found },
+          [...noNameLines(found), "No changes saved."],
+          1,
+        );
+      const result = preview ? found : await removeLoginName(project, signal);
+      return report({ ...result }, loginNameLines(result));
     }
     if (action === "prune") {
       if (keep === undefined || file !== undefined)

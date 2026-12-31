@@ -784,6 +784,92 @@ test("a change is recorded with the name Git has, never the login name", () =>
     }
   }));
 
+test("history remove-login-name gives this machine's old changes Git's name, in the store and the files, and says the login name nowhere", () =>
+  withRoot(async (root, open) => {
+    const project = join(root, "project"),
+      config = join(root, "gitconfig"),
+      folder = join(project, ".pymtheg/design/history");
+    await mkdir(project);
+    await setupProject(project, "Names", false, new AbortController().signal, {
+      trust: "trusted",
+    });
+    const own = { machine: "machine", actor: "actor", author: "zqxlogin" };
+    const other = { machine: "other", actor: "actor", author: "Bob" };
+    for (const [origin, key] of [
+      [own, "first"],
+      [other, "second"],
+      [own, "third"],
+    ]) {
+      const store = await open("project", {
+        writer: { origin, now: () => "2040-01-01T00:00:00.000Z" },
+      });
+      await writeStoreCodeLink(store, key, { key });
+      await saveDesignText(store);
+      closeArchitectureStore(store);
+    }
+    await mkdir(join(project, ".pymtheg/local"), { recursive: true });
+    await writeFile(
+      join(project, ".pymtheg/local/writer.json"),
+      JSON.stringify(own),
+    );
+    const nameIs = (name) =>
+      writeFile(config, name ? `[user]\n\tname = ${name}\n` : "");
+    const run = (...args) => {
+      const { status, stdout, stderr } = spawnSync(
+        process.execPath,
+        [
+          resolve("dist/cli/main.js"),
+          ...["history", "remove-login-name", "--root", project, ...args],
+        ],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            ...{ GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1" },
+          },
+        },
+      );
+      assert.doesNotMatch(stdout + stderr, /zqxlogin/);
+      return { status, said: stdout + stderr };
+    };
+    const files = async () => {
+      const found = {};
+      for (const file of (await readdir(folder)).sort())
+        found[file] = await readFile(join(folder, file), "utf8");
+      return found;
+    };
+    const authors = async () =>
+      Object.values(await files())
+        .map((text) => JSON.parse(text))
+        .sort((a, b) => a.sequence - b.sequence)
+        .map(({ origin }) => origin.author);
+    const before = await files();
+    assert.deepEqual(await authors(), ["zqxlogin", "Bob", "zqxlogin"]);
+    // Without a name in Git it goes on only when told to.
+    await nameIs("");
+    const nobody = run();
+    assert.equal(nobody.status, 1);
+    assert.match(nobody.said, /"Unknown author" will stand there/);
+    await nameIs("Ada");
+    const { said } = run("--preview", "--json");
+    const preview = JSON.parse(said);
+    assert.equal(preview.changes, 2);
+    assert.equal(preview.name, "Ada");
+    assert.equal(preview.files.length, 2);
+    assert.deepEqual(await files(), before);
+    assert.equal(run().status, 0);
+    assert.deepEqual(await authors(), ["Ada", "Bob", "Ada"]);
+    const store = await open("project");
+    assert.deepEqual(
+      exportStoreRecordedHistory(store).changes.map((c) => c.origin.author),
+      ["Ada", "Bob", "Ada"],
+    );
+    closeArchitectureStore(store);
+    const after = await files();
+    assert.match(run().said, /Nothing to do/);
+    assert.deepEqual(await files(), after);
+  }));
+
 test("history from before recorded changes is read without migration", () =>
   withRoot(async (root, open) => {
     let store = await open("", { writer: writer("machine-A") });
