@@ -164,7 +164,7 @@ try {
   await work.getByRole("menuitem", { name: "A ticket" }).click();
   const names = work.getByLabel("tickets", { exact: true });
   await expect(names).toBeFocused();
-  await expect(names).toHaveAccessibleDescription(/go into Git with the plan/);
+  await expect(names).toHaveAccessibleDescription(/are kept with the plan/);
   await names.fill("SHOP-142,BO-7");
   await names.press("Enter");
   const tickets = work.locator("[data-field=tickets]");
