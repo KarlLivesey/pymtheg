@@ -4,6 +4,7 @@
 // program would include.
 import { endlessTypes } from "./endless-types.js";
 import type { ReadPlace } from "./function-bodies.js";
+import { collectLooked, type LookedPlace } from "./looked-bodies.js";
 import { absentBaseAssumption } from "./absent-base.js";
 import ts from "typescript";
 import { validSourceRange } from "../../identity.js";
@@ -62,8 +63,31 @@ export interface GroupExtraction {
 }
 
 /**
- * The project files that a file's receiver walks and object-producer lookups
- * read, other than the file itself, sorted; and of each, in the same order, the
+ * The files that a file's lookups of object producers come to, but for itself,
+ * sorted; and of each, in the same order, what they rest on in its function
+ * bodies: each body's number, and there the names and "" for what is returned.
+ */
+function lookedPlaces(looked: ReadonlySet<LookedPlace>, path: string) {
+  const byPath = new Map<string, Map<number, string[]>>();
+  for (const { file, body, item } of looked) {
+    const read = fromVirtual(file.fileName);
+    if (read === undefined || read === path) continue;
+    const bodies = byPath.get(read) ?? new Map<number, string[]>();
+    byPath.set(read, bodies);
+    if (body >= 0) bodies.set(body, [...(bodies.get(body) ?? []), item]);
+  }
+  const lookedInto = [...byPath.keys()].sort();
+  return {
+    lookedInto,
+    lookedFor: lookedInto.map((read) =>
+      [...byPath.get(read)!]
+        .sort(([a], [b]) => a - b)
+        .map(([body, items]) => [body, ...items.sort()]),
+    ),
+  };
+}
+/**
+ * The project files that a file's receiver walks read, other than the file itself, sorted; and of each, in the same order, the
  * numbers of the function bodies they read there, or null for the whole file.
  * Library and default-library files are not project files.
  */
@@ -252,39 +276,44 @@ export function groupExtractor(env: GroupExtraction) {
         });
       const lookups = producerStatistics.lookups;
       const receiverCalls = receiverStatistics.calls;
-      // The files its receiver walks (receiver-arms-walk.ts) and its lookups
-      // of object producers (object-producers.ts) read.
-      const { value: extracted, reads } = collectReads(() =>
-        extractFile(
-          source,
-          session.checker,
-          session.program,
-          captured,
-          diagnostics.map((item) => ({ ...item })),
-          { ...data },
-          // Settings from an uncaptured base are missing: see extract.ts.
-          group.limitations.length > 0,
-          {
-            fresh: model.fresh,
-            explicitTypes: group.explicitTypes === true,
-            nodeGlobals: group.nodeGlobals,
-            ...(renamed ? { renamed } : {}),
-            resolveModule: (specifier) => resolveModule(session, specifier),
-            hasDenoImports: model.hasDenoImports,
-            selectSpecifier: model.selectSpecifier,
-            workspaceReason: model.workspaceReason,
-            ...provenance.get(session.program)!,
-            workspaceBoundaryKnown: model.workspaceBoundaryKnown,
-            entrySource: model.entrySource,
-            isEntrySource: model.isEntrySource,
-            skip,
-            moduleKind: (target) => moduleKind(session, target),
-            anyFailed: unseen.size > 0,
-            unread: unseen,
-            failedNames,
-            failedMerges,
-          },
-          libraries,
+      // What its receiver walks (receiver-arms-walk.ts) read of other files, and
+      // what its lookups of object producers (object-producers.ts) rest on.
+      const {
+        value: { value: extracted, reads },
+        looked,
+      } = collectLooked(() =>
+        collectReads(() =>
+          extractFile(
+            source,
+            session.checker,
+            session.program,
+            captured,
+            diagnostics.map((item) => ({ ...item })),
+            { ...data },
+            // Settings from an uncaptured base are missing: see extract.ts.
+            group.limitations.length > 0,
+            {
+              fresh: model.fresh,
+              explicitTypes: group.explicitTypes === true,
+              nodeGlobals: group.nodeGlobals,
+              ...(renamed ? { renamed } : {}),
+              resolveModule: (specifier) => resolveModule(session, specifier),
+              hasDenoImports: model.hasDenoImports,
+              selectSpecifier: model.selectSpecifier,
+              workspaceReason: model.workspaceReason,
+              ...provenance.get(session.program)!,
+              workspaceBoundaryKnown: model.workspaceBoundaryKnown,
+              entrySource: model.entrySource,
+              isEntrySource: model.isEntrySource,
+              skip,
+              moduleKind: (target) => moduleKind(session, target),
+              anyFailed: unseen.size > 0,
+              unread: unseen,
+              failedNames,
+              failedMerges,
+            },
+            libraries,
+          ),
         ),
       );
       // The core validates the batch as a whole. Check this file's
@@ -326,7 +355,10 @@ export function groupExtractor(env: GroupExtraction) {
               ...extracted,
               data: {
                 ...(extracted.data as { [key: string]: Json }),
-                ...(objectProducers && { objectProducers: true }),
+                ...(objectProducers && {
+                  objectProducers: true,
+                  ...lookedPlaces(looked, path),
+                }),
                 ...(receiverWalk && { receiverWalk: true }),
                 ...readPlaces(reads, path),
               },

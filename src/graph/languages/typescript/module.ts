@@ -158,6 +158,7 @@ import { runAnalysis } from "./analysis-run.js";
 import { rekeyKept, surfaceSource } from "./scoped.js";
 import { declaredIn } from "./symbols.js";
 import {
+  OTHER_MEMBERS,
   OTHERS_READ_IT,
   retriedOnly,
   scopedAnalysis,
@@ -467,8 +468,10 @@ export function typescriptAnalysis(
               candidate.otherwise &&
               OTHERS_READ_IT.has(declines.at(-1))
             ) {
-              declines.pop();
-              result = await analysed(candidate.otherwise);
+              const scanned = declines.pop() === OTHER_MEMBERS;
+              result = await analysed(
+                scanned ? { scanned } : candidate.otherwise,
+              );
             }
             if (result) {
               note(candidate.retriedOnly ? "reused" : "scoped");

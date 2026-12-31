@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { writeKind } from "./written-to.js";
 import ts from "typescript";
 import {
   anchorOf,
@@ -64,7 +65,7 @@ export function valueReferences(state: ExtractionState) {
   function namesValue(node: ts.Identifier): boolean {
     const parent = node.parent;
     return (
-      !syntax.getAssignmentTargetKind(node) &&
+      !writeKind(node) &&
       !(
         (ts.isPropertyAccessExpression(parent) ||
           ts.isElementAccessExpression(parent) ||

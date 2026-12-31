@@ -6,6 +6,7 @@
  * Part of the receiver walk (receiver-arms.ts); steps in other files are
  * called through `w`.
  */
+import { valueGiven } from "./written-to.js";
 import ts from "typescript";
 import { staticName } from "./object-producers.js";
 import {
@@ -274,21 +275,9 @@ export function declarationSteps(w: Walk) {
             ? checker.getShorthandAssignmentValueSymbol(node.parent)
             : checker.getSymbolAtLocation(node);
           if (written) {
-            const parent = node.parent;
-            // `x = v`, `x ??= v`, `x ||= v`, `x &&= v` assign `v`; any other
-            // write (a destructuring target, `++`, a `for…of` head) is not
-            // followed.
-            const value =
-              ts.isBinaryExpression(parent) &&
-              parent.left === node &&
-              (parent.operatorToken.kind === ts.SyntaxKind.EqualsToken ||
-                parent.operatorToken.kind ===
-                  ts.SyntaxKind.QuestionQuestionEqualsToken ||
-                parent.operatorToken.kind === ts.SyntaxKind.BarBarEqualsToken ||
-                parent.operatorToken.kind ===
-                  ts.SyntaxKind.AmpersandAmpersandEqualsToken)
-                ? parent.right
-                : undefined;
+            // Any other write (a destructuring target, `++`, a `for…of` head)
+            // is not followed.
+            const value = valueGiven(node);
             const list = found.get(written);
             if (list) list.push(value);
             else found.set(written, [value]);

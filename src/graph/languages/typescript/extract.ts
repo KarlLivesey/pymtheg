@@ -40,6 +40,7 @@ import { nameLookups } from "./extract-lookup.js";
 import { callLinks } from "./extract-calls.js";
 import { nodeVisitor } from "./extract-visit.js";
 import { handedFacts } from "./handed-extract.js";
+import { openWritesOf } from "./open-writes.js";
 import { typescriptTokens } from "./token-stream.js";
 import { addTokenHashes } from "../../token-fingerprint.js";
 import { valueReferences } from "./extract-values.js";
@@ -321,7 +322,7 @@ export function extractFile(
     context.renamed ? restoreNames(note, context.fresh) : note;
   addTokenHashes(typescriptTokens(file, restore), symbols);
   addNotes(symbols, file.text, restore);
-  Object.assign(data, handedFacts(ex));
+  Object.assign(data, handedFacts(ex), openWritesOf(ex));
   // What the checker says after it depends on what it was asked before.
   if (ex.types.any()) {
     data.endlessTypes = true;

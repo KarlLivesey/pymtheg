@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { writtenType } from "./failed-inputs.js";
 import { mergedOverloads } from "./merged-overloads.js";
 import { statistics } from "./module-claims.js";
 import { implementsOverloads } from "./scoped-contained.js";
@@ -13,7 +14,8 @@ export const SURFACE_STEPS = 200_000;
  * The checker surface of `fileName` in `program`: what the inferred type is
  * (type-identity.ts) of every declaration outside function bodies without a written type (the
  * return type of each signature, the type of each variable, property,
- * parameter, binding and object member), in source order. Undefined when the
+ * parameter, binding and object member), in source order. The tokens of a
+ * written type (`writtenType`) are in the syntactic surface. Undefined when the
  * file is a script (its declarations are global), when the checker exhausts
  * its stack, past SURFACE_STEPS or `instantiations` (which the compiler
  * counts itself), or where a type is not wholly described: the
@@ -67,7 +69,7 @@ export function checkerSurface(
     step();
     if (ts.isFunctionLike(node)) {
       const signature = checker.getSignatureFromDeclaration(node);
-      if (signature && !annotated(node) && !implementsOverloads(node))
+      if (signature && !writtenType(node) && !implementsOverloads(node))
         out.push(
           `${ts.SyntaxKind[node.kind]} ${signatureFacts(signature)}${order(node)}`,
         );
@@ -83,7 +85,7 @@ export function checkerSurface(
         ts.isPropertyAssignment(node) ||
         ts.isShorthandPropertyAssignment(node)) &&
       node.name &&
-      !annotated(node)
+      !writtenType(node)
     )
       out.push(
         `${ts.SyntaxKind[node.kind]} ${describe(checker.getTypeAtLocation(node.name))}${order(node)}`,
@@ -337,15 +339,4 @@ function inBody(node: ts.Node): boolean {
       ts.isFunctionLike(at.parent) &&
       (at.parent as { body?: ts.Node }).body === at,
   );
-}
-
-/**
- * Whether a declaration's type is written out (a type annotation, or a
- * JSDoc type in a JavaScript file): its tokens are then in the syntactic
- * surface, and only an inferred type needs the checker.
- */
-function annotated(node: ts.Node): boolean {
-  if ((node as { type?: ts.Node }).type) return true;
-  if (ts.isFunctionLike(node)) return !!ts.getJSDocReturnType(node);
-  return !!ts.getJSDocType(node);
 }

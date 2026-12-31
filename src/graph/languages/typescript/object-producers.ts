@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { valueAssigned, wrapped } from "./written-to.js";
 import ts from "typescript";
 import {
   closeRead,
@@ -17,10 +18,7 @@ import {
   type WriteTargets,
   writeTargets,
 } from "./object-producers-writes.js";
-import {
-  declarationsOf,
-  noteRead as noteFileRead,
-} from "./receiver-arms-walk.js";
+import { noteFile, noteNamed, noteReturns } from "./looked-bodies.js";
 import { unwrap } from "./symbols.js";
 
 type Callable =
@@ -93,6 +91,22 @@ function ownMember(
     : null;
 }
 
+/** The values a function's body can end with: undefined where it says none. */
+export function returnedBy(body: ts.Block): ReturnValues {
+  const values: (ts.Expression | undefined)[] = [];
+  // The pinned compiler's binder marks a reachable end of the body,
+  // including for async functions and with strictNullChecks disabled.
+  if (body.parent.flags & ts.NodeFlags.HasImplicitReturn)
+    values.push(undefined);
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (ts.isReturnStatement(node)) values.push(node.expression);
+    else ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(body, visit);
+  return values;
+}
+
 const MAX_PRODUCERS = 32;
 const MAX_DEPTH = 32;
 
@@ -136,7 +150,8 @@ export function propertyWrite(
     ts.isPropertyAccessExpression(node) ||
     ts.isElementAccessExpression(node)
   ) {
-    if (!isWrite(node) && !ts.isDeleteExpression(node.parent)) return undefined;
+    if (!isWrite(node) && !ts.isDeleteExpression(wrapped(node).parent))
+      return undefined;
     return {
       receivers: [node.expression],
       key: ts.isPropertyAccessExpression(node)
@@ -199,10 +214,10 @@ export interface KnownWrites {
   bindings: Map<ts.Symbol, (ts.Expression | null)[]>;
   properties: Map<string, Set<ts.Expression>>;
   openProperties: Set<ts.Expression>;
-  /** The files with a write whose key is a name: which member it writes, that
-   * constant's value says. One of another file is exported from there, and the
+  /** The keys that are names: which member such a write is of, that constant's
+   * value says. One of another file is exported from there, and the
    * files that use it are analysed again with it. */
-  namedKeys: Set<ts.SourceFile>;
+  namedKeys: Set<ts.Identifier>;
 }
 /** The nodes of a file that write to a name or a member, by its syntax alone.
  * Many programs hold the same parsed file, and each asks its own checker what
@@ -236,11 +251,11 @@ export function programWrites(
   isWrite: (node: ts.Node) => number,
 ): () => KnownWrites {
   let writes: KnownWrites | undefined;
-  const namedKeys = new Set<ts.SourceFile>();
+  const namedKeys = new Set<ts.Identifier>();
   function writtenKey(expression: ts.Expression): string | undefined {
     const key = unwrap(expression);
     if (!ts.isIdentifier(key)) return literalKey(key);
-    namedKeys.add(key.getSourceFile());
+    namedKeys.add(key);
     let symbol = checker.getSymbolAtLocation(key);
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
@@ -279,13 +294,7 @@ export function programWrites(
           ? checker.getShorthandAssignmentValueSymbol(node.parent)
           : checker.getSymbolAtLocation(node);
         if (symbol) {
-          const assignment = node.parent;
-          const value =
-            ts.isBinaryExpression(assignment) &&
-            assignment.left === node &&
-            assignment.operatorToken.kind === ts.SyntaxKind.EqualsToken
-              ? assignment.right
-              : null;
+          const value = valueAssigned(node) ?? null;
           const previous = bindings.get(symbol);
           if (previous) previous.push(value);
           else bindings.set(symbol, [value]);
@@ -361,22 +370,12 @@ export function objectProducers(
   }
 
   function returned(fn: Callable): ReturnValues {
+    noteReturns(fn);
     const known = returns.get(fn);
     if (known) return known;
     const body = fn.body;
     if (!body || ("asteriskToken" in fn && fn.asteriskToken)) return [];
-    const values: (ts.Expression | undefined)[] = [];
-    if (ts.isBlock(body)) {
-      // The pinned compiler's binder marks a reachable end of the body,
-      // including for async functions and with strictNullChecks disabled.
-      if (fn.flags & ts.NodeFlags.HasImplicitReturn) values.push(undefined);
-      const visit = (node: ts.Node) => {
-        if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
-        if (ts.isReturnStatement(node)) values.push(node.expression);
-        else ts.forEachChild(node, visit);
-      };
-      ts.forEachChild(body, visit);
-    } else values.push(body);
+    const values = ts.isBlock(body) ? returnedBy(body) : [body];
     returns.set(fn, values);
     return values;
   }
@@ -389,7 +388,8 @@ export function objectProducers(
     if (symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
     const mutations = knownWrites().bindings.get(symbol) ?? [];
-    const declarations = declarationsOf(symbol);
+    const declarations = symbol.declarations ?? [];
+    declarations.forEach(noteFile);
     const bodies = declarations.filter(
       (node): node is ts.FunctionDeclaration =>
         ts.isFunctionDeclaration(node) && !!node.body,
@@ -426,8 +426,10 @@ export function objectProducers(
     if (member === null) return [undefined];
     if (!member) return undefined;
     if (ts.isPropertyAssignment(member)) return read(member.initializer, depth);
-    if (ts.isShorthandPropertyAssignment(member))
+    if (ts.isShorthandPropertyAssignment(member)) {
+      noteNamed(member.name);
       return binding(checker.getShorthandAssignmentValueSymbol(member), depth);
+    }
     if (ts.isMethodDeclaration(member)) return [member];
     return undefined;
   }
@@ -445,7 +447,7 @@ export function objectProducers(
     const named = properties.get(name);
     // Any of these writes can come to be one of this name, or cease to be:
     // nothing else says that this lookup rests on them.
-    for (const file of namedKeys) noteFileRead(file);
+    for (const key of namedKeys) noteNamed(key);
     noteDepth(cutState, depth);
     if (depth >= MAX_DEPTH) {
       noteDepthCut(cutState);
@@ -455,7 +457,7 @@ export function objectProducers(
       if (!countedWrites.has(name)) {
         countedWrites.add(name);
         for (const target of [...(named ?? []), ...openProperties])
-          noteFileRead(target);
+          noteFile(target);
       }
       if (named?.size) {
         producerStatistics.cuts++;
@@ -501,7 +503,8 @@ export function objectProducers(
   function readRaw(node: ts.Node, depth: number): Values | undefined {
     if (++reads > MAX_LOOKUP_READS) throw budgetStop;
     noteRead(cutState, node, depth);
-    noteFileRead(node);
+    noteFile(node);
+    if (ts.isIdentifier(node)) noteNamed(node);
     if (depth >= MAX_DEPTH) {
       producerStatistics.cuts++;
       noteDepthCut(cutState);

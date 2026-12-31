@@ -6,6 +6,7 @@
  * Part of the receiver walk (receiver-arms.ts); steps in other files are
  * called through `w`.
  */
+import { valueAssigned, wrapped } from "./written-to.js";
 import ts from "typescript";
 import { identifiersNamed } from "./identifier-index.js";
 import {
@@ -180,9 +181,10 @@ export function arraySteps(w: Walk) {
   function arrayUse(
     child: ts.Identifier,
   ): { values: readonly ts.Expression[]; reorders: boolean } | undefined {
-    const parent = child.parent;
+    const use = wrapped(child),
+      { parent } = use;
     const none = { values: [], reorders: false };
-    if (ts.isPropertyAccessExpression(parent) && parent.expression === child) {
+    if (ts.isPropertyAccessExpression(parent) && parent.expression === use) {
       const method = parent.name.text;
       const call = parent.parent;
       if (!ts.isCallExpression(call) || call.expression !== parent)
@@ -201,21 +203,17 @@ export function arraySteps(w: Walk) {
       if (!added || added.some(ts.isSpreadElement)) return undefined;
       return { values: added, reorders: true };
     }
-    if (ts.isElementAccessExpression(parent) && parent.expression === child) {
+    if (ts.isElementAccessExpression(parent) && parent.expression === use) {
       if (!isWrite(parent)) return none;
-      const assignment = parent.parent;
-      return ts.isBinaryExpression(assignment) &&
-        assignment.left === parent &&
-        assignment.operatorToken.kind === ts.SyntaxKind.EqualsToken
-        ? { values: [assignment.right], reorders: true }
-        : undefined;
+      const value = valueAssigned(parent);
+      return value && { values: [value], reorders: true };
     }
     // Read whole: iterated, spread, destructured from.
-    if (ts.isForOfStatement(parent) && parent.expression === child) return none;
+    if (ts.isForOfStatement(parent) && parent.expression === use) return none;
     if (ts.isSpreadElement(parent)) return none;
     if (
       ts.isVariableDeclaration(parent) &&
-      parent.initializer === child &&
+      parent.initializer === use &&
       ts.isArrayBindingPattern(parent.name)
     )
       return none;

@@ -2,6 +2,8 @@
 // The scoped re-index (C-38): when only one file was edited and nothing
 // another file's analysis reads of it changed, only that file is extracted.
 import { changedBodies, type ChangedBodies } from "./function-bodies.js";
+import { changedItems, type ChangedItems } from "./looked-changes.js";
+import { writesOtherMembers } from "./open-writes.js";
 import ts from "typescript";
 import type {
   AnalyzedFile,
@@ -158,7 +160,7 @@ export function recoveredBaseline(result: ParseResult): boolean {
   );
 }
 /**
- * Whether this file's receiver walks and object-producer lookups in `project`
+ * Whether this file's receiver walks in `project`
  * may have read a file of `paths`: its recorded reads name one, or there is no
  * record of them. With `bodies`, the only ones that changed there: one of
  * them, or the whole file, as where it is not said what was read.
@@ -190,6 +192,35 @@ export function mayRead(
     );
   };
   return !reads || reads.some((read, at) => paths.has(read) && touched(at));
+}
+/** The same for its lookups of object producers: with `items`, all that
+ * changed there of what one can rest on (looked-changes.ts). */
+export function mayLook(
+  result: ParseResult,
+  project: string,
+  paths: ReadonlySet<string>,
+  items?: ChangedItems,
+): boolean {
+  type Looks = {
+    lookedInto?: string[];
+    lookedFor?: [body: number, ...items: string[]][][];
+  };
+  const data = result.data as
+    | (Looks & { byProject?: Record<string, Looks> })
+    | undefined;
+  const own = data?.byProject?.[project];
+  const into = own?.lookedInto ?? data?.lookedInto,
+    looked = own?.lookedFor ?? data?.lookedFor;
+  if (!into || !looked) return true;
+  return into.some(
+    (read, at) =>
+      paths.has(read) &&
+      (!items ||
+        looked[at]!.some(([body, ...of]) => {
+          const changed = items.get(body);
+          return !!changed && of.some((item) => changed.has(item));
+        })),
+  );
 }
 /** The owning programs whose extraction walked a receiver in this file. */
 export const receiverWalkProjects = (result: ParseResult): string[] =>
@@ -403,6 +434,17 @@ export function scopedCandidate(attempt: ScopedAttempt):
     dependents || scanned || currentSource.flags & ts.NodeFlags.JavaScriptFile
       ? undefined
       : changedBodies(previousSource, currentSource);
+  // Asked of every edit: the surface leaves out what changes no type and still
+  // counts for a lookup, as `async` in a body. Where it is the same, what is
+  // outside is too.
+  const items =
+    dependents || scanned || (inside && !bodies)
+      ? undefined
+      : changedItems(
+          previousSource,
+          currentSource,
+          sameSyntax() ? new Set() : bodies?.numbers,
+        );
   if (!hooks.trustSurface)
     for (const file of files) {
       if (file.path === path) continue;
@@ -427,7 +469,7 @@ export function scopedCandidate(attempt: ScopedAttempt):
   // An object-producer lookup follows values from any file, imported or not:
   // those that read this one, or may newly find a write in it.
   const lookups = new Set(
-    inside || dependents
+    !hooks.trustSurface
       ? files
           .filter(
             (file) =>
@@ -435,7 +477,7 @@ export function scopedCandidate(attempt: ScopedAttempt):
               lookupProjects(file.result).some(
                 (project) =>
                   loaders.has(project) &&
-                  (scanned || mayRead(file.result, project, own, bodies)),
+                  (scanned || mayLook(file.result, project, own, items)),
               ),
           )
           .map((file) => file.path)
@@ -539,10 +581,13 @@ const compilerThrew = ({ result }: GraphFile): string | undefined => {
 };
 const BEYOND_ITSELF = "a dependent declares beyond itself";
 const DECLARATIONS_MOVED = "declarations moved";
+/** Its writes can be of other members: every lookup is made again. */
+export const OTHER_MEMBERS = "an open write can be of other members";
 /** Why an attempt was declined that another with `dependents` may not be. */
 export const OTHERS_READ_IT: ReadonlySet<string | undefined> = new Set([
   CHECKER_SURFACE,
   DECLARATIONS_MOVED,
+  OTHER_MEMBERS,
 ]);
 /** Why an attempt is not made: it could cost more than analysing all files. */
 const TOO_MUCH = "more work than a full analysis";
@@ -769,14 +814,16 @@ export async function scopedAnalysis(
     for (const file of files)
       if (
         !seeing.has(file.path) &&
-        [
-          ...receiverWalkProjects(file.result),
-          ...lookupProjects(file.result),
-        ].some(
+        (receiverWalkProjects(file.result).some(
           (project) =>
             names.has(project) &&
             (dependents.scanned || mayRead(file.result, project, seeing)),
-        )
+        ) ||
+          lookupProjects(file.result).some(
+            (project) =>
+              names.has(project) &&
+              (dependents.scanned || mayLook(file.result, project, seeing)),
+          ))
       )
         also.add(file.path);
   }
@@ -925,6 +972,8 @@ export async function scopedAnalysis(
         ))
     )
       return declined("shared receiver walks reached the step budget");
+    if (!dependents && writesOtherMembers(previous.result, item.result))
+      return declined(OTHER_MEMBERS);
     // A body edit can bind a failed file anew (`await import("./fixture")`),
     // which other files may then depend on: the edited file names no failed
     // file its stored result did not.
