@@ -53,6 +53,7 @@ export const PROGRAM_READERS: Record<
     surface: [
       "write",
       "assign",
+      "own-write",
       "reflect",
       "delete",
       "return",
@@ -63,7 +64,7 @@ export const PROGRAM_READERS: Record<
       "shallow",
     ],
     declines:
-      "never: each file's lookups have a memo of their own, and a file of a loading program that makes some is extracted again when it read the edited file (its recorded followedInto) or one its dependents see, and when the edited file's writes changed or whose variables they write (scannedSurface)",
+      "never: each file's lookups have a memo of their own, and a file of a loading program that makes some is extracted again when it read the edited file (its recorded followedInto) or one its dependents see, and when the edited file's writes changed or whose variables they write (scannedSurface); a write to a name of the function's own is no part of those, and who asks for such a name notes it",
   },
   "node-evidence": {
     where: "extract-context.ts programNodeEvidence; extract.ts extractFile",
@@ -115,7 +116,14 @@ export const PROGRAM_READERS: Record<
     reads:
       "the declarations, values and returned expressions a receiver's type is read from",
     feeds: "receiver-unverified for a member of an unordered overload's result",
-    surface: ["inferred", "initializer", "return", "assign", "write"],
+    surface: [
+      "inferred",
+      "initializer",
+      "return",
+      "assign",
+      "write",
+      "own-write",
+    ],
   },
   "own-file": {
     where:
@@ -178,6 +186,8 @@ export type SurfacePart =
   | "delete"
   | "assign"
   | "write"
+  /** An assignment or a write to a name that its own function declares. */
+  | "own-write"
   | "node-name"
   | "scope"
   | "shallow"
