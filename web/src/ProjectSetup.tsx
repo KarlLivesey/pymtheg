@@ -292,11 +292,12 @@ export function ProjectSetup({
 }
 
 /** Whoever reads it decides by it what they write. */
-const IntoGit = () =>
-  useContext(LeftOut) ? (
-    <LeftOutHere />
-  ) : (
+function IntoGit() {
+  const leftOut = useContext(LeftOut);
+  if (leftOut?.all !== undefined) return <LeftOutHere />;
+  return (
     <>
+      <LeftOutHere />
       Into Git with the project go its name, the plan and its versions, its
       documents, and what is asked, answered and said. Whoever says or changes
       something is named there, by the name Git has for them or the one they
@@ -304,6 +305,7 @@ const IntoGit = () =>
       this machine.
     </>
   );
+}
 
 function MayToolsRun({
   isBound,

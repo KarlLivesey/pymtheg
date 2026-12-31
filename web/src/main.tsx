@@ -128,6 +128,7 @@ import { NoSession } from "./NoSession";
 import { tellDone } from "./ui/undo";
 import { UndoLine } from "./ui/UndoLine";
 import { LeftOut } from "./LeftOut";
+import { useLeftOut } from "./useLeftOut";
 import { isDialogHeld } from "./ui/useStaysOpen";
 import { useCheckAsIEdit } from "./useCheckAsIEdit";
 import { useChanged } from "./useChanged";
@@ -903,9 +904,8 @@ function App() {
     onOpen: inspectRun,
   });
   const isRunInBar = phone && !editorOpen;
-  const leftOut = project?.leftOut
-    ? { path: project.leftOut, root: project.root }
-    : undefined;
+  const notInGit = useLeftOut(project, `${places.place} ${recordChanges}`),
+    leftOut = notInGit && { ...notInGit, root: root ?? "" };
   return (
     <LeftOut value={leftOut}>
       <SavingWaits

@@ -2,7 +2,6 @@
 // What is wrong, the worst first: the plan's own list of it, with its number,
 // then the designs and the reviews that are open. Nothing is: nothing is said.
 import { useRef } from "react";
-import { LeftOutOnHome, useLeftOutUnsaid } from "../LeftOut";
 import type { PlanList } from "../../../src/shared/plan-list";
 import { capital, few } from "../../../src/shared/project-sentence";
 import type { DesignKnown } from "../../../src/studio/protocol";
@@ -42,8 +41,7 @@ export function NeedsAttention({
   onCodeRead: (completedRevision?: number) => void;
   onRetry: () => void;
 }) {
-  const { value } = list,
-    onMeant = useLeftOutUnsaid();
+  const { value } = list;
   const part = useRef<HTMLElement>(null);
   const moreDesigns = designs.length - designsShown;
   const { lines = [], counts = {} } = value?.causes ?? {},
@@ -52,7 +50,7 @@ export function NeedsAttention({
   if (
     value &&
     !(value.total || value.unread || value.noCode) &&
-    !(designs.length || openReviews || reviewsError || onMeant)
+    !(designs.length || openReviews || reviewsError)
   )
     return null;
   return (
@@ -65,15 +63,6 @@ export function NeedsAttention({
       <header>
         <h2 id="home-attention-title">Needs attention</h2>
       </header>
-      {onMeant && (
-        <LeftOutOnHome
-          onMeant={() => {
-            // The button goes from under the focus.
-            part.current?.focus({ preventScroll: true });
-            onMeant();
-          }}
-        />
-      )}
       {!value ? (
         <NotRead error={list.error} rows={2} onRetry={onRetry} />
       ) : (

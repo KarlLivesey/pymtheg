@@ -11,7 +11,7 @@ import { wcag } from "./accessibility.ts";
 import { startStudio } from "../dist/studio/server.js";
 import { askQuestion } from "../dist/architecture/questions-change.js";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
+import { mkdtemp, rm, readFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { interceptFirst } from "./browser-intercept.ts";
@@ -60,6 +60,15 @@ try {
   await expect(
     page.getByRole("button", { name: "Set up", exact: true }),
   ).toBeVisible();
+  // It is said from the first on where Git would leave out what one writes.
+  await mkdir(join(root, ".git"));
+  await writeFile(join(root, ".gitignore"), ".pymtheg/\n");
+  await page.reload();
+  await expect(page.locator(".home-left-out")).toContainText(
+    "Git leaves out .pymtheg here",
+  );
+  await rm(join(root, ".gitignore"));
+  await rm(join(root, ".git"), { recursive: true });
   // Where Studio cannot open the project nobody knows whether it is one.
   await page.route("**/api/project", (route) =>
     route.fulfill({ status: 500, json: { error: "The settings are broken." } }),
