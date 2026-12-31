@@ -343,6 +343,24 @@ try {
   await expect(
     unstarted.getByRole("button", { name: "Try again" }),
   ).toBeVisible();
+  // Edited before one that could not start, both are said, and no mark in the
+  // text is one of now.
+  const text = page.locator(".cm-content");
+  if (await page.evaluate(() => innerWidth <= 920))
+    await showSide(page, "Text");
+  await text.press("ControlOrMeta+End");
+  await page.keyboard.type("// more");
+  await interceptFirst(page, "**/api/run", (route) =>
+    route.fulfill({ status: 500, json: { error: "No worker left." } }),
+  );
+  await page.getByRole("button", { name: /Check design/ }).click();
+  await expect(unstarted).toContainText(
+    "The check could not start. Before your last edit ",
+  );
+  await expect(page.locator(".text-editor-container")).toHaveAttribute(
+    "data-older",
+  );
+  await text.press("ControlOrMeta+z");
   await page.route("**/api/run", (route) =>
     route.fulfill({
       json: { ...real, id: "held-layout-run", status: "running" },

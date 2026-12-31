@@ -66,8 +66,9 @@ export function ResultsHead({
   onCheck: () => void;
 }) {
   const hasFailed = run?.status === "failed",
-    inShort = !!active || isBefore || isUnstarted,
-    isEdited = !inShort && !!context?.isEdited;
+    isEdited = !active && !isBefore && !!context?.isEdited,
+    // An edit since then says of itself from when it is.
+    inShort = !!active || isBefore || (isUnstarted && !isEdited);
   const words =
     stands &&
     standingWords(

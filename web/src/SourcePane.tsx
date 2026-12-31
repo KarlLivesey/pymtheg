@@ -76,6 +76,7 @@ export function SourcePane({
   frozen,
   checkedText,
   checkedCurrent,
+  isUnstarted,
   editorMode,
   cursor,
   setCursor,
@@ -143,6 +144,8 @@ export function SourcePane({
   checkedText: string | undefined;
   // The checked snapshot holds the open buffer as it is now.
   checkedCurrent: boolean;
+  /** The check asked for last could not start. */
+  isUnstarted: boolean;
   editorMode: Form;
   cursor: number;
   setCursor: (offset: number) => void;
@@ -382,7 +385,12 @@ export function SourcePane({
           </button>
         </div>
       )}
-      <div className="text-editor-container" hidden={editorMode !== "text"}>
+      <div
+        className="text-editor-container"
+        hidden={editorMode !== "text"}
+        // Every mark is of an earlier text then, and no check is on its way.
+        data-older={(isUnstarted && !checkedCurrent) || undefined}
+      >
         <Editor
           key={documentId}
           initialCursor={cursor}

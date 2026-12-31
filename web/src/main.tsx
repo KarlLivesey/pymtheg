@@ -1432,6 +1432,7 @@ function App() {
                       frozen={frozen}
                       checkedText={checkedText}
                       checkedCurrent={checkedCurrent}
+                      isUnstarted={notStarted?.file === file}
                       editorMode={editorMode}
                       cursor={cursor}
                       setCursor={external ? setSnapshotCursor : setEditorCursor}
