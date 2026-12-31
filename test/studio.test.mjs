@@ -1440,7 +1440,7 @@ test("the code graph shows a folder's children with their links counted, a file'
       [apart.total, apart.items.map(({ id }) => id).sort()],
       [2, ["plan:R3", "plan:R4"]],
     );
-    // However many there are without code: how many differ leads to them.
+    // However many there are without code, those with code are named.
     await changePlanVersion({
       ...options,
       action: "plan",
@@ -1451,16 +1451,8 @@ test("the code graph shows a folder's children with their links counted, a file'
     });
     const many = await get("folder-page?dir=");
     assert.deepEqual(
-      [
-        stands(many.entries[2].records).sort(),
-        many.noCode.slates,
-        stands({ slates: many.noCode.differing }),
-      ],
-      [
-        ["R3 built drift", "R4 built drift"],
-        undefined,
-        ["R5 unverified drift"],
-      ],
+      [stands(many.entries[2].records).sort(), many.noCode.slates],
+      [["R3 built drift", "R4 built drift"], undefined],
     );
     // Without its index a Studio that is open knows no more than one that is
     // started then: not which records have code.

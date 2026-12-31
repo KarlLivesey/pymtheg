@@ -184,7 +184,8 @@ export async function planOfFolder(
   const without =
     version === undefined ? undefined : counted(db, waiting, ofVersion);
   nameMost(db, inEntries, ofEntries, found);
-  if (without) nameMost(db, waiting, ofVersion, without);
+  if ((without?.get("")?.total ?? Infinity) <= namedAtMost)
+    nameThem(db, waiting, ofVersion, without!);
   return {
     records: whole.get("") ?? none,
     noCode: without ? (without.get("") ?? none) : null,
