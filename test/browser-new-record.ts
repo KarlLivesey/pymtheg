@@ -12,6 +12,8 @@ import * as studio from "../dist/studio/service.js";
 export async function addAndGoOn(page: Page, title: string) {
   await page
     .getByRole("button", { name: /^(New record|Write the first record)$/ })
+    // Both are there once a plan has documents and no record.
+    .first()
     .click();
   await page.getByLabel("What it is called").fill(title);
   await page.getByRole("button", { name: "Add and go on" }).click();

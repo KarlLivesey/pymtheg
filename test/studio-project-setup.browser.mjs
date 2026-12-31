@@ -5,14 +5,16 @@ import { browserExecutable, browserType } from "./browser-launch.ts";
 import AxeBuilder from "@axe-core/playwright";
 import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { agentWorksHere } from "../dist/project/agents-here.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
+import { interceptFirst } from "./browser-intercept.ts";
 import { openSetup } from "./studio-places.ts";
+import { readLocalTrust } from "../dist/project/local-trust.js";
 const root = await mkdtemp(join(tmpdir(), "pym-gui-setup-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -31,45 +33,77 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await openSetup(page);
-  const dialog = page.getByRole("dialog", { name: "Set up this project" });
+  const dialog = page.getByRole("dialog");
   await dialog
-    .getByLabel("Project name", { exact: true })
+    .getByLabel("What is it called?")
     .fill("NorthwindWarehouseBillingFulfilmentPlatformRedesign");
-  await dialog
-    .getByRole("button", { name: "Create project workspace", exact: true })
-    .click();
+  // It stays until it is done, however one would leave it.
+  const answered = Promise.withResolvers();
+  await interceptFirst(page, "**/api/project/initialize", async (route) => {
+    await answered.promise;
+    await route.continue();
+  });
+  await dialog.getByRole("button", { name: "Set it up", exact: true }).click();
   await expect(
-    dialog.getByRole("region", { name: "Existing documentation" }),
-  ).toContainText("1 existing document");
+    dialog.getByRole("button", { name: "Setting it up…" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Close this dialog" }).click();
+  await expect(dialog).toBeVisible();
+  answered.resolve();
+  await expect(
+    dialog.getByRole("region", { name: "Documents of the project" }),
+  ).toContainText("1 document was found in it.");
   assert.equal(
     (await queries.architectureOverview(app.service.architecture)).index,
     null,
   );
   await writeFile(doc, "# Design\nReviewed newer architecture.");
   await dialog
-    .getByRole("button", { name: "Import 1 document", exact: true })
+    .getByRole("button", { name: "Add 1 document", exact: true })
     .click();
   await expect(dialog.getByRole("alert")).toContainText(
     "changed after this preview",
   );
+  // What does not fit is not said to be there, and what was noticed is told.
+  const setup = "**/api/project/initialize";
+  await page.route(setup, async (route) => {
+    const response = await route.fetch(),
+      json = await response.json(),
+      { review } = json.documentation;
+    review.capacity.blockedBy = "live";
+    review.capacity.live.remaining = -1;
+    json.documentation.warnings.push("R1 is there twice.");
+    await route.fulfill({ response, json });
+  });
   await dialog
-    .getByRole("button", { name: "Review project setup", exact: true })
+    .getByRole("button", { name: "Look for documents", exact: true })
     .click();
+  await expect(dialog).toContainText(
+    "1 document was found in it, and does not fit in the plan.",
+  );
+  await expect(dialog).toContainText("Noticed while reading (1)");
+  await expect(dialog).toContainText("R1 is there twice.");
+  await expect(dialog.getByRole("button", { name: /^Add/ })).toHaveCount(0);
+  await page.unroute(setup);
+  await dialog.getByRole("button", { name: "Go on", exact: true }).click();
+  await openSetup(page);
   await dialog
-    .getByRole("button", { name: "Import 1 document", exact: true })
+    .getByRole("button", { name: "Look for documents", exact: true })
     .click();
-  await expect(dialog).toContainText("imported into this project");
   const accessibility = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();
   assert.deepEqual(accessibility.violations, []);
   await page.screenshot({
-    path: browserEvidence("product-audit/project-setup-imported.png"),
+    path: browserEvidence("product-audit/project-setup-found.png"),
     fullPage: true,
   });
   await dialog
-    .getByRole("button", { name: "Continue designing", exact: true })
+    .getByRole("button", { name: "Add 1 document", exact: true })
     .click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".undo-line")).toContainText("1 document added.");
   await expect(page.locator(".project-title")).toHaveText(
     "NorthwindWarehouseBillingFulfilmentPlatformRedesign",
   );
@@ -173,6 +207,35 @@ try {
     files && files.width >= 100,
     `The design file list keeps its width beside a long project name at 850px: ${JSON.stringify(files)}`,
   );
+  // A project that binds everybody to source only: nothing is recorded here,
+  // and it is said where that comes from, also when it is opened again.
+  const bound = await mkdtemp(join(root, "bound-"));
+  await mkdir(join(bound, ".pymtheg"));
+  await writeFile(
+    join(bound, ".pymtheg/settings.json"),
+    JSON.stringify({
+      version: 1,
+      scenarios: {},
+      graph: { trust: "source-only" },
+    }),
+  );
+  const boundApp = await startStudio({ path: bound });
+  try {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(boundApp.url + "&view=editor");
+    await openSetup(page);
+    await expect(dialog.getByRole("radio")).toHaveCount(0);
+    await dialog
+      .getByRole("button", { name: "Set it up", exact: true })
+      .click();
+    await dialog.getByRole("button", { name: "Go on", exact: true }).click();
+    assert.equal(await readLocalTrust(bound), undefined);
+    await openSetup(page);
+    await expect(dialog).toContainText("only read, for everybody");
+    await expect(dialog).not.toContainText("--revoke");
+  } finally {
+    await boundApp.close();
+  }
   console.log(
     "GUI setup names the project, shows an import preview, rejects stale documents, imports a fresh preview, and stays reachable at narrow width.",
   );

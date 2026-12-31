@@ -40,10 +40,10 @@ try {
   // Every empty place offers one thing to do, and the bar the rest.
   const offers = page.locator(".empty-state button").filter({ visible: true });
   await page.getByRole("link", { name: "Documents", exact: true }).click();
-  await expect(offers).toHaveText(["Import documents"]);
+  await expect(offers).toHaveText(["Add documents"]);
   await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(
-    page.getByRole("menuitem", { name: "Add document" }),
+    page.getByRole("menuitem", { name: "Add documents" }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
@@ -98,7 +98,7 @@ try {
   const actions = page.locator(".where, .tools");
   await actions.getByRole("button", { name: "More", exact: true }).click();
   await expect(
-    actions.getByRole("menuitem", { name: "Add document", exact: true }),
+    actions.getByRole("menuitem", { name: "Add documents", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await page.screenshot({
@@ -152,11 +152,7 @@ try {
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await more.press("Enter");
   await expect(
-    actions.getByRole("menuitem", { name: "Import documents" }),
-  ).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(
-    actions.getByRole("menuitem", { name: "Add document" }),
+    actions.getByRole("menuitem", { name: "Add documents" }),
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();

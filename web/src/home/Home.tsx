@@ -49,6 +49,7 @@ export function Home({
   onRecord,
   onPlan,
   onFirstRecord,
+  isSetUp,
   onSetup,
   onConnect,
 }: {
@@ -71,8 +72,10 @@ export function Home({
   onRecord: (id: string) => void;
   onPlan: (view: string, filter?: ViewRequest["filter"], at?: ViewPart) => void;
   onFirstRecord: () => void;
-  /** Present when the folder is not a Pymtheg project yet. */
-  onSetup?: (() => void) | undefined;
+  /** Whether the folder is a Pymtheg project; undefined while that is not
+   * known, as where Studio cannot open it. */
+  isSetUp: boolean | undefined;
+  onSetup: () => void;
   onConnect: () => void;
 }) {
   const [again, setAgain] = useState(0);
@@ -163,6 +166,7 @@ export function Home({
       <EmptyVersion version={data.emptyVersion} onRecord={onFirstRecord} />
     ) : (
       <FirstSteps
+        isSetUp={isSetUp}
         onSetup={onSetup}
         onConnect={onConnect}
         onImport={() => onPlan("documents")}

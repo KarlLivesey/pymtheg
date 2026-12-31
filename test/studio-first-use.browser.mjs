@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Studio opened on an empty folder: the first design, the first record, and a
 // question answered. What one says of all that: studio-first-use-said.
+import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 // Run the entire controller through pc-tools headless.
@@ -13,7 +14,7 @@ import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { interceptFirst } from "./browser-intercept.ts";
-import { finding, openMap } from "./studio-places.ts";
+import { beginWith, callFile, finding, openMap } from "./studio-places.ts";
 import { editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-first-journey-")),
@@ -58,16 +59,48 @@ try {
   await expect(
     page.getByRole("button", { name: "Set up this project" }),
   ).toBeVisible();
+  // Where Studio cannot open the project nobody knows whether it is one.
+  await page.route("**/api/project", (route) =>
+    route.fulfill({ status: 500, json: { error: "The settings are broken." } }),
+  );
+  await page.goto("about:blank");
+  await page.goto(app.url + "&view=home");
+  const steps = page.getByRole("region", { name: "First steps" });
+  await expect(steps).toContainText("Whether that is done is not known yet");
+  await expect(steps).not.toContainText("is set up");
+  await page.unroute("**/api/project");
+  await page.goto("about:blank");
+  await page.goto(app.url + "&view=home");
+  await expect(
+    page.getByRole("button", { name: "Set up this project" }),
+  ).toBeVisible();
+  // Pressed twice it asks, and does nothing yet: nobody has read the question.
+  const asked = page.getByRole("dialog");
+  await page
+    .getByRole("button", { name: "Set up this project" })
+    .press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(asked).toContainText("May the languages’ own tools run here?");
+  await expect(asked).not.toContainText("is set up");
+  await page.keyboard.press("Escape");
+  await expect(asked).toHaveCount(0);
   await page.getByRole("link", { name: "Designs", exact: true }).click();
   await mkdir(browserEvidence("product-audit"), { recursive: true });
   await page.screenshot({
     path: browserEvidence("product-audit/empty-project-after.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Start a design" }).click();
+  await page.getByRole("button", { name: "Start a design" }).press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(asked).toContainText("It is kept as my-design.pym.");
+  // A name is as long as a disk can keep it while it is written, in any letters.
   await page
-    .getByRole("button", { name: /Describe inputs and outputs/ })
-    .click();
+    .getByLabel("In one sentence")
+    .fill("ग्राहक के रद्द करने के बाद भी पैसा लिया जा सकता है ".repeat(3));
+  const longName = await asked.locator("code").first().innerText();
+  assert.ok(Buffer.byteLength(longName) <= 200, longName);
+  await page.getByLabel("In one sentence").fill("");
+  await beginWith(page, "What goes in");
   await page.getByLabel("Component name").fill("quote");
   await page.getByLabel("Input 1 name").fill("customer");
   await page.getByLabel("Input 1 type").selectOption("String");
@@ -78,7 +111,7 @@ try {
     .getByRole("button", { name: "Next: return value", exact: true })
     .click();
   await page.getByLabel("Output type").selectOption("Bool");
-  await page.getByLabel("Design file name").fill("design/core/component.pym");
+  await callFile(page, "design/core/component.pym");
   await page.screenshot({
     path: browserEvidence("product-audit/input-builder.png"),
     fullPage: true,
@@ -104,6 +137,18 @@ try {
   )
     throw Error("Input builder did not create the described interface");
   await page.getByRole("button", { name: "New design file" }).click();
+  // What it is about is its first line, what its file is called, and its line
+  // in the list; a held Enter creates nothing.
+  await page.getByLabel("In one sentence").fill("Work budget");
+  await expect(page.getByRole("dialog")).toContainText(
+    "It is kept as work-budget.pym.",
+  );
+  await page.evaluate(() =>
+    document.activeElement.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", repeat: true }),
+    ),
+  );
+  await beginWith(page, "Something done again");
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();
@@ -115,6 +160,7 @@ try {
   await coach.getByLabel("Calls for each item").fill("2");
   await coach.getByRole("button", { name: "Update design and check" }).click();
   await expect(coach).toContainText("400 external calls");
+  await expect(page.locator(".cm-content")).toContainText("// Work budget");
   await expect(coach).toContainText("fits the declared budget");
   await expect(finding(page, "K002")).toHaveCount(0);
   if ((await readFile(join(root, "work-budget.pym"), "utf8")) !== storedWork)
@@ -128,10 +174,11 @@ try {
     .analyze();
   if (audit.violations.length) throw Error(JSON.stringify(audit.violations));
   await page.getByRole("button", { name: "New design file" }).click();
-  await expect(page.getByLabel("Design file name")).toHaveValue(
-    "work-budget-2.pym",
+  await page.getByLabel("In one sentence").fill("Work Budget!");
+  await expect(page.getByRole("dialog")).toContainText(
+    "It is kept as work-budget-2.pym.",
   );
-  await page.getByLabel("Design file name").fill("work-budget.pym");
+  await callFile(page, "work-budget.pym");
   // The form stays until the answer is there, and shows it.
   const answer = Promise.withResolvers();
   await interceptFirst(page, "**/api/save", async (route) => {

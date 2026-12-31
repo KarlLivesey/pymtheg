@@ -52,13 +52,13 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await openSetup(page);
-  const dialog = page.getByRole("dialog", { name: "Set up this project" });
-  await dialog
-    .getByRole("button", { name: "Review project setup", exact: true })
-    .click();
-  const changes = dialog.getByRole("region", { name: "Documentation changes" });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Set it up", exact: true }).click();
+  const changes = dialog.getByRole("region", {
+    name: "Documents of the project",
+  });
   await expect(changes).toContainText(
-    "Importing would add 0, change 0 and remove 1.",
+    "No longer among its files, and taken out here too",
   );
   await expect(changes).not.toContainText(".pymtheg-imports");
   await expect(changes).toContainText("docs/design.md");
@@ -74,18 +74,10 @@ try {
       response.request().method() === "POST",
   );
   await dialog
-    .getByRole("button", { name: "Apply document removals", exact: true })
+    .getByRole("button", { name: "Take out 1 document", exact: true })
     .click();
   assert.equal((await removal).status(), 200);
-  await expect(
-    dialog.getByRole("button", { name: "Importing documents…", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    dialog.getByRole("button", {
-      name: "Apply document removals",
-      exact: true,
-    }),
-  ).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
   assert.ok(
     !(
       await queries.architectureOverview(app.service.architecture)

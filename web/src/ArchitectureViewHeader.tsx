@@ -25,9 +25,9 @@ export function ArchitectureViewHeader({
   busy,
   planningActionHelp,
   saysWhy,
-  editDocument,
   importing,
-  setImporting,
+  onBring,
+  addButton,
   onShowPart,
   setNaming,
   setVersionName,
@@ -61,10 +61,11 @@ export function ArchitectureViewHeader({
   /** A press on "New record" is answered on the page: why not, and what to
    * do about it. */
   saysWhy: boolean;
-  editDocument: (path: string, text: string, isNew: boolean) => void;
   /** The form for it is open. */
   importing: boolean;
-  setImporting: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Opens it. */
+  onBring: () => void;
+  addButton: React.RefObject<HTMLButtonElement | null>;
   /** Opens a part at the end of the list of documents, by its ID. */
   onShowPart: (id: string) => void;
   setNaming: (naming: boolean) => void;
@@ -87,28 +88,15 @@ export function ArchitectureViewHeader({
   const keptFirst = draft.restored ? planningActionHelp : undefined;
   /** Nothing is added to an earlier version. */
   const isPast = !!index && index.id !== activeRevision;
-  const documentActions: MenuAction[] = [
-    {
-      label: "Import documents",
-      disabled: locked || busy || importing,
-      onSelect: () => setImporting(true),
-    },
-    {
-      label: "Add document",
-      disabled: locked || busy || !draft.ready,
-      onSelect: () => {
-        let number = 1,
-          candidate = "notes/decision.md";
-        while (index?.documents.some((d) => d.path === candidate))
-          candidate = `notes/decision-${++number}.md`;
-        editDocument(
-          candidate,
-          "# New decision\n\nStatus: proposed\n\nReason and consequences:\n",
-          true,
-        );
-      },
-    },
-  ];
+  const addDocuments: MenuAction[] = importing
+    ? []
+    : [
+        {
+          label: "Add documents",
+          disabled: locked || busy,
+          onSelect: onBring,
+        },
+      ];
 
   const isOfRecords = !isPast && view !== "documents" && view !== "questions";
   // Where a phone has nothing else in that row, it is in the menu.
@@ -134,13 +122,14 @@ export function ArchitectureViewHeader({
             ]
           : []),
         ...(!isPast && (view === "documents" || (empty && view !== "questions"))
-          ? documentActions
-              // The bar has room for the one.
-              .slice(0, view !== "documents" || phone || noDocuments ? 2 : 1)
-              .map((action) => ({
-                ...action,
-                reason: waits ? menuReason : keptFirst,
-              }))
+          ? (view !== "documents" || phone || noDocuments
+              ? addDocuments
+              : // It is in the bar.
+                []
+            ).map((action) => ({
+              ...action,
+              reason: waits ? menuReason : keptFirst,
+            }))
           : []),
         ...(view === "documents" && !noDocuments
           ? [
@@ -204,9 +193,10 @@ export function ArchitectureViewHeader({
           !isPast &&
           view === "documents" &&
           !noDocuments &&
-          documentActions.slice(1).map(({ label, disabled, onSelect }) => (
+          addDocuments.map(({ label, disabled, onSelect }) => (
             <SaveButton
               key={label}
+              ref={addButton}
               bar
               look="primary"
               disabled={disabled && !keptFirst}

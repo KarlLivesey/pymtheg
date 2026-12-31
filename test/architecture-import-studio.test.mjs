@@ -83,6 +83,8 @@ test("import preview writes nothing; only the reviewed, current preview commits"
     );
     assert.deepEqual(preview.summary.changed, ["one.md"]);
     assert.deepEqual(preview.summary.removed, ["two.md"]);
+    // What Studio takes a folder for the same one by.
+    assert.deepEqual(preview.broughtBefore, ["one.md"]);
     assert.ok(preview.summary.keptNative.includes(planPath));
     assert.equal(app.architecture.indexCache.has(current.id), false);
     current = await edits.editArchitectureDocument(

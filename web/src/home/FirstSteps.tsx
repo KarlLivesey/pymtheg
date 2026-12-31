@@ -7,18 +7,20 @@ import { Button } from "../ui/Button";
 import "./first-steps.css";
 
 export function FirstSteps({
+  isSetUp,
   onSetup,
   onConnect,
   onImport,
   onRecord,
 }: {
-  /** Absent once the folder is a Pymtheg project. */
-  onSetup: (() => void) | undefined;
+  /** Undefined while nobody knows it: a tick says that somebody looked. */
+  isSetUp: boolean | undefined;
+  onSetup: () => void;
   onConnect: () => void;
   onImport: () => void;
   onRecord: () => void;
 }) {
-  const look = (now: boolean) => (now ? "primary" : "secondary");
+  const look = (now: boolean | undefined) => (now ? "primary" : "secondary");
   // Connected once, one knows how: that is what the step is for.
   const agent = useAgentsHere()?.[0];
   return (
@@ -27,12 +29,16 @@ export function FirstSteps({
       <ol>
         <Step
           number={1}
-          done={!onSetup}
-          now={!!onSetup}
-          title={onSetup ? "Set up this folder" : "This folder is set up"}
-          say="Adds a small folder for the plan. Your code stays as it is."
+          done={isSetUp}
+          now={isSetUp === false}
+          title={isSetUp ? "This folder is set up" : "Set up this folder"}
+          say={
+            isSetUp === undefined
+              ? "Whether that is done is not known yet: the project was not read."
+              : "Adds a small folder for the plan. Your code stays as it is."
+          }
         >
-          {onSetup && (
+          {isSetUp === false && (
             <Button look="primary" onClick={onSetup}>
               Set up this project
             </Button>
@@ -41,22 +47,22 @@ export function FirstSteps({
         <Step
           number={2}
           done={!!agent}
-          now={!onSetup && !agent}
+          now={isSetUp && !agent}
           title={agent ? hereWords(agent) : "Connect your agent"}
           say="It can then read the plan, and write to it, while it works."
         >
-          <Button look={look(!onSetup && !agent)} onClick={onConnect}>
+          <Button look={look(isSetUp && !agent)} onClick={onConnect}>
             {agent ? "Connect another" : "Connect agent"}
           </Button>
         </Step>
         <Step
           number={3}
-          now={!onSetup && !!agent}
+          now={isSetUp && !!agent}
           title="Say what you want to build"
           say="Bring documents you have, or write the first record."
         >
-          <Button look={look(!onSetup && !!agent)} onClick={onImport}>
-            Import documents
+          <Button look={look(isSetUp && !!agent)} onClick={onImport}>
+            Add documents
           </Button>
           <Button look="secondary" onClick={onRecord}>
             Write the first record
@@ -76,8 +82,8 @@ function Step({
   children,
 }: {
   number: number;
-  done?: boolean;
-  now?: boolean;
+  done?: boolean | undefined;
+  now?: boolean | undefined;
   title: string;
   say: string;
   children: ReactNode;

@@ -142,7 +142,7 @@ export const NoDocuments = ({
         can become records.
       </p>
       <SaveButton look="primary" {...button}>
-        Import documents
+        Add documents
       </SaveButton>
     </Empty>
   );

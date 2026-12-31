@@ -475,6 +475,7 @@ export function AnalysisPane({
             onLeave={() => contentRef.current?.focus()}
             root={project?.root}
             report={shown}
+            isChecking={current?.status === "running"}
             file={file}
             filter={filter}
             onFilter={setFilter}

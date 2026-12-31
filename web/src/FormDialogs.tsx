@@ -12,7 +12,8 @@ import { DeclarationEditor } from "./DeclarationEditor";
 import { InterfaceConflict } from "./InterfaceConflict";
 import { InterfaceEditor } from "./InterfaceEditor";
 import { OperationContractEditor } from "./OperationContractEditor";
-import { RecipeForm, type RecipeDraft } from "./RecipeForm";
+import { NewDesign } from "./NewDesign";
+import type { RecipeDraft } from "./RecipeForm";
 import { TypeEditor } from "./TypeEditor";
 import type { useDeclarationForms } from "./useDeclarationForms";
 import type { FormDrafts } from "./useFormDrafts";
@@ -249,7 +250,7 @@ export function FormDialogs({
         />
       )}
       {newFile && (
-        <RecipeForm
+        <NewDesign
           initialDraft={newDesign}
           onDraft={setNewDesign}
           typeCatalogue={typeCatalogue}

@@ -1,0 +1,55 @@
+/* SPDX-License-Identifier: MIT */
+.new-design {
+  display: grid;
+  gap: var(--space-3);
+}
+.new-design > * {
+  min-width: 0;
+  margin: 0;
+}
+.new-design > fieldset {
+  display: grid;
+  padding: 0;
+  border: 0;
+}
+.new-design > fieldset > legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-weight: 600;
+}
+.new-design-way {
+  border: 1px solid transparent;
+  border-radius: var(--corner);
+}
+.new-design-way:has(> label :checked) {
+  border-color: var(--action);
+  background: var(--selection);
+}
+.new-design-way > label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--row);
+  padding: var(--space-1) var(--space-2);
+}
+.new-design-way > label > span > span,
+.new-design code {
+  color: var(--ink-2);
+}
+.new-design-fields {
+  padding: var(--space-1) var(--space-3) var(--space-3) 34px;
+}
+.new-design summary {
+  color: var(--ink-2);
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  .new-design-fields {
+    padding-left: var(--space-3);
+  }
+  /* A name and its kind one under the other. */
+  .new-design-fields .input-builder-row > * {
+    flex: 1 0 100%;
+  }
+}
