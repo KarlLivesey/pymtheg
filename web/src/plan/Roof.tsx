@@ -13,7 +13,6 @@ import { writeAddress } from "../address";
 import { follow } from "../Rail";
 import {
   countLooks,
-  cutOf,
   layingOf,
   legend,
   lookOf,
@@ -21,6 +20,7 @@ import {
   severalOf,
   type IsYours,
   type Look,
+  toneOf,
 } from "./slates";
 import "./roof.css";
 
@@ -223,7 +223,7 @@ export function LookLine({
         <span
           key={place}
           className={`roof-slate ${look}`}
-          style={cut(`${of} ${place}`)}
+          style={toneOf(`${of} ${place}`)}
         />
       ))}
     </div>
@@ -253,7 +253,7 @@ function Slate({
     <a
       href={writeAddress({ view: "plan", record: id })}
       className={`roof-slate ${look}`}
-      style={cut(id)}
+      style={toneOf(id)}
       tabIndex={isStop ? 0 : -1}
       aria-label={says}
       data-says={says}
@@ -262,14 +262,6 @@ function Slate({
       onClick={(event) => follow(event, () => onOpen(id))}
     />
   );
-}
-
-function cut(id: string): React.CSSProperties {
-  const { tone, width } = cutOf(id);
-  return {
-    "--tone": tone ? `var(--slate-${tone + 1})` : "var(--slate)",
-    "--cut": width,
-  } as React.CSSProperties;
 }
 
 function inLines<T>(all: readonly T[], perLine: number): T[][] {

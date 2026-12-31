@@ -2,6 +2,7 @@
 // How the records of a version lie on its roof: what each looks like, and how
 // they are laid in courses, each on its own where that can be told apart, else
 // one slate for several.
+import type { CSSProperties } from "react";
 import type {
   PlanCourse,
   SlateCount,
@@ -106,12 +107,15 @@ export function severalOf(counts: LookCounts, each: number): Look[] {
   return several.length ? several : looks.filter((look) => counts[look]);
 }
 
-/** The same for a record every time: which of the slates it is, and how wide. */
-export function cutOf(id: string): { tone: number; width: number } {
+/** The same for a record every time: as slates come, no two quite alike. */
+export function toneOf(id: string): CSSProperties {
   let n = 0x811c9dc5;
   for (let i = 0; i < id.length; i++)
     n = Math.imul(n ^ id.charCodeAt(i), 0x01000193);
   // IDs in a row differ in their last letter: every bit has to count.
   n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d) >>> 0;
-  return { tone: (n >>> 28) % 4, width: 1 - ((n >>> 20) % 6) * 0.04 };
+  const tone = (n >>> 28) % 4;
+  return {
+    "--tone": tone ? `var(--slate-${tone + 1})` : "var(--slate)",
+  } as CSSProperties;
 }

@@ -22,7 +22,7 @@ import type {
 } from "../../../src/shared/plan-map";
 import type { SlateKind } from "../../../src/shared/plan-list";
 import { writeAddress } from "../address";
-import { cutOf, lookOf, type IsYours } from "../plan/slates";
+import { lookOf, toneOf, type IsYours } from "../plan/slates";
 import { follow } from "../Rail";
 import { StateMark } from "../ui/StateMark";
 import {
@@ -383,13 +383,6 @@ export function stateOf(one: SlateKind, isYours: IsYours): ShownState {
   if (lookOf(one, isYours).look === "waits") return waitsForYou;
   const own = shownItemState(one.state, one.kind);
   return one.drift ? drifted(own) : own;
-}
-
-function toneOf(id: string): React.CSSProperties {
-  const { tone } = cutOf(id);
-  return {
-    "--tone": tone ? `var(--slate-${tone + 1})` : "var(--slate)",
-  } as React.CSSProperties;
 }
 
 /** The arrow keys go along the records, and up and down to what lies
