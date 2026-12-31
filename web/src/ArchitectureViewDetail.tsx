@@ -164,8 +164,22 @@ export function ArchitectureViewDetail({
       )}
       {stale && !reading && (
         <p className="muted" role="status">
-          Showing an earlier revision. Reopen this{" "}
-          {detail ? "record" : "document"} to edit the current copy.
+          The plan has changed since this was read, so it cannot be written in.{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={(event) => {
+              // It goes with the sentence.
+              event.currentTarget
+                .closest("main")
+                ?.focus({ preventScroll: true });
+              void (detail
+                ? inspect(detail.entity.id)
+                : openDocument(openedDocument!.path));
+            }}
+          >
+            Read it again
+          </button>
         </p>
       )}
       {detail?.entity.id.startsWith("plan:") ? (
