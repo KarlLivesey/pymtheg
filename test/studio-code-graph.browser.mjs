@@ -82,34 +82,38 @@ try {
   await side.getByRole("button", { name: "More to do with it" }).click();
   await page.getByRole("menuitem", { name: "Open in your editor" }).click();
   const settings = page.getByRole("dialog", { name: "Settings" }),
+    editor = settings.getByRole("combobox", { name: "Your editor" }),
     address = settings.getByRole("textbox", { name: "Address of your editor" }),
     tryIt = settings.getByRole("link", { name: "Try it with busy.ts" });
-  await expect(address).toBeFocused();
-  // Pressed with a refusal to come: what is under the pointer stays there.
-  await address.fill("nonsense");
-  await settings.getByRole("button", { name: "VS Code" }).click();
+  await expect(editor).toBeFocused();
+  await expect(address).toHaveCount(0);
+  await editor.selectOption("VS Code");
   await expect(tryIt).toHaveAttribute("href", /^vscode:.*\/busy\.ts:1$/);
   const status = settings.getByRole("status");
   await expect(status).toContainText("Kept");
   // Another one, and back before that is kept: the last one stays.
   saves.on();
-  await settings.getByRole("button", { name: "Nova" }).click();
+  await editor.selectOption("Nova");
   await firstSave.asked;
-  await settings.getByRole("button", { name: "VS Code" }).click();
+  await editor.selectOption("VS Code");
   await expect(status).toHaveText("");
   // Closed and opened meanwhile it has that one, and leaving it changes nothing.
   const shut = settings.getByRole("button", { name: "Close", exact: true }),
     openSettings = page.getByRole("button", { name: "Settings", exact: true });
   await shut.click();
   await openSettings.click();
-  await expect(address).toHaveValue(/^vscode:/);
+  await expect(editor).toHaveValue("VS Code");
   firstSave.answer();
-  await address.focus();
+  await editor.focus();
   await shut.click();
   await expect(inEditor).toHaveAttribute("href", /^vscode:/);
   const started = await (await fetch(new URL("/", app.url))).text();
   assert.match(started, /data-editor="vscode:/);
   await openSettings.click();
+  // Only of another one is the address asked for, and until it is written the
+  // one before stays.
+  await editor.selectOption("Another editor");
+  await expect(status).toHaveText("");
   await address.fill("javascript:{file}");
   await expect(tryIt).toHaveCount(0);
   await address.press("Enter");
@@ -117,6 +121,11 @@ try {
   await address.fill("editor://open?at={line}&file={file}");
   await address.press("Enter");
   await expect(settings.getByRole("status")).toContainText("Kept");
+  await shut.click();
+  // What was written stays as it is, and is shown as what it is.
+  await openSettings.click();
+  await expect(editor).toHaveValue("another");
+  await expect(address).toHaveValue("editor://open?at={line}&file={file}");
   await shut.click();
   await expect(inEditor).toHaveAttribute(
     "href",
