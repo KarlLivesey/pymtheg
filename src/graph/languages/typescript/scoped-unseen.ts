@@ -10,7 +10,7 @@
 // It is about types. What a body adds to the program itself, an import or a
 // write to another's object, is not told here: `syntacticSurface` and
 // `sameOutsideBodies` (scoped.ts) do, and a caller compares those first.
-import { writeKind } from "./written-to.js";
+import { followedAs, writeKind } from "./written-to.js";
 import ts from "typescript";
 import { calledInPlace, closed, inModule } from "./scoped-contained.js";
 
@@ -243,22 +243,23 @@ const isWritten = (node: ts.Node): boolean =>
   !!writeKind(node);
 
 /**
- * The variables from around a function that its body assigns, in order: one
- * that is, is not narrowed in other functions. Both texts have the same
- * assignments, but a name can mean another variable where one of its own came.
+ * The variables from around a function that its body assigns, each once: one
+ * that is, is not narrowed in other functions. With updates alone (`x++`) the
+ * compiler has a variable as never set.
  */
 function captured(fn: ts.Node): string {
-  const names: string[] = [];
+  const names = new Set<string>();
   const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && isWritten(node)) {
+    const as = ts.isIdentifier(node) && followedAs(node);
+    if (as) {
       let at = node as ts.Node & { locals?: ReadonlyMap<ts.__String, unknown> };
       while (at !== fn && !at.locals?.has(node.escapedText)) at = at.parent;
-      if (!at.locals?.has(node.escapedText)) names.push(node.text);
+      if (!at.locals?.has(node.escapedText)) names.add(`${node.text} ${as}`);
     }
     ts.forEachChild(node, visit);
   };
   visit(fn);
-  return names.join();
+  return [...names].sort().join();
 }
 
 /** What the compiler follows from one line to the next beside assignments:

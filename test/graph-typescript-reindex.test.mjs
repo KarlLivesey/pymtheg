@@ -1069,6 +1069,9 @@ made.b();
       shape("another one of that name", {
         set: "let __item: undefined;\n    __item = undefined;",
       }),
+      shape("the one around it, behind an assertion", {
+        set: "(__item as unknown) = undefined;",
+      }),
       shape("the one around it again", { set: "__item = undefined;" }),
       shape("and it is read alone", { set: "log(__item);" }),
       shape("none of it", {}),
