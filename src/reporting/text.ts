@@ -106,9 +106,43 @@ function derivation(r: AnalysisResult): string {
         : "")
     );
   }
-  if (r.analysisKind === "feasibility")
-    return json(w).trimEnd().replaceAll("\n", "\n  ");
+  if (r.analysisKind === "feasibility") {
+    const { entryWitness } = w as { entryWitness?: Record<string, unknown> };
+    return entryWitness
+      ? fitsWords(entryWitness)
+      : json(w).trimEnd().replaceAll("\n", "\n  ");
+  }
   return "";
+}
+
+/** "n = 1, on = true fits." */
+function fitsWords(witness: Record<string, unknown>): string {
+  const all = Object.entries(witness).map(
+    ([name, value]) => `${name} = ${valueWords(value)}`,
+  );
+  return all.length ? `${all.join(", ")} fits.` : "Anything fits.";
+}
+const mostItems = 4;
+function valueWords(value: unknown): string {
+  if (typeof value === "string")
+    return JSON.stringify(value.length > 60 ? `${value.slice(0, 60)}…` : value);
+  if (Array.isArray(value))
+    return `[${value.slice(0, mostItems).map(valueWords).join(", ")}${
+      value.length > mostItems ? `, … ${value.length} in all` : ""
+    }]`;
+  if (value && typeof value === "object") {
+    if ("tag" in value) {
+      const { tag, value: held } = value as { tag: string; value?: unknown };
+      return held === null || held === undefined
+        ? tag
+        : `${tag}(${valueWords(held)})`;
+    }
+    const fields = "fields" in value ? (value.fields as object) : value;
+    return `{ ${Object.entries(fields)
+      .map(([name, held]) => `${name}: ${valueWords(held)}`)
+      .join(", ")} }`;
+  }
+  return String(value);
 }
 
 function findingText(d: Finding, snapshot: Snapshot) {

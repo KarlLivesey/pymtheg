@@ -379,7 +379,7 @@ test("pure recursion explicitly rejected and literal false precondition is vacuo
   assert.equal(r.code, 1);
   assert.equal(
     check(
-      "flow unproved(x: Int) -> Unit requires x > 0 || x < -10 { return unit; }",
+      "flow unproved(x: Int) -> Unit requires x * x == 169 { return unit; }",
     ).code,
     2,
   );
