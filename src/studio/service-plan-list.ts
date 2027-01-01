@@ -193,7 +193,11 @@ export async function planList(
     };
   } else listed = await recordList(source, reading, signal);
   const { failed, found } = standing.checked ?? {};
-  const before = current
+  // Which questions come before each of them is read from the build order.
+  // Who asks for the causes shows those, and not the rows.
+  const withQuestions = current && !ask.withCauses;
+  if (withQuestions) await orderStanding(standing, signal);
+  const before = withQuestions
     ? questionsBefore(store, view, listed.items)
     : new Map<string, string[]>();
   const parents = current

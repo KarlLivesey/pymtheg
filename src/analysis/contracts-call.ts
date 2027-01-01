@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { openCondition, type GuardPlace } from "./open-conditions.js";
+import type { Open } from "../shared/open.js";
 import { callable, type ProjectIR } from "../semantic/core.js";
 import {
   nodeKey,
@@ -45,6 +47,10 @@ export interface ContractScope {
   postAssumptions: Set<string>;
   /** Returns (and fall-through exits) checked against the postconditions. */
   exits: number;
+  /** Where a guard for the next call would stand, if that is not at the call. */
+  guardPlace?: GuardPlace | undefined;
+  /** That only what stands is asked, and nobody reads why something falls. */
+  isAskedAgain: boolean;
   /** How much was done: at each step all that is known is gone through. */
   steps: number;
 }
@@ -82,6 +88,7 @@ export function checkCall(
       (arg) => fact(ir, arg, env),
     ),
     pending: string[] = [],
+    open: Open[] = [],
     diagnostics: ReturnType<typeof finding>[] = [],
     reviews: ReturnType<typeof finding>[] = [],
     candidates: {
@@ -95,6 +102,23 @@ export function checkCall(
         ...args.flatMap((arg) => expressionAssumptions(arg.expr, env)),
       ]),
     ];
+  const leave = (text: string, pre: Expr, isBroken: boolean) => {
+    pending.push(text);
+    if (!scope.isAskedAgain)
+      open.push(
+        openCondition(
+          ir,
+          owner,
+          callee,
+          pre,
+          args,
+          env,
+          span,
+          isBroken,
+          scope.guardPlace,
+        ),
+      );
+  };
   for (const [preIndex, pre] of callee.meta.requires.entries()) {
     const valid = truth(ir, pre, values);
     const witness =
@@ -122,8 +146,10 @@ export function checkCall(
       valid === false &&
       (env.has(conditionalPath) || args.some((arg) => hasCall(arg.expr)))
     ) {
-      pending.push(
+      leave(
         "Validate source-path reachability before claiming a precondition counterexample.",
+        pre,
+        true,
       );
       reviews.push(
         finding(
@@ -147,8 +173,10 @@ export function checkCall(
         ),
       );
     else if (valid === null) {
-      pending.push(
+      leave(
         `Establish ${callee.name} precondition at ${location(ir.snapshot, span)}`,
+        pre,
+        false,
       );
       const candidate = contractCandidate(ir, pre, values);
       if (candidate) {
@@ -264,6 +292,7 @@ export function checkCall(
             ? { witnessValidation: "unvalidated" as const }
             : {}),
       outstandingObligations: [...new Set(pending)],
+      open,
       assumptions,
     }),
   );

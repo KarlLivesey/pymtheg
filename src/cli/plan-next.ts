@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { planBuildOrder, workKinds } from "../architecture/plan-next.js";
+import { answeredWords } from "../shared/answered-words.js";
 import {
   askedThereWords,
   looksBuiltWords,
@@ -49,6 +50,7 @@ export async function planNext(
     limit,
     includeOrderDigest: true,
     withOthers: true,
+    withAnswers: true,
     ...(readiness ? { readiness } : {}),
     ...(work ? { work } : {}),
     ...(owner ? { owner } : {}),
@@ -87,9 +89,11 @@ export async function planNext(
       lines.push(`    ${looksBuiltWords(one, now)}`);
     for (const one of row.askedThere ?? [])
       lines.push(`    ${askedThereWords(one)}`);
+    if (row.answered)
+      lines.push(`    ${answeredWords(row.item, row.answered)}`);
     for (const wait of row.waitsFor)
       lines.push(
-        `    waits for ${wait.item} ${wait.title} (${wait.because}${wait.outOfScope ? ", " + wait.outOfScope : ""})`,
+        `    waits for ${wait.item} ${wait.title} (${wait.because}${wait.outOfScope ? ", " + wait.outOfScope : ""}${wait.answered ? `; answered, not accepted yet: see ${wait.item}` : ""})`,
       );
   }
   lines.push(...(order.elsewhere?.unread ?? []).map(unreadThere));

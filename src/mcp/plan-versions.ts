@@ -44,7 +44,7 @@ import { projectReport } from "../architecture/report.js";
 import { reportLines } from "../reporting/report-lines.js";
 import { nameInGit } from "../project/git-name.js";
 import { planBuildOrder, workKinds } from "../architecture/plan-next.js";
-import { nextView } from "./plan-next-view.js";
+import { answeredGuidance, nextView } from "./plan-next-view.js";
 import { driftTitles } from "../architecture/drift-titles.js";
 import { driftView } from "./plan-drift-view.js";
 import {
@@ -786,6 +786,7 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
             ...(a.owner ? { owner: a.owner } : {}),
             includeOrderDigest: true,
             withOthers: true,
+            withAnswers: true,
           });
           return nextView(order, a, (page) =>
             output({ graphUpdate: update, ...page }),
@@ -821,6 +822,7 @@ For edits pass the record's contentHash as expectedHash. To link code in the sam
           const result = output({
             graphUpdate: update,
             ...detail,
+            ...(detail.answered ? { next: answeredGuidance } : {}),
             graph: graphNote(detail.graph),
           });
           return Buffer.byteLength(JSON.stringify(result)) <=

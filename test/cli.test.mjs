@@ -243,7 +243,7 @@ test("CLI and MCP report the same located design errors and pending obligations;
     assert.equal(pending.status, 2, pending.stdout + pending.stderr);
     assert.match(
       pending.stdout,
-      /Establish use precondition at .*main.pym:3:3/,
+      /Whether n > 0 holds here, as use asks\. \(.*main.pym:3:3\) Write `requires n > 0` in caller/,
     );
     // What verify cannot lower yet is a note in check, not an error.
     assert.match(

@@ -23,6 +23,7 @@ import {
   truth,
   type Facts,
 } from "./facts.js";
+import { isPlain, openOperands, operand } from "./open-conditions.js";
 import type { ContractScope } from "./contracts-call.js";
 
 /** What one operation needs, and how its findings read. */
@@ -32,6 +33,12 @@ interface Requirement {
   property: string;
   /** Holds exactly when the operation is defined. */
   condition: Expr;
+  /** The same as the design would write it, with the guard that says it: none
+   * where what it speaks of would have to be guarded itself. */
+  asks: (
+    ir: ProjectIR,
+    env: Facts,
+  ) => { text: string; guard?: Expr | undefined };
   /** Where the findings point. */
   at: Span;
   /** Its assumptions are the result's. */
@@ -64,11 +71,16 @@ const compare = (op: string, left: Expr, right: Expr): Expr => ({
 /** The requirement of a division, list index or slice, or String slice; null
  * for any other expression and for a slice with no bounds. */
 export function requirement(ir: ProjectIR, e: Expr): Requirement | null {
-  if (e.kind === "binary" && (e.op === "/" || e.op === "%"))
+  if (e.kind === "binary" && (e.op === "/" || e.op === "%")) {
+    const isNot0 = compare("!=", e.right, literal(0n, e.right.span));
     return {
       mode: "arithmetic",
       property: "division",
-      condition: compare("!=", e.right, literal(0n, e.right.span)),
+      condition: isNot0,
+      asks: (ir) => ({
+        text: `${operand(ir, e.right)} != 0`,
+        guard: isPlain(e.right) ? isNot0 : undefined,
+      }),
       at: e.right.span,
       subject: e.right,
       codes: { violated: "C010", unshown: "C011" },
@@ -82,6 +94,7 @@ export function requirement(ir: ProjectIR, e: Expr): Requirement | null {
       obligation: "Establish that the divisor is nonzero",
       reach: "Validate source-path reachability for this division",
     };
+  }
   if (e.kind === "index" || e.kind === "slice")
     return positions(
       e,
@@ -122,18 +135,46 @@ function withinRange(
   range: Range,
   what: string,
   hint: string,
+  /** What a result of that type is made of: a guard has to speak of that, as to
+   * ask after the result is to have it. */
+  made?: Extract<Expr, { kind: "binary" }>,
 ): Requirement {
   const span = value.span,
+    least = compare(">=", value, literal(range.min, span)),
+    most = compare("<=", value, literal(range.max, span)),
+    condition: Expr = {
+      kind: "binary",
+      op: "&&",
+      left: least,
+      right: most,
+      span,
+    },
     bounds = `${range.name}'s range ${range.min}..${range.max}`;
   return {
     mode: "arithmetic",
     property: "range",
-    condition: {
-      kind: "binary",
-      op: "&&",
-      left: compare(">=", value, literal(range.min, span)),
-      right: compare("<=", value, literal(range.max, span)),
-      span,
+    condition,
+    asks: (ir, env) => {
+      const fits = made && guardOfParts(ir, made, range, env);
+      if (fits) return fits;
+      const text = operand(ir, value),
+        type = ir.info.get(nodeKey(span))?.type,
+        // Said of one that is never below 0, it would say nothing.
+        isNatural =
+          !made &&
+          range.min <= 0n &&
+          value.kind !== "binary" &&
+          type?.kind === "primitive" &&
+          type.name === "Nat";
+      return {
+        text: [
+          ...(isNatural || truth(ir, least, env) === true
+            ? []
+            : [`${range.min} <= ${text}`]),
+          ...(truth(ir, most, env) === true ? [] : [`${text} <= ${range.max}`]),
+        ].join(" && "),
+        guard: !made && isPlain(value) ? condition : undefined,
+      };
     },
     at: span,
     subject: value,
@@ -149,6 +190,48 @@ function withinRange(
     obligation: `Establish that ${what.toLowerCase()} stays within ${bounds}`,
     reach: `Validate source-path reachability for this ${range.name} value`,
   };
+}
+/** That a sum or a difference from 0 on stays in `range`, said of its parts:
+ * none of them leaves it. */
+function guardOfParts(
+  ir: ProjectIR,
+  { op, left, right }: Extract<Expr, { kind: "binary" }>,
+  range: Range,
+  env: Facts,
+): { text: string; guard: Expr } | undefined {
+  const { min, max } = range;
+  const isPart = (e: Expr) =>
+    ["name", "field", "literal"].includes(e.kind) && isPlain(e);
+  if (min !== 0n || !isPart(left) || !isPart(right)) return undefined;
+  const says = (a: Expr, b: Expr, text: string) => ({
+    guard: compare("<=", a, b),
+    text: `${operand(ir, a)} <= ${text}`,
+  });
+  if (op === "-") {
+    // No more is left than there was, so the upper end needs nothing said
+    // where that lies in the range itself.
+    const own = valueRange(ir, left),
+      isIn =
+        (own && own.max <= max) ||
+        truth(ir, compare("<=", left, literal(max, left.span)), env) === true;
+    return isIn ? says(right, left, operand(ir, left)) : undefined;
+  }
+  if (op !== "+") return undefined;
+  const [part, other] = left.kind === "literal" ? [right, left] : [left, right];
+  if (other.kind === "literal" && typeof other.value === "bigint") {
+    const rest = max - other.value;
+    return rest < 0n
+      ? undefined
+      : says(part, literal(rest, other.span), String(rest));
+  }
+  const rest: Expr = {
+    kind: "binary",
+    op: "-",
+    left: literal(max, other.span),
+    right: other,
+    span: other.span,
+  };
+  return says(part, rest, `${max} - ${operand(ir, other)}`);
 }
 /** A guard on both factors that the interval facts prove keeps their
  * product in `range`: each within the square root of its smaller bound. */
@@ -188,6 +271,7 @@ export function rangedArithmetic(ir: ProjectIR, e: Expr): Requirement | null {
             : e.op === "+"
               ? `Add a guard, for example if a <= ${range.max} - b.`
               : "Add a guard on its operands.",
+        e,
       )
     : null;
 }
@@ -213,7 +297,7 @@ export function narrowing(
 function positions(
   e: Expr,
   what: "list" | "String",
-  size: Expr,
+  size: Extract<Expr, { kind: "field" }>,
   bounds: { at: Expr } | { from: Expr | null; to: Expr | null },
 ): Requirement | null {
   const conditions =
@@ -228,6 +312,7 @@ function positions(
             : []),
         ];
   if (!conditions.length) return null;
+  const held = size.base;
   const condition = conditions.reduce((a, b) => ({
     kind: "binary",
     op: "&&",
@@ -241,6 +326,22 @@ function positions(
     mode: "index",
     property: "index",
     condition,
+    asks: (ir) => {
+      const count = `${held.kind === "name" ? held.name : operand(ir, held, true)}.${size.name}`,
+        given = (
+          "at" in bounds ? [bounds.at] : [bounds.from, bounds.to]
+        ).filter((one) => one !== null),
+        [first, last] = given.map((one) => operand(ir, one));
+      return {
+        text:
+          "at" in bounds
+            ? `${first} < ${count}`
+            : last === undefined
+              ? `${first} <= ${count}`
+              : `${first} <= ${last} && ${last} <= ${count}`,
+        guard: [held, ...given].every(isPlain) ? condition : undefined,
+      };
+    },
     at: e.span,
     subject: condition,
     codes: { violated: "C013", unshown: "C014" },
@@ -298,7 +399,22 @@ export function checkDefined(
             ),
           ]
         : [];
-  const undefinedHere = !!witness || valid === false;
+  const undefinedHere = !!witness || valid === false,
+    isOpen = valid === null ? !witness : undefinedHere && !reached;
+  const open = () => {
+    const { text, guard } = need.asks(ir, env);
+    return openOperands(
+      ir,
+      owner,
+      need.condition,
+      text,
+      guard,
+      env,
+      need.at,
+      valid === false,
+      scope.guardPlace,
+    );
+  };
   results.push(
     result(ir, `${owner.id}/${need.property}/${id}`, need.mode, {
       outcome:
@@ -339,6 +455,7 @@ export function checkDefined(
             : undefinedHere
               ? [need.reach]
               : [],
+      open: isOpen && !scope.isAskedAgain ? [open()] : [],
     }),
   );
 }

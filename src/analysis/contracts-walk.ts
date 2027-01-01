@@ -48,7 +48,31 @@ import {
   rangedArithmetic,
   requirement,
 } from "./contracts-defined.js";
+import type { GuardPlace } from "./open-conditions.js";
 import { sizeFact } from "./facts-sizes.js";
+import { eachOnce } from "../shared/open.js";
+
+/** Checks what has no room for a guard of its own, which stands elsewhere. */
+function guardedAt<T>(
+  scope: ContractScope,
+  place: GuardPlace | undefined,
+  check: () => T,
+): T {
+  const before = scope.guardPlace;
+  scope.guardPlace = place;
+  const checked = check();
+  scope.guardPlace = before;
+  return checked;
+}
+/** The guard of a loop is asked again after each pass. */
+const inHead = (
+  scope: ContractScope,
+  { test, body }: Extract<Stmt, { kind: "while" }>,
+  env: Facts,
+) =>
+  guardedAt(scope, { isParallel: false, another: assignedNames(body) }, () =>
+    checkExpression(scope, test, env),
+  );
 
 /** Check calls inside an expression, following short-circuit evaluation. */
 export function checkExpression(
@@ -178,6 +202,7 @@ function together(results: AnalysisResult[]): AnalysisResult[] {
       outstandingObligations: [
         ...new Set(every.flatMap((one) => one.outstandingObligations)),
       ],
+      open: eachOnce(every.flatMap((one) => one.open ?? [])),
       diagnostics: [...found.values()],
     };
   });
@@ -317,12 +342,22 @@ function atOnce(
   if (s.each) {
     before.set(conditionalPath, unknown);
     const round = roundOf(scope.ir, before, s.each.name, s.each.count, s);
-    if (round) walk(scope, s.body, round, cancel);
+    const another = new Set([s.each.name]);
+    if (round)
+      guardedAt(scope, { isParallel: true, another }, () =>
+        walk(scope, s.body, round, cancel),
+      );
   }
   for (const b of s.body) {
     const after = s.each
       ? null
-      : walk(scope, b.kind === "branch" ? b.body : [b], before, cancel);
+      : guardedAt(
+          scope,
+          b.kind === "branch"
+            ? undefined
+            : { isParallel: true, another: new Set() },
+          () => walk(scope, b.kind === "branch" ? b.body : [b], before, cancel),
+        );
     if (b.kind === "invoke" && b.binding)
       bindFact(env, b.binding, b.span, after?.get(b.binding));
     // Not all of them surely come to their end.
@@ -344,7 +379,9 @@ export function walk(
     const returned =
       s.kind === "invoke" ? checkCall(scope, s.span, s.args, env) : unknown;
     const earlier = results.length;
-    for (const e of expressions(s)) checkExpression(scope, e, env);
+    for (const e of expressions(s))
+      if (s.kind === "while" && e === s.test) inHead(scope, s, env);
+      else checkExpression(scope, e, env);
     const head = s.kind === "while" ? results.splice(earlier) : [];
     // Abstract operations return under their explicitly retained assumptions.
     // A concrete source call may instead terminate before this continuation.
@@ -469,7 +506,7 @@ export function walk(
       // it began with no more than holds in every pass.
       if (after) {
         after.set(conditionalPath, unknown);
-        checkExpression(scope, s.test, after);
+        inHead(scope, s, after);
       }
       results.push(...together([...head, ...results.splice(inside)]));
       if (valid === true) return null;
