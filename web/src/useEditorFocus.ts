@@ -95,7 +95,7 @@ export function useAppliedFocusReturn({
     // Not from where someone has gone meanwhile: only from nowhere, or from
     // the menu the form was opened with.
     const at = document.activeElement;
-    if (asked && (at === document.body || at?.closest(".edit-text")))
+    if (asked && (at === document.body || at?.closest(".opens-sheet")))
       document.querySelector<HTMLElement>(asked.place)?.focus();
   }, [asked]);
 }

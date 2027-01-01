@@ -9,7 +9,13 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs, finding, stepsAreRead, stepsOf } from "./studio-places.ts";
+import {
+  editAs,
+  finding,
+  stepsAreRead,
+  stepsOf,
+  openFindings,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-resource-editor-"));
 const source =
@@ -94,13 +100,14 @@ try {
     })
     .click();
   await expect(dialog).toHaveCount(0);
-  await expect(finding(page, "R002")).toBeVisible();
   await stepsAreRead(blocks);
   await expect
     .poll(() =>
       page.evaluate(() => !!document.activeElement?.closest(".block-editor")),
     )
     .toBe(true);
+  await openFindings(page);
+  await expect(finding(page, "R002")).toBeVisible();
   await open.click();
   await dialog
     .getByRole("button", { name: "Add allowed transition", exact: true })

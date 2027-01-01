@@ -18,7 +18,7 @@ import * as studio from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { architectureHead } from "../dist/architecture/access.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding } from "./studio-places.ts";
+import { finding, openFindings } from "./studio-places.ts";
 const engines = { chromium, firefox, webkit },
   name = process.env.PYM_BROWSER_ENGINE ?? "chromium";
 assert.ok(
@@ -57,6 +57,7 @@ try {
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(app.url + "&view=editor");
   await page.getByLabel("Check as I edit").uncheck();
+  await openFindings(page);
   await expect(finding(page, "T002")).toBeVisible();
   await finding(page, "T002").click();
   await expect(page.locator(".source-finding")).toHaveText("true");
@@ -66,7 +67,9 @@ try {
   );
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(finding(page, "T002")).toHaveCount(0);
-  await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
+  await expect(
+    page.getByRole("button", { name: "Try it", exact: true }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await (await addAndGoOn(page, "Keep one customer record")).press("Escape");
   await sayOf(

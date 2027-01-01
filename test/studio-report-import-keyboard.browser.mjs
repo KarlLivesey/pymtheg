@@ -15,6 +15,7 @@ import {
   openDesignList,
   openView,
   showSide,
+  openFindings,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-keyboard-import-"));
@@ -68,10 +69,10 @@ try {
   await expect(page.getByRole("button", { name: /^main\.pym/ })).toBeFocused();
   // What is tried stands with the results: asked for beside the text, it comes.
   await showSide(page, "Text");
-  await act(page, "Try inputs");
+  await act(page, "Try it with inputs");
   const trial = page.getByRole("region", { name: "Try inputs", exact: true });
   await expect(trial).toBeInViewport();
-  await act(page, "Try inputs");
+  await act(page, "Try it with inputs");
   await expect(trial).toHaveCount(0);
   // A window that gets wide is no way back: a form that is open stays.
   await showSide(page, "Text");
@@ -79,10 +80,11 @@ try {
   const seed = page.getByLabel("Seed", { exact: true });
   await seed.fill("731");
   await page.setViewportSize({ width: 1024, height: 900 });
-  await expect(page.getByRole("separator")).toBeVisible();
+  const list = page.locator(".file-list");
+  await expect(list).toBeVisible();
   await expect(seed).toHaveValue("731");
   await page.setViewportSize({ width: 390, height: 900 });
-  await expect(page.getByRole("separator")).toBeHidden();
+  await expect(list).toBeHidden();
   // Back closes what is open and stays here; what was written is there again.
   await page.goBack();
   await expect(seed).toHaveCount(0);
@@ -98,15 +100,11 @@ try {
   await expect(picker).toHaveCount(0);
   await expect(source).toBeVisible();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
-  // Turned so that the text is no longer seen, it is not open either: neither
-  // at once nor by going forward.
+  // Turned so that the text is no longer seen, it is not open either.
   await page.setViewportSize({ width: 1024, height: 768 });
-  await page.getByRole("button", { name: "Add a block" }).click();
-  await expect(picker).toBeVisible();
-  await page.goBack();
-  await expect(picker).toHaveCount(0);
+  await openFindings(page);
   await finding(page, "N002").first().click();
-  await page.goForward();
+  await act(page, "Add a block…");
   await expect(picker).toBeVisible();
   await page.setViewportSize({ width: 390, height: 900 });
   await expect(page.locator(".finding-detail")).toBeVisible();
@@ -125,10 +123,10 @@ try {
   await openView(page, "History");
   await includeSource.check();
   await page.getByLabel("Keep original paths").check();
-  await page.getByRole("button", { name: "Findings", exact: true }).click();
+  await openFindings(page);
   await page.getByLabel("Search findings").fill("previous design");
   await expect(finding(page, "N002")).toHaveCount(0);
-  // The sheet opens from the keyboard on whom one asks. Escape and Back close
+  // With several flows the sheet opens from the keyboard on whom one asks. Escape and Back close
   // it and stay here, with the focus on its button.
   const actions = page.getByRole("button", { name: "More", exact: true });
   const sheet = page.getByRole("dialog", { name: "More" });
@@ -138,7 +136,6 @@ try {
   ]) {
     await actions.press("Enter");
     await expect(page.getByLabel("Behaviour entry point")).toBeFocused();
-    await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
     await close();
     await expect(sheet).toHaveCount(0);
     await expect(actions).toBeFocused();

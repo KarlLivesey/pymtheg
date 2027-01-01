@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The two head rows of Designs, and the room they leave for the text, from
 // 320 to 1440 px. Those of Plan: studio-header-plan.
-import { expect as baseExpect } from "@playwright/test";
+import { expect as baseExpect, type Route } from "@playwright/test";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -279,16 +279,43 @@ try {
       said,
     );
   }
-  // On a phone the results are shorter than their menu: all of it is there.
+  // On a phone all of a menu is in sight.
   await resize(page, { width: 320, height: 844 });
-  await showSide(page, "Results");
-  await page.getByRole("button", { name: /^All results/ }).click();
+  await showSide(page, "Text");
+  await page.getByRole("button", { name: /^More about it/ }).click();
   await expect(
-    page.getByRole("menuitemradio", { name: "Compare" }),
+    page.getByRole("menuitem", { name: "What was checked" }),
   ).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
-  await showSide(page, "Text");
   await resize(page, { width: 1440, height: 900 });
+  // A panel that is closed gives the focus back to what opened it.
+  const opener = page.getByRole("button", {
+    name: "What was checked",
+    exact: true,
+  });
+  await opener.press("Enter");
+  await page.getByRole("button", { name: "Close the results" }).press("Enter");
+  await expect(opener).toBeFocused();
+  // By the mouse one goes on in the text.
+  await opener.click();
+  await page.getByRole("button", { name: "Close the results" }).click();
+  await expect(page.locator(".cm-content")).toBeFocused();
+  // The arrow keys go through what "More" has, around at its ends.
+  await page.getByRole("button", { name: "More", exact: true }).press("Enter");
+  const more = page.getByRole("dialog", { name: "More" }),
+    at = () => more.locator(":focus").innerText();
+  const after = async (key: string) => {
+    await page.keyboard.press(key);
+    return at();
+  };
+  const first = await after("Home"),
+    last = await after("End");
+  assert.notEqual(first, last);
+  assert.deepEqual(
+    [await after("ArrowDown"), await after("ArrowUp")],
+    [first, last],
+  );
+  await page.keyboard.press("Escape");
   // The long file's finished check, as the workspace lists it (with the
   // symbols the entry list is made from).
   const real = await page.evaluate(async (file) => {
@@ -372,7 +399,7 @@ try {
           request.url().endsWith("/api/run") && request.method() === "POST",
       );
   await refuse();
-  await askBehaviour(page, "Verify");
+  await askBehaviour(page, "Go through every state");
   const tryAgain = unstarted.getByRole("button", { name: "Try again" });
   await expect(tryAgain).toBeVisible();
   await refuse();
@@ -410,15 +437,74 @@ try {
   await expect(unstarted).toContainText(
     "The check could not start. Before that: one thing to put right",
   );
+  // What the check of another file found in one is said where it has no result
+  // of its own, and leads there. Until its own has begun, that is said too.
+  await writeFile(join(root, "lib.pym"), "flow g() -> Bool {\n return 3;\n}");
+  await writeFile(
+    join(root, "top.pym"),
+    'import "lib.pym";\nflow t() -> Unit {}\n',
+  );
+  await to("top.pym");
+  await expect(unstarted).toContainText("One thing to put right, in lib.pym");
+  let begin = () => {};
+  const begun = new Promise<void>((done) => (begin = done));
+  await interceptFirst(page, "**/api/run", async (route) => {
+    await begun;
+    await route.fulfill({ status: 500, json: { error: "No worker left." } });
+  });
+  await to("lib.pym");
+  await expect(page.locator(".where")).toContainText("lib.pym");
+  await expect(unstarted).toHaveText("Starting the check…");
+  begin();
+  await expect(unstarted).toContainText(
+    "The check could not start. A check of top.pym found one fault here.",
+  );
+  await unstarted.getByRole("button", { name: /^A check of top/ }).click();
+  await expect(page.locator(".cm-activeLine")).toContainText("return 3");
+  await expect(unstarted).toContainText(
+    "A check of top.pym found one fault here.",
+  );
+  // That is of the text it had then: mended by somebody else, or here and
+  // saved, it is not said of the text as it is.
+  const older = "Before this file changed, a check of top.pym found one fault";
+  await writeFile(
+    join(root, "lib.pym"),
+    "flow g() -> Bool {\n return true;\n}",
+  );
+  await expect(unstarted).toContainText(older);
+  await writeFile(join(root, "lib.pym"), "flow g() -> Bool {\n return 3;\n}");
+  await expect(unstarted).toContainText("A check of top.pym found one fault");
+  await text.press("ControlOrMeta+a");
+  await page.keyboard.insertText("flow g() -> Bool {\n return true;\n}");
+  await expect(unstarted).toContainText(older);
+  await text.press("ControlOrMeta+s");
+  await expect
+    .poll(() => readFile(join(root, "lib.pym"), "utf8"))
+    .toContain("return true");
+  await expect(page.locator(".unsaved-dot[data-on]")).toHaveCount(0);
+  await expect(unstarted).toContainText(older);
   await to(longFile);
   await expect(page.locator(".where")).toContainText(longFile);
-  await page.route("**/api/run", (route) =>
-    route.fulfill({
-      json: { ...real, id: "held-layout-run", status: "running" },
-    }),
-  );
+  let held = { ...real };
+  const hold = (by: object) => async (route: Route) => {
+    held = {
+      ...real,
+      report: null,
+      id: "held-layout-run",
+      status: "running",
+      request: { ...real.request, ...route.request().postDataJSON(), ...by },
+    };
+    await route.fulfill({ json: held });
+  };
+  await page.route("**/api/run", hold({}));
   await page.getByRole("button", { name: /Check design/ }).click();
-  await expect(page.getByRole("button", { name: /Cancel/ })).toBeVisible();
+  // The way to stop it stands with the sentence that tells of it, and Check
+  // stays where it is.
+  const stopIt = unstarted.getByRole("button", { name: "Stop", exact: true });
+  await expect(stopIt).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Check design/ }),
+  ).toBeVisible();
   const entry = page.getByLabel("Behaviour entry point");
   await entry.selectOption(
     "reconcileUnknownPaymentsBeforeAnotherCaptureAttempt",
@@ -456,7 +542,45 @@ try {
       `source pane at ${width}px: ${JSON.stringify(pane)}`,
     );
   }
+  // Escape in the text stops it too, where there is nothing for it to close.
+  const stopped = page.waitForRequest("**/api/cancel");
+  await text.press("Escape");
+  await stopped;
+  // The press is answered where it was made, and what was there before stays.
+  const tell = (run: typeof held) => {
+    for (const listener of app.service.listeners)
+      listener({ kind: "run", run });
+  };
+  held = { ...held, sequence: held.sequence + 1, status: "cancelled" };
+  tell(held);
+  await expect(unstarted).toContainText(
+    /The check was stopped\.\s*Before that: nothing wrong found/,
+  );
+  // Escape stops nothing that another window began; "Stop" does.
+  held = {
+    ...held,
+    id: "run-of-another-window",
+    status: "running",
+    request: { ...held.request, clientId: "another window" },
+  };
+  tell(held);
+  await expect(stopIt).toBeVisible();
+  await text.press("Escape");
+  await expect(stopIt).toHaveText("Stop");
+  // Edited while a check runs, the new text is what Check checks.
   await page.unroute("**/api/run");
+  await text.press("ControlOrMeta+End");
+  await page.keyboard.type("// again");
+  const begunAnew = page.waitForResponse("**/api/run");
+  await page.getByRole("button", { name: /Check design/ }).click();
+  const { id: newest } = (await (await begunAnew).json()) as { id: string };
+  await expect
+    .poll(() =>
+      app.service.runs
+        .find(({ id }) => id === newest)
+        ?.report?.snapshot.files.some(({ text }) => text.includes("// again")),
+    )
+    .toBe(true);
   console.log(
     JSON.stringify({
       engine,

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { startStudio } from "../dist/studio/server.js";
-import { finding, openView } from "./studio-places.ts";
+import { actionOf, finding, openView, openFindings } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-entry-switch-"));
 let app, browser, context;
@@ -59,27 +59,26 @@ try {
   await page.getByLabel("Check as I edit").uncheck();
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("alpha");
   const more = page.getByRole("button", {
-    name: "More to ask of its behaviour",
+    name: "More",
     exact: true,
   });
-  const scope = (name) =>
-    page.getByRole("menuitemradio", { name: `Scope: ${name}`, exact: true });
-  const verify = page.getByRole("menuitem", { name: /^Verify/ });
+  const scope = (name) => actionOf(page, name);
+  const verify = actionOf(page, /^Go through every state/);
   await more.click();
+  await expect(actionOf(page, /^Look for a state with no way on/)).toHaveCount(
+    0,
+  );
   await expect(
-    page.getByRole("menuitem", { name: /^Check for deadlocks/ }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("menuitemradio")).toHaveText([
-    "Scope: Small · 1 input combination",
-    "Scope: Full · 2 input combinations",
-    "Scope: custom",
+    page.getByRole("region", { name: /scope/i }).getByRole("button"),
+  ).toHaveText([
+    "Small · 1 input combination",
+    "Full · 2 input combinations",
+    "Custom",
   ]);
-  await expect(page.getByRole("menu")).toContainText("2 saved");
   await expect(verify).toBeDisabled();
   await scope("Full · 2 input combinations").click();
-  await more.click();
   await expect(scope("Full · 2 input combinations")).toHaveAttribute(
-    "aria-checked",
+    "aria-pressed",
     "true",
   );
   const verifying = page.waitForResponse(
@@ -94,15 +93,17 @@ try {
   assert.deepEqual(verified().request.scope, full.scope);
   assert.equal(verified().request.seed, full.seed);
   assert.deepEqual(verified().report.diagnostics, []);
-  const summary = page.locator(".analysis-pane .run-scope");
+  await openFindings(page);
+  const summary = page.locator(".results-head .run-scope");
   await expect(summary).toContainText("2 feasible input combinations");
   await more.click();
   await scope("Small · 1 input combination").click();
+  await page.keyboard.press("Escape");
   await expect(summary).toContainText("2 feasible input combinations");
   await page.getByLabel("Behaviour entry point").selectOption("beta");
   await more.click();
   await expect(verify).toBeEnabled();
-  await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: /scope/i })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("beta");
   const response = page.waitForResponse(
@@ -144,14 +145,13 @@ try {
         kind: s.kind,
         file: s.span.file,
       })),
-      selector: await page.getByLabel("Behaviour entry point").innerHTML(),
-      value: await page.getByLabel("Behaviour entry point").inputValue(),
     }),
   );
-  await expect(page.getByLabel("Behaviour entry point")).toHaveValue("Worker");
+  // The only one there is needs no choice.
+  await expect(page.getByLabel("Behaviour entry point")).toHaveCount(0);
   await more.click();
   await expect(
-    page.getByRole("menuitem", { name: /^Check for deadlocks/ }),
+    actionOf(page, /^Look for a state with no way on/),
   ).toBeEnabled();
   await page.keyboard.press("Escape");
   // A clean check of a machine does not claim its behaviour was checked.
@@ -159,9 +159,11 @@ try {
   await expect(head).toContainText("Nothing wrong found");
   await expect(head).not.toContainText("proven");
   await expect(head).toContainText("How Worker behaves has not been tried");
-  await head.getByRole("button", { name: "Verify Worker" }).press("Enter");
+  await head
+    .getByRole("button", { name: "Go through every state of Worker" })
+    .press("Enter");
   await expect(head).toContainText("every state was tried");
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await openView(page, "What was checked");
   const evidence = page.locator(".evidence-summary");
   await expect(evidence).toContainText(
     "1 model explored · 1 machine invariant · 1 state-domain check",
@@ -232,7 +234,7 @@ try {
   await expect(
     comparison.getByLabel("Show event differences only"),
   ).toBeChecked();
-  await page.getByRole("button", { name: "Findings", exact: true }).click();
+  await openFindings(page);
   await page
     .getByRole("navigation", { name: "Design files" })
     .getByRole("button", { name: /a.pym/ })
@@ -268,33 +270,33 @@ try {
   // What was found last stays until another run has ended.
   const entry = page.getByLabel("Behaviour entry point");
   await entry.selectOption("Small");
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await page.getByRole("button", { name: "Try it", exact: true }).click();
   await expect(head).toContainText(/one thing to put right/i);
   // An edit above it: what was found is of the text before, and leads there.
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+Home");
   await page.keyboard.insertText("// One more line above.\n");
   await entry.selectOption("Big");
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await page.getByRole("button", { name: "Try it", exact: true }).click();
   await expect(head).toContainText(
-    /Exploring.*Before this run: one thing to put right/,
+    /Going through every state.*Before this run: one thing to put right/,
   );
-  await expect(
-    page.getByRole("button", { name: "Findings", exact: true }),
-  ).toHaveAccessibleDescription("1 fault");
   // Also where a link of the results has opened another file.
   await openView(page, "Structure");
   await page.getByRole("button", { name: /^Open one source/ }).click();
   await expect(head).toContainText(/one thing to put right/i);
   await expect(head).toContainText("c.pym · before this run: ");
-  await page.getByRole("button", { name: "Trace", exact: true }).click();
+  await openView(page, "How it comes to that");
   await expect(page.locator(".trace-way")).toContainText("open says !done.");
   await page.locator(".trace-way .is-end").getByRole("button").click();
   await expect(page.locator(".cm-content")).toContainText("machine Small");
   await expect(page.locator(".cm-content")).not.toContainText("One more line");
-  await page.locator(".button.stop").click();
+  const stopIt = head.getByRole("button", { name: /^Stop/ });
+  await stopIt.press("Enter");
   // The text one reads stays, with its results, until one goes back.
-  await expect(page.locator(".button.stop")).toHaveCount(0);
+  await expect(stopIt).toHaveCount(0);
+  // It was on the way to stop: it goes to the sentence that tells how it went.
+  await expect(head).toBeFocused();
   await expect(head).toContainText(/one thing to put right/i);
   await expect(head).toContainText(
     "Before your last edit there was one thing to put right",

@@ -12,7 +12,8 @@ export function Segmented<Id extends string>({
 }: {
   label: string;
   options: readonly (readonly [id: Id, title: string, waits?: number])[];
-  value: Id;
+  /** None where something else is seen in their place. */
+  value: Id | null;
   onChange: (id: Id) => void;
 }) {
   return (

@@ -7,7 +7,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { editText } from "./studio-places.ts";
+import { act, editText } from "./studio-places.ts";
 // Wait for observed UI state; the outer helper owns the resource budget.
 const expect = baseExpect.configure({ timeout: 0 });
 const dir = await mkdtemp(join(tmpdir(), "pym-authoring-"));
@@ -92,10 +92,7 @@ try {
     .getByRole("button", { name: "Keep my buffer", exact: true })
     .click();
   await expect(page.locator(".cm-content")).toContainText("unsaved note");
-  await page.getByRole("button", { name: "More", exact: true }).click();
-  await page
-    .getByRole("menuitem", { name: "Revert to saved…", exact: true })
-    .click();
+  await act(page, "Revert to saved…");
   await page
     .getByRole("button", { name: "Use disk version", exact: true })
     .click();

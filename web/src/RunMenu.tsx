@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: MIT
 // What the behaviour of the chosen entry can be asked: the likeliest question
-// on the button, the others in the menu beside it. On a phone they are groups of
-// the sheet.
+// on the button beside Check, all of them in the sheet of actions.
 import { useState, type ReactNode } from "react";
 import type { SymbolView } from "../../src/studio/protocol";
 import { Button } from "./ui/Button";
 import { useChanged } from "./useChanged";
-import { Menu, type MenuAction } from "./ui/Menu";
+import type { MenuAction } from "./ui/Menu";
 import { ActionGroup } from "./ui/Sheet";
 
 export interface RunQuestions {
   entry: SymbolView | undefined;
-  /** The design was read, and has neither a flow nor a machine. */
-  hasNone: boolean;
   /** There is an entry, a file and a connection. */
   canRun: boolean;
   scopes: {
@@ -32,7 +29,6 @@ export interface RunQuestions {
 /** All that can be asked of it, for a menu or a sheet. */
 export function runActions({
   entry,
-  hasNone,
   canRun,
   scopes: { saved, needsScope },
   scopeName,
@@ -44,29 +40,23 @@ export function runActions({
   onScenario,
 }: RunQuestions) {
   const reason = !entry
-    ? hasNone
-      ? "This design has no flow or machine to run"
-      : "Choose a flow or a machine first"
+    ? "Choose a flow or a machine first"
     : needsScope
-      ? "Choose a scope below first"
+      ? "Choose a scope first"
       : canRun
         ? undefined
         : "Studio is not connected";
   const verify: MenuAction = {
-    label: "Verify",
-    title: "Exhaustive finite-state checking",
+    label: "Go through every state",
+    title: "As pymtheg verify does",
     reason,
     onSelect: () => onRun("verify"),
   };
   const isMachine = entry?.kind === "machine";
   const trial: MenuAction = {
-    label: "Try inputs",
+    label: "Try it with inputs",
     reason:
-      entry?.kind === "flow"
-        ? undefined
-        : hasNone
-          ? "This design has no flow to try inputs on."
-          : "Choose a flow to try inputs on.",
+      entry?.kind === "flow" ? undefined : "Choose a flow to try inputs on.",
     onSelect: onTryToggle,
   };
   return {
@@ -78,13 +68,17 @@ export function runActions({
     others: [
       isMachine
         ? {
-            label: "Check for deadlocks",
-            title: "Verify that every reachable state enables an event",
+            label: "Look for a state with no way on",
             reason,
             onSelect: onCheckDeadlocks,
           }
         : verify,
-      { label: "Simulate", reason, onSelect: () => onRun("simulate") },
+      {
+        label: "Try it at random",
+        title: "As pymtheg simulate does",
+        reason,
+        onSelect: () => onRun("simulate"),
+      },
     ] as MenuAction[],
     scopes: (saved.length
       ? [
@@ -104,59 +98,31 @@ export function runActions({
         ]
       : []) as MenuAction[],
     scenario: { label: "Scenario…", onSelect: onScenario } as MenuAction,
-    savedCount: saved.length,
   };
 }
 
-export function RunMenu(questions: RunQuestions) {
-  const {
-    isMachine,
-    isTrialOpen,
-    needsScope,
-    first,
-    others,
-    scopes,
-    scenario,
-    savedCount,
-  } = runActions(questions);
-  // Which scope is asked before the first run: the question opens the choice.
-  // It is the same menu before and after, so the focus stays with it.
-  const asksScope = isMachine && needsScope;
+/** The likeliest question, as a button beside Check. */
+export function TryIt({
+  onAsk,
+  ...questions
+}: RunQuestions & {
+  /** Where something has to be chosen before it. */
+  onAsk: (() => void) | undefined;
+}) {
+  const { isMachine, isTrialOpen, first } = runActions(questions);
   return (
-    <div className="run-menu">
-      {asksScope ? null : isMachine ? (
-        <Button
-          title={first.title}
-          reason={first.reason}
-          onClick={first.onSelect}
-        >
-          {first.label}
-        </Button>
-      ) : (
-        <Button
-          aria-pressed={isTrialOpen}
-          onClick={first.onSelect}
-          reason={first.reason}
-        >
-          {first.label}
-        </Button>
-      )}
-      <Menu
-        label={asksScope ? "Verify" : ""}
-        ariaLabel={asksScope ? undefined : "More to ask of its behaviour"}
-        className="button secondary"
-        items={[...others, ...scopes, scenario]}
-        intro={
-          needsScope
-            ? `Choose a scope to verify or simulate · ${savedCount} saved`
-            : undefined
-        }
-      />
-    </div>
+    <Button
+      title={first.label}
+      aria-pressed={isMachine || onAsk ? undefined : isTrialOpen}
+      reason={onAsk ? undefined : first.reason}
+      onClick={onAsk ?? first.onSelect}
+    >
+      Try it
+    </Button>
   );
 }
 
-/** The same in the sheet of a phone, below whom one asks. */
+/** All of them in the sheet, below whom one asks where that is chosen there. */
 export function RunGroups({
   picker,
   isOpen,
@@ -178,15 +144,17 @@ export function RunGroups({
     setScopeIsFirst(needsScope);
   return (
     <>
-      <ActionGroup title="For" order={0} onDone={onDone}>
-        <p className="sheet-for">
-          <span>For</span>
-          {picker}
-        </p>
-      </ActionGroup>
+      {picker && (
+        <ActionGroup title="For" order={0} onDone={onDone}>
+          <p className="sheet-for">
+            <span>For</span>
+            {picker}
+          </p>
+        </ActionGroup>
+      )}
       <ActionGroup
-        title="Questions"
-        isPlain
+        title="Try it out"
+        isPlain={!!picker}
         order={scopeIsFirst ? 2 : 1}
         items={[
           ...[first, ...others].map((item) =>

@@ -45,50 +45,45 @@ for (const width of [1440, 768, 390]) {
     };
     await page.route("**/api/run", gateInitialCheck);
     await page.goto(app.url + "&view=editor");
-    const tabs = page.getByRole("navigation", { name: "Analysis views" });
-    await expect(tabs).toBeVisible();
+    const head = page.locator(".text-stands");
+    await expect(head).toBeVisible();
     await initialRequested;
-    const beforeInitial = await tabs.boundingBox();
+    const beforeInitial = await head.boundingBox();
     releaseInitial();
     await expect(page.locator(".results-head .found")).toBeVisible();
-    const afterInitial = await tabs.boundingBox();
+    const afterInitial = await head.boundingBox();
     assert.equal(
       afterInitial.y,
       beforeInitial.y,
-      "Initial results must not move the analysis tabs",
+      "Initial results must not move what is said above the text",
     );
     assert.equal(afterInitial.x, beforeInitial.x);
     await page.unroute("**/api/run", gateInitialCheck);
     if (width === 390) {
       const region = page.locator("#analysis-content");
       const revealed = async (label) => {
-        await expect(region).toHaveAttribute("aria-label", `${label} analysis`);
+        await expect(region).toHaveAttribute("aria-label", label);
         await expect(region).toBeFocused();
         await expect(region).toBeInViewport();
         const bounds = await region.boundingBox();
         assert.ok(bounds.y >= -1 && bounds.y < 844, JSON.stringify(bounds));
       };
-      const activate = async (label, key) => {
-        const button = tabs.getByRole("button", { name: label, exact: true });
-        await expect(button).toHaveAttribute(
-          "aria-controls",
-          "analysis-content",
-        );
-        if (key) {
-          await button.focus();
-          await button.press(key);
-        } else await button.click();
-        await revealed(label);
-      };
-      await activate("Work");
-      await activate("Trace", "Enter");
-      await activate("Evidence", "Space");
-      // The same selected tab also returns the reader to its content.
-      await activate("Evidence");
+      // It states no cost, so there is no work to lead to: the other answer is
+      // one press away, without a menu.
+      await expect(
+        page.getByRole("button", { name: /^More about it/ }),
+      ).toHaveCount(0);
+      await openView(page, "Findings");
+      await revealed("Findings");
+      // Also the view that is open already.
+      for (let i = 0; i < 2; i++) {
+        await openView(page, "What was checked");
+        await revealed("What was checked");
+      }
       await openView(page, "Structure");
       await revealed("Structure");
       console.log(
-        "390px tab activation reveals and focuses the selected content (pointer, Enter, Space and current tab).",
+        "390px: a view that is chosen is revealed and has the focus (also the open one).",
       );
     }
 
@@ -102,7 +97,7 @@ for (const width of [1440, 768, 390]) {
     if (width !== 1440) {
       await openView(page, "History");
       await expect(
-        page.getByRole("button", { name: "All results, now History" }),
+        page.getByRole("heading", { name: "History", exact: true }),
       ).toBeVisible();
       await openView(page, "Start the code");
       await expect(page.locator(".scaffold-export")).toBeVisible();

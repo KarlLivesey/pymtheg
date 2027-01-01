@@ -57,13 +57,19 @@ try {
       );
     })
     .toBe(true);
-  await page.getByText(/in files that use this one$/).click();
+  // The sentence above the text says it, and leads to them.
+  await page
+    .getByRole("button", { name: /found in files that use this one$/ })
+    .click();
+  await page.locator(".consumer-findings > summary").click();
   await page.locator(".consumer-findings [data-row*=quote]").first().click();
   await expect(page.locator(".finding-detail")).toContainText("quote");
-  // Followed there, the line at the bottom counts it too.
+  // Followed there, the sentence above that text tells of that file.
   await page.getByRole("button", { name: /^Go to / }).click();
   await expect(page.locator(".cm-content")).toContainText("flow checkout");
-  await expect(page.locator(".statusbar")).toContainText("1 fault");
+  await expect(page.locator(".results-head")).toContainText(
+    "A check of main.pym found one fault here",
+  );
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   await page.screenshot({
     path: browserEvidence("product-audit/post-eighth/project-caller.png"),

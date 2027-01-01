@@ -11,12 +11,14 @@ import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import {
+  openView,
   askBehaviour,
   editAs,
   openStep,
   showResults,
   stepsAreRead,
   stepsOf,
+  openFindings,
 } from "./studio-places.ts";
 
 const expect = baseExpect.configure({ timeout: 0 });
@@ -153,9 +155,10 @@ try {
   await expect(dialog).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.getByLabel("Behaviour entry point").selectOption("Attempts");
-  await askBehaviour(page, "Simulate");
+  await askBehaviour(page, "Try it at random");
   await showResults(blocks);
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await openFindings(page);
+  await openView(page, "What was checked");
   await expect(
     page.getByText("Counterexample found", { exact: true }),
   ).toBeVisible();
@@ -168,7 +171,7 @@ try {
   await guard.fill("count < 1");
   await guard.press("Enter");
   await stepsAreRead(blocks);
-  await askBehaviour(page, "Simulate");
+  await askBehaviour(page, "Try it at random");
   await expect(
     page
       .locator("article.evidence-card")

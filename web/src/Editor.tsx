@@ -78,6 +78,7 @@ import {
 } from "./said-marks";
 import { exactText, lineEndsOf, withLineEnds } from "./line-ends";
 import { placed } from "./useScrollMemory";
+import { lookingPointer } from "./looking-pointer";
 import { useFaults, type Found } from "./useFaults";
 import * as completionPositions from "../../src/studio/completion-position";
 const selected = StateEffect.define<{ from: number; to: number } | null>();
@@ -189,7 +190,7 @@ export function Editor(props: {
   value: string;
   offsets: EditorOffsets;
   readonly: boolean;
-  range: { start: number; end: number } | null;
+  range: { start: number; end: number; finding?: unknown } | null;
   focusRange: boolean;
   checkedText: string | undefined;
   completions: (site: CompletionSite | undefined) => Completion[];
@@ -256,6 +257,7 @@ export function Editor(props: {
         canUndo: undoDepth(state) > 0,
         canRedo: redoDepth(state) > 0,
       });
+    const pointer = lookingPointer();
     const config = {
       doc,
       selection: {
@@ -292,7 +294,9 @@ export function Editor(props: {
           ]),
         ),
         selectionField,
+        pointer.handlers,
         hoverTooltip((view, pos) => {
+          if (!pointer.isLooking()) return null;
           const text = latest.current.hover(pos),
             found = foundAt(view.state, pos);
           if (!text && !found) return null;
@@ -682,6 +686,8 @@ export function Editor(props: {
     const range = props.range
       ? { from: position(props.range.start), to: position(props.range.end) }
       : null;
+    // A finding has its line and its mark: only the caret goes to it.
+    const isFinding = !!props.range?.finding;
     editor.dispatch({
       effects: [
         selected.of(range),
@@ -689,7 +695,12 @@ export function Editor(props: {
           ? [EditorView.scrollIntoView(range.from, { y: "center" })]
           : []),
       ],
-      ...(range ? { selection: { anchor: range.from, head: range.to } } : {}),
+      ...(range && {
+        selection: {
+          anchor: range.from,
+          head: isFinding ? range.from : range.to,
+        },
+      }),
     });
   }, [props.range, props.value, props.offsets]);
   const message = useFaults(

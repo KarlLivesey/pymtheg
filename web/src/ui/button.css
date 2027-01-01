@@ -55,25 +55,6 @@
   cursor: default;
   opacity: 0.55;
 }
-.button.stop {
-  background: var(--danger-bg);
-  color: var(--danger);
-  border-color: var(--danger-line);
-  /* As wide as "Cancelling…", so that pressing it moves nothing. */
-  min-width: 112px;
-}
-.button.stop[aria-disabled="true"] .stop-sign {
-  display: none;
-}
-.button.stop:hover:not(:disabled, [aria-disabled="true"]) {
-  background: var(--danger-bg);
-  border-color: var(--danger);
-  color: var(--danger);
-}
-.button.stop-place {
-  visibility: hidden;
-}
-
 .icon-button {
   display: inline-grid;
   place-items: center;

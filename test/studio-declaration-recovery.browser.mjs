@@ -10,7 +10,13 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs, finding, showSide, stepsOf } from "./studio-places.ts";
+import {
+  editAs,
+  finding,
+  showSide,
+  stepsOf,
+  openFindings,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-declaration-restart-"));
 const original =
@@ -104,6 +110,7 @@ try {
   await steps.getByLabel("Create", { exact: true }).selectOption("Connection");
   await steps.getByRole("button", { name: "Create it", exact: true }).click();
   console.log("Resource instance created");
+  await openFindings(page);
   await expect(finding(page, "O004")).toBeVisible();
   await steps
     .getByLabel("Change", { exact: true })

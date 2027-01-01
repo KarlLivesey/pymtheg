@@ -5,7 +5,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { finding } from "./studio-places.ts";
+import { finding, openFindings } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-completion-ui-"));
 let app, browser, page;
@@ -37,7 +37,9 @@ try {
     run.id,
   );
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
+  await expect(
+    page.getByRole("button", { name: "Try it", exact: true }),
+  ).toBeVisible();
   console.log("Initial check ready");
   await page.locator(".cm-content").press("ControlOrMeta+End");
   await page.keyboard.press("ArrowUp");
@@ -58,6 +60,7 @@ try {
   await expect(page.locator(".cm-content")).toContainText("Unavailable =>");
   await expect(page.locator(".cm-content")).not.toContainText("call call");
   await page.getByRole("button", { name: /Check design/ }).click();
+  await openFindings(page);
   await expect(finding(page, "U001").first()).toBeVisible();
   await expect(finding(page, "P002")).toHaveCount(0);
   await expect(page.locator(".cm-content")).toContainText("Handle Unavailable");

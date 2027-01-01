@@ -12,12 +12,14 @@ import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import * as studio from "../dist/studio/service.js";
 import {
+  openView,
   editAs,
   finding,
   openStep,
   showResults,
   stepsAreRead,
   stepsOf,
+  openFindings,
 } from "./studio-places.ts";
 
 const expect = baseExpect.configure({ timeout: 0 });
@@ -168,9 +170,10 @@ try {
   await dialog
     .getByRole("button", { name: "Add to editor and check", exact: true })
     .click();
+  await openFindings(page);
   await expect(finding(page, "C004")).toBeVisible();
   await showResults(stepsOf(page));
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await openView(page, "What was checked");
   const replay = page
     .locator(".evidence-card details")
     .filter({ hasText: "Replayed inputs" });
@@ -184,7 +187,7 @@ try {
   await expect(replay.locator(".trial-result")).toContainText(
     "Condition violated",
   );
-  await page.getByRole("button", { name: "Findings", exact: true }).click();
+  await openFindings(page);
   const blocks = stepsOf(page);
   await openStep(blocks, "Call");
   await blocks.getByLabel("amount", { exact: true }).fill("1");

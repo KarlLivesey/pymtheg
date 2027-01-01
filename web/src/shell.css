@@ -54,7 +54,7 @@
   min-width: 0;
 }
 /* The menu of a phone, the last sign of its first row. */
-.where-more:empty {
+:is(.where-more, .where-end):empty {
   display: none;
 }
 .where-more > .menu {
@@ -107,6 +107,10 @@
 .tools-end:first-child,
 .tools > :empty + .tools-end {
   margin-left: auto;
+}
+/* The sheet's button, beside what is done there. */
+.tools > .tools-end + .tools-end.tools-end {
+  margin-left: 0;
 }
 .tools-views:not(:empty) + .tools-filter:not(:empty) {
   padding-left: var(--space-3);
@@ -214,13 +218,8 @@
 .where-end {
   --run-mark: 240px;
 }
-/* Its place is kept beside a Cancel that comes before it. */
-.where-end:not(:has(.run-mark)) .run-slot:has(.button) {
-  margin-right: calc(var(--run-mark) + var(--space-2));
-}
 /* A design: its name and Save have the room first, then their words, and the
-   search what is left. Cancel comes in a place that is always kept, so that
-   nothing in the row moves for it. */
+   search what is left. */
 .where:has(.current-file-name) {
   flex-wrap: nowrap;
 }
@@ -231,31 +230,6 @@
   flex: 0 1000 320px;
   min-width: 120px;
   order: 1;
-}
-.where:has(.current-file-name) .where-end .run-slot {
-  flex: none;
-  width: 112px;
-  margin-right: 0;
-}
-/* Where the row is short, the sign of Cancel is enough. */
-@media (max-width: 920px) {
-  .where:has(.current-file-name) .where-end .run-slot {
-    width: 40px;
-  }
-  .where:has(.current-file-name) .button.stop {
-    width: 40px;
-    min-width: 0;
-    padding-inline: 0;
-  }
-  .where:has(.current-file-name) .button.stop .stop-sign {
-    display: inline;
-  }
-  .where:has(.current-file-name) .stop-word {
-    position: absolute;
-    overflow: hidden;
-    width: 1px;
-    clip-path: inset(50%);
-  }
 }
 .run-mark .button {
   width: var(--run-mark);
@@ -545,10 +519,6 @@
   .app-shell:not(.architecture-mode) .tools-views {
     flex: none;
   }
-  .where .button.stop {
-    min-width: 88px;
-    padding-inline: var(--space-1);
-  }
   .where .file-save-state {
     flex: 0 1 auto;
   }
@@ -657,12 +627,8 @@
     .app-shell:has(.work-area) .tools-views + .tools-filter:not(:empty) {
       padding-left: var(--space-1);
     }
-    /* So are the signs of the first line, and no place is kept for Cancel:
-       beside "Save" there is still room for a name. */
-    .where:has(.current-file-name)
-      > .where-end:has(> .run-slot:empty:only-child) {
-      display: none;
-    }
+    /* So are the signs of the first line: beside "Save" there is still room for
+       a name. */
     .where:has(.current-file-name)
       > :is(.where-search, .where-say, .where-more) {
       flex: none;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The editor's part of the bottom line: how many faults the text has, the way
-// from one to the next, and where the caret is.
+// The editor's part of the bottom line: where the caret is, and, while one
+// types with little room, how many faults the text has and what is done next.
 import { useMemo, useState } from "react";
 import {
   countRows,
@@ -60,41 +60,15 @@ export function SourceLine({
   const next = onFinding && (() => onFinding(false));
   return (
     <>
-      {found && (
+      {found && typing && (
         <button
           type="button"
           className={`line-found ${isCurrent ? "" : "old"}`}
           disabled={!next}
-          title={
-            next
-              ? "Go to the next one (F8)"
-              : isCurrent
-                ? undefined
-                : "Found before your last edit"
-          }
+          title={isCurrent ? undefined : "Found before your last edit"}
           onClick={next}
         >
-          {typing ? (
-            <Signs faults={faults} looks={looks} isOld={!isCurrent} />
-          ) : (
-            <>
-              {!!(faults + looks) && (
-                <i
-                  className={`fault-sign ${faults ? "fault" : "look"} ${isCurrent ? "" : "old"}`}
-                  aria-hidden="true"
-                />
-              )}
-              {(!!faults || !looks) && (
-                <span className={faults ? "line-faults" : ""}>
-                  {faults
-                    ? counted(faults, "fault", "faults")
-                    : "Nothing wrong found"}
-                </span>
-              )}
-              {!!faults && !!looks && " · "}
-              {!!looks && `${looks.toLocaleString("en")} worth a look`}
-            </>
-          )}
+          <Signs faults={faults} looks={looks} isOld={!isCurrent} />
           {!isCurrent && (
             <span className="sr-only">, before your last edit</span>
           )}
@@ -123,33 +97,7 @@ export function SourceLine({
             Done
           </Button>
         </span>
-      ) : (
-        !!(faults + looks) && (
-          <span className="line-keys">
-            <button
-              type="button"
-              className="line-step"
-              aria-label="Previous finding"
-              title="Previous finding (Shift F8)"
-              disabled={!next}
-              onClick={() => onFinding?.(true)}
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              className="line-step"
-              aria-label="Next finding"
-              title="Next finding (F8)"
-              disabled={!next}
-              onClick={next}
-            >
-              ›
-            </button>
-            <kbd>F8</kbd>
-          </span>
-        )
-      )}
+      ) : null}
       {!typing && <span className="line-gap" />}
       {frozen ? (
         <button className="text-link" onClick={onUnfreeze}>

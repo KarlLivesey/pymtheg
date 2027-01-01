@@ -17,6 +17,7 @@ import {
   showSide,
   stepsAreRead,
   stepsOf,
+  openFindings,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-operation-edit-"));
@@ -192,13 +193,14 @@ try {
   await expect(dialog).toHaveCount(0);
   // The form was taken up again at the steps, and it leads back to them, also
   // where the window has become narrow meanwhile.
-  await expect(finding(page, "C004")).toBeVisible();
-  await expect(finding(page, "K002")).toBeVisible();
   await expect
     .poll(() =>
       page.evaluate(() => !!document.activeElement?.closest(".block-editor")),
     )
     .toBe(true);
+  await openFindings(page);
+  await expect(finding(page, "C004")).toBeVisible();
+  await expect(finding(page, "K002")).toBeVisible();
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), external);
   await waitForRecovery(app, (r) => r.context.operationDraft, null);
   await showSide(page, "Steps");

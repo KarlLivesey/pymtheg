@@ -7,7 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
-import { finding, askBehaviour } from "./studio-places.ts";
+import {
+  finding,
+  askBehaviour,
+  openFindings,
+  openView,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-unused-scope-ui-"));
 let app, browser, context;
@@ -45,7 +50,9 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
+  await expect(
+    page.getByRole("button", { name: "Try it", exact: true }),
+  ).toBeVisible();
   await askBehaviour(page, "Scenario…");
   const saved = page.getByLabel("Project scenario", { exact: true });
   await saved.selectOption("Retired");
@@ -59,7 +66,7 @@ try {
   await page
     .getByRole("button", { name: "Apply scenario", exact: true })
     .click();
-  const toggle = page.getByRole("button", { name: "Try inputs", exact: true });
+  const toggle = page.getByRole("button", { name: "Try it", exact: true });
   await toggle.click();
   const trial = page.getByRole("region", { name: "Try inputs", exact: true });
   await trial.getByText("Choose operation outcomes").click();
@@ -110,7 +117,8 @@ try {
   await expect(create).toHaveCount(0);
   await expect(trial).toBeFocused();
   await toggle.click();
-  await askBehaviour(page, "Simulate");
+  await askBehaviour(page, "Try it at random");
+  await openFindings(page);
   await expect(finding(page, "B014")).toBeVisible();
   await expect(finding(page, "B010")).toBeVisible();
   const edit = page.getByRole("button", { name: "Edit run scenario" });
@@ -121,8 +129,7 @@ try {
   );
   await draft.getByRole("button", { name: "Close" }).click();
   await expect(edit).toBeFocused();
-  const evidence = page.getByRole("button", { name: "Evidence", exact: true });
-  await evidence.click();
+  await openView(page, "What was checked");
   await expect(
     page
       .locator(".evidence-card")
@@ -133,17 +140,17 @@ try {
   await search.fill("main");
   await status.selectOption("problems");
   await page
-    .getByRole("button", { name: /Open trace for .*Call requirements/ })
+    .getByRole("button", { name: /^How it comes to that: .*Call requirements/ })
     .press("Enter");
   await expect(
-    page.getByRole("region", { name: "Trace analysis" }),
+    page.getByRole("region", { name: "How it comes to that" }),
   ).toBeFocused();
   await expect(page.locator(".trace-way")).toContainText(/precondition/i);
   await page.screenshot({
     path: browserEvidence("product-audit/unused-scope-trace.png"),
     fullPage: true,
   });
-  await evidence.press("Enter");
+  await openView(page, "What was checked");
   await expect(search).toHaveValue("main");
   await expect(status).toHaveValue("problems");
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);

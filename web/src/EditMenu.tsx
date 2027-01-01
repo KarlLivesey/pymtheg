@@ -6,7 +6,7 @@ import type { EditHistory, EditorActions } from "./Editor";
 import type { Over } from "../../src/studio/designs-layout";
 import { InterfaceHint } from "./InterfaceHint";
 import { withMod } from "./ui/keys";
-import { Menu, type MenuAction } from "./ui/Menu";
+import type { MenuAction } from "./ui/Menu";
 import { ActionGroup } from "./ui/Sheet";
 
 const noComponent = "Put the caret in a component that was checked";
@@ -23,7 +23,6 @@ export function EditMenu({
   onReferences,
   onEditInterface,
   onFinding,
-  isGrouped,
   over,
   onOver,
   history,
@@ -43,9 +42,6 @@ export function EditMenu({
   onEditInterface: (() => void) | undefined;
   /** Undefined while there is none to go to. */
   onFinding: ((backwards: boolean) => void) | undefined;
-  /** On a phone: a group of the sheet, with what has a button or only its keys
-   * elsewhere. */
-  isGrouped: boolean;
   /** What lies over the design. */
   over: Over | null;
   onOver: (over: Over | null) => void;
@@ -54,25 +50,22 @@ export function EditMenu({
   const component = symbol?.callable ? symbol : undefined;
   const reason = component ? undefined : noComponent;
   const items: MenuAction[] = [
-    ...(isGrouped
-      ? [
-          {
-            label: "Undo",
-            disabled: frozen || !history?.canUndo,
-            onSelect: () => actions.current?.undo(),
-          },
-          {
-            label: "Redo",
-            disabled: frozen || !history?.canRedo,
-            onSelect: () => actions.current?.redo(),
-          },
-          {
-            label: "Add a block…",
-            disabled: frozen,
-            onSelect: () => onOver("block"),
-          },
-        ]
-      : []),
+    {
+      label: "Undo",
+      keys: withMod("Z"),
+      disabled: frozen || !history?.canUndo,
+      onSelect: () => actions.current?.undo(),
+    },
+    {
+      label: "Redo",
+      disabled: frozen || !history?.canRedo,
+      onSelect: () => actions.current?.redo(),
+    },
+    {
+      label: "Add a block…",
+      disabled: frozen,
+      onSelect: () => onOver("block"),
+    },
     {
       label: "Find in source",
       keys: withMod("F"),
@@ -121,20 +114,12 @@ export function EditMenu({
   ];
   return (
     <>
-      {isGrouped ? (
-        <ActionGroup
-          title="The text"
-          order={3}
-          items={items}
-          onDone={() => onOver(null)}
-        />
-      ) : (
-        <Menu
-          label="Edit"
-          className="button secondary in-bar edit-text"
-          items={items}
-        />
-      )}
+      <ActionGroup
+        title="The text"
+        order={3}
+        items={items}
+        onDone={() => onOver(null)}
+      />
       {component && (
         <InterfaceHint
           symbol={component}

@@ -134,18 +134,6 @@
   font-weight: 600;
   text-overflow: ellipsis;
 }
-/* The likeliest question and the menu with the others, as one control. */
-.run-menu {
-  display: flex;
-}
-.run-menu > .button {
-  border-radius: var(--corner) 0 0 var(--corner);
-}
-.run-menu > .menu > .button {
-  margin-left: -1px;
-  padding-inline: var(--space-2);
-  border-radius: 0 var(--corner) var(--corner) 0;
-}
 .check-design kbd {
   margin-left: var(--space-1);
   color: inherit;
@@ -199,7 +187,7 @@
     max-width: none;
   }
 }
-.run-controls > :is(.button, .menu, .run-menu) {
+.run-controls > .button {
   flex: none;
 }
 .work-area {
@@ -270,48 +258,35 @@
   flex-direction: column;
   background: var(--surface-2);
 }
-/* The four views of a run, and the others in a menu that no row clips. */
-.analysis-views {
-  container: views / inline-size;
+/* The panel's own name, on the edge of what is under it. It stays in sight. */
+.panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-2);
   display: flex;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--line);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1) var(--space-2);
 }
-.analysis-views > .tabs {
-  flex: 1;
-  border-bottom: 0;
-  container-type: inline-size;
+/* What is brought into view stays below that name, and on a phone the page's
+   tools above it too. */
+.try-inputs {
+  scroll-margin-top: calc(var(--control) + var(--space-4));
 }
-/* The first word stands on the edge of what is under it. */
-.analysis-views .tab:first-child {
-  margin-left: var(--space-2);
-}
-/* Too narrow for all of it: closer together, and only the counts that call. */
-@container (max-width: 312px) {
-  .analysis-views .tab {
-    padding-inline: var(--space-1);
+@media (max-width: 700px) {
+  .analysis-pane {
+    scroll-margin-top: 56px;
   }
-  .analysis-views .tab:first-child {
-    margin-left: var(--space-3);
-  }
-  .analysis-views .tab::after {
-    inset-inline: var(--space-1);
-  }
-  .analysis-views .tab-count:not(.danger, .look) {
-    display: none;
+  .try-inputs {
+    scroll-margin-top: calc(56px + var(--control) + var(--space-4));
   }
 }
-@container views (max-width: 360px) {
-  .views-word {
-    display: none;
-  }
-}
-.analysis-views .tab.chosen {
-  color: var(--action);
-  font-weight: 600;
-}
-.analysis-views .tab.chosen::after {
-  opacity: 1;
+.panel-head h2 {
+  margin: 0;
+  padding: 0 var(--space-2);
+  font: 600 var(--text-lead) / 1.3 var(--sans);
 }
 .eyebrow {
   color: var(--ink-2);
@@ -426,7 +401,6 @@
   max-width: 100%;
   width: 100%;
 }
-.cost-card,
 .evidence-card,
 .lifecycle-card {
   border: 1px solid var(--line);
@@ -435,32 +409,6 @@
   padding: var(--space-4);
   margin-bottom: var(--space-3);
 }
-.cost-card > div:first-child {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-2);
-}
-.cost-card > div:first-child small {
-  overflow-wrap: anywhere;
-  text-align: right;
-}
-.cost-card small {
-  font-size: var(--text-body);
-  color: var(--ink-2);
-}
-.formula {
-  font-size: var(--text-display);
-  font-family: var(--mono);
-  color: var(--action);
-  margin: var(--space-4) 0 var(--space-1);
-  overflow-wrap: anywhere;
-}
-.cost-card > strong {
-  font-size: var(--text-body);
-  color: var(--ink-2);
-}
-.cost-card p,
 .evidence-card p,
 .lifecycle-card p {
   font-size: var(--text-body);
@@ -900,13 +848,6 @@
   .line-keys + .line-gap {
     display: none;
   }
-  /* In the place of Check, and not much wider. */
-  .run-controls > .button.stop {
-    min-width: 0;
-  }
-  .run-controls .stop-sign {
-    display: none;
-  }
   .line-keys kbd {
     display: none;
   }
@@ -959,7 +900,6 @@
 }
 /* Readable secondary text and controls meet the light-theme contrast target. */
 .view-intro p,
-.cost-card p,
 .evidence-card p,
 .lifecycle-card p {
   font-size: var(--text-body);
@@ -981,7 +921,6 @@
 .badge {
   color: var(--ink-2);
 }
-.cost-card small,
 .symbol-main small {
   color: var(--ink-2);
 }
@@ -2954,11 +2893,7 @@
     overflow-wrap: anywhere;
   }
 }
-/* Analysis navigation precedes report-dependent toolbars and source content. */
-.main-workspace > .tabs {
-  flex-shrink: 0;
-}
-.analysis-content:focus {
+.analysis-content:focus-visible {
   outline: 2px solid var(--action);
   outline-offset: -2px;
 }

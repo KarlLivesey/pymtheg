@@ -48,18 +48,17 @@ export function useDesignsAddress({
   const answer = useEffectEvent(async () => {
     const { file: wanted, tab: view } = ask.address;
     const { count } = ask;
-    const isView = analysisViews.some(([id]) => id === view);
+    const isView = view === "try" || analysisViews.some(([id]) => id === view);
     // Back from the text comes to the results one was at. What lies over the
     // design is what the address says: Back closes it, Forward opens it again.
     if (count || ask.address.over) showOver(ask.address.over?.split(" ")[0]);
     askPlace({
       was: {
         ...((isView || count) && { view: isView ? view! : "findings" }),
-        // With room for both, the results beside the steps are no step.
-        ...(isOneSided &&
-          (count || ask.address.side) && {
-            side: ask.address.side === "text" ? "text" : "results",
-          }),
+        // One of their views is only named while the results are open.
+        ...((isView || count || ask.address.side) && {
+          side: isView || ask.address.side === "results" ? "results" : "text",
+        }),
       },
     });
     if (wanted) {
@@ -108,8 +107,8 @@ export function useDesignsAddress({
       {
         view: "designs",
         file: missing || file,
-        tab: tab === "findings" ? "" : tab,
-        side: isOneSided && side === "text" ? side : "",
+        tab: side === "text" || tab === "findings" ? "" : tab,
+        side: side === "text" ? "" : "results",
         // Back closes it, whatever it is, and stays here.
         over: [over, isDialogOpen && "dialog"].filter(Boolean).join(" "),
       },

@@ -3,7 +3,13 @@
 // the command that adds Pymtheg to one, and the entry to add by hand. It reads
 // only; the command is what writes, when the person runs it.
 import type { AgentOffer } from "../shared/agents.js";
-import { configured, entryText, launchFor, shown } from "./entry.js";
+import {
+  configured,
+  entryText,
+  launchFor,
+  olderVersion,
+  shown,
+} from "./entry.js";
 import { thisPymtheg } from "./on-path.js";
 import { installEnv, targets } from "./targets.js";
 
@@ -19,10 +25,15 @@ export function agentOffers(
     return {
       id: target.id,
       name: target.name,
+      callsItself: target.callsItself ?? target.id,
       isFound: target.detect(env),
       isAdded: (["global", "local"] as const).some((location) =>
         configured(target, location, env),
       ),
+      starts: own.length ? null : olderVersion(target, env),
+      remove: `${thisPymtheg()} uninstall --target ${target.id}`,
+      refresh: `${thisPymtheg()} install --refresh --target ${target.id} --location global`,
+      asks: target.asks ?? null,
       command: own.length
         ? null
         : `${thisPymtheg()} install --target ${target.id} --location global`,

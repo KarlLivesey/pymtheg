@@ -69,11 +69,6 @@ export function HistoryView({
   const { paths, hasSource } = exportInfo(files);
   return (
     <>
-      <div className="view-intro">
-        <h2 title="Selecting an earlier run never changes your current files.">
-          Run history
-        </h2>
-      </div>
       {/* role: Safari drops the list role of a list without markers. */}
       <ul className="history-list" role="list" aria-label="Runs">
         {runs.map((r) => (

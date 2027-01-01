@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { build } from "esbuild";
-import { beginWith } from "./studio-places.ts";
+import { beginWith, openFindings } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-field-events-"));
 let app, browser;
@@ -190,6 +190,7 @@ try {
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();
+  await openFindings(page);
   await expect(page.locator(".finding-row")).toContainText("Still to decide");
   const text = await readFile(join(root, "component.pym"), "utf8");
   assert.match(text, /customer: String, quantity: Nat/);

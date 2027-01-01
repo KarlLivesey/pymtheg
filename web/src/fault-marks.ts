@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-// What a check found, at its line: the words are underlined, a sign stands in
-// the margin, and one message at a time opens under its line. A mark goes with
-// its text while one types, and turns grey once its line is another.
+// What a check found, at its line: the words are underlined and a sign stands
+// in the margin. Under its line each fault is told in a few words, and the one
+// that is gone to opens there whole. A mark goes with its text while one types,
+// and turns grey once its line is another.
 import {
   StateEffect,
   StateField,
@@ -30,9 +31,12 @@ export interface Fault {
   finding: Finding;
   /** The one it is from: a message outlives it while one types. */
   report: Report;
+  /** What it is, in a few words. */
+  title: string;
   from: number;
   to: number;
 }
+const titleOf = ({ title }: Fault) => title;
 export const isError = ({ finding }: Fault) => finding.severity === "error";
 /** As a screen reader says it: the shape and the colour say it to the eye. */
 const said = ({ finding }: Fault) =>
@@ -126,6 +130,100 @@ function carried(open: Open, tr: Transaction): Open {
   const isGone = hadWords && from === to;
   return { ...open, from, to, isOld: isOld || isGone, isGone };
 }
+/** What a line has, in a few words: a press opens it. One for a line, however
+ * many it has; the first says what, and how many there are besides. */
+class Brief extends WidgetType {
+  constructor(
+    readonly words: string,
+    readonly more: number,
+    readonly isOld: boolean,
+    readonly at: number,
+    readonly onOpen: (at: number, view: EditorView) => void,
+  ) {
+    super();
+  }
+  override eq(other: Brief) {
+    return (
+      other.words === this.words &&
+      other.more === this.more &&
+      other.isOld === this.isOld &&
+      other.at === this.at
+    );
+  }
+  toDOM(view: EditorView) {
+    const room = document.createElement("div"),
+      brief = document.createElement("button");
+    room.className = "fault-room";
+    brief.type = "button";
+    brief.className = `fault-brief ${this.isOld ? "old" : "fault"}`;
+    brief.textContent = this.more
+      ? `${this.words}, and ${this.more} more`
+      : this.words;
+    brief.title = "What it is about";
+    brief.setAttribute(
+      "aria-label",
+      `Fault in line ${view.state.doc.lineAt(this.at).number}: ${brief.textContent}`,
+    );
+    brief.addEventListener("click", () => this.onOpen(this.at, view));
+    room.append(brief);
+    return room;
+  }
+  override get estimatedHeight() {
+    return 26;
+  }
+  override ignoreEvent() {
+    return true;
+  }
+}
+/** Lines apart from one another by less than this have only their signs: words
+ * under each would pull the text apart. */
+const apart = 3;
+/** Under each line with a fault, but for that of the open message. */
+function briefs(
+  state: EditorState,
+  onOpen: (at: number, view: EditorView) => void,
+) {
+  const { marks, open } = state.field(field),
+    lines = new Map<
+      number,
+      { from: number; to: number; all: Fault[]; isOld: boolean }
+    >();
+  marks.between(0, state.doc.length, (from, _to, one) => {
+    const fault = faultOf(one);
+    if (!isError(fault)) return;
+    const line = state.doc.lineAt(from),
+      known = lines.get(line.number);
+    if (known) known.all.push(fault);
+    else
+      lines.set(line.number, {
+        ...{ from, to: line.to, all: [fault], isOld: isOld(one) },
+      });
+  });
+  const numbers = [...lines.keys()].sort((a, b) => a - b),
+    openAt = open && state.doc.lineAt(open.from).number;
+  return Decoration.set(
+    numbers.flatMap((number, i) => {
+      const isCrowded =
+        number - (numbers[i - 1] ?? -apart) < apart ||
+        (numbers[i + 1] ?? Infinity) - number < apart;
+      if (number === openAt || isCrowded) return [];
+      const { from, to, all, isOld } = lines.get(number)!;
+      return [
+        Decoration.widget({
+          widget: new Brief(
+            titleOf(all[0]!),
+            all.length - 1,
+            isOld,
+            from,
+            onOpen,
+          ),
+          block: true,
+          side: 1,
+        }).range(to),
+      ];
+    }),
+  );
+}
 const messageUnder = ({ doc }: EditorState, { from, host }: Open) =>
   Decoration.set([
     Decoration.widget({
@@ -135,6 +233,21 @@ const messageUnder = ({ doc }: EditorState, { from, host }: Open) =>
     }).range(doc.lineAt(from).to),
   ]);
 
+/** One mark for each, but for what is worth a look where something is to put
+ * right: two lines under the same words say nothing. */
+function marksOf(state: EditorState, faults: readonly Fault[]) {
+  const all = faults
+      .map((fault) => ({ fault, ...within(state, fault) }))
+      .filter(({ from, to }) => to > from),
+    wrong = all.filter(({ fault }) => isError(fault));
+  return all
+    .filter(
+      (one) =>
+        isError(one.fault) ||
+        !wrong.some(({ from, to }) => one.from < to && one.to > from),
+    )
+    .map(({ fault, from, to }) => mark(fault).range(from, to));
+}
 const field = StateField.define<Marks>({
   create: () => none,
   update(value, tr) {
@@ -162,13 +275,7 @@ const field = StateField.define<Marks>({
     }
     for (const effect of tr.effects) {
       if (effect.is(setFaults))
-        marks = Decoration.set(
-          effect.value.flatMap((fault) => {
-            const { from, to } = within(tr.state, fault);
-            return to > from ? [mark(fault).range(from, to)] : [];
-          }),
-          true,
-        );
+        marks = Decoration.set(marksOf(tr.state, effect.value), true);
       if (effect.is(closeMessage)) open = null;
       if (effect.is(openMessage)) {
         const { fault, host } = effect.value;
@@ -242,14 +349,20 @@ function onLine(state: EditorState, from: number) {
 /** The next one from a place whose line is as it was checked, or the one
  * before; after the last comes the first. */
 export function faultFrom(state: EditorState, at: number, backwards: boolean) {
-  const known: Fault[] = [];
+  const all: Fault[] = [];
   const { marks } = state.field(field);
   marks.between(0, state.doc.length, (from, to, one) => {
-    if (!isOld(one)) known.push({ ...faultOf(one), from, to });
+    if (!isOld(one)) all.push({ ...faultOf(one), from, to });
   });
+  // What is to put right first, then what is worth a look.
+  const faults = all.filter(isError),
+    known = [...faults, ...all.filter((one) => !isError(one))],
+    now = known.findIndex(({ from }) => from === at);
+  if (now >= 0) return known.at((now + (backwards ? -1 : 1)) % known.length);
+  const first = faults.length ? faults : known;
   return backwards
-    ? (known.filter(({ from }) => from < at).at(-1) ?? known.at(-1))
-    : (known.find(({ from }) => from > at) ?? known[0]);
+    ? (first.findLast(({ from }) => from < at) ?? first.at(-1))
+    : (first.find(({ from }) => from > at) ?? first[0]);
 }
 
 /** What was found at a place, in words, for a tooltip. */
@@ -306,8 +419,13 @@ export function faultMarks(
       return true;
     },
   };
+  const goTo = (at: number, view: EditorView) => {
+    const [first] = onLine(view.state, view.state.doc.lineAt(at).from);
+    if (first) onGo(first.fault, view);
+  };
   return [
     field,
+    EditorView.decorations.compute([field], (state) => briefs(state, goTo)),
     lineNumbers({ domEventHandlers }),
     gutter({
       class: "fault-signs",
@@ -354,6 +472,19 @@ export function faultMarks(
   ];
 }
 
+/** Notes the height at which the caret's line is seen, for a change above it:
+ * what is given back puts it there again. Undefined where it is not seen, or
+ * nobody is at it. */
+export function steadyLine(view: EditorView) {
+  const { head } = view.state.selection.main,
+    before = view.hasFocus ? view.coordsAtPos(head) : null,
+    box = view.scrollDOM.getBoundingClientRect();
+  if (!before || before.bottom < box.top || before.top > box.bottom) return;
+  return () => {
+    const after = view.coordsAtPos(view.state.selection.main.head);
+    if (after) view.scrollDOM.scrollTop += after.top - before.top;
+  };
+}
 export const showFaults = (view: EditorView, faults: readonly Fault[]) =>
   view.dispatch({ effects: setFaults.of(faults) });
 export function hideMessage(view: EditorView, messages: OpenMessages) {

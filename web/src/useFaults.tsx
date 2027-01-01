@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { EditorView } from "@codemirror/view";
+import { titlesOf } from "../../src/reporting/finding-list";
 import type { Report } from "../../src/reporting/report";
 import type { Finding } from "../../src/shared/finding";
 import {
@@ -21,6 +22,7 @@ import {
   keepOrMend,
   showFaults,
   showMessage,
+  steadyLine,
   type OpenMessage,
   type OpenMessages,
 } from "./fault-marks";
@@ -46,22 +48,32 @@ export function useFaults(
 ) {
   // Typing a letter and taking it back shows the same check a second time.
   const answered = useRef<string>(undefined);
-  const place = (finding: Finding, report: Report) => ({
+  const place = (
+    finding: Finding,
+    report: Report,
+    titleOf = titlesOf(report),
+  ) => ({
     finding,
     report,
+    title: titleOf(finding),
     from: position(finding.span.start),
     to: position(finding.span.end),
   });
   const show = useEffectEvent(
     (editor: EditorView, { findings, report, asked }: Found) => {
-      const faults = findings.map((finding) => place(finding, report));
+      const titleOf = titlesOf(report),
+        faults = findings.map((finding) => place(finding, report, titleOf));
+      const isAsked = !!asked && asked !== answered.current;
+      // Who types stays at the line where they are, whatever comes above it.
+      const isSteady = isAsked ? undefined : steadyLine(editor);
       showFaults(editor, faults);
-      if (asked && asked !== answered.current) {
+      if (isAsked) {
         answered.current = asked;
         const first = faults.find(isError);
         if (first) showMessage(editor, messages, first);
         else if (messages.get()) hideMessage(editor, messages);
       } else keepOrMend(editor, messages, faults);
+      isSteady?.();
     },
   );
   const go = useEffectEvent((editor: EditorView, finding: Finding) => {

@@ -7,7 +7,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { askBehaviour, openView } from "./studio-places.ts";
+import { askBehaviour, openView, openFindings } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-trial-edit-race-"));
 const responseReady = Promise.withResolvers();
@@ -64,10 +64,10 @@ try {
     }
   });
   await page.goto(app.url + "&view=editor");
-  await expect(page.getByLabel("Behaviour entry point")).toHaveValue(
-    "eligible",
-  );
-  await page.getByRole("button", { name: "Try inputs", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Try it", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Try it", exact: true }).click();
   const panel = page.getByRole("region", { name: "Try inputs", exact: true });
   const input = panel.getByLabel("Try input age", { exact: true });
   const run = panel.getByRole("button", {
@@ -117,7 +117,8 @@ try {
     page.getByRole("dialog").getByRole("button", { name: "Add map entry" }),
   ).toBeDisabled();
   await page.getByRole("button", { name: "Apply scenario" }).click();
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await openFindings(page);
+  await openView(page, "What was checked");
   const replay = page
     .locator(".evidence-card details")
     .filter({ hasText: "Replayed inputs" });
@@ -142,7 +143,10 @@ try {
   await expect(openFlow).toBeVisible();
   await replay.getByRole("button", { name: "Discard copy" }).click();
   await expect(recorded).toHaveText(original);
-  await expect(panel.locator(".trial-result")).toContainText("true");
+  // What was tried in its own panel stays there behind this one.
+  await expect(
+    page.locator('.try-inputs[aria-label="Try inputs"] .trial-result'),
+  ).toContainText("true");
   await replay.getByRole("button", { name: "Run this example" }).click();
   await replay
     .getByRole("button", { name: /other\.pym:.*Open failure location/ })

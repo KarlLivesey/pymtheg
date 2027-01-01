@@ -34,7 +34,7 @@ const sideOf = (element: Element | null): Side | null =>
 export function useDesignsSides(isShown: boolean) {
   const [layout, setLayout] = useState(() => designsLayout(innerWidth));
   const [place, setPlace] = useState<DesignPlace>({
-    side: "results",
+    side: "text",
     view: "findings",
     form: "text",
   });

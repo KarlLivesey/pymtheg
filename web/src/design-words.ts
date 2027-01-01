@@ -2,6 +2,7 @@
 // What is known of a design, in words and as the sign that stands beside a
 // line of its text: said here, wherever designs are listed.
 import type { DesignKnown, DesignsKnown } from "../../src/studio/protocol";
+import { few } from "../../src/shared/project-sentence";
 import { basename, counted } from "./app-helpers";
 
 const checked = {
@@ -44,6 +45,32 @@ export const saidOf = (design: DesignKnown) => {
     .filter(Boolean)
     .join(", ");
 };
+
+/** "A check of top.pym found one fault here": what is known of a design that
+ * has no result of its own; undefined where nothing is. */
+export function saidByOthers(
+  design: Pick<DesignKnown, "by" | "findings" | "faults"> | undefined,
+  /** That was in the text it had before, whoever changed it. */
+  isOlder: boolean,
+): string | undefined {
+  if (!design?.by || !design.findings) return;
+  const { by, faults, findings } = design,
+    looks = findings - (faults ?? 0);
+  const who =
+      by.length === 1
+        ? `check of ${basename(by[0]!)}`
+        : `check of ${few(by.length, "other file", "other files")}`,
+    what =
+      faults === null
+        ? few(findings, "thing", "things")
+        : [
+            faults && few(faults, "fault", "faults"),
+            looks && `${few(looks, "thing", "things")} worth a look`,
+          ]
+            .filter(Boolean)
+            .join(" and ");
+  return `${isOlder ? "Before this file changed, a" : "A"} ${who} found ${what} here`;
+}
 
 export interface DesignWord {
   words: string;
