@@ -7,12 +7,21 @@ import type { Taken } from "./taken.js";
 /** - unread: the file cannot be read there
  * - fault: what it uses, or it itself, is wrong there
  * - undecided: the design leaves open what happens there (`what`)
- * - cancel: what becomes of these (`what`) when it is cancelled
+ * - cancel: what becomes of these (`what`) when it is cancelled; where there is
+ *   more than one end for one of them, all with their ends and no `write`:
+ *   `t -> (Committed, RolledBack); f -> (Closed)`
+ * - in-result: it is in a result that nothing is taken out of, and a handler
+ *   can name only what was
+ * - one-name: two different things have that name
  * - settled-before: one of them can be in its end by then, and nothing leads
- *   from there
+ *   from there to there
+ * - ended-before: in one of several ends (`t in (Committed, RolledBack)`), and
+ *   nothing leads from each to each
+ * - no-way: nothing leads to an end from where it can be (`j from New to (Done)`)
  * - moved: who has it after a `move`
  * - handed-over: an operation does not say that it is done with it, however it
- *   ends, or not for these ends (`f on (Cancelled)`)
+ *   ends, or not for these ends (`f on (Cancelled)`); without `write` it has no
+ *   words for its ends
  * - handed-open: that is not known of the flow that gets it
  * - handed-round: it comes back to a flow that is under way
  * - not-new: whether an operation gives a new one
@@ -24,7 +33,11 @@ export type OpenKind =
   | "fault"
   | "undecided"
   | "cancel"
+  | "in-result"
+  | "one-name"
   | "settled-before"
+  | "ended-before"
+  | "no-way"
   | "moved"
   | "handed-over"
   | "handed-open"

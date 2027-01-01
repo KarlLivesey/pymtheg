@@ -917,11 +917,80 @@ test("what is not known says why, and doing what it says closes it", async () =>
         file.replace(" Closed -> Closed;", "") +
           all("transition f -> Closed;", ""),
         [
+          "f can be Closed already when all is cancelled, and nothing in File leads from Closed to Closed. (line 1) Write `Closed -> Closed;` in File, if to do it twice does no harm.",
           "What becomes of f when all is cancelled. (line 2) Write `on cancel { transition f -> Closed; }` after all.",
-          "f can be Closed already when all is cancelled, and File allows no step from there. (line 1) Write `Closed -> Closed;` in File, if to do it twice does no harm.",
         ],
         ["transition f -> Closed; }", `transition f -> Closed; }${handler}`],
         ["Open -> Closed; }", "Open -> Closed; Closed -> Closed; }"],
+      ],
+      // Which of two ends is right only a person knows, and none is written.
+      [
+        "resource Tx { states Begun, Committed, RolledBack; initial Begun; terminal Committed, RolledBack; Begun -> Committed; Begun -> RolledBack; }\n" +
+          "op commit(take t: Tx) -> Unit effects(state.Tx) settles t on (Unit, Cancelled);\n" +
+          "flow all(n: Nat, take t: Tx) -> Unit effects(state.Tx) { if n >= 1 { transition t -> Committed; } else { transition t -> RolledBack; } }\n",
+        [
+          "t can be Committed or RolledBack already when all is cancelled, and a handler cannot ask. (line 1) Bring it there with an operation that takes it: then the handler passes over it. Or let Tx go on from there, if that does no harm.",
+          "What becomes of t when all is cancelled. (line 3) Write `on cancel` after all, and bring t to Committed or RolledBack there, whichever is right then.",
+        ],
+        ["transition t -> Committed; }", "call commit(take t); }"],
+        [
+          "else { transition t -> RolledBack; } }",
+          "else { call commit(take t); } } on cancel { transition t -> RolledBack; }",
+        ],
+      ],
+      // A step that is not there is said as it is, and only with an "if".
+      [
+        "resource Job { states New, Running, Done; initial New; terminal Done; New -> Running; Running -> Done; Done -> Done; }\n" +
+          "flow all(take j: Job) -> Unit effects(state.Job) { transition j -> Running; transition j -> Done; }\n",
+        [
+          "j can still be New when all is cancelled, and nothing in Job leads from New to Done. (line 1) Write `New -> Done;` in Job, if it may go there at once.",
+          "What becomes of j when all is cancelled. (line 2) Write `on cancel { transition j -> Done; }` after all.",
+        ],
+        ["Done -> Done;", "Done -> Done; New -> Done;"],
+        [
+          "transition j -> Done; }",
+          "transition j -> Done; } on cancel { transition j -> Done; }",
+        ],
+      ],
+      // What is in a result has no name for a handler.
+      [
+        file +
+          "type Full = Busy;\nop open() -> Result<File, Full> effects(state.File) creates result;\n" +
+          "flow all() -> Result<File, Full> effects(state.File) { call open() as r; propagate r; }\n",
+        [
+          "What becomes of the File in r when all is cancelled: a handler can name only what was taken out of a result. (line 4) Take it out of r first, with `match r`, and then write `on cancel` for it.",
+        ],
+        [
+          "propagate r; }",
+          "match r { Ok(f) => { return Ok(f); } Busy => { return Busy; } } }" +
+            handler,
+        ],
+      ],
+      // An answer without outcomes has no words for how it ends.
+      [
+        file +
+          "op keep(take f: File) -> Bool effects(state.File);\n" +
+          all("call keep(take f) as kept;"),
+        [
+          "Whether keep is done with f, however it ends: it cannot say so, as its answer has no outcomes. (line 2) Let it answer with `Unit` or a `Result`, and write there what it settles.",
+        ],
+        [
+          "-> Bool effects(state.File);",
+          "-> Unit effects(state.File) settles f on (Unit, Cancelled);",
+        ],
+        ["(take f) as kept;", "(take f);"],
+      ],
+      // The round of a loop gets a name that is free.
+      [
+        file +
+          "flow all(one: Nat, take l: List<File>) -> Unit effects(state.File) { for x in l { transition x -> Closed; } }\n",
+        [
+          "What becomes of l when all is cancelled. (line 2) Write `on cancel { for one2 in l { transition one2 -> Closed; } }` after all.",
+        ],
+        [
+          "{ transition x -> Closed; } }",
+          "{ transition x -> Closed; } } on cancel { for one2 in l { transition one2 -> Closed; } }",
+        ],
       ],
       // A list is gone through; what is used up already is passed over.
       [

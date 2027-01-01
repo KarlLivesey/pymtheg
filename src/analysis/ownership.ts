@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { cancelOpen, heldAtCancel, type AtCancel } from "./open-cleanup.js";
 import { openCauses } from "../reporting/open-causes.js";
 import { noted, type Open } from "../shared/open.js";
 import {
@@ -57,58 +58,6 @@ function takenThrough(rests: ReadonlyMap<string, Rest[]>, id: string): Taken[] {
   };
   visit(id);
   return once(found);
-}
-/** What a flow without `on cancel` can hold when it is cancelled, by name, and
- * all the states that it can be in by then. */
-type AtCancel = Map<string, { r: Owned; states: Set<string>; isSome: boolean }>;
-function heldAtCancel(all: AtCancel, name: string, r: Owned): void {
-  const known = all.get(name) ?? { r, states: new Set(), isSome: false };
-  for (const state of r.states) known.states.add(state);
-  // One that a loop has in hand is of its list, and settled with it.
-  known.isSome ||= !!r.collection || !!r.element;
-  all.set(name, known);
-}
-/** What is open of them, and the handler that would settle them: in the end
- * that most of their states lead to, and with what its resource has yet to
- * allow for the others. */
-function cancelOpen(d: Callable, held: AtCancel): Open[] {
-  const names = [...held.keys()],
-    steps: string[] = [],
-    before: Open[] = [];
-  for (const [name, { r, states, isSome }] of held) {
-    const { resource } = r;
-    const shut = (end: string) =>
-      [...states].filter(
-        (from) =>
-          !resource.transitions.some((t) => t.from === from && t.to === end),
-      );
-    const end = resource.terminal.toSorted(
-      (a, b) => shut(a).length - shut(b).length,
-    )[0];
-    if (end === undefined) continue;
-    const settle = (one: string) => `transition ${one} -> ${end};`;
-    steps.push(
-      isSome ? `for one in ${name} { ${settle("one")} }` : settle(name),
-    );
-    for (const from of shut(end))
-      before.push({
-        kind: "settled-before",
-        of: resource.id,
-        span: resource.nameSpan ?? resource.span,
-        what: name,
-        write: `${from} -> ${end};`,
-      });
-  }
-  return [
-    {
-      kind: "cancel",
-      of: d.id,
-      span: d.nameSpan ?? d.span,
-      what: names.join(", "),
-      write: `on cancel { ${steps.join(" ")} }`,
-    },
-    ...before,
-  ];
 }
 interface Owned {
   resource: Resource;
@@ -393,11 +342,19 @@ export function analyseOwnership(
               atCancel,
               // As it is called where it is taken out of a result.
               r.element ?? aliases.get(r.guard?.result ?? "") ?? nameOf(name),
-              r,
+              r.resource,
+              {
+                states: r.states,
+                // One that a loop has in hand is settled with its list.
+                isSome: !!r.collection || !!r.element,
+                isInResult: !!r.guard && !aliases.has(r.guard.result),
+                isLost: name.includes("\0"),
+                origin: r.origin,
+              },
             );
         obligations.set(
           "Cancellation cleanup is unspecified for owned resources",
-          cancelOpen(d, atCancel),
+          cancelOpen(ir, d, atCancel),
         );
         return;
       }
@@ -619,6 +576,8 @@ export function analyseOwnership(
                         .flatMap((x) => x.outcomes),
                       outcomes = endsOf(ir, target),
                       ends = [...outcomes, "Cancelled"],
+                      // A value without outcomes has no word for its one.
+                      canSay = outcomes[0] !== "Return",
                       missing = ends.filter((o) => !declared.includes(o));
                     settled = !missing.length;
                     open = [
@@ -632,7 +591,9 @@ export function analyseOwnership(
                         what: declared.length
                           ? `${parameter.name} on (${missing.join(", ")})`
                           : parameter.name,
-                        write: `settles ${parameter.name} on (${ends.join(", ")})`,
+                        ...(canSay && {
+                          write: `settles ${parameter.name} on (${ends.join(", ")})`,
+                        }),
                       },
                     ];
                     if (settled) {

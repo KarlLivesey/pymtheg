@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Why something is not known, in words: first what, then what one can do. */
-import { listed } from "./explain-about.js";
+import { either, listed } from "./explain-about.js";
 import type { Open } from "../shared/open.js";
 import type { Span } from "../shared/identity.js";
 import type { AnalysisResult } from "./report.js";
@@ -41,20 +41,64 @@ type Words = (
 ) => Omit<OpenSaid, "open">;
 const code = (text: string) => `\`${text}\``;
 const words: Record<string, Words> = {
-  cancel: ({ what, write }, within) => ({
-    says: `What becomes of ${listed(what.split(", "))} when ${within} is cancelled.`,
-    nextStep: `Write ${code(write)} after ${within}.`,
+  cancel: ({ what, write }, within) => {
+    const ways = what.split("; ").flatMap((one) => {
+      const [, name, ends] = /^(.*) -> \((.*)\)$/.exec(one) ?? [];
+      return name && ends ? [{ name, ends: ends.split(", ") }] : [];
+    });
+    const names = ways.length ? ways.map(({ name }) => name) : what.split(", ");
+    return {
+      says: `What becomes of ${listed(names)} when ${within} is cancelled.`,
+      nextStep: write
+        ? `Write ${code(write)} after ${within}.`
+        : `Write ${code("on cancel")} after ${within}, and bring ${listed(
+            ways.map(({ name, ends }) => `${name} to ${either(ends)}`),
+          )} there${ways.some(({ ends }) => ends.length > 1) ? ", whichever is right then" : ""}.`,
+    };
+  },
+  "in-result": ({ name, what }, within) => ({
+    says: `What becomes of the ${name} in ${what} when ${within} is cancelled: a handler can name only what was taken out of a result.`,
+    nextStep: `Take it out of ${what} first, with ${code(`match ${what}`)}, and then write ${code("on cancel")} for it.`,
   }),
-  "settled-before": ({ name, what, write }, within) => ({
-    says: `${what} can be ${write.split(" -> ")[0]} already when ${within} is cancelled, and ${name} allows no step from there.`,
-    nextStep: `Write ${code(write)} in ${name}, if to do it twice does no harm.`,
+  "one-name": ({ what }, within) => ({
+    says: `What becomes of ${what} when ${within} is cancelled: two different things have that name.`,
+    nextStep: "Give each a name of its own first.",
   }),
+  "settled-before": ({ name, what, write }, within) => {
+    const end = write.split(" -> ")[0]!;
+    return {
+      says: `${what} can be ${end} already when ${within} is cancelled, and nothing in ${name} leads from ${end} to ${end}.`,
+      nextStep: `Write ${code(write)} in ${name}, if to do it twice does no harm.`,
+    };
+  },
+  "ended-before": ({ name, what }, within) => {
+    const [, one = what, ends = ""] = /^(.*) in \((.*)\)$/.exec(what) ?? [];
+    return {
+      says: `${one} can be ${either(ends.split(", "))} already when ${within} is cancelled, and a handler cannot ask.`,
+      nextStep: `Bring it there with an operation that takes it: then the handler passes over it. Or let ${name} go on from there, if that does no harm.`,
+    };
+  },
+  "no-way": ({ name, what, write }, within) => {
+    const [, one = what, from = "", ends = ""] =
+      /^(.*) from (.*) to \((.*)\)$/.exec(what) ?? [];
+    return {
+      says: `${one} can still be ${from} when ${within} is cancelled, and nothing in ${name} leads from ${from} to ${either(ends.split(", "))}.`,
+      nextStep: write
+        ? `Write ${code(write)} in ${name}, if it may go there at once.`
+        : `Let a step lead from ${from} to an end in ${name}, if it may go there at once.`,
+    };
+  },
   moved: ({ what }) => ({
     says: `Who has ${what} after ${code(`move ${what}`)}.`,
     nextStep: `Hand it to an operation or a flow that settles it, with ${code(`take ${what}`)}.`,
   }),
   "handed-over": ({ name, what, write }) => {
     const [, input = what, ends] = /^(.*) on \((.*)\)$/.exec(what) ?? [];
+    if (!write)
+      return {
+        says: `Whether ${name} is done with ${input}, however it ends: it cannot say so, as its answer has no outcomes.`,
+        nextStep: `Let it answer with ${code("Unit")} or a ${code("Result")}, and write there what it settles.`,
+      };
     return {
       says: `Whether ${name} is done with ${input}, however it ends: ${ends ? `it does not say so for ${listed(ends.split(", "))}` : "it does not say so"}.`,
       nextStep: `Write ${code(write)} there, if it is so.`,
