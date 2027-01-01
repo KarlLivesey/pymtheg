@@ -33,7 +33,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("large");
-  await page.getByRole("button", { name: "Try inputs", exact: true }).click();
+  await page.getByRole("button", { name: "Try it", exact: true }).click();
   const panel = page.getByRole("region", { name: "Try inputs", exact: true });
   await expect(panel.getByRole("alert")).toContainText(
     "Guided input size limit",

@@ -197,6 +197,7 @@ export function designsKnown(
     settled: Set<string>;
     changed: DesignKnown["changed"];
     run: string | null;
+    by: string[];
   }
   const told = new Map<string, Told>();
   const of = (file: string) => {
@@ -211,6 +212,7 @@ export function designsKnown(
           settled: new Set(),
           changed: [],
           run: null,
+          by: [],
         }),
       );
     return one;
@@ -226,7 +228,7 @@ export function designsKnown(
   const checked = new Set<string>(),
     /** By a check of the text as it is, that says all it found. */
     asItIs = new Set<string>(),
-    met: [file: string, found: Found, run: string][] = [];
+    met: [file: string, found: Found, run: string, by: string][] = [];
   for (const result of results) {
     const { file, check, entry, found, open, settled, run } = result;
     if (digestOf(file) === null) continue;
@@ -249,7 +251,7 @@ export function designsKnown(
       const { read } = there;
       if (read) {
         if (digestOf(other) !== null && isAs(other, read))
-          met.push([other, there, run]);
+          met.push([other, there, run, file]);
         continue;
       }
       const way = JSON.stringify([check, nameOf(entry).slice(1)]);
@@ -264,10 +266,11 @@ export function designsKnown(
       one.run = run;
     }
   }
-  for (const [file, found, run] of met) {
+  for (const [file, found, run, by] of met) {
     if (checked.has(file)) continue;
     const one = of(file);
     add(one.here, found);
+    if (found.ids.length && !one.by.includes(by)) one.by.push(by);
     one.run ??= run;
   }
   const designs = [...told]
@@ -297,6 +300,7 @@ export function designsKnown(
               : [];
           },
         ),
+        ...(one.by.length && { by: one.by }),
         unsettled: [...one.open].filter((id) => !one.settled.has(id)).length,
         changed: one.changed,
         run: one.run,

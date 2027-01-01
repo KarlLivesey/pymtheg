@@ -23,10 +23,12 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
+  await expect(
+    page.getByRole("button", { name: "Try it", exact: true }),
+  ).toBeVisible();
   // On a phone, too, it is there without opening a menu.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Try inputs", exact: true }).click();
+  await page.getByRole("button", { name: "Try it", exact: true }).click();
   const panel = page.getByRole("region", { name: "Try inputs", exact: true });
   await panel
     .getByRole("button", { name: "Run these inputs", exact: true })
@@ -52,6 +54,9 @@ try {
   await page.keyboard.insertText(source.replace(" atomic;", ";"));
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(panel).toContainText("main cannot be tried out yet");
+  await expect(
+    page.getByRole("heading", { name: "Try it", exact: true }),
+  ).toBeVisible();
   await expect(panel).toContainText("write atomic at fetch");
   await expect(
     panel.getByRole("button", { name: "Run these inputs" }),

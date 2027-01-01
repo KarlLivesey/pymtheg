@@ -15,6 +15,7 @@ import {
   finding,
   stepsAreRead,
   stepsOf,
+  openFindings,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-create-blocks-"));
@@ -106,6 +107,7 @@ try {
   await steps.getByRole("button", { name: "Call it", exact: true }).click();
   await blocks.getByRole("button", { name: "Use amount", exact: true }).click();
   console.log("Typed call added");
+  await openFindings(page);
   await expect(finding(page, "E002")).toBeVisible();
   await (await changeOf(blocks, "main"))
     .getByRole("button", { name: "Edit inputs and output", exact: true })

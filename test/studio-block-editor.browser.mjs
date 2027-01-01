@@ -15,6 +15,7 @@ import {
   openStep,
   showSide,
   stepsOf,
+  openFindings,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-ui-"));
@@ -86,6 +87,7 @@ try {
     .getByLabel("Number of repetitions", { exact: true })
     .press("Enter");
   await checked;
+  await openFindings(page);
   await expect(finding(page, "K002")).toBeVisible();
   console.log("Changing the repeat count causes a real budget finding");
   await blocks.getByRole("button", { name: "Undo", exact: true }).click();

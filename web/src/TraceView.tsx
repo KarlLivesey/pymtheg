@@ -21,7 +21,6 @@ import { traceTargets } from "./TraceLink";
 import type { TraceSettings } from "./useAnalysisSelection";
 import { snapshotSource } from "./useSnapshotLocation";
 import { SentenceText } from "./steps/SentenceText";
-import { Empty } from "./ui/Empty";
 import "./trace-way.css";
 
 /** So many things that stay as they are stand in a sentence. */
@@ -80,14 +79,7 @@ export function TraceView({
   const files = report?.snapshot.files;
   const sourceAt = useMemo(() => snapshotSource(root, files), [root, files]);
   if (!result)
-    return (
-      <Empty title="No steps to show">
-        <p>
-          Where trying a design out finds that a rule can be broken, the steps
-          that lead to it stand here.
-        </p>
-      </Empty>
-    );
+    return <p>This check has no steps that lead to a broken rule.</p>;
   return (
     <div className="trace-way">
       {traces.length > 1 && (
@@ -203,11 +195,7 @@ function TheWay({
     index === 0 ? "at the start" : `after step ${index}`;
   return (
     <>
-      <h2>
-        {loopsTo === undefined
-          ? "How it comes to that"
-          : "How it goes round for ever"}
-      </h2>
+      {loopsTo !== undefined && <h2>How it goes round for ever</h2>}
       {isLong(way) && (
         <div className="way-filter">
           <select

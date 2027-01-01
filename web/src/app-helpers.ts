@@ -72,8 +72,8 @@ export function runProgress({ phase, request }: StudioRun) {
       return "Preparing input controls…";
     case "backend":
       return request.kind === "simulate"
-        ? "Sampling behaviour…"
-        : "Exploring possible states…";
+        ? "Trying it at random…"
+        : "Going through every state…";
     case "failed":
       return "Reporting an error…";
     default:
@@ -159,9 +159,9 @@ export const relativePath = (root: string | undefined, name: string) =>
 /** The first four are what a run found; the others are in More. */
 export const analysisViews = [
   ["findings", "Findings"],
-  ["trace", "Trace"],
-  ["costs", "Work"],
-  ["evidence", "Evidence"],
+  ["trace", "How it comes to that"],
+  ["costs", "How much work"],
+  ["evidence", "What was checked"],
   ["structure", "Structure"],
   ["code", "Start the code"],
   ["history", "History"],
@@ -200,18 +200,3 @@ export type RunCheck = (
   kind?: "check" | "simulate" | "verify",
   target?: string,
 ) => Promise<StudioRun | undefined>;
-
-/** A check report's headline counts, as the analysis pane and the Overview
- * show them: design issues (errors), pending checks (results not complete)
- * and work estimates (cost results). */
-export function reportCounts(report: Report | null) {
-  return {
-    /** Every finding, as the Findings tab's "All" lists them. */
-    findings: report?.diagnostics.length ?? 0,
-    /** Findings that are errors. */
-    issues:
-      report?.diagnostics.filter((d) => d.severity === "error").length ?? 0,
-    estimates:
-      report?.results.filter((r) => r.analysisKind === "cost").length ?? 0,
-  };
-}

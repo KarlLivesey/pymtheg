@@ -15,7 +15,13 @@ import { mkdtemp, rm, readFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { interceptFirst } from "./browser-intercept.ts";
-import { beginWith, callFile, finding, openMap } from "./studio-places.ts";
+import {
+  beginWith,
+  callFile,
+  finding,
+  openMap,
+  openFindings,
+} from "./studio-places.ts";
 import { editText } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-first-journey-")),
@@ -139,6 +145,7 @@ try {
   );
   await expect(page.locator(".interface-hint")).toContainText("true or false");
   await page.keyboard.press("Escape");
+  await openFindings(page);
   await expect(page.locator(".finding-row")).toContainText("Still to decide");
   const component = await readFile(
     join(root, "design/core/component.pym"),

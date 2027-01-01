@@ -10,7 +10,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
-import { beginWith } from "./studio-places.ts";
+import { beginWith, openFindings } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-rich-interface-"));
 let app, browser;
@@ -133,6 +133,7 @@ try {
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();
+  await openFindings(page);
   await expect(page.locator(".finding-row")).toContainText("Still to decide");
   const source = await readFile(join(root, "component.pym"), "utf8");
   assert.match(

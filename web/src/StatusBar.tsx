@@ -56,11 +56,10 @@ export function StatusBar({
   };
   hasUnsavedWork: boolean;
 }) {
-  // A check of the text shown says what it found beside this, and its dot that
-  // it runs: words that come and go would push that aside while one types.
+  // What it found, and how far one is, stands above the text; here a dot says
+  // that it runs.
   const run = active ?? current;
-  const isPlain =
-    run?.request.kind === "check" && (!!active || run.status === "completed");
+  const isPlain = !!run && (!!active || run.status === "completed");
   return (
     <footer
       className="statusbar"

@@ -15,6 +15,7 @@ import {
   finding,
   openStep,
   stepsOf,
+  openFindings,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-inputs-"));
@@ -59,6 +60,7 @@ try {
     "placeholder",
     "Choose amount",
   );
+  await openFindings(page);
   await expect(finding(page, "U001")).toBeVisible();
   await expect(
     blocks.getByRole("button", { name: "Use message", exact: true }),

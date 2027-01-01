@@ -54,7 +54,7 @@ import { FormDialogs } from "./FormDialogs";
 import { ProjectSetup } from "./ProjectSetup";
 import type { RecipeDraft } from "./RecipeForm";
 import { useReportImport } from "./useReportImport";
-import { runContext } from "./run-context";
+import { changedSince, runContext } from "./run-context";
 import {
   runNavigation,
   type SourceRange,
@@ -72,7 +72,8 @@ import { StatusBar } from "./StatusBar";
 import { RunMark, useRunSaid, type NotStarted } from "./RunMark";
 import { Shell } from "./Shell";
 import { ShownSlots, Slot } from "./Slots";
-import { Menu, type MenuAction } from "./ui/Menu";
+import { saidByOthers } from "./design-words";
+import type { MenuAction } from "./ui/Menu";
 import { footSigns, placeNames } from "./Rail";
 import { GuideDialog } from "./GuideDialog";
 import { EditorPlace } from "./own-editor";
@@ -319,10 +320,6 @@ function App() {
       ),
     [declared, sourcePath],
   );
-  const hasNoEntry =
-    current?.status === "completed" &&
-    !entries.length &&
-    symbols.some((s) => s.span.file === sourcePath);
   // Never transfer an explicit choice's scope to a different entry if the
   // declaration disappears. A jump to another file already clears the scope.
   const { entry, selectedEntry } = useMemo(() => {
@@ -403,8 +400,61 @@ function App() {
     (active.id !== chosen?.id || active.request.file !== file)
       ? active
       : undefined;
-  const isStarting = awaited > 0 && !active;
-  const cancellation = useRunCancellation(active);
+  // One that nobody pressed for is told where nothing else is to be seen: beside
+  // a result its word would come and go while one types.
+  const isStarting = !active && (awaited > 0 || (starting > 0 && !current));
+  /** What another file's check found in this one: that of the result shown, if a
+   * finding of it leads here, or what is known where this has none. */
+  const metHere =
+      current &&
+      current.request.clientId !== "imported" &&
+      current.request.file !== file
+        ? [
+            ...(current.report?.diagnostics ?? []),
+            ...(current.report?.consumers?.diagnostics ?? []),
+          ].filter(({ span }) => relative(span.file) === file)
+        : [],
+    metByOthers = metHere.length
+      ? {
+          by: [current!.request.file],
+          findings: metHere.length,
+          faults: metHere.filter(({ severity }) => severity === "error").length,
+          run: current!.id,
+        }
+      : current
+        ? undefined
+        : project?.known.designs.find((one) => one.file === file),
+    metIn = metByOthers && runs.find(({ id }) => id === metByOthers.run),
+    // What is known without the run itself is of the file as it is on disk.
+    saidOfIt = saidByOthers(
+      metByOthers,
+      metIn?.report
+        ? changedSince(metIn, root, buffers, changedNow?.[metIn.id]).has(file)
+        : dirty,
+    ),
+    byOthers =
+      metByOthers?.by && saidOfIt
+        ? {
+            words: saidOfIt,
+            onShow: () => {
+              const kept = runs.find(({ id }) => id === metByOthers.run),
+                found = [
+                  ...(kept?.report?.diagnostics ?? []),
+                  ...(kept?.report?.consumers?.diagnostics ?? []),
+                ].find(({ span }) => relative(span.file) === file);
+              // Where that check is no longer here, its file is opened.
+              if (!kept || !found) return void openFile(metByOthers.by![0]!);
+              const { file: read, start, end } = found.span,
+                text = kept.report?.snapshot.files.find(
+                  (one) => one.file === read,
+                )?.text;
+              setSelectedRun(kept.id);
+              setFrozen(text !== buffers[file]);
+              setRange({ start, end, focus: true, finding: found.span });
+            },
+          }
+        : undefined;
+  const cancellation = useRunCancellation(active, clientId);
   const outgoingCalls = useMemo(() => callGraph(report), [report]);
   const scenarioOperations = useMemo(
     () => reachableOperations(symbols, outgoingCalls, selectedEntry?.id),
@@ -480,6 +530,11 @@ function App() {
       setStarting((n) => n - 1);
     }
   }
+  function openTry() {
+    setTryOpen(true);
+    setTriesAsked((n) => n + 1);
+    askPlace({ view: "try" });
+  }
   /** A check someone waits for: what it finds is shown at once. */
   async function checkNow(...request: Parameters<typeof runCheck>) {
     setAwaited((n) => n + 1);
@@ -490,9 +545,11 @@ function App() {
   const isAsked = !!current && current.id === asked?.id;
   if (isAsked && !asked.isShown && current.report) {
     setAsked({ ...asked, isShown: true });
-    // A fault is never behind another view. What a behaviour run found is
+    // A fault is never behind another view. Beside the text it is told at its
+    // line, and the view that is open stays. What a behaviour run found is
     // looked at in its own.
     if (
+      (sides.isOneSided || sides.form !== "text") &&
       current.request.kind === "check" &&
       selection.tab !== "findings" &&
       current.report.diagnostics.some(({ severity }) => severity === "error")
@@ -654,7 +711,8 @@ function App() {
     setFrozen(false);
     resetFindingFilters();
     setRecipeDraft({ ...draft, path });
-    askPlace("new-design");
+    // What to do next stands beside it, where there is room.
+    askPlace(sides.isOneSided ? "new-design" : { view: "next" });
     setNewFile(false);
     setNewDesign(null);
     checkAsIEdit.turnOn();
@@ -907,9 +965,7 @@ function App() {
     notStarted: editorOpen ? null : notStarted,
     onSeen: () => setNotStarted(null),
     onDesigns: places.openDesigns,
-    editor: editorOpen
-      ? { selectedId: current?.id, other: !!otherRun }
-      : undefined,
+    editor: editorOpen ? { selectedId: current?.id } : undefined,
     cancellation,
     onOpen: inspectRun,
   });
@@ -939,9 +995,10 @@ function App() {
             </>
           }
           sheet={
-            phone && editorOpen && project
+            editorOpen && project
               ? {
                   label: "More",
+                  isUnder: !phone,
                   isOpen: sides.over === "actions",
                   onOpen: () => sides.setOver("actions"),
                   onClose: sides.closeOver,
@@ -1086,7 +1143,7 @@ function App() {
         >
           {cancellation?.error && (
             <Notice level="danger" role="alert">
-              Could not cancel the design run. {cancellation.error} Try again.
+              The check could not be stopped. {cancellation.error} Try again.
             </Notice>
           )}
           {source.readProgress && (
@@ -1281,23 +1338,13 @@ function App() {
                 <Slot name="filter">
                   <span className="filter-place" />
                 </Slot>
-              ) : phone ? (
+              ) : (
                 <ActionGroup
                   title="This file"
-                  order={4}
+                  order={5}
                   items={fileActions}
                   onDone={sides.closeOver}
                 />
-              ) : (
-                // Alone it would have a line for itself.
-                <Slot name={hasNoDesign ? "more" : "end"}>
-                  <Menu
-                    label="More"
-                    className="button secondary in-bar"
-                    buttonRef={projectButton}
-                    items={fileActions}
-                  />
-                </Slot>
               )}
               {project && file && !source.missing && (
                 <WorkspaceToolbar
@@ -1310,17 +1357,13 @@ function App() {
                   frozen={frozen}
                   entry={entry}
                   entries={entries}
-                  hasNoEntry={hasNoEntry}
                   selectedEntry={selectedEntry}
                   onEntry={chooseEntry}
-                  tryOpen={tryOpen && side !== "text"}
+                  tryOpen={selection.tab === "try" && side !== "text"}
                   onTryToggle={() => {
-                    // It stands with the results: open behind the text, it comes.
-                    const isSeen = tryOpen && side !== "text";
-                    setTryOpen(!isSeen);
-                    if (isSeen) return;
-                    setTriesAsked((n) => n + 1);
-                    askPlace("results");
+                    if (selection.tab === "try" && side !== "text")
+                      return askPlace("alone");
+                    openTry();
                   }}
                   onScenario={scenarioState.openScenario}
                   scopes={scopes}
@@ -1355,8 +1398,7 @@ function App() {
                     })
                   }
                   connected={connected}
-                  otherRun={otherRun}
-                  cancellation={cancellation}
+                  isRunning={!!active && !otherRun}
                 />
               )}
               <WorkspaceNotices
@@ -1414,6 +1456,7 @@ function App() {
                       isOneSided={sides.isOneSided}
                       standsAt={setStandsAt}
                       onPlace={askPlace}
+                      onAllFound={() => askPlace({ view: "findings" })}
                       over={sides.over}
                       onOver={sides.setOver}
                       below={phone && statusBar}
@@ -1452,11 +1495,7 @@ function App() {
                       onChange={edit}
                       onCheck={() => void runCheck()}
                       onCheckNow={() => void checkNow()}
-                      asked={
-                        isAsked && current.request.kind === "check"
-                          ? current.id
-                          : undefined
-                      }
+                      asked={isAsked ? current.id : undefined}
                       onSave={() => void save()}
                       onNavigate={navigate}
                       onJump={jumpToSource}
@@ -1493,17 +1532,12 @@ function App() {
                   results={
                     <AnalysisPane
                       isAlone={side !== "both"}
-                      headAt={
-                        editorMode === "blocks" && side === "text"
-                          ? standsAt
-                          : null
-                      }
+                      headAt={side === "results" ? null : standsAt}
+                      isPanelOpen={side !== "text"}
+                      isOfText={editorMode === "text"}
                       onOpen={() => askPlace("results")}
-                      onClose={
-                        editorMode === "blocks" && side === "both"
-                          ? () => askPlace("blocks")
-                          : undefined
-                      }
+                      onClose={() => askPlace("alone")}
+                      onDone={sides.closeOver}
                       project={project}
                       file={file}
                       value={value}
@@ -1514,6 +1548,8 @@ function App() {
                       chosen={chosen}
                       isBefore={isBefore}
                       isUnstarted={notStarted?.file === file}
+                      isStarting={isStarting}
+                      byOthers={byOthers}
                       onNewer={
                         isHeld
                           ? () => {
@@ -1523,6 +1559,8 @@ function App() {
                           : undefined
                       }
                       active={otherRun ? undefined : active}
+                      otherRun={otherRun}
+                      cancellation={cancellation}
                       evidence={evidence}
                       symbols={symbols}
                       selectedEntry={selectedEntry}
@@ -1532,7 +1570,7 @@ function App() {
                       scenarioOperations={scenarioOperations}
                       tryOpen={tryOpen}
                       triesAsked={triesAsked}
-                      onTryOpen={() => setTryOpen(true)}
+                      onTryOpen={openTry}
                       recipeDraft={recipeDraft}
                       onRecipeDraft={setRecipeDraft}
                       selection={selection}

@@ -15,6 +15,7 @@ import {
   finding,
   openStep,
   stepsOf,
+  openFindings,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-resource-blocks-"));
@@ -61,6 +62,7 @@ try {
   await destination.press("Home");
   await destination.press("Enter");
   await expect(destination).toHaveValue("Open");
+  await openFindings(page);
   await expect(finding(page, "O004").first()).toBeVisible();
   await expect(page.locator(".cm-content")).toContainText(
     "on cancel { transition f -> Open;",

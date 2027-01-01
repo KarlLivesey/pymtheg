@@ -191,6 +191,7 @@ test("while a run goes on, the last one of the same file that ended is shown", (
     [run("running"), run("failed", "a.pym", null), false],
     [run("completed"), last, false],
     [run("cancelled"), last, false],
+    [run("cancelled", "a.pym", null), last, true],
     [null, last, false],
   ])
     assert.equal(runToShow(now, before), isLast ? before : now);
@@ -255,7 +256,7 @@ test("Designs shows both sides where there is room, and else the one that was as
     ["interface", 390, "text", "text", true],
     ["interface", 1024, "text", "blocks", false],
     ["actions", 390, "results", "text", true],
-    ["actions", 1024, "results", "text", false],
+    ["actions", 1024, "results", "text", true],
     ["list", 768, "text", "text", false],
     [null, 390, "text", "text", false],
   ])
@@ -264,9 +265,10 @@ test("Designs shows both sides where there is room, and else the one that was as
       open ? over : null,
       JSON.stringify([over, width, side, form]),
     );
-  // The steps have all the room until one asks for the results.
+  // The text and the steps have all the room until one asks for the results.
   for (const [width, side, form, seen] of [
-    [1440, "text", "text", "both"],
+    [1440, "text", "text", "text"],
+    [1440, "results", "text", "both"],
     [1440, "text", "blocks", "text"],
     [1440, "results", "blocks", "both"],
     [390, "text", "blocks", "text"],
@@ -305,12 +307,13 @@ test("Designs shows both sides where there is room, and else the one that was as
       { side, view, form },
       JSON.stringify([asked, sides]),
     );
-  // The steps begin alone also after a restart, or behind a form.
+  // The results stay open beside what one goes to, until one closes them.
   for (const [asked, sides, side] of [
-    [{ was: { form: "blocks" } }, "both", "text"],
-    [{ behind: { form: "blocks" } }, "both", "text"],
-    [{ was: { form: "blocks", side: "results" } }, "both", "results"],
-    [{ was: { form: "blocks" } }, "one", "results"],
+    ["line", "both", "results"],
+    ["blocks", "both", "results"],
+    [{ behind: { form: "blocks" } }, "both", "results"],
+    ["blocks", "one", "text"],
+    ["alone", "both", "text"],
   ])
     assert.equal(
       placeAfter(

@@ -26,6 +26,38 @@ function searchCounts(result: AnalysisResult | undefined) {
   ];
 }
 
+/** The files a run read that are another by now: on disk, whoever changed them,
+ * or in the text that is open and not saved. */
+export function changedSince(
+  run: StudioRun,
+  root: string | undefined,
+  buffers: Record<string, string>,
+  /** Those that are another on disk since. */
+  changedNow: readonly string[] = [],
+): ReadonlySet<string> {
+  const { session, snapshot } = run.report!;
+  const changed = new Set(
+    [...session.staleFiles, ...changedNow].map((path) =>
+      relativePath(root, path),
+    ),
+  );
+  // A restored draft is the source a recheck would use. Ignore files
+  // that have not been loaded, and keep the run's own disk warnings.
+  for (const checked of snapshot.files) {
+    const path = relativePath(root, checked.file);
+    if (Object.hasOwn(buffers, path) && buffers[path] !== checked.text)
+      changed.add(path);
+  }
+  return changed;
+}
+
+/** "Changed since: lib.pym." */
+export function changedWords(changed: readonly string[]) {
+  if (!changed.length) return "";
+  const rest = changed.length > 3 ? ` and ${changed.length - 3} more` : "";
+  return `Changed since: ${changed.slice(0, 3).join(", ")}${rest}.`;
+}
+
 export function runContext(
   run: StudioRun | null,
   root: string | undefined,
@@ -38,8 +70,6 @@ export function runContext(
   if (!run?.report) return null;
   const { session, snapshot } = run.report;
   const imported = run.request.clientId === "imported";
-  const previous =
-    historical || session.staleFiles.length > 0 || changedNow.length > 0;
   const count = snapshot.files.length;
   const kind = runKind(run);
   const file = imported ? "" : run.request.file;
@@ -55,7 +85,15 @@ export function runContext(
     .filter(Boolean)
     .join(" · ");
   const isEdited = run.request.clientId === clientId && historical;
-  const told = { file, scope, isEdited: isEdited && !imported };
+  // One's own edit is told by the sentence itself.
+  const changed = imported
+    ? []
+    : [...changedSince(run, root, buffers, changedNow)].filter(
+        (path) => !isEdited || path !== run.request.file,
+      );
+  const told = { file, scope, changed, isEdited: isEdited && !imported };
+  const previous =
+    historical || session.staleFiles.length > 0 || changedNow.length > 0;
   if (!previous) return { ...told, warning: null, detail: "" };
   if (imported)
     return {
@@ -68,29 +106,12 @@ export function runContext(
           : " No source text is available to inspect."),
     };
 
-  // A restored draft is the source a recheck would use. Ignore files
-  // that have not been loaded, and keep the run's own disk warnings.
-  const changed = new Set(
-    [...session.staleFiles, ...changedNow].map((path) =>
-      relativePath(root, path),
-    ),
-  );
-  for (const checked of snapshot.files) {
-    const path = relativePath(root, checked.file);
-    if (Object.hasOwn(buffers, path) && buffers[path] !== checked.text)
-      changed.add(path);
-  }
-  // One's own edit is told by the sentence itself.
-  if (isEdited) changed.delete(run.request.file);
-  if (changed.size) {
-    const files = [...changed].slice(0, 3).join(", ");
-    const rest = changed.size > 3 ? " and " + (changed.size - 3) + " more" : "";
+  if (changed.length)
     return {
       ...told,
       warning: "Source changed",
-      detail: `Changed since: ${files}${rest}.`,
+      detail: changedWords(changed),
     };
-  }
   return {
     ...told,
     warning: "Previous run",

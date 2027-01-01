@@ -185,9 +185,6 @@ export function EvidenceView({
   return (
     <>
       <div className="view-intro">
-        <h2 title="Each claim keeps its method, scope, assumptions and unresolved work; a finished check is not a proof of the whole program.">
-          Evidence
-        </h2>
         {breakdownByRun?.summary}
         <details>
           <summary>What do the methods mean?</summary>

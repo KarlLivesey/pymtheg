@@ -93,3 +93,157 @@
   top: 0;
   right: 0;
 }
+/* How the design stands, above its text, with the way through what was found. */
+.text-stands {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-4);
+  padding: var(--space-1) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--canvas);
+}
+/* One row for all of it, or the sentence and below it the rest. */
+.text-stands > div {
+  display: contents;
+}
+.text-stands .results-head {
+  flex: 1 1 16rem;
+  padding: 0;
+  border: 0;
+}
+.stands-answers,
+.finding-steps {
+  display: flex;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  white-space: nowrap;
+}
+/* High enough to press, also where a row of them breaks. */
+.stands-answers .text-link,
+.of-users .text-link,
+.stop-run,
+.finding-steps .text-link {
+  min-height: 24px;
+}
+.stands-answers [aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.finding-steps {
+  gap: var(--space-1);
+}
+.results-open {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lead);
+}
+.finding-steps .text-link {
+  color: var(--ink);
+}
+.finding-steps kbd {
+  color: var(--ink-2);
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .finding-steps kbd {
+    display: none;
+  }
+}
+/* What a line has, in a few words: a press opens it. */
+.fault-room:has(> .fault-brief) {
+  padding-block: 0 2px;
+}
+.fault-brief {
+  max-width: min(100%, 76ch);
+  min-height: 24px;
+  padding: 1px var(--space-3);
+  border: 0;
+  border-left: 3px solid var(--danger);
+  background: var(--danger-bg);
+  color: var(--ink);
+  font: 500 var(--text-body) / 1.5 var(--sans);
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.fault-brief.old {
+  border-color: var(--line-control);
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.fault-brief:hover {
+  text-decoration: underline;
+}
+.fault-message {
+  max-width: 76ch;
+}
+.fault-message > p + p {
+  margin-top: var(--space-1);
+}
+.fault-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+.fault-beside {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--line);
+}
+.text-editor-container {
+  position: relative;
+}
+.finding-ruler {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 12px;
+  pointer-events: none;
+}
+.finding-ruler i {
+  position: absolute;
+  right: 2px;
+  width: 8px;
+  height: 4px;
+  background: var(--danger);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.finding-ruler .look {
+  background: var(--lichen);
+}
+/* On a phone what a check answers besides is behind one word, in the row of the
+   counter: the text has the room. */
+@media (max-width: 700px) {
+  .text-stands {
+    padding-block: var(--space-1);
+  }
+  /* As wide as its words: where they leave room, the rest is beside them. */
+  .text-stands .results-head {
+    display: block;
+    flex: 0 1 auto;
+  }
+  .text-stands .results-head p {
+    display: inline;
+  }
+  .text-stands .results-head p + p::before {
+    content: " ";
+  }
+  .text-stands .results-head :is(.found, .not-proven > span) {
+    padding: 0;
+  }
+  .finding-steps {
+    order: 1;
+  }
+  .text-stands .stands-answers {
+    order: 2;
+    margin-left: auto;
+  }
+}
+/* Nothing is said there: the text has the room. */
+@media (max-width: 700px) {
+  .source-pane
+    > .statusbar:not(
+      :has(.line-keys, .status-busy, .is-lost, .run-words, .source-line button)
+    ) {
+    display: none;
+  }
+}

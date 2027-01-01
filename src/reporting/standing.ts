@@ -24,6 +24,8 @@ export interface Unread {
 export interface Standing {
   /** Errors, and properties a run showed to be broken. */
   faults: number;
+  /** In how many places those are. */
+  places: number;
   /** What else it found, and what among that cannot be tried out yet. */
   looks: number;
   notTried: readonly string[];
@@ -127,10 +129,14 @@ export function standing(
     );
   const unread = unreadOf(diagnostics);
   // That it stopped is said by itself, and is nothing it found.
-  const rows = countRows(diagnostics.filter(foundOf(report)), titleOf);
+  const wrong = diagnostics.filter(foundOf(report)),
+    rows = countRows(wrong, titleOf);
   return {
     ...(unread && { unread }),
     faults: rows.faults + untold.length,
+    places:
+      wrong.filter(({ severity }) => severity === "error").length +
+      untold.length,
     looks: rows.looks,
     notTried: [
       ...new Set(
@@ -163,7 +169,7 @@ export function standing(
 /** Some words of a sentence, and what they lead to. */
 export interface Piece {
   text: string;
-  to?: "fault" | "look" | "unproven" | "proven";
+  to?: "fault" | "others" | "look" | "unproven" | "proven";
   look?: "fault" | "stopped" | "strong";
 }
 export type Sentence = Piece[];
@@ -177,6 +183,8 @@ interface Told {
   fault?: string | undefined;
   look?: { title: string; what?: string } | undefined;
   elsewhere?: string | undefined;
+  /** Of the places to put right those in other files. */
+  others?: { places: number; files: readonly string[] } | undefined;
 }
 /** How it stands now, or stood in the text before one's last edit; or, while
  * another run goes on, in short, how it was before. */
@@ -222,13 +230,35 @@ function unreadWords(
   ];
 }
 
+/** ", one of them in lib.pym": what of it is not in the file itself. */
+function othersWords(
+  { faults, places }: Standing,
+  { places: apart, files }: NonNullable<Told["others"]>,
+): Sentence {
+  const where =
+      files.length === 1
+        ? files[0]!
+        : few(files.length, "other file", "other files"),
+    lead =
+      apart < places
+        ? `, ${few(apart, "of them", "of them")} in `
+        : places > faults
+          ? ", all in "
+          : ", in ";
+  return [{ text: lead }, { text: where, to: "others" }];
+}
+
 /** What there is to put right, by its number and the first of it. */
 function faultWords(
-  { faults, by }: Standing,
+  stands: Standing,
   when: When,
-  title: string | undefined,
+  { fault: title, others }: Told,
 ): Sentence[] {
-  const right = few(faults, "thing", "things") + " to put right",
+  const { faults, places, by } = stands;
+  const right =
+      few(faults, "thing", "things") +
+      " to put right" +
+      (places > faults ? `, in ${few(places, "place", "places")}` : ""),
     isStopped = by === "stopped";
   const text = isStopped
     ? `Until then it found ${right}`
@@ -237,12 +267,18 @@ function faultWords(
       : when === "now"
         ? capital(right)
         : right;
-  const number: Piece = { text, look: "fault" };
-  if (!title || when === "in-short") return [[{ ...number, to: "fault" }]];
+  const number: Piece = { text, look: "fault" },
+    apart =
+      others?.places && when !== "in-short" ? othersWords(stands, others) : [];
+  if (!title || when === "in-short")
+    return [[{ ...number, to: "fault" }, ...apart]];
   const first: Piece = { text: title, to: "fault" };
   return faults === 1
-    ? [[number, { text: ": " }, first]]
-    : [[number], [{ text: "The first: " }, first]];
+    ? [[number, ...apart, { text: ": " }, first]]
+    : [
+        [number, ...apart],
+        [{ text: "The first: " }, first],
+      ];
 }
 
 /** Never that there is nothing: only that nothing was found, and how far that
@@ -275,8 +311,9 @@ function cleanWords(stands: Standing, when: When): Sentence {
 export function standingWords(
   stands: Standing,
   when: When = "now",
-  { fault, look, elsewhere }: Told = {},
+  told: Told = {},
 ): { found: Sentence[]; open: Sentence[] } {
+  const { look, elsewhere } = told;
   const { faults, looks, notTried, unproven, untried, by, proven, unread } =
     stands;
   // What else is said of such a text follows from it, for the most part.
@@ -289,7 +326,7 @@ export function standingWords(
         look: "stopped",
       },
     ]);
-  if (faults) found.push(...faultWords(stands, when, fault));
+  if (faults) found.push(...faultWords(stands, when, told));
   else found.push(cleanWords(stands, when));
   const isTold = looks === 1 && !!look && when !== "in-short";
   if (isTold && look.what !== undefined)
@@ -319,8 +356,11 @@ export function standingWords(
     found.push([{ text: `${capital(text)} worth a look`, to: "look" }]);
   }
   // Of one thing alone it says no more than that.
+  const open: Sentence[] = [];
+  // Where something is to put right, that comes first: the rest is told with
+  // what was checked.
   if (notTried.length && looks !== 1)
-    found.push([
+    (faults ? open : found).push([
       {
         text: `${notTried.length === 1 ? notTried[0]! : capital(few(notTried.length, "part", "parts"))} cannot be tried out yet`,
       },
@@ -340,7 +380,6 @@ export function standingWords(
         to: "proven",
       },
     ]);
-  const open: Sentence[] = [];
   if (unproven)
     open.push([
       {

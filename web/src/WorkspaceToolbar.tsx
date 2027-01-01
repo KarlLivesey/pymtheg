@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 // The toolbar above the open design: file name and save state, the behaviour
-// entry point and the check, simulate, verify and cancel controls.
+// entry point and the check, simulate and verify controls.
 import type { DesignsSides } from "./useDesignsSides";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import type { Scenario } from "../../src/shared/config";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import { basename, object } from "./app-helpers";
 import { api } from "./api";
 import { Slot } from "./Slots";
-import { RunGroups, RunMenu, type RunQuestions } from "./RunMenu";
+import { RunGroups, TryIt, type RunQuestions } from "./RunMenu";
 import { SaveByName } from "./SaveByName";
 import { usePhone } from "./useCompactArchitecture";
 import { withMod } from "./ui/keys";
@@ -69,13 +68,19 @@ export function useRunScopes(
 
 // The editor and other workspace views share one cancellation request.
 // A successful reply acknowledges the request. Run events tell us when it stops.
-export function useRunCancellation(active: StudioRun | undefined) {
+export function useRunCancellation(
+  active: StudioRun | undefined,
+  clientId: string,
+) {
   const [request, setRequest] = useState<{ id: string; error: string }>();
   if (!active) return;
   const id = active.id;
   const current = request?.id === id ? request : undefined;
   const pending = !!current && !current.error;
   return {
+    id,
+    /** This window began it, and no other. */
+    isOwn: active.request.clientId === clientId,
     pending,
     error: current?.error,
     cancel: () => {
@@ -102,7 +107,6 @@ export function WorkspaceToolbar({
   frozen,
   entry,
   entries,
-  hasNoEntry,
   selectedEntry,
   onEntry,
   tryOpen,
@@ -119,8 +123,7 @@ export function WorkspaceToolbar({
   onRun,
   onCheckDeadlocks,
   connected,
-  otherRun,
-  cancellation,
+  isRunning,
 }: {
   sides: DesignsSides;
   file: string;
@@ -131,7 +134,6 @@ export function WorkspaceToolbar({
   frozen: boolean;
   entry: string;
   entries: SymbolView[];
-  hasNoEntry: boolean;
   selectedEntry: SymbolView | undefined;
   onEntry: (name: string) => void;
   tryOpen: boolean;
@@ -150,11 +152,9 @@ export function WorkspaceToolbar({
   onRun: (kind?: "check" | "simulate" | "verify") => void;
   onCheckDeadlocks: () => void;
   connected: boolean;
-  otherRun: StudioRun | undefined;
-  cancellation: ReturnType<typeof useRunCancellation>;
+  /** A check of this design is under way: another takes its place. */
+  isRunning: boolean;
 }) {
-  const controls = useRef<HTMLDivElement>(null);
-  const cancelButton = useFocusOnRemoval(controls);
   // Reuse the whole select so cursor moves do not make React scan every
   // option to restore the same controlled value.
   const entryPicker = useMemo(
@@ -164,9 +164,7 @@ export function WorkspaceToolbar({
         value={entry}
         onChange={(e) => onEntry(e.target.value)}
       >
-        <option value="">
-          {hasNoEntry ? "No flow or machine" : "Select entry"}
-        </option>
+        <option value="">Choose what to try</option>
         {entry && !selectedEntry && (
           <option value={entry} disabled>
             {entry} · unavailable
@@ -179,7 +177,7 @@ export function WorkspaceToolbar({
         ))}
       </select>
     ),
-    [entry, entries, hasNoEntry, selectedEntry, onEntry],
+    [entry, entries, selectedEntry, onEntry],
   );
   // The list gives the focus back to the name it came from.
   const isListOpen = sides.over === "list";
@@ -192,7 +190,6 @@ export function WorkspaceToolbar({
   const canRun = file && selectedEntry && connected && !scopes.needsScope;
   const questions: RunQuestions = {
     entry: selectedEntry,
-    hasNone: hasNoEntry,
     canRun: !!canRun,
     scopes,
     scopeName,
@@ -204,29 +201,6 @@ export function WorkspaceToolbar({
     onScenario,
   };
   const isPhone = usePhone();
-  // On a phone it takes the place of Check while this design is asked.
-  const ownCancel = !!cancellation && !otherRun;
-  const stop = cancellation && (
-    <button
-      ref={cancelButton}
-      className="button stop"
-      aria-label={
-        otherRun
-          ? `${cancellation.pending ? "Cancelling" : "Cancel"} run for ${otherRun.request.file}`
-          : undefined
-      }
-      onClick={(event) => {
-        // The second tap of two on Check is not meant for it.
-        if (event.detail < 2) cancellation.cancel();
-      }}
-      aria-disabled={cancellation.pending}
-    >
-      <span className="stop-sign">■</span>
-      <span className="stop-word">
-        {cancellation.pending ? "Cancelling…" : " Cancel"}
-      </span>
-    </button>
-  );
   return (
     <>
       <Slot name="where">
@@ -277,53 +251,55 @@ export function WorkspaceToolbar({
       </Slot>
       <Slot name="actions">
         <div
-          ref={controls}
           className="run-controls"
           role="group"
           aria-label="Design run controls"
           tabIndex={-1}
         >
-          {!isPhone && (
-            <>
-              {entryPicker}
-              <RunMenu {...questions} />
-            </>
+          {/* Which one is asked only where there are several; a phone asks in
+              its sheet. */}
+          {!isPhone && entries.length > 1 && entryPicker}
+          {entries.length > 0 && (
+            <TryIt
+              {...questions}
+              onAsk={
+                scopes.needsScope || (isPhone && entries.length > 1)
+                  ? () => sides.setOver("actions")
+                  : undefined
+              }
+            />
           )}
-          {isPhone && ownCancel ? (
-            stop
-          ) : (
-            <button
-              className="button primary check-design"
-              aria-label="Check design"
-              aria-busy={isStarting || undefined}
-              title={`Check design (${withMod("Enter")})`}
-              onClick={() => onRun()}
-              disabled={!file || !connected}
-            >
-              Check{" "}
-              <kbd aria-hidden="true">
-                {withMod("")}
-                {/* Drawn, as not every font has it. */}
-                <svg
-                  viewBox="0 0 12 12"
-                  width="12"
-                  height="12"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                >
-                  <path d="M10 2.5v4H2.5M5 4L2.5 6.5 5 9" />
-                </svg>
-              </kbd>
-            </button>
-          )}
+          <button
+            type="button"
+            className="button primary check-design"
+            aria-label="Check design"
+            aria-busy={isStarting || isRunning || undefined}
+            title={`Check design (${withMod("Enter")})`}
+            onClick={() => onRun()}
+            disabled={!file || !connected}
+          >
+            Check{" "}
+            <kbd aria-hidden="true">
+              {withMod("")}
+              {/* Drawn, as not every font has it. */}
+              <svg
+                viewBox="0 0 12 12"
+                width="12"
+                height="12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+              >
+                <path d="M10 2.5v4H2.5M5 4L2.5 6.5 5 9" />
+              </svg>
+            </kbd>
+          </button>
         </div>
       </Slot>
-      <Slot name="run">{!(isPhone && ownCancel) && stop}</Slot>
-      {isPhone && (
+      {entries.length > 0 && (
         <RunGroups
           {...questions}
-          picker={entryPicker}
+          picker={isPhone && entries.length > 1 && entryPicker}
           isOpen={sides.over === "actions"}
           onDone={sides.closeOver}
         />

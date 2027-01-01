@@ -10,7 +10,6 @@ import { createPortal } from "react-dom";
  * first row. `lower` is what stands at the lower edge for a while. */
 export type SlotName =
   | "where"
-  | "run"
   | "views"
   | "filter"
   | "actions"

@@ -13,6 +13,7 @@ import {
   openMap,
   openView,
   stepsOf,
+  openFindings,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-understanding-"));
@@ -31,6 +32,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   await page.goto(app.url + "&view=editor");
+  await openFindings(page);
   const wrong = finding(page, "T002");
   await expect(wrong).toContainText("Here a Nat is needed, and this is a Bool");
   await wrong.click();
@@ -56,7 +58,7 @@ try {
   // The same from the steps: the other file, and not that place in this one.
   await editAs(page, "Steps");
   const steps = stepsOf(page);
-  await finding(page, "T002").click();
+  await steps.locator('[data-code="T002"]').first().click();
   await steps.locator(".finding-details > summary").click();
   await steps
     .locator(".finding-details")

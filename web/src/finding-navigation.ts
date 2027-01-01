@@ -7,6 +7,8 @@ import type { Finding } from "../../src/shared/finding";
 import type { EditorOffsets } from "../../src/studio/editor-offsets";
 import type { SourceRange } from "./run-navigation";
 
+const isFault = ({ severity }: Finding) => severity === "error";
+
 // At a shared start, enter the group at its first finding going forward
 // or its last going backward. Wrap if the caret is past that end.
 function findingFromCaret(rows: Finding[], at: number, backwards: boolean) {
@@ -36,9 +38,14 @@ export function useFindingNavigation(
     // A missing or duplicated path has no reliable source locations.
     if (source({ file: path, start: 0, end: 0 })?.text !== value) return;
     const isFolded = foldedOf(report);
-    return (foundIn(report, path) ?? [])
-      .filter((one) => !isFolded(one) && source(one.span))
-      .sort((a, b) => a.span.start - b.span.start);
+    return (
+      (foundIn(report, path) ?? [])
+        .filter((one) => !isFolded(one) && source(one.span))
+        // What is to put right first, then what is worth a look.
+        .sort(
+          (a, b) => +isFault(b) - +isFault(a) || a.span.start - b.span.start,
+        )
+    );
   }, [report, path, value]);
 
   const target = range?.finding;
@@ -46,10 +53,8 @@ export function useFindingNavigation(
     if (!target || !rows?.length) return;
     // Several findings or related links can point to identical text.
     // Only the original span from this report identifies the clicked row.
-    const first = findingFromCaret(rows, target.start, false);
-    for (let i = first; rows[i]?.span.start === target.start; i++) {
-      if (rows[i]!.span === target) return i;
-    }
+    const at = rows.findIndex(({ span }) => span === target);
+    return at < 0 ? undefined : at;
   }, [rows, target]);
   if (!rows) return;
   const row = index === undefined ? undefined : rows[index];
@@ -70,8 +75,10 @@ export function useFindingNavigation(
     ) {
       next = (index + (backwards ? -1 : 1) + rows.length) % rows.length;
     } else {
+      // While anything is to put right, one comes to that.
+      const faults = rows.filter(isFault);
       next = findingFromCaret(
-        rows,
+        faults.length ? faults : rows,
         offsets.source(backwards ? position : line),
         backwards,
       );

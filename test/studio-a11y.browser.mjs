@@ -17,6 +17,7 @@ import {
   openSetup,
   openView,
   showSide,
+  openFindings,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-a11y-"));
@@ -100,11 +101,14 @@ try {
   };
   const views = [
     ["workspace", async () => {}],
-    ...["Work", "Trace", "Evidence"].map((tab) => [
-      tab.toLowerCase(),
-      () => button(tab).click(),
-    ]),
-    ...["Structure", "Start the code", "History", "Compare"].map((view) => [
+    ...[
+      "How much work",
+      "What was checked",
+      "Structure",
+      "Start the code",
+      "History",
+      "Compare",
+    ].map((view) => [
       view.toLowerCase().replaceAll(" ", "-"),
       () => openView(page, view),
     ]),
@@ -213,6 +217,7 @@ try {
   // places in eight rows, as seven of them say the same. And it leads there.
   // Five rows are shown, one of them with four of its places; the rest of the
   // rows is counted as rows.
+  await openFindings(page);
   const counted = 8,
     places = page.locator(".finding-rows [data-code]");
   await expect(places).toHaveCount(counted);
@@ -225,7 +230,7 @@ try {
   ).toBeVisible();
   const search = page.getByLabel("Search findings");
   await search.fill("no matching finding");
-  const findings = page.getByRole("region", { name: "Findings analysis" });
+  const findings = page.getByRole("region", { name: "Findings" });
   await expect(findings.getByRole("status")).toHaveText(
     "Matching findings · 0 of 8",
   );
@@ -280,7 +285,7 @@ try {
   // On a phone it opens in the results; the text is there once both fit.
   const opened = places.and(page.locator("[aria-expanded=true]"));
   await showSide(page, "Results");
-  await page.getByRole("button", { name: "Trace", exact: true }).click();
+  await openView(page, "Structure");
   // It is pressed when the check has ended and is not drawn yet.
   await page.waitForFunction(() => globalThis.__pymHeld.arrived);
   await looks.evaluate(async (button) => {

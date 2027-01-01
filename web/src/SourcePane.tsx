@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { Finding } from "../../src/shared/finding";
 import type { Span } from "../../src/shared/identity";
 import type { Form, Side } from "../../src/studio/designs-layout";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
@@ -29,10 +30,11 @@ import type { SourceRange } from "./run-navigation";
 import { FaultMessage } from "./FaultMessage";
 import { EditMenu } from "./EditMenu";
 import { SourceLine } from "./SourceLine";
+import { FindingRuler } from "./FindingRuler";
+import { FindingSteps } from "./FindingSteps";
 import { InStatusBar } from "./StatusBar";
 import { Slot } from "./Slots";
 import { Segmented } from "./ui/Segmented";
-import { usePhone } from "./useCompactArchitecture";
 import { useTyping } from "./useTyping";
 import { useModal } from "./ui/useModal";
 import type { Over } from "../../src/studio/designs-layout";
@@ -40,6 +42,7 @@ import { linesSaidOf, SaidInFile, useSaidIn } from "./questions/SaidInFile";
 import { threadOf } from "./questions/SaidRows";
 import { keyOf, type SaidLines } from "./said-marks";
 
+const noFindings: readonly Finding[] = [];
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 type Range = SourceRange | null;
 
@@ -47,8 +50,6 @@ const editorModes = [
   ["text", "Text"],
   ["blocks", "Steps"],
 ] as const;
-/** Where they take turns the results are one more way to see it. */
-const oneSided = [["results", "Results"], ...editorModes] as const;
 
 function lineCount(value: string) {
   let lines = 1;
@@ -62,6 +63,7 @@ export function SourcePane({
   isOneSided,
   standsAt,
   onPlace,
+  onAllFound,
   over,
   onOver,
   below,
@@ -116,7 +118,9 @@ export function SourcePane({
   /** There is no room for both sides. */
   isOneSided: boolean;
   standsAt: (place: HTMLElement | null) => void;
-  onPlace: (asked: "results" | Form) => void;
+  onPlace: (asked: Form) => void;
+  /** To the list of all that was found. */
+  onAllFound: () => void;
   /** What lies over the design. */
   over: Over | null;
   onOver: (over: Over | null) => void;
@@ -216,6 +220,13 @@ export function SourcePane({
     () => (rows && report ? { findings: rows, report, asked } : undefined),
     [rows, report, asked],
   );
+  /** The others of its line: they are told with it. */
+  const besideIt = (finding: Finding) =>
+    rows?.filter(({ span }) => {
+      if (span === finding.span) return false;
+      const [from, to] = [span.start, finding.span.start].sort((a, b) => a - b);
+      return !/[\r\n]/.test(value.slice(from, to));
+    }) ?? noFindings;
   // Another object for each time it is gone to.
   const going = findings?.selected;
   const goTo = useMemo(
@@ -247,7 +258,6 @@ export function SourcePane({
   const saidAgain = useEffectEvent(() => saidAt && openSaid());
   useEffect(() => void saidAgain(), [saidOn, value]);
   const picker = useModal(over === "block", () => onOver(null));
-  const isPhone = usePhone();
   const isTypingNow = useTyping(frozen) && editorMode === "text";
   const place =
     editorMode === "text" && caret?.documentId === documentId
@@ -282,7 +292,6 @@ export function SourcePane({
       onReferences={() => onNavigate(cursor, true)}
       onEditInterface={onEditInterface}
       onFinding={goToFinding}
-      isGrouped={isPhone}
       over={over}
       onOver={onOver}
       history={history}
@@ -290,7 +299,7 @@ export function SourcePane({
   );
   return (
     <section className="source-pane">
-      {isPhone && side !== "results" && editorMode === "text" && editMenu}
+      {side !== "results" && editorMode === "text" && editMenu}
       <dialog
         // The steps below have this file as their key. Two beside each other
         // with one key, and React leaves a copy behind each time.
@@ -338,43 +347,21 @@ export function SourcePane({
         <Slot name="views">
           <Segmented
             label="What is seen of the design"
-            options={oneSided}
-            value={side === "results" ? side : editorMode}
-            onChange={(chosen) => {
-              if (chosen === "results") onPlace(chosen);
-              else chooseMode(chosen);
-            }}
+            options={editorModes}
+            // Behind the results neither is seen.
+            value={side === "results" ? null : editorMode}
+            onChange={chooseMode}
           />
         </Slot>
       )}
-      {side !== "results" && (
+      {!isOneSided && (
         <Slot name="filter">
-          {!isOneSided && (
-            <Segmented
-              label="Editor mode"
-              options={editorModes}
-              value={editorMode}
-              onChange={chooseMode}
-            />
-          )}
-          {editorMode === "text" && (
-            <>
-              {!isPhone && (
-                <button
-                  type="button"
-                  className="button secondary"
-                  aria-haspopup="dialog"
-                  aria-label="Add a block"
-                  title="Add a block"
-                  disabled={frozen}
-                  onClick={() => onOver("block")}
-                >
-                  Add
-                </button>
-              )}
-              {!isPhone && editMenu}
-            </>
-          )}
+          <Segmented
+            label="Editor mode"
+            options={editorModes}
+            value={editorMode}
+            onChange={chooseMode}
+          />
         </Slot>
       )}
       {!frozen && deleted && (
@@ -383,6 +370,17 @@ export function SourcePane({
           <button className="text-link" onClick={onReviewDeleted}>
             Review save options
           </button>
+        </div>
+      )}
+      {editorMode === "text" && (
+        <div className="text-stands">
+          <div ref={standsAt} />
+          <FindingSteps
+            rows={rows}
+            selected={findings?.selected}
+            onStep={goToFinding}
+            onAll={onAllFound}
+          />
         </div>
       )}
       <div
@@ -430,6 +428,7 @@ export function SourcePane({
           faultMessage={(message, onClose) => (
             <FaultMessage
               message={message}
+              others={besideIt(message.finding)}
               isCurrent={message.report === report}
               onTrace={onTrace}
               onClose={onClose}
@@ -444,6 +443,16 @@ export function SourcePane({
           onActions={(actions) => {
             editorActions.current = actions;
           }}
+        />
+        <FindingRuler
+          rows={rows}
+          text={value}
+          onGo={({ span }) =>
+            setRange({
+              ...{ start: span.start, end: span.end },
+              ...{ focus: true, finding: span },
+            })
+          }
         />
       </div>
       {findings?.selected && findings.index !== undefined && (

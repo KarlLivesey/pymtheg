@@ -8,6 +8,7 @@ import type { SymbolView } from "../../src/studio/protocol";
 import { short } from "./app-helpers";
 import { AnalysisList } from "./AnalysisList";
 import { DependencyMap, type DependencyGraph } from "./DependencyMap";
+import { Button } from "./ui/Button";
 import { Empty } from "./ui/Empty";
 import { ResultLimit } from "./ResultLimits";
 
@@ -15,10 +16,15 @@ export function Structure({
   symbols,
   report,
   onJump,
+  whyEmpty,
+  onCheck,
 }: {
   symbols: SymbolView[];
   report: Report | null;
   onJump: (span: Span) => void;
+  /** Said in the place of all of it, where nothing is declared. */
+  whyEmpty: string;
+  onCheck: () => void;
 }) {
   const [query, setQuery] = useState(""),
     [focus, setFocus] = useState(""),
@@ -68,10 +74,15 @@ export function Structure({
     );
   }, [symbols, search, scope]);
   const resource = selected?.kind === "resource" ? selected : undefined;
+  if (!symbols.length)
+    return (
+      <Empty title={whyEmpty}>
+        <Button onClick={onCheck}>Check it again</Button>
+      </Empty>
+    );
   return (
     <>
       <div className="view-intro">
-        <h2>Structure</h2>
         <ResultLimit of="arrows" />
         <input
           className="search"
@@ -169,11 +180,7 @@ export function Structure({
       </AnalysisList>
       {!filtered.length && (
         <Empty title="No components in this view">
-          <p>
-            {symbols.length
-              ? "Try a different component name or kind."
-              : "Run a local check to load the typed structure of this file."}
-          </p>
+          <p>Try a different component name or kind.</p>
         </Empty>
       )}
     </>

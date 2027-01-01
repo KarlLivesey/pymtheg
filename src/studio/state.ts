@@ -16,6 +16,10 @@ export function mergeRun(
 export const isUnfinished = (run: StudioRun | null) =>
   run?.status === "running" || run?.status === "superseded";
 
+/** It was stopped before there was anything to tell. */
+export const leftNothing = (run: StudioRun | null) =>
+  run?.status === "cancelled" && !run.report;
+
 /** Whose result is asked for. */
 export interface RunChoice {
   run: string;
@@ -46,12 +50,13 @@ export function chosenRun(
 }
 
 /** The run that is looked at: while the chosen one goes on, its report is only
- * a part, and the last that ended with one stays, if it is of the same file. */
+ * a part, and one that was stopped may have none. Then the last that ended with
+ * one stays, if it is of the same file. */
 export function runToShow(
   run: StudioRun | null,
   last: StudioRun | null,
 ): StudioRun | null {
-  return isUnfinished(run) &&
+  return (isUnfinished(run) || leftNothing(run)) &&
     last?.report &&
     last.request.file === run?.request.file
     ? last

@@ -5,6 +5,7 @@ import { isPlainKey } from "./search-keys";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -119,6 +120,25 @@ export function FileExplorer({
       })),
     [ordered],
   );
+  // To look for one is offered where they do not all fit.
+  const [isLong, setIsLong] = useState(false);
+  useLayoutEffect(() => {
+    const rows = list.current,
+      box = rows?.closest(".sidebar");
+    if (!rows || !box) return;
+    const measure = () => {
+      const search = rows.querySelector<HTMLElement>(".file-search");
+      setIsLong(
+        box.scrollHeight - (search?.offsetHeight ?? 0) > box.clientHeight + 1,
+      );
+    };
+    const room = new ResizeObserver(measure);
+    room.observe(box);
+    room.observe(rows);
+    measure();
+    return () => room.disconnect();
+  }, [sources]);
+  const canSearch = isLong || !!fileQuery;
   const pathMatches = searchPaths(query).rows;
   // While typing, keep the filter stable until the set of draft paths changes.
   const unsavedOnly = filterPaths !== null;
@@ -255,8 +275,8 @@ export function FileExplorer({
     );
     // The search field precedes the first displayed file.
     let next: HTMLElement | undefined;
-    if (key === "Escape") next = items[0];
-    else if (key === "Home") next = items[1];
+    if (key === "Escape") next = canSearch ? items[0] : undefined;
+    else if (key === "Home") next = items[canSearch ? 1 : 0];
     else if (key === "End") next = items.at(-1);
     else next = items[items.indexOf(target) + (key === "ArrowDown" ? 1 : -1)];
     if (!next) return;
@@ -304,16 +324,18 @@ export function FileExplorer({
         aria-label="Design files"
         onKeyDown={navigate}
       >
-        <input
-          className="file-search"
-          data-filter
-          title="Filter (/)"
-          aria-label="Find design files"
-          placeholder="Find a design file…"
-          value={fileQuery}
-          onChange={(e) => search(e.target.value)}
-        />
-        {(!!sources?.length || unsavedOnly) && (
+        {canSearch && (
+          <input
+            className="file-search"
+            data-filter
+            title="Filter (/)"
+            aria-label="Find design files"
+            placeholder="Find a design file…"
+            value={fileQuery}
+            onChange={(e) => search(e.target.value)}
+          />
+        )}
+        {(draftPaths.size > 0 || unsavedOnly) && (
           <label className="auto-label file-filter">
             <input
               type="checkbox"

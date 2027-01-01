@@ -66,7 +66,7 @@ export function Shell({
   search?: ReactNode;
   /** At the end of the first row: the run, a lost connection, a question. */
   end: ReactNode;
-  /** One sheet for all that can be done in the view: on a phone. */
+  /** One sheet for all that can be done in the view. */
   sheet: Omit<Parameters<typeof Sheet>[0], "onElement"> | undefined;
   /** A list of its own beside the view (the design files). */
   side: ReactNode;
@@ -86,7 +86,6 @@ export function Shell({
   const tools = useRef<HTMLElement>(null);
   useToolsRoom(tools);
   const [group, setGroup] = useState<HTMLElement | null>(null);
-  const [run, setRun] = useState<HTMLElement | null>(null);
   const [notices, setNotices] = useState<HTMLElement | null>(null);
   const [reads, setReads] = useState<HTMLElement | null>(null);
   const slots = useMemo<SlotElements>(
@@ -98,11 +97,10 @@ export function Shell({
       end: last,
       more,
       sheet: group,
-      run,
       notices,
       lower: reads,
     }),
-    [where, views, filter, actions, last, more, group, run, notices, reads],
+    [where, views, filter, actions, last, more, group, notices, reads],
   );
   // What lies over the view begins where the view does: the tools above it take
   // as many lines as they need, and the view gives up the room for them.
@@ -180,11 +178,10 @@ export function Shell({
           </IconButton>
           <div className="where-end">
             {/* Cancel comes and goes at the left of what stays. */}
-            <div className="run-slot" ref={setRun} />
             {end}
           </div>
           <div className="where-more" ref={setMore} />
-          {sheet && (
+          {sheet && !sheet.isUnder && (
             <div className="where-more">
               <Sheet {...sheet} onElement={setGroup} />
             </div>
@@ -201,6 +198,11 @@ export function Shell({
           <div className="tools-filter" ref={setFilter} />
           <div className="tools-actions" ref={setActions} />
           <div className="tools-end" ref={setLast} />
+          {sheet?.isUnder && (
+            <div className="tools-end">
+              <Sheet {...sheet} onElement={setGroup} />
+            </div>
+          )}
         </section>
         {side}
         <main

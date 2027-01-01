@@ -92,7 +92,6 @@ export function CostsView({
   return (
     <>
       <div className="view-intro">
-        <h2>Work</h2>
         <ResultLimit of="work" />
         <select
           aria-label="Compare work with run"

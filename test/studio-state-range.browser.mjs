@@ -10,6 +10,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
 import {
+  openView,
   askBehaviour,
   beginWith,
   callFile,
@@ -21,6 +22,7 @@ import {
   showSide,
   stepsAreRead,
   stepsOf,
+  openFindings,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-range-ui-"));
@@ -57,8 +59,8 @@ try {
   });
   const min = form.getByLabel("Minimum for Counter.count", { exact: true });
   const max = form.getByLabel("Maximum for Counter.count", { exact: true });
-  await page.getByLabel("Behaviour entry point").selectOption("Counter");
-  await askBehaviour(page, "Simulate");
+  await askBehaviour(page, "Try it at random");
+  await openFindings(page);
   await expect(finding(page, "B011")).toBeVisible();
   console.log("initial range counterexample visible");
   await min.fill("-");
@@ -115,7 +117,6 @@ try {
       { timeout: 0 },
     )
     .toBe("Minimum for Counter.count");
-  await page.getByLabel("Behaviour entry point").selectOption("Counter");
   // How the machine stands is said below its name, and a rule that can be
   // broken leads to its steps.
   const stands = blocks.locator(".machine-stands");
@@ -127,7 +128,7 @@ try {
   // Until they are tried the line of the check above it says so.
   await expect(blocks.getByText("has not been tried")).toBeVisible();
   await expect(stands).toHaveCount(0);
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await page.getByRole("button", { name: "Try it", exact: true }).click();
   await expect(stands).toHaveText(
     "One rule can be broken. Tried in all 5 states it can be in.",
   );
@@ -138,7 +139,7 @@ try {
     "inc",
   );
   await blocks.getByRole("button", { name: "Undo", exact: true }).click();
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
+  await page.getByRole("button", { name: "Try it", exact: true }).click();
   await expect(stands).toHaveText(
     "Its rule held. Tried in all 5 states it can be in.",
   );
@@ -146,9 +147,9 @@ try {
     blocks.locator(".step-row").filter({ hasText: "safe" }),
   ).toContainText("Held in every state");
   await openStep(blocks, "count: 0 to 4");
-  await askBehaviour(page, "Simulate");
+  await askBehaviour(page, "Try it at random");
   await showResults(blocks);
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await openView(page, "What was checked");
   await expect(
     page
       .locator("article.evidence-card")
@@ -229,7 +230,7 @@ try {
   await stepsAreRead(blocks);
   await expect(min).toBeFocused();
   await showSide(page, "Results");
-  await page.getByRole("button", { name: "Findings", exact: true }).click();
+  await openFindings(page);
   await expect(finding(page, "B012")).toBeVisible();
   await showSide(page, "Steps");
   const initial = blocks.getByLabel("Begins at", { exact: true });
@@ -242,7 +243,7 @@ try {
     .getByRole("button", { name: /other.pym/ })
     .click();
   await showSide(page, "Results");
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await openView(page, "What was checked");
   await expect(
     page
       .locator(".obligations")
