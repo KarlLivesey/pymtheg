@@ -21,7 +21,7 @@ import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as imports from "../dist/architecture/imports.js";
 import { switchedRoute, tryAgain } from "./browser-intercept.ts";
-import { openVersion } from "./studio-places.ts";
+import { openVersion, planQuestion } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-branches-ui-"));
 let a, b, peer, app, browser;
@@ -90,7 +90,7 @@ try {
   await expect(notice).toContainText(
     "Another line of this plan waits for a look:",
   );
-  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  await planQuestion(page, "Needs attention").click();
   // Its page is there, wherever it is opened, and stays while one looks at its
   // documents.
   const place = (name) => page.getByRole("link", { name, exact: true });

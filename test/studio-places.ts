@@ -127,6 +127,29 @@ export async function changeOf(steps: Locator, name: string) {
   await one.getByText("Change its inputs, output and rules").click();
   return one;
 }
+/** What one asks of the plan's list, over it: a phone has it in a menu. */
+export const planQuestion = (
+  page: Page,
+  name: "All records" | "Next to build" | "Needs attention" | "Built",
+) =>
+  page
+    .getByRole("group", { name: "Which records" })
+    .getByRole("button", { name, exact: true });
+/** The button of the filters of the plan's list, also where it is a sign. */
+export const planFilter = (page: Page) =>
+  page.getByRole("button", { name: /^Filter(, \d+ chosen)?$/ });
+/** The field that finds in the list that is open, of records or documents. */
+export const findHere = (page: Page) =>
+  page.getByRole("textbox", {
+    name: /^Find in the (plan|documents)$/,
+  });
+/** A line of what needs attention in the plan, each cause once. */
+export const causeOf = (page: Page, words: string | RegExp) =>
+  page
+    .getByRole("navigation", { name: "What needs attention" })
+    .getByRole("button")
+    .filter({ hasText: words });
+
 /** One of the views of what a check found. */
 export async function openView(
   page: Page,

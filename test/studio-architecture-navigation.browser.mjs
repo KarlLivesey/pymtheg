@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { draftInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { interceptFirst } from "./browser-intercept.ts";
-import { openList, openMap } from "./studio-places.ts";
+import { findHere, openList, openMap } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-arch-navigation-"));
 let app, browser, release;
@@ -180,7 +180,7 @@ try {
   // A filter is part of the address, but no step of its own.
   const before = await steps();
   await page.keyboard.press("/");
-  const filter = page.getByLabel("Search architecture");
+  const filter = findHere(page);
   await expect(filter).toBeFocused();
   // The rows stay, paler, until those of the words are there.
   const lists = "**/api/architecture/plan-list?*",

@@ -19,7 +19,8 @@ import { Button } from "../ui/Button";
 import { Divider, useKeptWidth, type Widths } from "../ui/Divider";
 import { Empty } from "../ui/Empty";
 import { placeLeft } from "./list-place";
-import { forView } from "./plan-filters";
+import { Causes } from "./Causes";
+import { forView, isByCause } from "./plan-filters";
 import { NoRecords } from "./NoRecords";
 import { PlanList } from "./PlanList";
 import { PlanTools } from "./PlanTools";
@@ -41,6 +42,8 @@ const noFilters = {
   group: "",
   conflicts: false,
   withoutQuestions: false,
+  byRecord: false,
+  cause: "",
 };
 
 const widths: Widths = {
@@ -106,6 +109,9 @@ export function PlanRecords({
   const filters = forView(asked);
   // What was next or built in an earlier version is not kept.
   const notKept = past && !pastViews.includes(filters.view);
+  const byCause = !past && isByCause(filters);
+  const [again, setAgain] = useState(0);
+  const readAgain = () => setAgain((n) => n + 1);
   const [start] = useState(() => placeLeft(filters)?.top ?? 0);
   // Only a page of all records says who owns them and how they stand.
   const [offer, setOffer] = useState<
@@ -113,7 +119,7 @@ export function PlanRecords({
   >({ revision, owners: [], statuses: [], groups: [] });
   const listing = usePlanList(
     past ? revision : "",
-    !notKept,
+    !notKept && !byCause,
     filters,
     filters.state ? alikeStates(filters.state, offer.statuses) : [],
     `${changes} ${revision}`,
@@ -251,98 +257,118 @@ export function PlanRecords({
           {own && head && <small>{head.total.toLocaleString("en")}</small>}
         </h3>
       )}
-      <PlanList
-        // Another filter begins at its top.
-        key={JSON.stringify(filters)}
-        listing={listing}
-        unread={unread}
-        filters={filters}
-        selected={selected}
-        search={search}
-        submitted={submitted}
-        onSubmitted={() => setSubmitted(null)}
-        wentBack={wentBack}
-        isYours={isYours}
-        saidWaits={saidWaits}
-        past={past}
-        isFormOpen={!offers}
-        version={head?.sectionsOf ? versionName(head.sectionsOf) : ""}
-        owned={offer.owners.some(([name]) => name !== "unassigned")}
-        onOpen={onOpen}
-        onFollow={onFollow}
-        onClose={onClose}
-        onEnter={() =>
-          box.current
-            ?.querySelector<HTMLElement>(".architecture-detail h2")
-            ?.focus()
-        }
-      >
-        {!head && !notKept && (
-          <Awaited
-            what="the plan"
-            rows={8}
-            error={listing.error}
-            onRetry={() => {
-              listing.retry();
-              unread?.again();
-            }}
-          />
-        )}
-        {notKept && (
-          <Empty title="An earlier version of the plan">
-            <p>
-              What was {view === "next" ? "to be built next" : "built"} then is
-              not kept. Its records are.
+      {byCause ? (
+        <Causes
+          cause={filters.cause}
+          isRecordOpen={isOpen}
+          selected={selected}
+          changes={`${changes} ${revision} ${again}`}
+          onCause={(cause) => onFilter({ cause })}
+          onOpen={onOpen}
+          onRecords={() =>
+            onFilter({ byRecord: true, cause: "", withoutQuestions: true })
+          }
+          onQuestions={() =>
+            onFilter({ kind: "question", byRecord: true, cause: "" })
+          }
+          onWithoutCheck={() => onFilter({ withoutCheck: true, cause: "" })}
+          onCodeRead={readAgain}
+          onChanged={readAgain}
+        />
+      ) : (
+        <PlanList
+          // Another filter begins at its top.
+          key={JSON.stringify(filters)}
+          listing={listing}
+          unread={unread}
+          filters={filters}
+          selected={selected}
+          search={search}
+          submitted={submitted}
+          onSubmitted={() => setSubmitted(null)}
+          wentBack={wentBack}
+          isYours={isYours}
+          saidWaits={saidWaits}
+          past={past}
+          isFormOpen={!offers}
+          version={head?.sectionsOf ? versionName(head.sectionsOf) : ""}
+          owned={offer.owners.some(([name]) => name !== "unassigned")}
+          onOpen={onOpen}
+          onFollow={onFollow}
+          onClose={onClose}
+          onEnter={() =>
+            box.current
+              ?.querySelector<HTMLElement>(".architecture-detail h2")
+              ?.focus()
+          }
+        >
+          {!head && !notKept && (
+            <Awaited
+              what="the plan"
+              rows={8}
+              error={listing.error}
+              onRetry={() => {
+                listing.retry();
+                unread?.again();
+              }}
+            />
+          )}
+          {notKept && (
+            <Empty title="An earlier version of the plan">
+              <p>
+                What was {view === "next" ? "to be built next" : "built"} then
+                is not kept. Its records are.
+              </p>
+              <Button onClick={() => onFilter({ ...noFilters, view: "all" })}>
+                Show all records
+              </Button>
+            </Empty>
+          )}
+          {own && head?.total === 0 && (
+            <Nothing
+              filters={filters}
+              narrowed={narrowed}
+              onClear={clear}
+              onAll={() => onFilter({ ...noFilters, view: "all" })}
+              offers={offers}
+            />
+          )}
+          {own && !!head?.questions && (
+            <p className="plan-list-more">
+              {head.questions === 1
+                ? "1 question is"
+                : `${head.questions.toLocaleString("en")} questions are`}{" "}
+              left out.{" "}
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => onFilter({ withoutQuestions: false })}
+              >
+                Show {head.questions === 1 ? "it" : "them"} too
+              </button>
             </p>
-            <Button onClick={() => onFilter({ ...noFilters, view: "all" })}>
-              Show all records
-            </Button>
-          </Empty>
-        )}
-        {own && head?.total === 0 && (
-          <Nothing
-            filters={filters}
-            narrowed={narrowed}
-            onClear={clear}
-            onAll={() => onFilter({ ...noFilters, view: "all" })}
-            offers={offers}
-          />
-        )}
-        {own && !!head?.questions && (
-          <p className="plan-list-more">
-            {head.questions === 1
-              ? "1 question is"
-              : `${head.questions.toLocaleString("en")} questions are`}{" "}
-            left out.{" "}
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => onFilter({ withoutQuestions: false })}
-            >
-              Show {head.questions === 1 ? "it" : "them"} too
-            </button>
-          </p>
-        )}
-        {view === "attention" && own && !!head?.withoutCheck && (
-          <p className="plan-list-more">
-            {withoutCheck
-              ? "These do not say when they are done."
-              : `${head.withoutCheck.toLocaleString()} ${head.withoutCheck === 1 ? "record does" : "records do"} not say when ${head.withoutCheck === 1 ? "it is" : "they are"} done.`}{" "}
-            <button
-              type="button"
-              className="text-link"
-              onClick={() =>
-                onFilter({
-                  withoutCheck: !withoutCheck,
-                  withoutQuestions: false,
-                })
-              }
-            >
-              {withoutCheck ? "Show what is wrong" : "Show them"}
-            </button>
-          </p>
-        )}
-      </PlanList>
+          )}
+          {view === "attention" && own && !!head?.withoutCheck && (
+            <p className="plan-list-more">
+              {withoutCheck
+                ? "These do not say when they are done."
+                : `${head.withoutCheck.toLocaleString()} ${head.withoutCheck === 1 ? "record does" : "records do"} not say when ${head.withoutCheck === 1 ? "it is" : "they are"} done.`}{" "}
+              <button
+                type="button"
+                className="text-link"
+                onClick={() =>
+                  onFilter({
+                    withoutCheck: !withoutCheck,
+                    withoutQuestions: false,
+                  })
+                }
+              >
+                {withoutCheck ? "Show what is wrong" : "Show them"}
+              </button>
+            </p>
+          )}
+        </PlanList>
+      )}
       {selected !== undefined && (
         <button
           ref={back}

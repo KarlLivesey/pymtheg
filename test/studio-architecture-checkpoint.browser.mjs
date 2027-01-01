@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as imports from "../dist/architecture/imports.js";
-import { openChanges } from "./studio-places.ts";
+import { openChanges, planQuestion } from "./studio-places.ts";
 import { createRequirement } from "../dist/architecture/code-links.js";
 import {
   answerQuestion,
@@ -68,10 +68,7 @@ try {
   await form
     .getByRole("button", { name: "Save named version", exact: true })
     .click();
-  const changes = page.getByRole("button", {
-    name: "Attention",
-    exact: true,
-  });
+  const changes = planQuestion(page, "Needs attention");
   await changes.click();
   await expect(changes).toBeFocused();
   release();

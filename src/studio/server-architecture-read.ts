@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { z } from "zod";
 import {
   sourceContractRequestSchema,
   sourceTargetsSchema,
@@ -64,6 +65,12 @@ import { entitiesById, resolveTarget } from "./service-revision-index.js";
 
 const planId = (key: string) =>
   key.startsWith("plan:") && key.length > 5 && key.length <= 125;
+
+/** So many causes of each sort, or so many of the records of one. */
+const causesAsked = z.object({
+  cause: z.string().default(""),
+  limit: z.coerce.number().int().min(1).default(10),
+});
 
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
 export async function architectureReadRoutes({
@@ -394,6 +401,35 @@ export async function architectureReadRoutes({
         },
       ),
     );
+  }
+  if (
+    req.method === "GET" &&
+    (url.pathname === "/api/architecture/plan-causes" ||
+      url.pathname === "/api/architecture/cause-records")
+  ) {
+    // What needs attention, each cause once; or the records of one.
+    const { signal } = abortOnClose(res),
+      given = causesAsked.safeParse(Object.fromEntries(url.searchParams));
+    if (!given.success) throw new StudioError(400, "Ask for a page of causes");
+    if (!(await architectureHead(service.architecture))) return send(null);
+    const designs = await linkedDesigns(service.knowledge),
+      { cause, limit } = given.data;
+    const answer = url.pathname.endsWith("-records")
+      ? await askPlan(
+          service,
+          { what: "causeRecords", ask: { cause, limit, designs } },
+          signal,
+        )
+      : await askPlan(
+          service,
+          { what: "causes", ask: { limit, designs } },
+          signal,
+        );
+    if (!answer) return send(null);
+    const { designs: read, ...found } = answer;
+    if (read && designsMark(read) !== designs)
+      watchLinked(service.knowledge, read);
+    return send(found);
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/plan-list") {
     // One page of the plan's list, from the last code index.

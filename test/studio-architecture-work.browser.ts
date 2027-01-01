@@ -15,6 +15,7 @@ import * as queries from "../dist/studio/service-architecture-queries.js";
 import { architectureHead } from "../dist/architecture/access.js";
 import * as edits from "../dist/architecture/edits.js";
 import * as imports from "../dist/architecture/imports.js";
+import { planQuestion } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-work-ui-"));
 let app, browser;
@@ -116,7 +117,9 @@ try {
     list = page.locator(".plan-list"),
     nothing = page.getByRole("heading", { name: "Nothing needs attention" });
   await expect(rows.first()).toBeVisible();
-  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  await planQuestion(page, "Needs attention").click();
+  // By its causes first; each record by itself when one asks for that.
+  await page.getByRole("button", { name: "Show the record" }).click();
   // Not known yet, or not to be had, is never shown as nothing.
   await expect(list).toHaveAttribute("aria-busy", "true");
   await expect(nothing).toHaveCount(0);
@@ -567,7 +570,7 @@ try {
     page.getByRole("button", { name: "Take off: calls R10" }),
   ).toBeVisible();
   // Follow the direct link back to the decision behind the requirement.
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await planQuestion(page, "All records").click();
   await page.locator(".plan-row").filter({ hasText: "Keep orders" }).click();
   const evidence = page
       .getByRole("region", { name: "Direct planning links" })

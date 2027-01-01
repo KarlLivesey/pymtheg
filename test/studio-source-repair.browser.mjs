@@ -10,6 +10,7 @@ import { browserEvidence } from "./browser-evidence.ts";
 import assert from "node:assert/strict";
 import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
+import { planFilter } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-source-repair-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -46,7 +47,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByRole("button", { name: /^Filters/ }).click();
+  await planFilter(page).click();
   await page.getByLabel("Record type").selectOption("requirement");
   await page.keyboard.press("Escape");
   await page.locator(".plan-row").filter({ hasText: "Charge once" }).click();

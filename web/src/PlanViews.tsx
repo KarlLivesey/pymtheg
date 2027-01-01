@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The views of the plan, the same row in all of them. Documents is a place
-// of its own and has none; History is reached by the menu, and on a phone, where
-// a row has room for these four, its heading alone says where one is.
+// of its own and has none. They say where one is, so they stand in the first row,
+// beside the name; what one asks of the list stands above that (PlanTools).
+// History is reached by the menu, and on a phone, where a row has room for these
+// four, its heading alone says where one is.
 import { usePhone } from "./useCompactArchitecture";
 import { Slot } from "./Slots";
 import { Segmented } from "./ui/Segmented";
@@ -26,7 +28,7 @@ export function PlanViews({
   const phone = usePhone();
   if (current === "documents") return null;
   return (
-    <Slot name={phone ? "where" : "views"}>
+    <Slot name="where">
       <Segmented
         label="Views of the plan"
         options={[

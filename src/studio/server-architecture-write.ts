@@ -22,11 +22,20 @@ import { namedRecords } from "./service-search.js";
 import { planVersionStudioError } from "./server-plan-versions.js";
 import { z } from "zod";
 import { draftKeySchema } from "../architecture/draft.js";
+import { mostFitting } from "../shared/plan-list.js";
+import { sayStillFits, takeBackFits } from "./plan-still-fits.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
 import * as queries from "./service-architecture-queries.js";
 import * as edits from "../architecture/edits.js";
 import * as imports from "../architecture/imports.js";
+const fitting = z.array(z.string()).min(1).max(mostFitting);
+const stillFits = z.object({
+  revision: z.string(),
+  cause: z.string(),
+  records: fitting,
+});
+const fitsBack = z.object({ saved: z.string(), records: fitting });
 const intoVersion = z
   .object({
     version: z.string().min(1).max(60).nullable(),
@@ -352,6 +361,21 @@ export async function architectureWriteRoutes({
       return send(
         await changeDesignCall(service, data, abortOnClose(res).signal),
       );
+    if (url.pathname === "/api/architecture/still-fits") {
+      const given = stillFits.safeParse(data);
+      if (!given.success) throw new StudioError(400, "Choose what still fits");
+      const { signal } = abortOnClose(res),
+        by = { ...given.data, source: personInStudio };
+      return send(await sayStillFits(service, by, signal));
+    }
+    if (url.pathname === "/api/architecture/still-fits/undo") {
+      const given = fitsBack.safeParse(data);
+      if (!given.success)
+        throw new StudioError(400, "Choose what to take back");
+      const { signal } = abortOnClose(res),
+        by = { ...given.data, source: personInStudio };
+      return send(await takeBackFits(service, by, signal));
+    }
     if (!object(data) || typeof data.label !== "string")
       throw new StudioError(400, "Name this architecture revision");
     const cancel = abortOnClose(res);

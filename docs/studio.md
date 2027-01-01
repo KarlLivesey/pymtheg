@@ -905,7 +905,7 @@ Historical views identify themselves. Independent edits rebase; conflicting
 edits offer a comparison before choosing the version to continue editing.
 Closing a form keeps its unfinished draft.
 
-While a version is open, **All** and **Built** list the plan by its groups, with
+While a version is open, **All records** and **Built** list the plan by its groups, with
 how far each is; the records that are not in the version come last. In a record,
 what is not said yet can be written in its place (**Say when it is done**), and
 the ID copies itself.
@@ -940,12 +940,20 @@ leave and return to see progress or choose **Cancel indexing** to stop
 the manual run. Choose **Read it again** to finish an interrupted index.
 `pymtheg link check` also re-indexes.
 
-**Plan** lists every record on one line. **Next** shows what can be built, in
-order, and what waits; **Attention** what is wrong, with the worst first;
-**Built** what is done. Document sections are in **Documents**, or here under
-**Filters**. Open a record in **Attention** to read everything found on it:
-code that changed or is gone, broken targets, and evidence whose linked records
-changed. Records that do not say when they are done are counted below the list.
+**Plan** lists every record on one line. Above the list, **Next to build** shows
+what can be built, in order, and what waits; **Needs attention** what has
+happened and what is to be decided, each cause once; **Built** what is done. On
+a phone they are in one menu. **Filter** shows only some kinds, states, groups
+or owners; each you choose stands beside it by its name, and its × takes it off.
+Document sections are in **Documents**, or here under **Filter**.
+In **Needs attention**, choose something that changed to see what it was and is, and
+the records that rest on it. Tick those that still fit and say so for all you
+ticked at once; it is one change of the plan and can be undone in one. A record
+that has another change too is opened by itself, as what you say counts for
+everything that it is connected with. Where something was dropped, open each.
+**Show the records** lists them one by one, the worst first. Open a record to
+read everything found on it. Records that do not say when they are done come
+last: they can wait.
 **Export all history** previews document paths,
 recorded authors, branch reviewers (including withdrawals), actor and machine IDs,
 and counts of included revisions and verification runs. Check for unfinished work
@@ -971,11 +979,11 @@ history keeps it. **It is another folder** denies that. For files, choose under
 wins. The patterns are kept for the next time. Files a source keeps as attachments
 stay in your folder; only their paths, sizes and SHA-256 hashes are sent.
 
-In **Attention**, your own records come before imported ones. If a page of the
+In **Needs attention**, your own records come before imported ones. If a page of the
 list fails, **Retry** keeps the others and requests that page again.
 After a transfer, expand **Missing revisions** to see which checkpoints a
 link comparison needs. Use **Add documents** to bring in a history archive
-with those revisions, then reopen **Attention**.
+with those revisions, then reopen **Needs attention**.
 
 Import preview highlights newly broken native
 links in addition to overall mapping counts. Unresolved imported types are

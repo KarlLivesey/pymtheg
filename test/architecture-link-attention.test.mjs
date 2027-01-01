@@ -14,6 +14,14 @@ import * as edits from "../dist/architecture/edits.js";
 import { architectureDocument } from "../dist/architecture/store-document.js";
 import * as imports from "../dist/architecture/imports.js";
 import { loadDesignTextForRead } from "../dist/architecture/design-read.js";
+import * as access from "../dist/architecture/access.js";
+import {
+  storeActiveRevisionId,
+  storeRevisionsById,
+} from "../dist/architecture/store.js";
+import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
+import { startStudio } from "../dist/studio/server.js";
+import { sayStillFits, takeBackFits } from "../dist/studio/plan-still-fits.js";
 import { askSchema, replySchema } from "../dist/architecture/question.js";
 import {
   answerQuestion,
@@ -332,4 +340,200 @@ test("a link to a locally kept fork reports upstream changes until reviewed, acr
       )
     ).id;
     assert.deepEqual(await diverged(rev), []);
+  }));
+
+test("records that still fit what changed are said so in one save, or none of them", () =>
+  withService(async ({ app, root, save, record, issues }) => {
+    const held = {},
+      ask = (what, given) =>
+        answerPlan(app, held, { what, ask: { limit: 10, ...given } }, signal);
+    let rev = await save("", item("a", "Alpha"));
+    rev = await save(rev, item("b", "Beta"));
+    rev = await save(
+      rev,
+      item("open", "Undecided", [], { status: "proposed" }),
+    );
+    for (const id of ["r1", "r2", "r3"])
+      rev = await save(rev, item(id, "Rests " + id, ["plan:a"]));
+    rev = await save(rev, item("both", "On both", ["plan:a", "plan:b"]));
+    const reword = async (id, acceptance) => {
+      const { id: saved } = await studio.savePlanItem(
+        app,
+        rev,
+        { ...(await record(rev, id)), acceptance },
+        "Reworded",
+        signal,
+        edit(id),
+      );
+      rev = saved;
+    };
+    const before = rev;
+    await reword("a", "another");
+    const reworded = rev;
+    await reword("b", "another");
+    // Each cause stands once, what most rests on first; its records by pages,
+    // and each with what else changed under it.
+    const { sections, revision } = await ask("causes");
+    assert.equal(revision, rev);
+    assert.deepEqual(
+      sections.map(({ sort, lines }) => [
+        sort,
+        ...lines.map(({ cause, resting }) => `${cause} ${resting}`),
+      ]),
+      [
+        // Both were accepted, and are to be decided again with other words.
+        ["undecided", "plan:a 1", "plan:b 1", "plan:open 1"],
+        ["changed", "plan:a 4", "plan:b 1"],
+      ],
+    );
+    const page = await ask("causeRecords", { cause: "plan:a", limit: 3 });
+    assert.deepEqual(
+      [page.name, page.canFit, page.total, page.items.length],
+      ["Alpha", true, 4, 3],
+    );
+    assert.equal(new Set(page.items.map((one) => one.since.seen)).size, 1);
+    // When it was changed last is known from the plan's own history.
+    const plan = await access.open(app.architecture, true);
+    assert.equal(
+      page.changed.at,
+      storeRevisionsById(plan, [reworded])[0].created,
+    );
+    const last = (await ask("causeRecords", { cause: "plan:a" })).items.at(-1);
+    assert.deepEqual([last.id, last.also], ["plan:both", ["“Beta” changed"]]);
+
+    const say = (records, more) =>
+      sayStillFits(
+        app,
+        { revision: rev, cause: "plan:a", source: "Robin", records, ...more },
+        signal,
+      );
+    // One with another change is refused here, and nothing is saved of the rest.
+    const { refused } = await say(["plan:r1", "plan:both"]);
+    assert.deepEqual(
+      refused.map(({ id }) => id),
+      ["plan:both"],
+    );
+    assert.match(refused[0].why, /“Beta” changed\. Look at both/);
+    // So is what somebody saw as it was before it changed again.
+    const stale = await say(["plan:r1"], { revision: before });
+    assert.match(stale.refused[0].why, /“Alpha” changed again/);
+    assert.equal(
+      storeActiveRevisionId(await access.open(app.architecture)),
+      rev,
+    );
+
+    // One save for both: one version more, and both are looked at.
+    const { saved } = await say(["plan:r1", "plan:r2"]);
+    const now = await access.open(app.architecture);
+    assert.equal(storeActiveRevisionId(now), saved);
+    assert.equal(storeRevisionsById(now, [saved])[0].parentId, rev);
+    assert.deepEqual(
+      [...(await issues(saved, "r1")), ...(await issues(saved, "r2"))],
+      [],
+    );
+    assert.equal((await issues(saved, "r3")).length, 1);
+    assert.match(
+      (await say(["plan:r1"], { revision: saved })).refused[0].why,
+      /somebody did/,
+    );
+    // Taken back in one, as they were to the letter; not over a later change.
+    const both = ["plan:r1", "plan:r2"],
+      back = (of) =>
+        takeBackFits(
+          app,
+          { saved: of, records: both, source: "Robin" },
+          signal,
+        );
+    const { saved: again } = await back(saved);
+    for (const id of ["r1", "r2"])
+      assert.deepEqual(await record(again, id), await record(rev, id));
+    ({ saved: rev } = await say(both, { revision: again }));
+    const later = rev;
+    await reword("r2", "another");
+    await assert.rejects(back(later), /r2 was changed since/);
+    // Somebody accepts Alpha, gives it an owner and connects it: that is no
+    // change for who rests on it, and no other time or words to them.
+    const asks = (await ask("causeRecords", { cause: "plan:a" })).changed.at;
+    const change = async (id, given) => {
+      ({ id: rev } = await studio.savePlanItem(
+        app,
+        rev,
+        { ...(await record(rev, id)), ...given },
+        "Changed",
+        signal,
+        edit(id),
+      ));
+    };
+    await change("a", {
+      status: "proposed",
+      owner: "kim",
+      links: [{ kind: "depends-on", target: "plan:b" }],
+    });
+    rev = await save(rev, item("r4", "Rests r4", ["plan:a"]));
+    await change("a", { status: "accepted" });
+    rev = await save(rev, item("r5", "Rests r5", ["plan:a"]));
+    await change("a", { acceptance: "yet another" });
+    const rests = await ask("causeRecords", { cause: "plan:a" });
+    assert.notEqual(rests.changed.at, asks);
+    const seenAs = (id) =>
+      rests.items.find((one) => one.id === `plan:${id}`).since.seen;
+    assert.equal(seenAs("r4"), seenAs("r5"));
+    // Nobody looked at it for this one since it said something else.
+    assert.notEqual(seenAs("r4"), seenAs("r3"));
+    await change("a", { owner: "lee" });
+    assert.equal(
+      (await ask("causeRecords", { cause: "plan:a" })).changed.at,
+      rests.changed.at,
+    );
+    // An answered question is no open one, whatever it rests on.
+    rev = await save(
+      rev,
+      item("q", "Which one?", ["plan:a"], {
+        kind: "question",
+        status: "proposed",
+      }),
+    );
+    rev = await save(
+      rev,
+      item("so", "This one", [], {
+        links: [{ kind: "satisfies", target: "plan:q" }],
+      }),
+    );
+    rev = await save(
+      rev,
+      item("o", "And then?", [], { kind: "question", status: "proposed" }),
+    );
+    await change("a", { acceptance: "once more" });
+    assert.deepEqual((await ask("causes")).questions, { open: 1, others: 1 });
+    await closePlan(held);
+    // As the page asks it: what fits, and that it is taken back.
+    const open = await startStudio({ path: root });
+    try {
+      const post = async (path, body) => {
+        const answer = await fetch(
+          new URL(`/api/architecture/${path}`, open.url),
+          {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${open.token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify(body),
+          },
+        );
+        return [answer.status, await answer.json()];
+      };
+      const records = ["plan:r4", "plan:r5"],
+        [status, done] = await post("still-fits", {
+          ...{ cause: "plan:a", revision: rev, records },
+        });
+      assert.equal(status, 200, JSON.stringify(done));
+      assert.ok(done.saved);
+      const [undone, answer] = await post("still-fits/undo", {
+        ...{ saved: done.saved, records },
+      });
+      assert.equal(undone, 200, JSON.stringify(answer));
+    } finally {
+      await open.close();
+    }
   }));

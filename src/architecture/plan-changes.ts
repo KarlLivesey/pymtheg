@@ -24,6 +24,8 @@ import {
 import { agentNamed, savedBy } from "./recent-saves.js";
 import { planLine, savedOn } from "./saved-on.js";
 import { hasRecordHistory, saveRuns, type SaveRun } from "./save-runs.js";
+import { saidToOthers } from "./plan-entity.js";
+import { asOthersSee, keptItem } from "./record-then.js";
 
 /** Changes of one record on a page. */
 const pageSteps = 20;
@@ -150,6 +152,39 @@ function savedIn(db: Database) {
     if (imported(ordinal)) return { at, by: null };
     const agent = agentNamed(source);
     return { at, by: savedBy(source), ...(agent ? { agent } : {}) };
+  };
+}
+
+/** So many changes of one record are looked through. */
+const mostLooked = 30;
+/** When a record was last another for those that rest on it, and by whom: not
+ * when somebody only looked at it, gave it another status or connected it. None
+ * where that is further back, or was not kept. */
+export function lastReworded(db: Database): (id: string) => Saved | undefined {
+  if (!hasRecordHistory(db)) return () => undefined;
+  const changes = db.prepare(
+      `SELECT h.document, h.body, ${saveColumns} FROM plan_record_history AS h JOIN checkpoints AS c ON c.id = h.checkpoint JOIN checkpoint_log AS l ON l.checkpoint = c.id WHERE h.id = ? ORDER BY h.seq DESC LIMIT ${mostLooked}`,
+    ),
+    saved = savedIn(db);
+  return (id) => {
+    let seen: string | undefined, by: Save | undefined;
+    for (const row of changes.iterate(id)) {
+      const save = asSave(row);
+      if (row.body === null) {
+        // Moved to another document it is written twice in one save. Else it
+        // was gone, and is there again since.
+        if (save.id === by?.id) continue;
+        return by && saved(by);
+      }
+      const now = asOthersSee(
+        String(row.document),
+        saidToOthers(keptItem(row.body)),
+      );
+      if (seen !== undefined && now !== seen) return saved(by!);
+      seen = now;
+      by = save;
+    }
+    return undefined;
   };
 }
 

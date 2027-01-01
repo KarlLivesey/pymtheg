@@ -24,6 +24,8 @@ export interface MenuAction {
    * it where that comes while the menu is open. */
   disabled?: boolean | undefined;
   title?: string | undefined;
+  /** What it is, in a few words below its name. */
+  about?: string | undefined;
   /** Why it cannot be used now: said below its name, as a phone shows no
    * title. */
   reason?: string | undefined;
@@ -228,6 +230,7 @@ export function Menu({
                   item.label
                 )}
                 {item.isChosen && <Tick />}
+                {item.about && <small>{item.about}</small>}
                 {item.reason && <small>{item.reason}</small>}
               </button>
             );

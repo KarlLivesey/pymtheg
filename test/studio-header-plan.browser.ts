@@ -13,6 +13,7 @@ import {
 } from "./browser-header.ts";
 import { resize } from "./browser-launch.ts";
 import { addAndGoOn, connectWith } from "./browser-new-record.ts";
+import { planFilter } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   { app, page, close } = await openHeader(),
   lines = linesOf(page);
@@ -150,22 +151,31 @@ try {
     const tools = await lines(".tools"),
       all = [...(await lines(".where")), ...tools],
       said = `${width}${isChosen ? ", filtered" : ""}: ${JSON.stringify(all)}`;
-    assert.ok(width > 700 ? tools.length <= 2 : all.length <= 2, said);
+    // What is filtered by has a line of its own on a phone.
+    assert.ok(
+      width > 700 ? tools.length <= 2 : all.length <= (isChosen ? 3 : 2),
+      said,
+    );
     if (width >= 920 && !isChosen) assert.equal(tools.length, 1, said);
     assert.ok(
-      tools.every((row) => row.length > 1),
+      tools.every(
+        (row) => row.length > 1 || /^Take the filter off/.test(row[0]!),
+      ),
       said,
     );
     const names = all.flat();
     assert.equal(names.filter((name) => /^More\b/.test(name)).length, 1, said);
-    for (const name of ["All", "Next", "Attention", "Built", "New record"])
+    for (const name of width > 700
+      ? ["All records", "Next to build", "Needs attention", "Built"]
+      : ["Which records: All records"])
       assert.ok(names.includes(name), said);
+    assert.ok(names.includes("New record"), said);
   };
   for (const view of ["Map", "List", "List, filtered"]) {
     const [place, isChosen] = [view.split(",")[0]!, view.includes(",")];
     if (isChosen) {
       await resize(page, { width: 1440, height: 844 });
-      await page.getByRole("button", { name: /^Filters/ }).click();
+      await planFilter(page).click();
       await page.getByLabel("Record type").selectOption("requirement");
       await page.keyboard.press("Escape");
     } else await page.getByRole("button", { name: place, exact: true }).click();
@@ -177,6 +187,14 @@ try {
     assert.deepEqual(toAndFro, [], `${view}: the tools go to and fro`);
   }
   await resize(page, { width: 390, height: 844 });
+  // There the question is one button, and its menu says what the others mean.
+  const asks = page.getByRole("button", { name: /^Which records: / });
+  await asks.click();
+  const next = page.getByRole("menuitemradio", { name: /^Next to build/ });
+  await expect(next).toContainText("What can start");
+  await next.click();
+  await expect(asks).toHaveAccessibleName("Which records: Next to build");
+  await expect(page).toHaveURL(/show=next/);
   await page.screenshot({
     path: browserEvidence("product-audit/header-" + engine + ".png"),
     fullPage: true,

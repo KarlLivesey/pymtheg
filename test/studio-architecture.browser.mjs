@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { openChanges } from "./studio-places.ts";
+import { findHere, openChanges, planFilter } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-architecture-ui-"));
 let app, browser;
@@ -256,7 +256,7 @@ try {
   await expect(
     page.getByRole("group", { name: "Views of the plan" }).getByRole("button"),
   ).toHaveText(["List", "Map", "Versions", "Talk"]);
-  await page.getByRole("button", { name: /^Filters/ }).click();
+  await planFilter(page).click();
   const kinds = page.getByLabel("Record type");
   await expect(kinds.locator('option[value="requirement"]')).toHaveText(
     "requirement (1)",
@@ -346,7 +346,7 @@ try {
     .press("Enter");
   await expect(page.getByText(/The ID of this version is/)).toBeVisible();
   await page.getByRole("link", { name: "Documents", exact: true }).click();
-  await page.getByLabel("Search architecture").fill("power failure");
+  await findHere(page).fill("power failure");
   await expect(page.locator(".architecture-row")).toContainText(
     "power failure",
   );
@@ -468,7 +468,7 @@ try {
     .click();
   await expect(page.getByText(/^Now R2 calls /)).toBeVisible();
   const openCartStore = async () => {
-    await page.getByLabel("Search architecture").fill("Cart store");
+    await findHere(page).fill("Cart store");
     await page.locator(".plan-row").filter({ hasText: "Cart store" }).click();
   };
   await openCartStore();

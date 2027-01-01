@@ -12,6 +12,8 @@ import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as edits from "../dist/architecture/edits.js";
 import * as imports from "../dist/architecture/imports.js";
+import { interceptFirst } from "./browser-intercept.ts";
+import { causeOf, planQuestion } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-retitle-ui-"));
 let app, browser;
@@ -54,16 +56,42 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Attention", exact: true }).click();
-  const row = page.locator(".plan-row").filter({ hasText: "Adopt WAL" });
-  await expect(row).toContainText(
+  await planQuestion(page, "Needs attention").click();
+  // A new name stands once, as what was and is, with the records that rest on it.
+  const called = causeOf(
+    page,
     "“Write ahead log” is called “Separate journal” now",
   );
-  await row.click();
-  const work = page.locator(".architecture-detail");
-  await expect(work).toContainText("renamed since it was connected");
+  await expect(called).toContainText("One rests on it");
+  await interceptFirst(page, "**/api/architecture/record?*", (route) =>
+    route.fulfill({ status: 500, json: { error: "Busy." } }),
+  );
+  await called.click();
+  const cause = page.locator(".cause"),
+    adopts = cause.getByRole("checkbox", { name: "Adopt WAL still fits" });
+  // Nobody says that it fits before what it was and is stands there.
+  await expect(cause).toContainText("What changed could not be read");
+  await expect(adopts).toBeDisabled();
+  await cause.getByRole("button", { name: "Try again" }).click();
+  for (const words of ["Write ahead log", "Separate journal", "Use WAL."])
+    await expect(cause).toContainText(words);
+  // Nobody is ticked before somebody does it, and nothing is offered till then.
+  await expect(adopts).not.toBeChecked();
+  const fits = cause.getByRole("button", { name: /still fits?$/ });
+  await expect(fits).toHaveCount(0);
+  await adopts.check();
+  await fits.press("Enter");
+  await expect(called).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Separate journal" }),
+  ).toBeFocused();
   // What is said of it is taken back as exactly as it was.
   const undo = page.getByRole("button", { name: /^Undo/ });
+  await undo.click();
+  await expect(called).toBeVisible();
+  await cause.getByRole("link", { name: "Adopt WAL", exact: true }).click();
+  const work = page.locator(".architecture-detail");
+  await expect(work).toContainText("renamed since it was connected");
   await work.getByRole("button", { name: /still fits$/ }).click();
   await expect(work).not.toContainText("renamed since");
   await undo.click();
@@ -103,7 +131,7 @@ try {
   await expect(work).toContainText("Use two journals.");
   await work.getByRole("button", { name: /still fits$/ }).click();
   await expect(work).not.toContainText("since it was looked at");
-  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  await planQuestion(page, "Needs attention").click();
   await expect(
     page.getByRole("heading", { name: "Nothing needs attention" }),
   ).toBeVisible();
@@ -126,8 +154,8 @@ try {
         "plan:D1",
       )
     ).data;
-  await page.getByRole("button", { name: "All", exact: true }).click();
-  await row.click();
+  await planQuestion(page, "All records").click();
+  await page.locator(".plan-row").filter({ hasText: "Adopt WAL" }).click();
   await work.getByRole("button", { name: "Change title" }).click();
   await work.getByLabel("title", { exact: true }).fill("Adopt WAL journal");
   await page.keyboard.press("Enter");

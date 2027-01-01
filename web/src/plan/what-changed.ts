@@ -35,12 +35,21 @@ export type Difference =
       now?: string;
       of?: string;
       was?: string;
+      /** It is somebody's words, and no value of a few: both are seen at once. */
+      isText?: boolean;
       /** What it is connected with, and whether that came or went. */
       link?: { is: string; came: boolean };
     }
   /** Too long for one: the lines that differ. */
   | { of: string; was: string; now: string };
 
+/** What is no text in a record's own fields: a word, a name or a place. */
+const values = new Set([
+  ...["title", "kind", "status", "owner", "parent", "requires", "tickets"],
+  ...["location.path", "location.symbol", "location.signature"],
+]);
+/** What is said there in somebody's words. */
+const texts = new Set(["detail", "acceptance", "evidence", "functionDesign"]);
 /** Longer ones, and those of several lines, are shown by their lines. */
 const aSentence = 160;
 /** Compared by where it is stored; the name is only how that is shown. */
@@ -348,8 +357,11 @@ function inWords({ at, name: of, was, now }: Changed): Difference {
     return { of, was, now };
   return {
     ...{ of, was, now },
+    isText: !!was && !!now && !values.has(at.join(".")),
     says: !was
-      ? `${at.join() === "detail" ? "It says" : `${of} is`} “${now}” now.`
+      ? texts.has(at[0]!)
+        ? `${at.join() === "detail" ? "It" : of} said nothing. Now: “${now}”.`
+        : `${of} was empty and is “${now}” now.`
       : !now
         ? `${of} was “${was}” and is empty now.`
         : `${of} was “${was}” and is “${now}” now.`,

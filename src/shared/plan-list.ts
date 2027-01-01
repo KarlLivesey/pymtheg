@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { TicketPattern } from "./ticket-address.js";
+import type { Saved } from "./plan-changes.js";
 import type { ShownState } from "../architecture/plan-shown-state.js";
 import type { WorkIssue } from "../architecture/work.js";
 import type { NamedRecord, RecordNext } from "./record-next.js";
@@ -121,6 +122,84 @@ export interface AttentionCauses {
   /** How many causes there are of each sort. */
   counts: Partial<Record<CauseSort, number>>;
 }
+/** One thing that happened, or that is to be done, with all that hangs on it. */
+export interface CauseLine {
+  /** What it comes from: the record or the part of a design that changed or was
+   * dropped, else the record itself. */
+  cause: string;
+  name: string;
+  brief: string;
+  /** How many other things of this sort there are with it. */
+  more: number;
+  /** How many records it is said of. */
+  resting: number;
+  /** Who changed it last, where that is known. */
+  changed?: Saved;
+}
+export interface CauseSection {
+  sort: CauseSort;
+  /** How many of them there are. */
+  total: number;
+  lines: CauseLine[];
+}
+/** What needs attention, each cause once. */
+export interface PlanCauses {
+  revision: string;
+  sections: CauseSection[];
+  /** Questions are no causes. The open ones stand in Talk; of the others, so
+   * many rest on something that is another now, or is gone. */
+  questions: { open: number; others: number };
+  /** How many records do not say when they are done. */
+  withoutCheck: number;
+  /** How many records it is said of in all. */
+  records: number;
+  /** Why what the code says is not known. */
+  unread?: string;
+  /** The code has not been read yet. */
+  noCode?: true;
+}
+/** A record that a cause is said of. */
+export interface RestingRecord {
+  id: string;
+  name: string;
+  state: string;
+  /** What is said of it by this cause. */
+  brief: string;
+  /** It is still to be decided itself. */
+  isUndecided?: true;
+  /** What else it is connected with changed: whoever says that it still fits
+   * says it of all of them, so one looks at them in the record. */
+  also: string[];
+  /** Another record has its ID: nothing can be said of one of them. */
+  isTwice?: true;
+  /** Since when what changed was not looked at, and as what it was seen then:
+   * the same for two records where it said the same then. */
+  since?: { revision: string; at: string; seen: string };
+}
+/** The records of one cause, a page of them. */
+export interface CauseRecords {
+  cause: string;
+  /** The plan they are of: who says that they still fit says it of this. */
+  revision: string;
+  name: string;
+  /** What became of it. */
+  brief: string;
+  /** Somebody can say of them that they still fit. */
+  canFit: boolean;
+  /** Why it was dropped, where that is said. */
+  reason?: string;
+  /** Who changed it last, where that is known. */
+  changed?: Saved;
+  total: number;
+  items: RestingRecord[];
+}
+/** So many are said to fit in one save. */
+export const mostFitting = 50;
+/** What came of saying that records still fit: one save for all of them, or
+ * why not, for each that is in the way, and then nothing was saved. */
+export type StillFits =
+  | { saved: string }
+  | { refused: { id: string; why: string }[] };
 /** The rows that stand under one name, one section after the other: a group of
  * the open version, or what is wrong with them. */
 export interface PlanSection {
