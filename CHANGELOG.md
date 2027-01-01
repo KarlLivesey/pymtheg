@@ -1,5 +1,28 @@
 # Changes
 
+## 0.13.0
+
+A check now says what it did not look at, and why something is not known. In Studio, "What was checked" and "Needs attention" are made anew around that.
+
+Upgrading from 0.12.0 does not change your planning database, and your code is not indexed again.
+
+### What's new
+
+- A result that holds names what it takes for granted and did not check, such as that an operation ends only in the ways it names, each with the line that says it. It also says what the check does not look at. `pymtheg check`, Studio and your agent's tools all show this (#3018).
+- A result that is not known says why in words, and what to do first: the line that has a fault, or the question in the design that is still to be decided. For clean-up it shows the line to write where the design leaves one way, such as an `on cancel` that closes a file. Where something can end in several ways, it names them and leaves the choice to you (#3018).
+- "What was checked" in Designs is a page to read now. It says what does not hold, what is not known, what holds, what that takes for granted, and how far it was tried. Samples stand apart, as they are no proof (#3019).
+- In the plan, "Needs attention" shows each cause once. Choose something that changed to see what it was and is, and the records that rest on it. Tick those that still fit and say so for all of them at once; one undo takes it back (#3019).
+- Above the plan's list stand "All records", "Next to build", "Needs attention" and "Built", and one "Filter" for kinds, states, groups and owners. What you choose stays in sight by its name (#3019).
+- "How much work" also names what a flow adds itself, how often its loops go round, and what a cancellation adds on top. A line number there leads to the very words in the design (#3018).
+
+### Fixes
+
+- After the plan had changed outside Studio, an open record could go on showing its earlier text (#3019).
+- One kept run that Studio cannot read no longer hides the others. History says that it is there, and keeps it until newer runs take its place (#3019).
+- The ownership check no longer reports "used after ownership transfer" where an `on cancel` handler goes through a list that the flow had already handed on. As with a single resource, the handler passes over what is gone. Going through the list twice in the handler is still refused (#3018).
+- On the page of a record, the sign beside "Part of" was drawn empty, as for something still to build, also when that record was built (#3019).
+- Studio no longer says "Claude decided" where an agent only answered a question that a person had asked (#3019).
+
 ## 0.12.0
 
 In Studio, a design's text now has the page, and a fault is explained at the line where it is. Connect agent takes you from choosing your coding agent to seeing it connected.
