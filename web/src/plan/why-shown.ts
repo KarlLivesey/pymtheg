@@ -20,8 +20,9 @@ export function whyShown(
         : state === "disabled"
           ? `left out of ${version}`
           : `in ${version}`;
+    // That it was set by hand is no reason: who did is said in its place.
     case "status":
-      return "as recorded";
+      return "";
     case "code":
       return state === "unverified"
         ? unread

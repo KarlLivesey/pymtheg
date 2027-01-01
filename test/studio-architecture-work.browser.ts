@@ -541,6 +541,10 @@ try {
     .getByRole("menuitemradio", { name: "decided", exact: true })
     .click();
   await told(/^Changed the status of /);
+  // Who accepted it stands beside that it is decided.
+  await expect(detail.locator(".inspector-state")).toContainText(
+    /decided[^]*accepted in Studio, today/,
+  );
   // One that came back as a draft says what it settles before it is saved. Save is
   // pressed before the server has said which record is meant: it waits for the
   // connection, and saves the record with it.

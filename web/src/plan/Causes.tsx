@@ -213,6 +213,9 @@ export function Causes({
                           <strong>
                             {line.name} <code>{shownRecordId(line.cause)}</code>
                           </strong>
+                          {sort === "undecided" && line.answered && (
+                            <small>{line.answered}</small>
+                          )}
                           {sort !== "undecided" && (
                             <small>
                               {line.brief}

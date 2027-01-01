@@ -26,6 +26,8 @@ import {
 } from "../architecture/plan-versions-table.js";
 import { entryDigest } from "../architecture/plan-versions.js";
 import { capital, many } from "../shared/project-sentence.js";
+import { answeredAbout } from "./answered-about.js";
+import { answeredWords } from "../shared/answered-line.js";
 import { studioState } from "../shared/stands.js";
 import { howFar } from "../shared/version-progress.js";
 import { planningRecordsFor } from "../architecture/plan-entities.js";
@@ -111,6 +113,7 @@ export const doneStatuses = [
   "answered",
 ];
 
+export const toBeDecided = "to be decided";
 /** What is wrong in a few words, the worst first. */
 const briefs: [kind: WorkIssue["kind"], brief: string][] = [
   ["linked-code", "its code changed"],
@@ -127,7 +130,7 @@ const briefs: [kind: WorkIssue["kind"], brief: string][] = [
   ["unscoped-evidence", "evidence of what is not said"],
   ["unknown-link-review", "a link was never reviewed"],
   ["unresolved-type", "a type is not known"],
-  ["open-decision", "nobody has decided yet"],
+  ["open-decision", toBeDecided],
   ["open-question", "nobody has answered yet"],
   ["missing-criteria", "does not say when it is done"],
 ];
@@ -203,13 +206,52 @@ export async function planList(
     };
   } else if (ask.view === "attention") {
     attention = await findWrong(source, reading, signal);
+    const found = attentionList(reading),
+      causes =
+        current && ask.withCauses
+          ? causesOf(standing.wrong!, db, ask.limit)
+          : undefined;
+    // What is to be decided, and somebody has answered: that stands with it.
+    const open = (kind: string, status: string) =>
+        statusSettled.has(kind) && status === "undecided",
+      answered = current
+        ? await answeredAbout(
+            standing,
+            [
+              ...found.items.flatMap(({ id, kind, status }) =>
+                open(kind, status) ? id.slice(5) : [],
+              ),
+              ...(causes?.lines ?? []).flatMap(({ id, brief }) =>
+                brief === toBeDecided ? id.slice(5) : [],
+              ),
+            ],
+            signal,
+          )
+        : new Map<string, never>();
     listed = {
-      ...attentionList(reading),
+      ...found,
+      items: found.items.map((row) => {
+        const found = answered.get(row.id.slice(5));
+        return found && row.trouble && !row.trouble.brief
+          ? { ...row, trouble: { ...row.trouble, brief: answeredWords(found) } }
+          : row;
+      }),
       withoutCheck: standing.wrong!.withoutCheck,
       ...(current ? { compared: standing.checked?.compared ?? 0 } : {}),
       ...(current ? { designs: standing.wrong!.designs } : {}),
-      ...(current && ask.withCauses
-        ? { causes: causesOf(standing.wrong!, db, ask.limit) }
+      ...(causes
+        ? {
+            causes: {
+              ...causes,
+              lines: causes.lines.map((line) => {
+                const found =
+                  line.brief === toBeDecided
+                    ? answered.get(line.id.slice(5))
+                    : undefined;
+                return found ? { ...line, brief: answeredWords(found) } : line;
+              }),
+            },
+          }
         : {}),
     };
   } else listed = await recordList(source, reading, signal);
@@ -1199,6 +1241,10 @@ export async function recordInVersion(
     { id, kind: record.kind, status: shown?.state ?? record.status },
   ]);
   const drift = driftAmong(db, [id, ...around.map((other) => other.id)]);
+  const state = studioState(shown?.state ?? record.status, record.kind),
+    answered =
+      state === "undecided" &&
+      (await answeredAbout(standing, [id.slice(5)], signal)).get(id.slice(5));
   const reworded =
     record.kind === "decision" &&
     !!(await planItemDetail({ ...at, item: id })).previousDecision;
@@ -1231,6 +1277,7 @@ export async function recordInVersion(
     ),
     waits,
     issues,
+    ...(answered ? { answered } : {}),
     ...(drift.has(id) ? { drift: true as const } : {}),
     ...(shown
       ? {

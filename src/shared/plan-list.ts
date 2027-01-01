@@ -3,6 +3,7 @@ import type { TicketPattern } from "./ticket-address.js";
 import type { Saved } from "./plan-changes.js";
 import type { ShownState } from "../architecture/plan-shown-state.js";
 import type { WorkIssue } from "../architecture/work.js";
+import type { AnsweredAbout } from "./answered-line.js";
 import type { NamedRecord, RecordNext } from "./record-next.js";
 // The list of the plan as Studio reads it: a page of one of its views, each
 // record as one row whichever view it stands in.
@@ -86,6 +87,8 @@ export interface RecordInVersion {
   shown?: ShownState;
   /** What to do with it next; not of an earlier plan. */
   next?: RecordNext;
+  /** Of a decision or a risk that is open: what was answered about it. */
+  answered?: AnsweredAbout;
   /** What the checks say about it. */
   issues: WorkIssue[];
   /** How the names of tickets become addresses here. */
@@ -140,6 +143,9 @@ export interface CauseLine {
   cause: string;
   name: string;
   brief: string;
+  /** Of one that is to be decided: what somebody answered to a question about
+   * it, in a sentence. */
+  answered?: string;
   /** How many other things of this sort there are with it. */
   more: number;
   /** How many records it is said of. */

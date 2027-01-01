@@ -519,8 +519,11 @@ export function useRecordEdit(
 
   /** Keeps `value` where one saw `was`. */
   function keep(field: EditedField, typed: string, was: string) {
-    setRefused(undefined);
     const value = asKept(field, typed);
+    // Pressed again before the page has it: a second save would have nothing
+    // to take back.
+    if (isChosen(field) && told[field]?.value === value) return;
+    setRefused(undefined);
     // The words stay until it is known that they are kept.
     const of = editOf(id, field);
     if (value === was && field === "tickets") return dropEdit(of, editNow(of));
