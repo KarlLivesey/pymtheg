@@ -304,6 +304,7 @@ function aboutNow(
 /** The record that came of it, as the plan shows that now. */
 export interface Became {
   record: string;
+  kind?: string;
   title?: string;
   state?: string;
 }

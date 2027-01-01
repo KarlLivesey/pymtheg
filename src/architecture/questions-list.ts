@@ -70,6 +70,8 @@ export interface QuestionRow {
   before?: { title: string; by: string };
   /** What rests on the answer, counted by how far it is. */
   became?: Record<string, number>;
+  /** The same by kind too: what a state is called depends on that. */
+  cameOf?: { kind: string; state: string; count: number }[];
   /** Somebody of the other side wrote the last draft of it, only here. */
   draftForYou?: true;
 }
@@ -174,10 +176,17 @@ function rowOf(
   const turns = turnsOf(asked, answers);
   const pick =
     said.proposal === undefined ? undefined : meaningOf(turns, said.proposal);
-  const became: Record<string, number> = {};
+  const became: Record<string, number> = {},
+    cameOf: NonNullable<QuestionRow["cameOf"]> = [];
   if (answer)
-    for (const { state } of resting(now, restingOn(now, question)))
+    for (const { kind, state } of resting(now, restingOn(now, question))) {
       became[state] = (became[state] ?? 0) + 1;
+      const same = cameOf.find(
+        (one) => one.kind === kind && one.state === state,
+      );
+      if (same) same.count++;
+      else cameOf.push({ kind, state, count: 1 });
+    }
   return {
     kind: "question",
     question: record.id,
@@ -211,6 +220,7 @@ function rowOf(
               }
             : {}),
           became,
+          cameOf,
         }
       : {}),
   };

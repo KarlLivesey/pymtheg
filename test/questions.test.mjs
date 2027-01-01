@@ -328,6 +328,12 @@ test("a question is asked, answered, talked about and taken back", async () => {
     await ask(claude, { title: "Still needed?", about, meanwhile: "waits" });
     assert.deepEqual((await waits()).N8, ["Q6"]);
     await withdrawQuestion({ ...saves, question: "Q6", by: claude });
+    // What came of an answer is counted by kind too.
+    const { items } = await listQuestions({ ...at, you: sam });
+    assert.deepEqual(items.find((one) => one.question === "Q2").cameOf, [
+      { kind: "requirement", state: "planned", count: 1 },
+      { kind: "requirement", state: "built", count: 1 },
+    ]);
     assert.deepEqual((await waits()).N8, []);
     // What an agent only told is the asker's to agree to, not an agent's.
     await ask(sam, { title: "Storage?" });
@@ -2481,7 +2487,15 @@ test("feedback is open until a person says that it is resolved", async () => {
     });
     await changePlanVersion({ ...there, action: "drop", item: "EXTRA" });
     for (const [input, became] of [
-      [there, { record: "EXTRA", title: "Wider", state: "dropped" }],
+      [
+        there,
+        {
+          record: "EXTRA",
+          kind: "requirement",
+          title: "Wider",
+          state: "dropped",
+        },
+      ],
       [at, { record: "EXTRA" }],
     ]) {
       const read = await readFeedback({ ...input, question: grown });
@@ -2728,7 +2742,12 @@ test("what waits for whom is one list, of questions and of feedback", async () =
       const read = await call("read", { question: jumps });
       assert.deepEqual(
         [read.kind, read.waitsFor, read.became, read.talk.total],
-        ["feedback", "person", { record: "B", title: "B", state: "built" }, 4],
+        [
+          "feedback",
+          "person",
+          { record: "B", kind: "requirement", title: "B", state: "built" },
+          4,
+        ],
       );
       const slow = await call("say", {
         words: "It is slow",
