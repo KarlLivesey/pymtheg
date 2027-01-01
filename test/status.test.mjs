@@ -458,7 +458,11 @@ test("what was checked: what is not known has its reason, and nothing holds more
     ...{ assumptions: [], outstandingObligations: [], diagnostics: [] },
     ...{ measurements: {}, scope: {}, ...more },
   });
-  const capture = { kind: "outcomes", of: "m.pym#capture", what: "Ok, Late" },
+  const capture = {
+      kind: "outcomes",
+      of: "m.pym#capture",
+      ends: ["Ok", "Late"],
+    },
     why = { completion: "incomplete", outstandingObligations: ["ask again"] };
   const search = (property, outcome, more) =>
     one(property, outcome, {
