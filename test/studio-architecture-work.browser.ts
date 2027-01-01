@@ -165,20 +165,40 @@ try {
   await page.getByLabel("Kind", { exact: true }).selectOption("decision");
   await expect(page.getByText(/^Changed the kind of /)).toBeVisible();
   const told = (words: RegExp) => expect(page.getByText(words)).toBeVisible();
+  // What a connection leads to is read by itself: its name can come later.
+  const names = gate();
+  // The record itself is looked for by its own ID there: that goes on.
+  await page.route(
+    (url) =>
+      url.pathname === "/api/architecture/entities" &&
+      url.searchParams.getAll("id").includes("plan:R10"),
+    async (route) => {
+      await names.wait;
+      await route.fallback();
+    },
+  );
   const adding = await connectWith(page, "No such record", "satisfies");
   await expect(adding).toContainText("counts as done");
   await expect(adding.getByText("0 matches")).toBeVisible();
   await adding.getByRole("textbox").fill("R10");
   await adding.getByRole("button", { name: /^R10 Keep orders/ }).click();
   await told(/^Now .* satisfies “Keep orders”/);
+  // Taken off before that, it is told by its ID, and can be put back.
+  const takeOff = page.getByRole("button", { name: "Take off: satisfies R10" });
+  await takeOff.press("Enter");
+  await told(/^Took off what .* satisfies: R10$/);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  names.release();
+  await expect(
+    page.getByRole("listitem").filter({ has: takeOff }),
+  ).toContainText("Keep orders");
   // It is taken off where it stands, and another put there. No answer comes to
   // that, nor to what became of it: that is said, until one looks again.
-  const takeOff = page.getByRole("button", { name: "Take off: satisfies R10" }),
-    lose = (url: string, isDone: boolean) =>
-      interceptFirst(page, url, async (route) => {
-        if (isDone) await route.fetch();
-        await route.abort();
-      });
+  const lose = (url: string, isDone: boolean) =>
+    interceptFirst(page, url, async (route) => {
+      if (isDone) await route.fetch();
+      await route.abort();
+    });
   // While Studio is away, what became of a save cannot be asked either.
   let isAway = true;
   await page.route("**/api/architecture/plan", (route) =>
