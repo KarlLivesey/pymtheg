@@ -1004,6 +1004,31 @@ test("why something is as it is", async () => {
         .map(({ title, by }) => [title, by]),
       [["Does it begin twice?", claude.name]],
     );
+    // Who passes on that somebody agrees says to what: another can have proposed
+    // something else since it was read.
+    const isDark = { title: "Dark, or light?", for: "person" };
+    const { question: shade } = await ask(claude, isDark);
+    const suggests = (words) => answer(shade, codex, { words });
+    await suggests("Dark");
+    const { turnsTotal: seen } = await readQuestion({
+      ...at,
+      question: shade,
+    });
+    const client = await connect(twice);
+    const passes = (more) =>
+      client.call("questions", {
+        action: "answer",
+        question: shade,
+        by: "Claude",
+        person: "Sam",
+        reply: { agree: true },
+        ...more,
+      });
+    await assert.rejects(passes({}), /To agree, say what you have read: seen/);
+    await suggests("Light");
+    await assert.rejects(passes({ seen }), /got another answer meanwhile/);
+    assert.equal((await passes({ seen: seen + 1 })).answer.title, "Light");
+    await client.close();
   } finally {
     await p.clean();
   }
