@@ -1,5 +1,29 @@
 # Changes
 
+## 0.12.0
+
+In Studio, a design's text now has the page, and a fault is explained at the line where it is. Connect agent takes you from choosing your coding agent to seeing it connected.
+
+Upgrading from 0.11.1 does not change your planning database. The next time Pymtheg updates its index, it reads all your code files again, once: TypeScript, JavaScript, Go and Rust. In a large project that takes as long as the first index.
+
+### What's new
+
+- In Designs, the text takes the width of the page. One sentence above it says what there is to put right and in how many places, and each fault is explained at its line (#3016).
+- "How much work" and "What was checked" open beside the text and stay open until you close them. The other views, and all that you can do with the text, are under "More" (#3016).
+- "Try it" stands beside "Check" if the design has a flow or a machine: it tries a flow with inputs and takes a machine through every state. "Trace" is now called "How it comes to that" (#3016).
+- "How much work" says for each flow what it comes to at most, what you allow, and which costs it takes your word for (#3016).
+- "Connect agent" shows which coding agents have been here. Choose yours, and it says what the command does and how to undo it, waits until the agent has come, and then gives you something to say to it first (#3016).
+- If an agent's settings start an older Pymtheg, "Connect agent" shows the command that brings it up to date (#3016).
+- An agent can now say that you trust a project only through a tool of its own, `answer_trust`. It is marked as needing you, also where Pymtheg's other tools are allowed without asking. Agents and scripts that passed `trust: "trusted"` to another tool have to call `answer_trust` instead; `trust: "source-only"` works as before (#3015).
+- `pymtheg trust` and the project setup in Studio show who answered and when. Answers given before this version do not have that (#3015).
+- After an edit that sets a TypeScript variable of the whole file, such as a counter at its top, Pymtheg usually no longer reads every TypeScript file again. Variables written as `export let` are not part of this yet, nor are JavaScript files. In Pymtheg's own code, 106 of 112 places that set such a variable no longer make it read any other file (#3015).
+- Studio opens a check report that a later Pymtheg wrote, without the parts that this version does not know, and says so. Until now it refused such a report (#3015).
+
+### Fixes
+
+- After an edit that only added or removed a type assertion on the left of an assignment, such as `(page as unknown) = next`, links in other files could stay as they were. Only 0.11.1 had this (#3015).
+- `pymtheg install --refresh` no longer adds the rule that lets Claude Code use Pymtheg without asking, if you left it out with `--no-permissions` (#3015).
+
 ## 0.11.1
 
 An edit that sets a variable inside a TypeScript function usually no longer has most of your project read again. In Studio, a design shows only its own result, and you choose your editor by name.
