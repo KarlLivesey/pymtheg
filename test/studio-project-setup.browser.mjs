@@ -120,11 +120,19 @@ try {
     .getByRole("button", { name: "Connect agent", exact: true })
     .press("Enter");
   const connect = page.getByRole("dialog", { name: "Connect your agent" });
-  await connect.getByRole("button", { name: "Codex CLI" }).click();
+  const choose = async (name) => {
+    await connect.getByRole("button", { name, exact: true }).click();
+    await connect.getByRole("button", { name: "Copy the command" }).click();
+  };
+  await expect(connect).toContainText("It can then read the plan");
+  await choose("Codex CLI");
   await expect(connect).toContainText("Waiting for Codex CLI.");
   const leave = agentWorksHere(root, "A coding agent");
   await expect(connect).toContainText("A coding agent is connected");
   await expect(connect).not.toContainText("Waiting for");
+  await connect.getByRole("button", { name: "All agents" }).click();
+  await expect(connect).toContainText("A coding agent connected now");
+  await expect(connect).not.toContainText("It can then read the plan");
   // Another is waited for all the same, though that one is there; also when
   // the second of its two servers ends, as nobody came by that.
   const second = spawn(
@@ -145,22 +153,20 @@ try {
       await page.waitForResponse("**/api/agents/here");
   };
   await looksAgain();
-  await connect.getByRole("button", { name: "Gemini CLI" }).click();
-  await expect(connect).toContainText("Gemini CLI is not there yet?");
+  await choose("Gemini CLI");
+  await expect(connect).toContainText("Waiting for Gemini CLI.");
   second.kill();
   await once(second, "exit");
   await looksAgain();
-  await expect(connect).toContainText("A coding agent is connected");
-  await expect(connect).toContainText("Gemini CLI is not there yet?");
+  await expect(connect).toContainText("Waiting for Gemini CLI.");
   const leaveToo = agentWorksHere(root, "Another agent");
   await expect(connect).toContainText("Another agent is connected");
-  await expect(connect).toContainText("A coding agent is connected");
-  await expect(connect).not.toContainText("not there yet");
+  await expect(connect).not.toContainText("Waiting for");
   leaveToo();
   leave();
+  await expect(connect).toContainText(/Another agent was here, today, \d/);
+  await connect.getByRole("button", { name: "All agents" }).click();
   await expect(connect).toContainText(/A coding agent was here, today, \d/);
-  await connect.getByRole("button", { name: "Codex CLI" }).click();
-  await expect(connect).toContainText("Waiting for");
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page.getByRole("button", { name: /README.md/ }).click();

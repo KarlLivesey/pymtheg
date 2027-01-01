@@ -1,50 +1,71 @@
 /* SPDX-License-Identifier: MIT */
+.connect-agent {
+  display: grid;
+  gap: var(--space-6);
+}
+.connect-agent :is(p, ul, ol) {
+  margin: 0 0 var(--space-2);
+}
+.connect-agent > p,
+.connect-agent section > :last-child {
+  margin-bottom: 0;
+}
+.connect-agent h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-lead);
+}
 .agents {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
-  margin-top: var(--space-4);
 }
 .agents.others {
-  /* A name that begins a row stands under the first word, not its button. */
-  margin: var(--space-2) 0 0 calc(-1 * var(--space-3));
-}
-.agents.others > small {
-  margin-left: var(--space-3);
-}
-.agents.others .button {
-  min-height: var(--control-bar);
-  padding-block: 0;
-  border-color: transparent;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-2);
   color: var(--ink-2);
-  font-weight: 400;
 }
-.agents.others .button[aria-pressed="true"] {
-  color: var(--action);
+.agents.others [aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
 }
-.agent-steps {
-  display: grid;
-  gap: var(--space-6);
-  margin: var(--space-6) 0 0;
+.add-agent ol {
   padding: 0;
   list-style: none;
 }
-.agent-steps h3 {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-lead);
+.add-agent ol.in-order {
+  padding-left: var(--space-6);
+  list-style: decimal;
 }
-.agent-steps p {
-  margin: 0 0 var(--space-2);
-}
-.agent-steps details {
-  margin-top: var(--space-2);
-}
-.agent-steps summary {
+.add-agent summary {
   width: fit-content;
   margin-bottom: var(--space-2);
   color: var(--ink-2);
   cursor: pointer;
+}
+/* A choice, and what it means. */
+.connect-agent .may-use {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+  margin-bottom: var(--space-3);
+}
+.may-use > input {
+  margin-top: 0.25em;
+}
+.agent-awaited {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--action);
+  background: var(--surface-2);
+}
+.agent-awaited.has-come {
+  border-color: var(--built);
+  background: var(--built-bg);
+}
+.agent-awaited > p:first-child {
+  font-size: var(--text-lead);
 }
 .to-copy {
   display: grid;
@@ -70,14 +91,27 @@
   grid-column: 1 / -1;
 }
 .agents-here {
-  margin: 0;
   padding: 0;
   list-style: none;
 }
 .agents-here > li {
   color: var(--ink-2);
 }
-.agents-here > .on {
-  color: var(--built);
-  font-weight: 600;
+.agents-here strong {
+  margin-right: var(--space-2);
+  color: var(--ink);
+}
+/* A sign beside the words: a disc for one that is there, else a ring. */
+.agents-here > li::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: var(--space-2);
+  border: 2px solid var(--line-control);
+  border-radius: 50%;
+}
+.agents-here > .on::before {
+  border-color: var(--built);
+  background: var(--built);
 }

@@ -15,11 +15,14 @@ browser's Back and Forward go through everything you open, and a reload comes
 back to it. The address names what is shown; opened in a browser tab with no
 Studio session, it needs the private session URL first.
 
-**Connect agent** lists the coding agents Pymtheg knows, those on this computer
-first. Choose yours: it gives the command that adds Pymtheg to it, the folder to
-start it in, and what to say to it first. Studio changes none of the agent's
+**Connect agent** says which coding agents have been here, by the names they gave
+themselves, and lists those Pymtheg knows, the ones on this computer first.
+Choose yours: it gives the command that adds Pymtheg to it, says what that does
+and how to undo it, and then waits. Studio changes none of the agent's
 files; the command does, when you run it. Once the agent has started Pymtheg in
-this folder, Studio says that it is connected, and later when it was here.
+this folder, Studio says that it is connected and gives you what to say to it
+first; later it says when it was here. Where an agent's settings start an older
+Pymtheg, the command that brings it up to date stands there.
 
 Press G and then H, P, D, E or C for a place, / for the filter, and ? for the
 list of keys. **Guide** says what each place is for and what a record's mark

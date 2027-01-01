@@ -21,6 +21,9 @@ export function useAgentsHere(): readonly AgentHere[] | undefined {
   return last;
 }
 
+/** "connected now", or when it was here. */
+export const whenHere = ({ isOn, at }: AgentHere) =>
+  isOn ? "connected now" : `was here, ${moment(at)}`;
 /** "Claude Code is connected", or when it was. */
 export const hereWords = ({ name, isOn, at }: AgentHere) =>
   isOn ? `${name} is connected` : `${name} was here, ${moment(at)}`;

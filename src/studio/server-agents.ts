@@ -5,6 +5,7 @@ import { agentsHere } from "../project/agents-here.js";
 import { outputRegistryLaunchArguments } from "../contracts/registry.js";
 import { agentOffers } from "../install/offers.js";
 import type { AgentHere, AgentOffers } from "../shared/agents.js";
+import { packageVersion } from "../shared/package-version.js";
 import { storagePath } from "../storage/local.js";
 import type { StudioRoute } from "./server-http.js";
 
@@ -14,6 +15,7 @@ export function agentsRoute({ req, url, service, send }: StudioRoute) {
     return send(agentsHere(service.root) satisfies AgentHere[]);
   if (url.pathname !== "/api/agents") return Promise.resolve(false);
   return send({
+    version: packageVersion,
     agents: agentOffers(
       service.root,
       outputRegistryLaunchArguments(service.outputRegistry),

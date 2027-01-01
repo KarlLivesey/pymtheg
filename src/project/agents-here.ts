@@ -22,8 +22,9 @@ import { keepOutOfGit, storagePath } from "../storage/local.js";
 
 /** How often a server says that it is still there. */
 const saidEveryMs = 60_000;
-/** One silent for so long is gone, whoever has its number now. */
-const silentMs = 3 * saidEveryMs;
+/** One silent for longer is not said to be there now. A little more than the
+ * time between two words, or it would come and go while it is there. */
+const silentMs = saidEveryMs + 15_000;
 
 const noteSchema = z.object({
   name: z.string().min(1).max(120),

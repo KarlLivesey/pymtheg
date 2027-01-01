@@ -113,14 +113,23 @@ try {
   const choose = (name) => connect.getByRole("button", { name }).click();
   await choose("Claude Code");
   await expect(connect).toContainText("install --target claude --location");
+  // Leave to use it is a choice, and the command follows it.
+  await connect
+    .getByRole("checkbox", { name: /^Claude Code may use/ })
+    .uncheck();
+  await expect(connect).toContainText("--location global --no-permissions");
+  await connect.getByRole("checkbox").check();
+  await connect.getByText("Which files it changes").click();
   await expect(connect).toContainText("~/.claude/settings.json");
-  await connect.getByText("Do it by hand").click();
   await expect(connect).toContainText('"mcpServers"');
   await choose("Codex CLI");
   await expect(connect).toContainText("install --target codex --location");
-  await connect.getByText("Do it by hand").click();
+  await expect(connect.getByRole("checkbox")).toHaveCount(0);
+  await connect.getByText("Which files it changes").click();
   await expect(connect).toContainText("[mcp_servers.pymtheg]");
   await expect(connect).not.toContainText("mcpServers");
+  await connect.getByRole("button", { name: "Copy the command" }).click();
+  await expect(connect.locator(".in-order > li")).toHaveCount(2);
   await expect(connect).toContainText(root);
   // No project yet, so none can say there that it came.
   await expect(connect).toContainText("Set up this project too, on Home.");

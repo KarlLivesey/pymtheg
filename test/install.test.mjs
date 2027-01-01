@@ -26,6 +26,8 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 const cli = resolve("dist/cli/main.js");
+const { olderVersion } = await import("../dist/install/entry.js"),
+  { targets } = await import("../dist/install/targets.js");
 
 test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => {
   const home = mkdtempSync(join(tmpdir(), "pym-install-"));
@@ -89,6 +91,27 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
     assert.doesNotMatch(again, /✓/);
     assert.match(again, /= Claude Code: already present/);
 
+    // Settings that start an older one are known by the version they name.
+    const at = { home, project: home, platform: "linux", onPath: () => false },
+      olderIn = () =>
+        ["claude", "codex", "gemini"].map((id) =>
+          olderVersion(
+            targets.find((one) => one.id === id),
+            at,
+          ),
+        );
+    assert.deepEqual(olderIn(), [null, null, null]);
+    for (const file of [".claude.json", ".codex/config.toml"]) {
+      const now = read(file);
+      writeFileSync(
+        join(home, file),
+        now.replace(/pymtheg@[\d.]+/, "pymtheg@0.0.1"),
+      );
+      if (file === ".claude.json")
+        assert.deepEqual(olderIn(), ["0.0.1", null, null]);
+      else assert.deepEqual(olderIn(), [null, "0.0.1", null]);
+      writeFileSync(join(home, file), now);
+    }
     // --refresh: only agents already configured, never new ones; only
     // command and args change, and the user's own keys and tables stay.
     mkdirSync(join(home, ".cursor"));

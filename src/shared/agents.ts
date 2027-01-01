@@ -9,6 +9,11 @@ export interface AgentOffer {
   isFound: boolean;
   /** Its configuration has Pymtheg already. */
   isAdded: boolean;
+  /** The older version that its settings start; null where they name none, or
+   * no older one than this. */
+  starts: string | null;
+  /** Takes Pymtheg, and the leave to use it, out of its settings again. */
+  remove: string;
   /** Adds Pymtheg to it; none where only the entry by hand has all. */
   command: string | null;
   /** The file that this changes. */
@@ -20,6 +25,8 @@ export interface AgentOffer {
   entry: string;
 }
 export interface AgentOffers {
+  /** The version of the Pymtheg that Studio is. */
+  version: string;
   agents: AgentOffer[];
   /** The project's folder, to start it in. */
   folder: string;
