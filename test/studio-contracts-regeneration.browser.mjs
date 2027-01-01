@@ -68,10 +68,13 @@ for (const width of [1440, 768, 390]) {
         const bounds = await region.boundingBox();
         assert.ok(bounds.y >= -1 && bounds.y < 844, JSON.stringify(bounds));
       };
-      for (const view of ["How much work", "Findings"]) {
-        await openView(page, view);
-        await revealed(view);
-      }
+      // It states no cost, so there is no work to lead to: the other answer is
+      // one press away, without a menu.
+      await expect(
+        page.getByRole("button", { name: /^More about it/ }),
+      ).toHaveCount(0);
+      await openView(page, "Findings");
+      await revealed("Findings");
       // Also the view that is open already.
       for (let i = 0; i < 2; i++) {
         await openView(page, "What was checked");

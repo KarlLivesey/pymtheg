@@ -1,0 +1,65 @@
+/* SPDX-License-Identifier: MIT */
+.work-said + .work-said {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.work-said :is(p, ul) {
+  margin: 0 0 var(--space-2);
+}
+.work-older {
+  margin: 0 0 var(--space-3);
+  color: var(--lichen);
+}
+.work-said h3 {
+  margin: 0;
+  font-size: var(--text-body);
+}
+.work-said > .work-sum {
+  font-size: var(--text-group);
+  line-height: 1.35;
+}
+.work-said .over {
+  color: var(--danger);
+}
+/* What it comes to, and a mark where the budget ends. */
+.work-scale {
+  position: relative;
+  height: 8px;
+  margin: 0 0 var(--space-3);
+  border-radius: 4px;
+  background: var(--line);
+}
+.work-scale > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 4px;
+  background: var(--action);
+}
+.work-scale.over > i {
+  background: var(--danger);
+}
+.work-scale > b {
+  position: absolute;
+  inset-block: -4px;
+  width: 2px;
+  margin-left: -2px;
+  background: var(--ink);
+}
+/* Never folded away: if one of these is wrong, so is the number. */
+.your-word {
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border-left: 3px solid var(--lichen);
+  background: var(--surface);
+}
+.your-word h4 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-body);
+}
+.your-word ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}

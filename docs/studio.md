@@ -143,7 +143,7 @@ shows the others.
 4. **How much work** and **What was checked** open beside the text and stay until
    you close them. **More** has the other views: Findings, How it comes to that
    where a check found such steps, Structure, Start the code, History and Compare.
-   Look at How much work for multiplied calls and assumptions; Structure for
+   Look at Structure for
    declarations, lifecycle transitions and reverse dependencies; What was
    checked for each property's
    completion, method and remaining obligations. Searching it opens
@@ -165,14 +165,14 @@ shows the others.
    same run keeps your search, filters and page. When a run uses multiple
    methods, use **All methods** to narrow the list by method alongside status.
    **Pending checks** clears the search and method filter and shows unresolved
-   checks. Search Work by file,
-   component or metric. Work keeps its search and page in the same run.
-   Select **Work estimates** to see all estimates
-   from the first page. **Open declaration** highlights the component behind
-   an estimate when the run recorded its source and location. Expand
-   **Derivation & assumptions** in Work or Compare to see recorded budget checks,
-   reasons and any example inputs. A symbolic budget can hold even without a
-   numeric maximum. Costs count declared metrics, not elapsed time.
+   checks.
+   How much work says for each flow what it comes to at most, in the units that
+   the design names, and what its budget allows; a flow over its budget is first.
+   Below stands what the count takes the design's word for:
+   an operation that states a cost in other units alone counts as none, and with
+   one that states none at all the most is not known. Where an earlier
+   check counted something else, that is said too; **Compare** has every earlier one. Costs
+   count declared units, not elapsed time.
 5. Where a design has a flow or a machine, **Try it** stands beside **Check**: a
    flow is tried with inputs, a machine goes through every state. With several,
    choose which one first. **More** has the other questions, **Try it at
@@ -607,7 +607,7 @@ If an import fails, **Choose another report** retries from the alert.
 Use **Cancel import** or choose another report to stop a pending import.
 For reports of 1 MiB or more, Studio parses and validates the report in the
 background. You can keep browsing while it works. Only a complete import
-appears in History. History and the run pickers in Compare and Work show
+appears in History. History and the run picker in Compare show
 the file name you opened. Studio leaves this label out of exports.
 Imported reports are labelled historical/imported. This workspace has not
 rerun or authenticated them. Invalid report schemas are rejected.

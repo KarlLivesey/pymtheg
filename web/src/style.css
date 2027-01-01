@@ -401,7 +401,6 @@
   max-width: 100%;
   width: 100%;
 }
-.cost-card,
 .evidence-card,
 .lifecycle-card {
   border: 1px solid var(--line);
@@ -410,32 +409,6 @@
   padding: var(--space-4);
   margin-bottom: var(--space-3);
 }
-.cost-card > div:first-child {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-2);
-}
-.cost-card > div:first-child small {
-  overflow-wrap: anywhere;
-  text-align: right;
-}
-.cost-card small {
-  font-size: var(--text-body);
-  color: var(--ink-2);
-}
-.formula {
-  font-size: var(--text-display);
-  font-family: var(--mono);
-  color: var(--action);
-  margin: var(--space-4) 0 var(--space-1);
-  overflow-wrap: anywhere;
-}
-.cost-card > strong {
-  font-size: var(--text-body);
-  color: var(--ink-2);
-}
-.cost-card p,
 .evidence-card p,
 .lifecycle-card p {
   font-size: var(--text-body);
@@ -927,7 +900,6 @@
 }
 /* Readable secondary text and controls meet the light-theme contrast target. */
 .view-intro p,
-.cost-card p,
 .evidence-card p,
 .lifecycle-card p {
   font-size: var(--text-body);
@@ -949,7 +921,6 @@
 .badge {
   color: var(--ink-2);
 }
-.cost-card small,
 .symbol-main small {
   color: var(--ink-2);
 }

@@ -133,27 +133,22 @@ try {
   )
     throw Error("Unsaved edit changed disk");
   await openView(page, "How much work");
-  const workSearch = page.getByLabel(
-    "Search work by file, component or metric",
-  );
-  await workSearch.fill("quote");
-  await openView(page, "What was checked");
-  await openView(page, "How much work");
-  await expect(workSearch).toHaveValue("quote");
-  await workSearch.fill("checkout.pym#quote");
-  await expect(
-    page.locator(".formula").filter({ hasText: "3 * N" }),
-  ).toBeVisible();
-  await page.locator(".cost-card summary").press("Enter");
-  await expect(page.locator(".cost-card")).toContainText(
-    "Budget ≤ 600 · Covered",
-  );
-  await page
-    .getByRole("button", { name: /Open declaration: .*checkout\.pym#quote\// })
-    .press("Enter");
+  // What it comes to, what is allowed, and what it takes the design's word for.
+  const work = page.getByRole("region", { name: "quote", exact: true });
+  await expect(work).toContainText("remote_calls: at most 600. You allow 600.");
+  await expect(work).toContainText("3 × N, and N is at most 200.");
+  await expect(work).toContainText("takes your word for this");
+  await work.getByRole("button", { name: "quote", exact: true }).press("Enter");
   await expect(
     page.locator(".source-finding").filter({ hasText: "quote" }),
   ).toBeVisible();
+  // After an edit it says that it is of the text before, and its lines too.
+  await editor.press("ControlOrMeta+Home");
+  await page.keyboard.insertText("\n");
+  const panel = page.getByRole("region", { name: "How much work" });
+  await expect(panel).toContainText("Counted before your last edit.");
+  await expect(work).toContainText(/\(then line \d/);
+  await editor.press("ControlOrMeta+z");
   await page.getByRole("button", { name: /task-buggy.pym/ }).click();
   // Its scopes are asked for before the first run, by the question itself.
   await page.getByRole("button", { name: "Try it", exact: true }).click();

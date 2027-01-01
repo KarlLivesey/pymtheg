@@ -1,44 +1,28 @@
 // SPDX-License-Identifier: MIT
-// The Work analysis view: cost results of the selected run, optionally
-// compared with the same properties in an earlier run.
+// How much work a design makes: a sentence for each flow and each unit, how
+// that comes about, and what the count takes the design's word for. Which words
+// is decided in work-said.ts.
 import { useMemo } from "react";
-import { compareCost } from "../../src/reporting/compare";
+import {
+  allWork,
+  workBefore,
+  type WorkSaid,
+} from "../../src/reporting/work-said";
 import type { AnalysisResult } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import { AnalysisList } from "./AnalysisList";
-import {
-  comparisonLabel,
-  object,
-  propertyOwnerId,
-  relativePath,
-} from "./app-helpers";
-import { displayValue } from "./display";
 import { narrowingSearch } from "./narrowing-search";
-import type { useResultListSettings } from "./useAnalysisSelection";
-import { useWorkSource } from "./useWorkSource";
-import { derivation, WorkDerivation } from "./WorkDerivation";
-import { Empty } from "./ui/Empty";
 import { ResultLimit } from "./ResultLimits";
+import type { useResultListSettings } from "./useAnalysisSelection";
+import { snapshotSource } from "./useSnapshotLocation";
+import "./how-much-work.css";
 
-function component(root: string | undefined, result: AnalysisResult) {
-  return relativePath(root, propertyOwnerId(result.propertyId));
-}
+/** From so many on one looks for the flow one means. */
+const manyFlows = 10;
 
-function workSearch(costs: AnalysisResult[], root: string | undefined) {
-  return narrowingSearch(costs, (rows, needle) => {
-    if (!needle) return { rows };
-    return {
-      rows: rows.filter(
-        (r) =>
-          component(root, r).toLowerCase().includes(needle) ||
-          displayValue(derivation(r).metric ?? "work")
-            .toLowerCase()
-            .includes(needle),
-      ),
-    };
-  });
-}
+const costsOf = (results: readonly AnalysisResult[] | undefined) =>
+  results?.filter((one) => one.analysisKind === "cost");
 
 export function CostsView({
   settings,
@@ -46,135 +30,190 @@ export function CostsView({
   root,
   current,
   runs,
-  baseline,
-  onBaseline,
+  older,
 }: {
   settings: ReturnType<typeof useResultListSettings>;
   onJump: (span: Span) => void;
   root: string | undefined;
   current: StudioRun | null;
-  runs: StudioRun[];
-  baseline: string;
-  onBaseline: (runId: string) => void;
+  runs: readonly StudioRun[];
+  /** That it is of an earlier text, in words; undefined where it is not. */
+  older: string | undefined;
 }) {
-  const report = current?.report ?? null;
+  const results = current?.report?.results,
+    files = current?.report?.snapshot.files,
+    symbols = current?.symbols;
   const { query, setQuery, start, setStart } = settings;
-  const costs = useMemo(
-    () => report?.results.filter((r) => r.analysisKind === "cost") ?? [],
-    [report],
-  );
-  const source = useWorkSource(
-    root,
-    costs.length ? current : null,
-    "Open",
-    (_, span) => onJump(span),
-  );
-  const search = useMemo(() => workSearch(costs, root), [costs, root]);
-  const { rows: matches } = search(query.trim().toLowerCase());
-  const choices = useMemo(
+  const all = useMemo(() => allWork(results ?? []), [results]);
+  const search = useMemo(
     () =>
-      runs.filter(
-        (r) => r.id !== current?.id && r.status !== "running" && r.report,
-      ),
-    [runs, current?.id],
+      narrowingSearch(all, (rows, needle) => ({
+        rows: rows.filter(({ property }) =>
+          property.toLowerCase().includes(needle),
+        ),
+      })),
+    [all],
   );
-  const previous = choices.find((r) => r.id === baseline);
-  const oldReport = previous?.report;
-  const oldCosts = useMemo(
-    () =>
-      new Map(
-        oldReport?.results
-          .filter((r) => r.analysisKind === "cost")
-          .map((r) => [r.propertyId, r]),
-      ),
-    [oldReport],
-  );
+  const { rows } = search(query.trim().toLowerCase());
+  /** The last check of the same file before this one. */
+  const before = useMemo(() => {
+    const at = runs.findIndex(({ id }) => id === current?.id);
+    return costsOf(
+      runs
+        .slice(at + 1)
+        .find(
+          ({ status, report, request }) =>
+            at >= 0 &&
+            status === "completed" &&
+            report &&
+            request.file === current?.request.file,
+        )?.report?.results,
+    );
+  }, [runs, current]);
+  /** Where a declaration stands, by its symbol. */
+  const placeOf = useMemo(() => {
+    const sourceAt = snapshotSource(root, files),
+      spans = new Map(symbols?.map(({ id, span }) => [id, span]));
+    return (id: string) => {
+      const span = spans.get(id),
+        source = span && sourceAt(span);
+      return source
+        ? { span, line: source.text.slice(0, span.start).split("\n").length }
+        : undefined;
+    };
+  }, [root, files, symbols]);
+  if (!all.length)
+    return (
+      <section className="work-said">
+        <p className="work-sum">No work was counted.</p>
+        <p>
+          That takes an operation that says what it costs, in a unit of your
+          own: <code>cost remote_calls exact 1</code>
+        </p>
+      </section>
+    );
   return (
     <>
-      <div className="view-intro">
-        <ResultLimit of="work" />
-        <select
-          aria-label="Compare work with run"
-          value={previous?.id ?? ""}
-          onChange={(e) => onBaseline(e.target.value)}
-        >
-          <option value="">Choose a previous run to compare</option>
-          {choices.map((r) => (
-            <option key={r.id} value={r.id}>
-              {comparisonLabel(runs, r)}
-            </option>
-          ))}
-        </select>
-      </div>
-      {costs.length > 0 && (
+      {older && <p className="work-older">{older}</p>}
+      {all.length >= manyFlows && (
         <div className="filter-bar">
           <input
             type="search"
             className="search"
-            aria-label="Search work by file, component or metric"
-            placeholder="Search by file, component or metric…"
+            aria-label="Find a flow or a unit"
+            placeholder="Find a flow or a unit…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
       )}
-      {costs.length > 0 && !matches.length && (
-        <p role="status">No matching work estimates.</p>
-      )}
+      {!rows.length && <p role="status">None of that name.</p>}
       <AnalysisList
         label="Work pages"
-        rows={matches}
+        rows={rows}
         initialRow={start}
         onMove={setStart}
       >
-        {(r) => {
-          const w = derivation(r),
-            old = oldCosts.get(r.propertyId),
-            comparison =
-              old && object(old.witnessOrDerivation)
-                ? { prior: old.witnessOrDerivation, ...compareCost(r, old) }
-                : null;
-          return (
-            <article className="cost-card" key={r.propertyId}>
-              <div>
-                <span className="badge">
-                  {displayValue(w.classification ?? "unknown")}
-                </span>
-                <small>{component(root, r)}</small>
-              </div>
-              <div className="formula">{displayValue(w.expression ?? "?")}</div>
-              <strong>{displayValue(w.metric ?? "work")}</strong>
-              <p>
-                {w.maximum !== null
-                  ? `At most ${displayValue(w.maximum)} under the declared bounds.`
-                  : "No numeric maximum is available."}
-              </p>
-              {comparison && (
-                <p className="comparison">
-                  Previous: {displayValue(comparison.prior.expression)} ·{" "}
-                  {displayValue(comparison.prior.maximum ?? "unknown")}
-                  <br />
-                  <small>
-                    {comparison.comparable
-                      ? "Input bounds and cost assumptions match."
-                      : `Not directly comparable: ${comparison.reasons.join("; ")}`}
-                  </small>
-                </p>
-              )}
-              {source(r.propertyId)}
-              <WorkDerivation result={r} root={root} />
-            </article>
-          );
-        }}
+        {(one) => (
+          <Work
+            key={one.property}
+            of={one}
+            before={workBefore(one, before)}
+            placeOf={placeOf}
+            isOlder={!!older}
+            onJump={onJump}
+          />
+        )}
       </AnalysisList>
-      {!costs.length && (
-        <Empty title="No work metric in this run">
-          <p>
-            Give abstract operations a cost such as{" "}
-            <code>cost remote_calls exact 1</code> to see how calls compose.
-          </p>
-        </Empty>
-      )}
+      <ResultLimit of="work" />
     </>
+  );
+}
+
+function Work({
+  of: { id, name, unit, isOver, sum, allowed, scale, how, parts, taken },
+  before,
+  placeOf,
+  isOlder,
+  onJump,
+}: {
+  of: WorkSaid;
+  before: string | undefined;
+  placeOf: (id: string) => { span: Span; line: number } | undefined;
+  /** Its lines are those of the text that was checked. */
+  isOlder: boolean;
+  onJump: (span: Span) => void;
+}) {
+  const place = placeOf(id);
+  return (
+    <section className="work-said" aria-label={name}>
+      <h3>
+        {place ? (
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => onJump(place.span)}
+          >
+            {name}
+          </button>
+        ) : (
+          name
+        )}
+      </h3>
+      <p className="work-sum">
+        {unit}: <span className={isOver ? "over" : undefined}>{sum}</span>{" "}
+        {allowed}
+      </p>
+      {scale && <Scale {...scale} />}
+      {how.map((words) => (
+        <p key={words}>{words}</p>
+      ))}
+      {before && <p className="muted">{before}</p>}
+      {(parts.length > 0 || taken.length > 0) && (
+        <div className="your-word">
+          <h4>It takes your word for this</h4>
+          <ul>
+            {[...parts, ...taken].map((part) => {
+              const at = placeOf(part.id);
+              return (
+                <li key={part.id + part.words}>
+                  {part.name && <strong>{part.name}</strong>} {part.words}
+                  {at && (
+                    <>
+                      {" "}
+                      (
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() => onJump(at.span)}
+                      >
+                        {isOlder && "then "}line {at.line.toLocaleString("en")}
+                      </button>
+                      )
+                    </>
+                  )}
+                  .
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Both numbers on one line, which ends at the larger. The sentence says them:
+ * for who hears the page this is nothing more. */
+function Scale({ most, allowed }: { most: number; allowed: number }) {
+  const end = Math.max(most, allowed, 1);
+  return (
+    <div
+      className={`work-scale ${most > allowed ? "over" : ""}`}
+      aria-hidden="true"
+    >
+      <i style={{ width: `${(most / end) * 100}%` }} />
+      <b style={{ left: `${(allowed / end) * 100}%` }} />
+    </div>
   );
 }

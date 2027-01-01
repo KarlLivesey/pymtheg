@@ -54,8 +54,8 @@ export async function openHeader() {
     );
     await writeFile(
       join(root, longFile),
-      // Two, so that one is chosen.
-      "flow reconcileUnknownPaymentsBeforeAnotherCaptureAttempt() -> Bool { return true; }\nflow other() -> Bool { return true; }",
+      // Two, so that one is chosen; what a step costs makes work to tell of.
+      "flow reconcileUnknownPaymentsBeforeAnotherCaptureAttempt() -> Bool { return true; }\nflow other() -> Bool { call ask(); return true; }\nop ask() -> Unit cost calls exact 1;",
     );
     app = await startStudio({
       path: join(root, "design.pym"),

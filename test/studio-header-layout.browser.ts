@@ -296,6 +296,10 @@ try {
   await opener.press("Enter");
   await page.getByRole("button", { name: "Close the results" }).press("Enter");
   await expect(opener).toBeFocused();
+  // By the mouse one goes on in the text.
+  await opener.click();
+  await page.getByRole("button", { name: "Close the results" }).click();
+  await expect(page.locator(".cm-content")).toBeFocused();
   // The arrow keys go through what "More" has, around at its ends.
   await page.getByRole("button", { name: "More", exact: true }).press("Enter");
   const more = page.getByRole("dialog", { name: "More" }),

@@ -297,6 +297,12 @@ export function AnalysisPane({
     );
   }
   const isPhone = usePhone();
+  // Where the design says nothing of cost there is no work to lead to.
+  const answered = answers.filter(
+    ([id]) =>
+      id !== "costs" ||
+      shown?.results.some(({ analysisKind }) => analysisKind === "cost"),
+  );
   const ownActive = active?.request.file === file ? active : undefined;
   const isOlder = isBefore || !!ownActive || !!evidence?.warning;
   const titleOf = useMemo(() => shown && titlesOf(shown), [shown]);
@@ -400,18 +406,20 @@ export function AnalysisPane({
     }
     onJump(first.span, isAlone);
   }
-  // Its button goes with the panel: the focus goes back to what opened it,
-  // where that is beside the text, or else to the text; on a phone the keyboard
-  // would come up with that.
-  const isClosed = useRef(false);
+  // Its button goes with the panel. Closed by a key, the focus goes back to what
+  // opened it, where that is beside the text, or else to the text; by a press to
+  // the text, as one types on there. On a phone the keyboard would come up with
+  // that.
+  const closedBy = useRef<"key" | "press">(undefined);
   useEffect(() => {
-    if (!isClosed.current || isPanelOpen || !headAt) return;
-    isClosed.current = false;
+    if (!closedBy.current || isPanelOpen || !headAt) return;
+    const byKey = closedBy.current === "key";
+    closedBy.current = undefined;
     const answers = [
       ...headAt.querySelectorAll<HTMLElement>(".stands-answers button"),
     ];
     const next = [
-      answers.find((one) => isPhone || one.dataset.view === tab),
+      answers.find((one) => isPhone || (byKey && one.dataset.view === tab)),
       isPhone ? undefined : document.querySelector<HTMLElement>(".cm-content"),
       headAt.querySelector<HTMLElement>(".results-head"),
     ].find((one) => one?.getClientRects().length);
@@ -465,8 +473,8 @@ export function AnalysisPane({
         title={titleOfView(tab)}
         onClose={
           onClose &&
-          (() => {
-            isClosed.current = true;
+          ((byKey) => {
+            closedBy.current = byKey ? "key" : "press";
             onClose();
           })
         }
@@ -482,7 +490,7 @@ export function AnalysisPane({
           .filter(
             ([id]) =>
               // Those of the sentence are there only where the text is not.
-              (!headAt || !answers.some(([answer]) => answer === id)) &&
+              (!headAt || !answered.some(([answer]) => answer === id)) &&
               (id !== "trace" || traceTargets(shown?.results).size > 0),
           )
           .map(([id, label]) => ({
@@ -499,17 +507,17 @@ export function AnalysisPane({
               {head}
               {shown && (
                 <span className="stands-answers">
-                  {isPhone ? (
+                  {isPhone && answered.length > 1 ? (
                     <Menu
                       label="More about it"
                       className="text-link"
-                      items={answers.map(([id, label]) => ({
+                      items={answered.map(([id, label]) => ({
                         label,
                         onSelect: () => selection.selectTab(id, true),
                       }))}
                     />
                   ) : (
-                    answers.map(([id, words]) => (
+                    answered.map(([id, words]) => (
                       <button
                         key={id}
                         type="button"
@@ -681,8 +689,16 @@ export function AnalysisPane({
             root={project?.root}
             current={ended}
             runs={runs}
-            baseline={baseline}
-            onBaseline={setBaseline}
+            older={
+              evidence?.warning && !isBefore && !ownActive
+                ? [
+                    evidence.isEdited && "Counted before your last edit.",
+                    evidence.detail,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")
+                : undefined
+            }
           />
         )}
         {tab === "trace" && current && (
@@ -816,7 +832,7 @@ function PanelHead({
   onClose,
 }: {
   title: string;
-  onClose: (() => void) | undefined;
+  onClose: ((byKey: boolean) => void) | undefined;
 }) {
   return (
     <div className="panel-head">
@@ -827,7 +843,7 @@ function PanelHead({
           className="icon-button"
           aria-label="Close the results"
           title="Close"
-          onClick={onClose}
+          onClick={({ detail }) => onClose(detail === 0)}
         >
           ×
         </button>
