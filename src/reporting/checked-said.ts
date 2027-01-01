@@ -14,6 +14,8 @@ import {
   isStated,
   isTrusted,
   isUnproven,
+  nameOfOwner,
+  ownerOf,
 } from "./standing.js";
 import { propertyLabel } from "./status.js";
 import {
@@ -99,13 +101,9 @@ export const notRecorded = "This run did not record what it took for granted.";
 export const noProof = "That is no proof.";
 export const ofTheDesign = "It reads the design, not the program.";
 
-const ownerOf = (property: string) => {
-  const end = property.indexOf("/", property.lastIndexOf("#"));
-  return end < 0 ? property : property.slice(0, end);
-};
 function askedBy(result: AnalysisResult): Asked {
   const id = ownerOf(result.propertyId),
-    name = id.slice(id.lastIndexOf("#") + 1),
+    name = nameOfOwner(id),
     label = propertyLabel(result),
     lead = `${name} · `;
   return {
@@ -144,8 +142,12 @@ export function bySame(all: readonly Of[]): { says: string; of: Of[] }[] {
   }
   return [...same.values()].map((of) => {
     const says = of[0]!.says.join(" · ");
+    // It begins the line there; a name of the design's own stays as it is.
     return {
-      says: of.length > 1 ? says.replace(/^its types/, "types") : says,
+      says:
+        of.length > 1
+          ? says.replace(/^its types /, "Types ").replace(/^every /, "Every ")
+          : says,
       of,
     };
   });

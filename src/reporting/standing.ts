@@ -31,8 +31,9 @@ export interface Standing {
   notTried: readonly string[];
   /** The first part of a text that cannot be read, and why. */
   unread?: Unread;
-  /** Properties it was asked for and could not settle. */
-  unproven: number;
+  /** Those of which something was asked that is not settled, by name: what one
+   * decides about, however many checks wait for it. */
+  unproven: readonly string[];
   /** Machines it read without trying their events or invariants. */
   untried: readonly string[];
   /** How the settled properties were settled, by the weakest of them:
@@ -80,6 +81,20 @@ export const isUnproven = (result: AnalysisResult) =>
   !isTrusted(result) &&
   !isBroken(result) &&
   !isSettled(result);
+
+/** The declaration that a property is of, by its ID. */
+export const ownerOf = (property: string) => {
+  const end = property.indexOf("/", property.lastIndexOf("#"));
+  return end < 0 ? property : property.slice(0, end);
+};
+export const nameOfOwner = (id: string) => id.slice(id.lastIndexOf("#") + 1);
+/** The declarations with something open, each once: the panel names the same
+ * ones that the head counts. */
+const openOwners = (results: readonly AnalysisResult[]) => [
+  ...new Set(
+    results.filter(isUnproven).map(({ propertyId }) => ownerOf(propertyId)),
+  ),
+];
 
 /** Of the first file that has any: how many parts there are, those that follow
  * each other being one, and the first of them. */
@@ -149,7 +164,7 @@ export function standing(
         ),
       ),
     ],
-    unproven: properties.filter(isUnproven).length,
+    unproven: openOwners(properties).map(nameOfOwner),
     untried: machines.filter(({ id }) => untried.has(id)).map((m) => m.name),
     by: isStopped
       ? "stopped"
@@ -304,7 +319,7 @@ function cleanWords(stands: Standing, when: When): Sentence {
       ? samples
         ? ` in ${samples.toLocaleString("en")} ${samples === 1 ? "sample" : "samples"}`
         : " in the samples tried"
-      : by === "every-state" && !unproven && !untried.length
+      : by === "every-state" && !unproven.length && !untried.length
         ? ", and every state was tried"
         : "";
   return how ? [found, { text: how }] : [found];
@@ -372,7 +387,7 @@ export function standingWords(
   if (
     by === "derivation" &&
     proven &&
-    !(faults || looks || unproven) &&
+    !(faults || looks || unproven.length) &&
     !untried.length
   )
     found.push([
@@ -384,10 +399,10 @@ export function standingWords(
         to: "proven",
       },
     ]);
-  if (unproven)
+  if (unproven.length)
     open.push([
       {
-        text: `${capital(few(unproven, "thing is", "things are"))} not proven`,
+        text: `${unproven.length === 1 ? unproven[0]! : capital(few(unproven.length, "part", "parts"))} could not be checked to the end`,
         to: "unproven",
       },
     ]);

@@ -250,7 +250,7 @@ try {
     .getByRole("button", { name: /c.pym/ })
     .click();
   await head
-    .getByRole("button", { name: "One thing is not proven" })
+    .getByRole("button", { name: "pick could not be checked to the end" })
     .press("Enter");
   await expect(checkedPart(page, "Not known").locator("li li")).toHaveText([
     /^pick: /,

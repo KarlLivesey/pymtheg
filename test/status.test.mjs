@@ -99,7 +99,7 @@ test("what is said of a run is never stronger than what it did", () => {
       "",
       "Two things that it states are proven.",
     ],
-    ["check", [condition, open], plain, "One thing is not proven."],
+    ["check", [condition, open], plain, "M could not be checked to the end."],
     ["check", [], plain],
     ["check", [advice], plain],
     ["verify", [derived, every], tried],
@@ -109,21 +109,21 @@ test("what is said of a run is never stronger than what it did", () => {
       "verify",
       [derived, every, property("structural", "incomplete", "inconclusive")],
       plain,
-      "One thing is not proven.",
+      "M could not be checked to the end.",
     ],
     ["verify", [every, sampled], samples],
     ...["incomplete", "unsupported", "timed_out"].map((completion) => [
       "verify",
       [derived, property("finite_model_check", completion, "inconclusive")],
       plain,
-      "One thing is not proven.",
+      "M could not be checked to the end.",
     ]),
     [
       "verify",
       // A search that came to a bound tried only a part.
       [property("finite_model_check", "incomplete", "no_counterexample")],
       plain,
-      "One thing is not proven.",
+      "M could not be checked to the end.",
     ],
     [
       "verify",
@@ -133,13 +133,13 @@ test("what is said of a run is never stronger than what it did", () => {
         }),
       ],
       plain,
-      "One thing is not proven.",
+      "M could not be checked to the end.",
     ],
     [
       "check",
       [property("structural", "complete", "not_run")],
       plain,
-      "One thing is not proven.",
+      "M could not be checked to the end.",
     ],
     // What an operation outside promises is trusted.
     [
@@ -158,7 +158,7 @@ test("what is said of a run is never stronger than what it did", () => {
       "verify",
       [property("finite_model_check", completion, "inconclusive")],
       stoppedAt + "Until then it found nothing wrong.",
-      "One thing is not proven.",
+      "M could not be checked to the end.",
     ]),
     [
       "verify",
@@ -180,6 +180,21 @@ test("what is said of a run is never stronger than what it did", () => {
     // The number, and the list it leads to.
     assert.equal(results.filter(isUnproven).length, unproven ? 1 : 0, label);
   }
+  // It counts what one decides about, not how many checks wait for that.
+  const waits = (of) => ({ ...open, propertyId: `m.pym#${of}` });
+  assert.equal(
+    spoken(
+      standingWords(
+        standing({
+          ...emptyReport("check"),
+          results: ["pay/contracts", "pay/ownership", "send/contracts"].map(
+            waits,
+          ),
+        }),
+      ).open,
+    ),
+    "Two parts could not be checked to the end.",
+  );
   // A plain check of a machine has tried none of its states.
   const report = emptyReport("check");
   report.session.state = "Completed";
@@ -426,7 +441,7 @@ test("what is said of a run is never stronger than what it did", () => {
       places: 1,
       looks: 1,
       notTried: [],
-      unproven: 0,
+      unproven: [],
       untried: [],
       by: undefined,
       samples: undefined,
@@ -556,7 +571,7 @@ test("what was checked: first what is not known, and nothing holds more than it 
       { id: "c", name: "tell", says: fits },
     ]).map(({ says, of }) => [says, ...of.map(({ name }) => name)]),
     [
-      ["types fit together", "ask", "tell"],
+      ["Types fit together", "ask", "tell"],
       ["paid", "Shop"],
     ],
   );

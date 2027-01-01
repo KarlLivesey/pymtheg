@@ -113,7 +113,7 @@ shows the others.
    **Undo**, the next finding, **Check** and **Done** are in the last line, and
    the tools come back with **Done**.
    The line above the findings says how the last check stands: its faults, what
-   is worth a look, and what is not proven or not tried. "3 proven" counts
+   is worth a look, and what could not be checked to the end or was not tried. "3 proven" counts
    conditions, invariants and budgets that the design states and the run
    derived; it does not say that these are all there is. Each number leads
    to what it counts. While a check runs, the result before it stays. After an edit the line says that it is from before, with
