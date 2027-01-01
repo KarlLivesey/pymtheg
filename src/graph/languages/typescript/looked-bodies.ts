@@ -4,7 +4,7 @@
 // Nothing else there is followed, so an edit beside these is none for it. A
 // write is no part of this: writes are compared as such, for every lookup
 // (scoped.ts `scannedSurface`). What an edit changed of it: looked-changes.ts.
-import type ts from "typescript";
+import ts from "typescript";
 import { placeOf } from "./function-bodies.js";
 
 /** Stands for what a body's functions return; no name is empty. */
@@ -40,10 +40,14 @@ export const noteFile = (node: ts.Node): void => note(node.getSourceFile(), "");
 /** Notes that a lookup asks what a name stands for, where it is written. */
 export const noteNamed = (name: ts.Node & { text: string }): void =>
   note(name, name.text);
-/** Notes that it asks for all that is written to a variable, by its name where
- * it is declared. */
-export const noteWritten = (name: ts.Identifier): void =>
-  note(name, name.text, name.text);
+/** Notes that it asks for all that is written to what is declared there, by its
+ * name. A function's name stands around it, and is not its body's. */
+export const noteWritten = (declaration: ts.Declaration, name: string): void =>
+  note(
+    ts.isFunctionDeclaration(declaration) ? declaration.parent : declaration,
+    name,
+    name,
+  );
 /** Notes that it asks what a function returns. */
 export const noteReturns = (fn: ts.Node): void => note(fn, RETURNS);
 

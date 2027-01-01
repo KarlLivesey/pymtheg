@@ -355,7 +355,9 @@ function surfaceParts(
   };
   /** Whether a function or this module declares the name: whoever asks what is
    * written to it notes that place. In a `with` it can be a member of any
-   * object, and a script shares its names. */
+   * object, and a script shares its names. Nor is one that is exported where it
+   * is declared (`export let`), or one in JavaScript: a write to these counts
+   * for every file that looks anything up. */
   const isOwn = (name: ts.Identifier): boolean => {
     const scope = ts.findAncestor(
       name.parent,

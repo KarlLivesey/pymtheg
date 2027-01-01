@@ -719,7 +719,7 @@ export class Inner {\n  #stop(): never {\n    throw 0;\n  }\n  give = () => {\n 
 export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};\nexport { log };\n`;
   // A variable of the module, which one function writes to and one gives.
   const state = (line) =>
-    `import { make } from "./made";\nconst held = make();\nconst one = { run() {} };\nconst two = { run() {} };\nlet now: any = one;\nexport const get = () => now;\nexport function write(): void {\n  now.go = () => held;\n}\nlet count = 0;\nexport function set(): void {\n  count++;\n  void [two, count];\n  ${line}\n}\n`;
+    `import { make } from "./made";\nconst held = make();\nconst one = { run() {} };\nconst two = { run() {} };\nlet now: any = one;\nexport const get = () => now;\nexport function write(): void {\n  now.go = () => held;\n}\nfunction first() {\n  return undefined ?? { go() {} };\n}\nexport { first };\nlet count = 0;\nexport function set(): void {\n  count++;\n  void [two, count];\n  ${line}\n}\n`;
   const writes = (name, line, compared) => ({
     name,
     edit: { "src/state.ts": state(line) },
@@ -776,6 +776,7 @@ export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};
       "src/made.ts": "export const make = () => ({ go() {} });\n",
       "src/makes.ts":
         'import { make } from "./made";\nconst other = { go: () => 2 };\nconst one = Math.random() ? make() : other;\none.go();\n',
+      "src/first.ts": 'import { first } from "./state";\nfirst().go();\n',
       "src/given.ts": 'import { get } from "./state";\nget().run();\n',
       // What `gate` is rests on whether an inner function's end is reached,
       // which its written type does not say, and `left` on one whose type does.
@@ -824,6 +825,7 @@ export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};
       writes("another file's object, whose member is written", "now = held;"),
       writes("one that nobody asks for", "count++;"),
       writes("once more", "count++;\n  count++;", false),
+      writes("a function of the module", "(first as unknown) = get;"),
       {
         name: "a local in a method that gives nothing",
         edit: edit(

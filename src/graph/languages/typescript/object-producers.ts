@@ -397,7 +397,7 @@ export function objectProducers(
     for (const declaration of declarations) {
       noteFile(declaration);
       const name = ts.getNameOfDeclaration(declaration);
-      if (name && ts.isIdentifier(name)) noteWritten(name);
+      if (name && ts.isIdentifier(name)) noteWritten(declaration, name.text);
     }
     const bodies = declarations.filter(
       (node): node is ts.FunctionDeclaration =>
