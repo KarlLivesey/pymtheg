@@ -51,7 +51,7 @@ problems of their own.
 
 In **Findings and checks** on Home, choose the design finding count
 to see all findings for the selected run. Choose the pending check count
-to see only its unresolved checks in Evidence.
+to see them in What was checked, under **Not known**.
 
 A check, simulation or verification that runs, or has just ended, stands as a
 small mark at the top right of every place, with its file and how it stands.
@@ -144,11 +144,14 @@ shows the others.
    you close them. **More** has the other views: Findings, How it comes to that
    where a check found such steps, Structure, Start the code, History and Compare.
    Look at Structure for
-   declarations, lifecycle transitions and reverse dependencies; What was
-   checked for each property's
-   completion, method and remaining obligations. Searching it opens
-   matching assumptions and shows the first matching page of assumptions
-   or obligations in each check. Expand **Replayed inputs** to see the entry
+   declarations, lifecycle transitions and reverse dependencies.
+   What was checked says first what is not known, with the reason as the checker
+   wrote it. Then come what does not hold, what holds, and what that takes for
+   granted and did not check, each promise with its line: if one of them is
+   wrong, so is what holds. Below stands how far it was tried, and what the
+   check does not look at. Samples are no proof, and stand apart. A run that did not record what it took for granted
+   says so. **Details** has versions, seeds and the notes of the checker.
+   Expand **Replayed inputs** to see the entry
    and exact input values recorded for each failing example. For a call or
    return, **Open failed condition** highlights the rule that example violated.
    On the current check, **Run this example** tries the recorded inputs
@@ -160,12 +163,7 @@ shows the others.
    or your copy and choose **Create scenario from trial** to reuse its inputs.
    **Discard copy** returns to the recorded example. Moving to another
    example or closing the panel also discards your changes.
-   Choose **With a trace** to show only checks with a **How it comes to that** button.
-   Open the trace to inspect the property's recorded steps. Returning to What was checked in the
-   same run keeps your search, filters and page. When a run uses multiple
-   methods, use **All methods** to narrow the list by method alongside status.
-   **Pending checks** clears the search and method filter and shows unresolved
-   checks.
+   **How it comes to that** opens the recorded steps of what does not hold.
    How much work says for each flow what it comes to at most, in the units that
    the design names, and what its budget allows; a flow over its budget is first.
    Below stands what the count takes the design's word for:
@@ -618,37 +616,34 @@ simulations and verification runs. History and Compare show the recorded
 seed when an imported simulation has a matching state-domain result and
 the simulation results agree on the seed.
 
-After a completed machine simulation, open **Sampled events** in Evidence
+After a completed machine simulation, open **Sampled events** in What was checked
 to see how often each event ran. **Unobserved only** shows events the samples
 missed. In **Sampled events** or **Event coverage** for the current machine,
 choose **Verify event** to require that event in a new search with the
 currently selected scope. This applies to one run only.
-In long event lists in Evidence and Compare, select **Exact name** to match
+In long event lists there and in Compare, select **Exact name** to match
 the full declared name, including case and any machine prefix.
-In Evidence, folding an event list or switching tabs keeps its filters and
+There, folding an event list or switching tabs keeps its filters and
 page for the same result.
 
-Evidence shows whether the required event ran, including for reports imported
+What was checked shows whether the required event ran, including for reports imported
 from `verify --cover EVENT`. Open **Shortest path** to see the steps that
-reached it. In Evidence and Compare, select a linked step to open its
+reached it. There and in Compare, select a linked step to open its
 declaration in that run’s recorded source. Steps without a recorded location
 or source text remain readable. On longer paths, enter a **Path step**
 number and press Enter to jump there. The first event is step 1.
 In **Find event**, Enter finds the next match and Shift+Enter the previous
 one. **Find this event** uses the selected step’s exact name, including
-bindings and case. Returning to Evidence in
+bindings and case. Returning to it in
 the same run restores the open path, search and selected step. Each side
 of Compare has its own search. **Event coverage** shows counts for all
 declared events.
-When you import a completed `verify --deadlock-free` report, Evidence shows
-the selected machine’s **Deadlock freedom** result first.
-
-Findings, Evidence and Trace links show the file, line and column. If a recorded
+Links to a place show its line, and its file where that is another one. If a recorded
 location cannot be opened, these views show the file and offset with
 “source unavailable”.
 A completed session means that the tool finished, not that every design property
 was proved. Engine failures, unsupported features, cancellation and timeouts
-remain explicit in Evidence. The GUI and CLI use the same compiler and built-in
+stand under **Not known** in What was checked. The GUI and CLI use the same compiler and built-in
 engines.
 
 Local limits: 2,048 selected source files, 2 MiB/file, 8 MiB/request, ten runs.
@@ -694,8 +689,7 @@ coverage. Long forms retain their Apply action while scrolling.
 
 For imported designs, filter the file list, select a component in Structure and
 follow its direct dependencies. The impact count includes transitive consumers.
-Evidence filters isolate incomplete claims without hiding independent completed
-ones. In Compare, **Import previous report** adds a report to History and
+In Compare, **Import previous report** adds a report to History and
 selects it as the previous run without switching the current run or editor.
 Changing either run cancels a pending comparison import.
 **Use last matching run** switches the previous run to the latest earlier
@@ -746,7 +740,7 @@ Use **Previous source** or **Current source** to open the event
 in that run’s recorded source when available.
 Under **Eventually rules**, compare outcomes and fair events for the same
 file, machine and rule name. If a list is unavailable, check the original
-assumptions in Evidence.
+notes of the checker in What was checked, under **Details**.
 Work reductions are shown only for compatible bounds and cost
 assumptions. Compare lists estimates found in only one run separately.
 Search compared work by file, component or metric across both lists.

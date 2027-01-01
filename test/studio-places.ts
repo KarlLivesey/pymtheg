@@ -149,6 +149,11 @@ export const causeOf = (page: Page, words: string | RegExp) =>
     .getByRole("navigation", { name: "What needs attention" })
     .getByRole("button")
     .filter({ hasText: words });
+/** A part of what was checked, by its heading. */
+export const checkedPart = (page: Page, heading: string | RegExp) =>
+  page
+    .locator(".checked")
+    .getByRole("region", { name: heading, exact: typeof heading === "string" });
 
 /** One of the views of what a check found. */
 export async function openView(

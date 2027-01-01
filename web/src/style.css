@@ -306,17 +306,11 @@
   align-items: center;
   margin-bottom: var(--space-3);
 }
-.finding-filters,
-.evidence-filters {
+.finding-filters {
   flex-wrap: wrap;
 }
-.finding-filters .search,
-.evidence-filters .search {
+.finding-filters .search {
   flex: 1 1 15rem;
-}
-.evidence-filters select {
-  flex: 1 1 auto;
-  max-width: 100%;
 }
 .search,
 .text-input {
@@ -401,7 +395,6 @@
   max-width: 100%;
   width: 100%;
 }
-.evidence-card,
 .lifecycle-card {
   border: 1px solid var(--line);
   background: var(--surface);
@@ -409,7 +402,6 @@
   padding: var(--space-4);
   margin-bottom: var(--space-3);
 }
-.evidence-card p,
 .lifecycle-card p {
   font-size: var(--text-body);
   color: var(--ink-2);
@@ -420,8 +412,7 @@
   padding: var(--space-2);
 }
 .export-box details,
-.work-derivation,
-.evidence-card details {
+.work-derivation {
   border-top: 1px solid var(--line);
   margin-top: var(--space-3);
   padding-top: var(--space-2);
@@ -432,38 +423,25 @@
 .export-box summary,
 .line-preview summary,
 .work-derivation summary,
-.comparison-cost .evidence-items summary,
-.evidence-card summary {
+.comparison-cost .evidence-items summary {
   cursor: pointer;
   color: var(--ink-2);
   font-weight: 600;
 }
 .work-derivation li,
-.comparison-cost .evidence-items li,
-.evidence-card li {
+.comparison-cost .evidence-items li {
   margin: var(--space-2) 0;
   overflow-wrap: anywhere;
 }
-.work-derivation pre,
-.evidence-card pre {
+.work-derivation pre {
   font-size: var(--text-body);
   white-space: pre-wrap;
 }
-.evidence-card > .text-link,
-.evidence-card > p {
-  overflow-wrap: anywhere;
-}
-.evidence-card .coverage-failure {
+.checked .coverage-failure {
   padding: var(--space-2) var(--space-3);
   border-left: 3px solid var(--danger);
   background: var(--danger-bg);
   color: var(--danger);
-}
-.evidence-card h3 {
-  font-size: var(--text-body);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-  margin: 0 0 var(--space-3);
 }
 .evidence-items {
   scroll-margin-top: 4rem;
@@ -900,7 +878,6 @@
 }
 /* Readable secondary text and controls meet the light-theme contrast target. */
 .view-intro p,
-.evidence-card p,
 .lifecycle-card p {
   font-size: var(--text-body);
   color: var(--ink-2);
@@ -924,7 +901,6 @@
 .symbol-main small {
   color: var(--ink-2);
 }
-.evidence-card details,
 .work-derivation {
   font-size: var(--text-body);
   color: var(--ink-2);
@@ -1375,10 +1351,6 @@
   margin: 0 var(--space-2) var(--space-2);
   font-size: var(--text-body);
 }
-.evidence-card h4 {
-  font-size: var(--text-body);
-  margin-bottom: var(--space-2);
-}
 /* A planning record's title with its Save and Cancel, and a refusal's
    reason beneath them; each wraps rather than widening the page. */
 .plan-editor-head {
@@ -1817,20 +1789,20 @@
   margin: var(--space-3) 0;
 }
 .try-inputs .button,
-.evidence-card .button {
+.checked .button {
   margin-right: var(--space-2);
 }
-.evidence-card .try-inputs {
+.checked .try-inputs {
   margin: var(--space-2) 0;
   padding: var(--space-3);
 }
-.evidence-card .try-inputs :is(label, .value-group),
+.checked .try-inputs :is(label, .value-group),
 .trial-outcomes .record-value :is(label, .value-group) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
 }
-.evidence-card .try-inputs .record-value,
+.checked .try-inputs .record-value,
 .trial-outcomes .record-value {
   grid-template-columns: minmax(0, 1fr);
 }

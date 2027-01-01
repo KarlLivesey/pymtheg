@@ -11,6 +11,7 @@ import {
   standingWords,
 } from "../dist/reporting/standing.js";
 import { machineStanding } from "../dist/reporting/machine-standing.js";
+import { bySame, checkedSaid } from "../dist/reporting/checked-said.js";
 import { atItsRule } from "../dist/reporting/explain-about.js";
 /** As it is read, with its full stops. */
 const spoken = (sentences) =>
@@ -427,5 +428,128 @@ test("what is said of a run is never stronger than what it did", () => {
       samples: undefined,
       proven: undefined,
     },
+  );
+});
+
+test("what was checked: first what is not known, and nothing holds more than it was tried", () => {
+  const one = (property, outcome, more = {}) => ({
+    propertyId: `m.pym#${property}`,
+    analysisKind: property.split("/")[1],
+    ...{ outcome, method: "structural", completion: "complete" },
+    ...{ assumptions: [], outstandingObligations: [], diagnostics: [] },
+    ...{ measurements: {}, scope: {}, ...more },
+  });
+  const capture = { kind: "outcomes", of: "m.pym#capture", what: "Ok, Late" },
+    why = { completion: "incomplete", outstandingObligations: ["ask again"] };
+  const search = (property, outcome, more) =>
+    one(property, outcome, {
+      ...{ analysisKind: "behaviour", method: "finite_model_check" },
+      ...{ exhaustive: true, assumptions: ["one at a time"] },
+      measurements: { distinctStates: 12 },
+      scope: { bounds: { phase: "0..4", stateBudget: "1000000" } },
+      ...more,
+    });
+  const sampled = {
+    ...{ method: "simulation", exhaustive: false },
+    measurements: { samples: 1000, distinctStates: 9 },
+    scope: { bounds: { done: "Bool", maxSteps: "6" } },
+  };
+  const said = checkedSaid([
+    one("pay/types-effects-outcomes", "established", { takes: [capture] }),
+    one("pay/contracts", "inconclusive", why),
+    one("pay/ownership", "inconclusive", why),
+    one("pay/cost", "inconclusive", why),
+    one("pay/repeated", "inconclusive", { method: "heuristic" }),
+    one("pay/cost/calls", "established", { method: "abstract_interpretation" }),
+    search("Shop/invariant/paid", "no_counterexample"),
+    search("Shop/invariant/kept", "counterexample"),
+    search("Mail/invariant/once", "no_counterexample", sampled),
+  ]);
+  // One reason stands once, for all that is open by it; work has its own panel.
+  assert.deepEqual(
+    said.open.map(({ reasons, of }) => [reasons, of.map(({ says }) => says)]),
+    [
+      [
+        ["ask again"],
+        [["Result conditions", "Resource ownership and cleanup"]],
+      ],
+    ],
+  );
+  assert.deepEqual(
+    said.openWork.map(({ name }) => name),
+    ["pay"],
+  );
+  assert.deepEqual(
+    said.broken.map(({ name, what }) => `${name} ${what}`),
+    ["Shop kept"],
+  );
+  // Samples stand apart from what holds, and "established" stands nowhere.
+  assert.deepEqual(
+    [said.holds, said.notBroken].map((all) =>
+      all.map(({ name, says }) => `${name}: ${says}`),
+    ),
+    [
+      [
+        "pay: every outcome is handled,calls stays within its budget",
+        "Shop: paid",
+      ],
+      ["Mail: once"],
+    ],
+  );
+  // Those of which the same is so stand together.
+  const fits = ["its types fit together"];
+  assert.deepEqual(
+    bySame([
+      { id: "a", name: "ask", says: fits },
+      { id: "b", name: "Shop", says: ["paid"] },
+      { id: "c", name: "tell", says: fits },
+    ]).map(({ says, of }) => [says, ...of.map(({ name }) => name)]),
+    [
+      ["types fit together", "ask", "tell"],
+      ["paid", "Shop"],
+    ],
+  );
+  assert.deepEqual(
+    said.takes.map(({ says }) => says),
+    ["capture ends only as Ok or Late."],
+  );
+  // The same of two results is told once; two loops of one flow stay two.
+  const loop = (start) => ({
+    ...{ kind: "rounds", of: "m.pym#pay", what: "3" },
+    span: { file: "m.pym", start, end: start + 1 },
+  });
+  assert.deepEqual(
+    checkedSaid([
+      one("pay/ownership", "established", { takes: [loop(5), loop(9)] }),
+      one("pay/contracts", "established", { takes: [loop(5)] }),
+    ]).takes.map(({ says, taken }) => [says, taken.length]),
+    [["The loops in pay go round at most 3 times each.", 2]],
+  );
+  // No record is told, and is not the same as nothing.
+  assert.equal(said.isUnrecorded, true);
+  const recorded = { takes: [] };
+  assert.equal(
+    checkedSaid([search("Shop/invariant/paid", "no_counterexample", recorded)])
+      .isUnrecorded,
+    false,
+  );
+  // What a search leaves out is told of whom it is so, each sentence once.
+  const alone = { takes: [], limits: [{ kind: "one-instance" }] };
+  assert.deepEqual(
+    checkedSaid([
+      search("Shop/invariant/paid", "no_counterexample", alone),
+      search("Shop/invariant/kept", "no_counterexample", alone),
+      search("Mail/invariant/once", "no_counterexample", alone),
+      search("Post/invariant/sent", "counterexample", alone),
+      one("pay/contracts", "established", { takes: [], takesAll: true }),
+    ]).leftOut.map(({ says, of }) => [says, ...of.map(({ name }) => name)]),
+    [["Two at the same time: one alone was tried.", "Shop", "Mail"]],
+  );
+  assert.deepEqual(
+    said.tried.map(({ says, within }) => [says, ...within]),
+    [
+      ["Every state was tried: 12.", "phase: 0..4"],
+      ["1,000 samples were tried, each of at most 6 steps.", "done: Bool"],
+    ],
   );
 });

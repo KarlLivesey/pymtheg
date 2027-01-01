@@ -41,6 +41,8 @@ export function useSnapshotLocation(
     const page = text && textPage(text.slice(span.start, span.end), 0, 240);
     return {
       available: true,
+      path,
+      line: position.line,
       label: `${path}:${position.line}:${position.column}`,
       excerpt: page
         ? page.text + (page.nextOffset === null ? "" : "…")

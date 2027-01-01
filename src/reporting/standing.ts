@@ -50,20 +50,24 @@ export interface Standing {
  * call's is there also where nothing is required of it. */
 const statedKinds = new Set(["budget", "contracts", "behaviour"]);
 /** Work is counted by itself, and compared only with a stated budget. */
-const isStated = ({ analysisKind, method }: AnalysisResult) =>
+export const isStated = ({ analysisKind, method }: AnalysisResult) =>
   statedKinds.has(analysisKind) ||
   (analysisKind === "cost" && method === "abstract_interpretation");
 
 /** Advice is no property: it is never proven, and nothing is missing. */
-const isAdvice = ({ method }: AnalysisResult) => method === "heuristic";
+export const isAdvice = ({ method }: AnalysisResult) => method === "heuristic";
 /** What an operation outside promises is taken as given, not left open. */
-const isTrusted = ({ completion, outcome, assumptions }: AnalysisResult) =>
+export const isTrusted = ({
+  completion,
+  outcome,
+  assumptions,
+}: AnalysisResult) =>
   completion === "complete" && outcome === "not_run" && !!assumptions.length;
 export const isBroken = ({ outcome }: AnalysisResult) =>
   outcome === "counterexample";
 /** `established` is derived. A search settles only what it tried in full;
  * samples settle what was asked of them, and are said to be samples. */
-const isSettled = (result: AnalysisResult) =>
+export const isSettled = (result: AnalysisResult) =>
   result.completion === "complete" &&
   (result.outcome === "established" ||
     (result.outcome === "no_counterexample" &&

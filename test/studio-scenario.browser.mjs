@@ -10,7 +10,12 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, readFile, rm, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { askBehaviour, openView, openFindings } from "./studio-places.ts";
+import {
+  askBehaviour,
+  openView,
+  openFindings,
+  checkedPart,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-scenario-ui-"));
 let app, browser, context;
@@ -203,17 +208,9 @@ try {
     /Nothing wrong found in [0-9,]+ samples?/,
   );
   await openView(page, "What was checked");
-  await expect(
-    page
-      .locator("article.evidence-card")
-      .filter({
-        has: page.getByRole("heading", {
-          name: "main · Declared assertions",
-          exact: true,
-        }),
-      })
-      .getByText("No violation in sampled runs", { exact: true }),
-  ).toBeVisible();
+  await expect(checkedPart(page, /^Not broken in /)).toContainText(
+    /main: .*Declared assertions/,
+  );
   await askBehaviour(page, "Scenario…");
   await mkdir(browserEvidence("recovery"), { recursive: true });
   await page.screenshot({

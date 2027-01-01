@@ -23,6 +23,7 @@ import {
   stepsAreRead,
   stepsOf,
   openFindings,
+  checkedPart,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-range-ui-"));
@@ -150,17 +151,9 @@ try {
   await askBehaviour(page, "Try it at random");
   await showResults(blocks);
   await openView(page, "What was checked");
-  await expect(
-    page
-      .locator("article.evidence-card")
-      .filter({
-        has: page.getByRole("heading", {
-          name: "Counter · state-domains",
-          exact: true,
-        }),
-      })
-      .getByText("No violation in sampled runs", { exact: true }),
-  ).toBeVisible();
+  await expect(checkedPart(page, /^Not broken in /)).toContainText(
+    /Counter: .*the limits it was given/,
+  );
   console.log("applied range passes the same bounded simulation");
   await waitForRecovery(app, (r) => r.context.rangeDrafts?.length, 0);
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
@@ -244,11 +237,9 @@ try {
     .click();
   await showSide(page, "Results");
   await openView(page, "What was checked");
-  await expect(
-    page
-      .locator(".obligations")
-      .filter({ hasText: "Establish use precondition" }),
-  ).toContainText("other.pym:3:3");
+  await expect(checkedPart(page, "Not known")).toContainText(
+    "Establish use precondition at other.pym:3:3",
+  );
   // A new design made from the list is what one sees then.
   await openDesignList(page);
   await page.getByRole("button", { name: "New design file" }).click();
