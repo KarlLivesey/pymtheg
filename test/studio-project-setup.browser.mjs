@@ -224,11 +224,15 @@ try {
   starts = null;
   await expect(update).toHaveCount(0);
   await choose("Codex CLI");
-  await expect(connect.getByRole("status")).toHaveText("Waiting for Codex CLI.");
+  await expect(connect.getByRole("status")).toHaveText(
+    "Waiting for Codex CLI.",
+  );
   isSilent = false;
   await expect(connect).toContainText("One from before connected now");
   await looksAgain();
-  await expect(connect.getByRole("status")).toHaveText("Waiting for Codex CLI.");
+  await expect(connect.getByRole("status")).toHaveText(
+    "Waiting for Codex CLI.",
+  );
   await page.unroute(offers);
   await page.unroute(whoIsHere);
   await page.keyboard.press("Escape");
