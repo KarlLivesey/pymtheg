@@ -70,12 +70,12 @@ export function CostsView({
         )?.report?.results,
     );
   }, [runs, current]);
-  /** Where a declaration stands, by its symbol. */
+  /** Where the design says something, or else where the declaration stands. */
   const placeOf = useMemo(() => {
     const sourceAt = snapshotSource(root, files),
       spans = new Map(symbols?.map(({ id, span }) => [id, span]));
-    return (id: string) => {
-      const span = spans.get(id),
+    return ({ id, span: said }: { id: string; span?: Span | undefined }) => {
+      const span = said ?? spans.get(id),
         source = span && sourceAt(span);
       return source
         ? { span, line: source.text.slice(0, span.start).split("\n").length }
@@ -139,12 +139,15 @@ function Work({
 }: {
   of: WorkSaid;
   before: string | undefined;
-  placeOf: (id: string) => { span: Span; line: number } | undefined;
+  placeOf: (of: {
+    id: string;
+    span?: Span | undefined;
+  }) => { span: Span; line: number } | undefined;
   /** Its lines are those of the text that was checked. */
   isOlder: boolean;
   onJump: (span: Span) => void;
 }) {
-  const place = placeOf(id);
+  const place = placeOf({ id });
   return (
     <section className="work-said" aria-label={name}>
       <h3>
@@ -174,9 +177,9 @@ function Work({
           <h4>It takes your word for this</h4>
           <ul>
             {[...parts, ...taken].map((part) => {
-              const at = placeOf(part.id);
+              const at = placeOf(part);
               return (
-                <li key={part.id + part.words}>
+                <li key={`${part.id} ${part.words} ${part.span?.start}`}>
                   {part.name && <strong>{part.name}</strong>} {part.words}
                   {at && (
                     <>
