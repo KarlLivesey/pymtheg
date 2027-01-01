@@ -88,7 +88,7 @@ export function RestingRecords({
         </p>
       )}
       {changed > 0 && (
-        <small title="A section that a record is connected with has changed since. Attention, in the plan, says which.">
+        <small title="A section that a record is connected with has changed since. “Needs attention”, in the plan, says which.">
           {few(changed, "rests on an older text", "rest on an older text")}
         </small>
       )}

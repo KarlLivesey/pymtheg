@@ -10,6 +10,7 @@ import { browserEvidence } from "./browser-evidence.ts";
 import * as studio from "../dist/studio/service.js";
 import * as edits from "../dist/architecture/edits.js";
 import * as imports from "../dist/architecture/imports.js";
+import { causeOf, planQuestion } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-fork-ui-"));
 let app, browser;
@@ -91,11 +92,8 @@ try {
     page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Attention", exact: true }).click();
-  const row = page
-    .locator(".plan-row")
-    .filter({ hasText: "No duplicate charge" });
-  await row.click();
+  await planQuestion(page, "Needs attention").click();
+  await causeOf(page, "No duplicate charge").click();
   const work = page.getByRole("region", { name: "What needs attention" });
   await expect(work).toContainText(
     "separately tracked copy from Payment requirements",

@@ -19,6 +19,7 @@ import {
   stepsAreRead,
   stepsOf,
   openFindings,
+  checkedPart,
 } from "./studio-places.ts";
 
 const expect = baseExpect.configure({ timeout: 0 });
@@ -160,8 +161,8 @@ try {
   await openFindings(page);
   await openView(page, "What was checked");
   await expect(
-    page.getByText("Counterexample found", { exact: true }),
-  ).toBeVisible();
+    checkedPart(page, "What does not hold").getByRole("listitem"),
+  ).toHaveText([/^Attempts: withinLimit can be broken/]);
   const machine = blocks.getByRole("article", {
     name: "Attempts",
     exact: true,
@@ -172,17 +173,9 @@ try {
   await guard.press("Enter");
   await stepsAreRead(blocks);
   await askBehaviour(page, "Try it at random");
-  await expect(
-    page
-      .locator("article.evidence-card")
-      .filter({
-        has: page.getByRole("heading", {
-          name: "Attempts · withinLimit",
-          exact: true,
-        }),
-      })
-      .getByText("No violation in sampled runs", { exact: true }),
-  ).toBeVisible();
+  await expect(checkedPart(page, /^Not broken in /)).toContainText(
+    /Attempts: .*withinLimit/,
+  );
   // The parameterised form: one count per worker, the event repeated for
   // each worker, built from the starting example.
   await blocks

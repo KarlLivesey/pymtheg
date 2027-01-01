@@ -11,6 +11,8 @@ export interface OpenSaid {
   says: string;
   /** What one can do; none for a sentence of the checker's own. */
   nextStep?: string;
+  /** That there is more after that, the end of `nextStep`; "" with nothing. */
+  more?: string;
   /** All that it stands for: the first is where to go. */
   open: readonly Open[];
 }
@@ -177,10 +179,12 @@ export function openLines(
   if (!nearest) return lines;
   const uses = nearest.of === of ? "" : `it uses ${nameOf(nearest.of)}, and `,
     { says, nextStep } = stops[nearest.kind]!;
+  const more = andMore(others.length, rest);
   return [
     {
       says: `${nameOf(of)} could not be checked to the end: ${uses}${says(where(nearest), nearest.what)}.`,
-      nextStep: nextStep + andMore(others.length, rest),
+      nextStep: nextStep + more,
+      more,
       open: [nearest, ...others],
     },
     ...lines,

@@ -970,6 +970,40 @@ test("why something is as it is", async () => {
         if (is === "code") assert.equal(one.place.symbol, "twin");
       }
     }
+    // An agent that tells a person how it is decides nothing; one that was
+    // given the choice, or asked by an agent, does.
+    const choices = [{ title: "Once" }, { title: "Twice" }];
+    for (const [asker, given, by, reply, isTold] of [
+      [sam, {}, claude, { words: "No." }, true],
+      [sam, { choices }, claude, { choice: "a" }, undefined],
+      [codex, {}, claude, { words: "No." }, undefined],
+      [claude, { for: "person" }, sam, { words: "No." }, undefined],
+    ]) {
+      const { question } = await ask(asker, {
+        title: "Does it begin twice?",
+        for: "agent",
+        ...given,
+      });
+      await answer(question, by, reply);
+      const [reason] = (await why(question)).reasons,
+        { answer: read } = await readQuestion({ ...at, question });
+      assert.deepEqual(
+        [reason.by.name, reason.isTold, read.isTold],
+        [by.name, isTold, isTold],
+      );
+    }
+    // So under what happened.
+    const { answered } = await happened({
+      ...at,
+      bounds: [new Date(0).toISOString()],
+      most: 99,
+    });
+    assert.deepEqual(
+      answered.latest
+        .filter(({ isTold }) => isTold)
+        .map(({ title, by }) => [title, by]),
+      [["Does it begin twice?", claude.name]],
+    );
   } finally {
     await p.clean();
   }
@@ -1263,10 +1297,10 @@ test("between worktrees: an answer is given in one and taken in the other", asyn
       const [here1] = (await whyOf({ ...there, about: navy })).reasons;
       const [here3] = (await whyOf({ ...inThird, about: navy3 })).reasons;
       assert.deepEqual(
-        [here1, here3].map((one) => [one.because, one.askedIn]),
+        [here1, here3].map((one) => [one.because, one.askedIn, one.isTold]),
         [
-          ["Green", undefined],
-          ["Green", name],
+          ["Green", undefined, undefined],
+          ["Green", name, undefined],
         ],
       );
       assert.equal(!!here1.notInPlanYet, !taken.length);

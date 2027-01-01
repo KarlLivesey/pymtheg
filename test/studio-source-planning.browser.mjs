@@ -11,6 +11,7 @@ import { addAndGoOn, connectWith, sayOf } from "./browser-new-record.ts";
 import { interceptFirst } from "./browser-intercept.ts";
 import assert from "node:assert/strict";
 import * as queries from "../dist/studio/service-architecture-queries.js";
+import { causeOf, planFilter, planQuestion } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-source-plan-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -75,10 +76,12 @@ try {
   await page.reload();
   console.log("Reloaded after changing referenced type");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  await planQuestion(page, "Needs attention").click();
+  // What changed in a design stands once, with the records that rest on it.
+  await causeOf(page, "The design pay.pym changed").first().click();
   await page
-    .locator(".plan-row")
-    .filter({ hasText: "Charge every order once" })
+    .locator(".cause-records")
+    .getByRole("link", { name: "Charge every order once" })
     .click();
   const designs = page.getByRole("region", { name: "Its designs" });
   await expect(designs).toContainText(
@@ -121,8 +124,8 @@ try {
     await expect(designs).toContainText("Order in pay.pym");
   }
   // The planning overview's categories are on the records view.
-  await page.getByRole("button", { name: "All", exact: true }).click();
-  await page.getByRole("button", { name: /^Filters/ }).click();
+  await planQuestion(page, "All records").click();
+  await planFilter(page).click();
   await page.getByLabel("Record type").selectOption("requirement");
   await page.keyboard.press("Escape");
   await page
@@ -173,10 +176,10 @@ try {
     ).some((w) => w.kind === "changed-target"),
   );
   // Of all records, not of those of the filter from before.
-  await page.getByRole("button", { name: /^Filters/ }).click();
+  await planFilter(page).click();
   await page.getByLabel("Record type").selectOption("");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Attention", exact: true }).click();
+  await planQuestion(page, "Needs attention").click();
   await expect(
     page.getByRole("heading", { name: "Nothing needs attention" }),
   ).toBeVisible();

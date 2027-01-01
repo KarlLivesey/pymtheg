@@ -18,7 +18,7 @@ import { architectureHead } from "../dist/architecture/access.js";
 import * as edits from "../dist/architecture/edits.js";
 import { architectureDocument } from "../dist/architecture/store-document.js";
 import * as imports from "../dist/architecture/imports.js";
-import { openMap } from "./studio-places.ts";
+import { findHere, openMap, planFilter } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-document-browsing-"));
 let app, browser;
@@ -92,9 +92,9 @@ try {
     "Project design",
     "Notes",
   ]);
-  await page.getByLabel("Search architecture").fill("limit");
+  await findHere(page).fill("limit");
   await expect(rows.locator("strong")).toHaveText(["catalogue.json", "Notes"]);
-  await page.getByLabel("Search architecture").fill("notes");
+  await findHere(page).fill("notes");
   await expect(rows.locator("strong").first()).toHaveText("Notes");
   await page.getByRole("button", { name: "Clear filters" }).click();
   const counts = page.getByText("Counts and imported sections");
@@ -118,7 +118,7 @@ try {
   await page
     .getByRole("button", { name: "Browse all imported sections" })
     .press("Enter");
-  await expect(page.getByLabel("Search architecture")).toBeFocused();
+  await expect(findHere(page)).toBeFocused();
   const sections = page
     .getByRole("list", { name: "Design records" })
     .getByRole("listitem");
@@ -168,7 +168,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   // A summary from structured source is its text exactly: a catalogue
   // rule's "*" is multiplication, never emphasis.
-  await page.getByRole("button", { name: /^Filters/ }).click();
+  await planFilter(page).click();
   await page
     .getByRole("combobox")
     .filter({ hasText: "All kinds" })

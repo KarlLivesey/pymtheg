@@ -175,7 +175,7 @@ try {
   await showResults(stepsOf(page));
   await openView(page, "What was checked");
   const replay = page
-    .locator(".evidence-card details")
+    .locator(".checked details")
     .filter({ hasText: "Replayed inputs" });
   await replay.locator("summary").press("Enter");
   await expect(replay).toContainText("main.pym#main");

@@ -19,6 +19,7 @@ import {
   stepsAreRead,
   stepsOf,
   openFindings,
+  checkedPart,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-data-events-ui-"));
@@ -96,8 +97,8 @@ try {
   await showResults(blocks);
   await openView(page, "What was checked");
   await expect(
-    page.getByText("Counterexample found", { exact: true }),
-  ).toBeVisible();
+    checkedPart(page, "What does not hold").getByRole("listitem"),
+  ).toHaveText([/^Counter: bounded can be broken/]);
   assert.equal(await page.evaluate(() => globalThis.places.size), 1);
   console.log("Original event guard yields a real counterexample");
   const guard = blocks.getByLabel("When this can happen", { exact: true });
@@ -109,17 +110,9 @@ try {
   await guard.press("Enter");
   await stepsAreRead(blocks);
   await askBehaviour(page, "Try it at random");
-  await expect(
-    page
-      .locator("article.evidence-card")
-      .filter({
-        has: page.getByRole("heading", {
-          name: "Counter · bounded",
-          exact: true,
-        }),
-      })
-      .getByText("No violation in sampled runs", { exact: true }),
-  ).toBeVisible();
+  await expect(checkedPart(page, /^Not broken in /)).toContainText(
+    /Counter: .*bounded/,
+  );
   await expect(page.locator(".cm-content")).toContainText(
     "Preserve this design note.",
   );

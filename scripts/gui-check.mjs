@@ -281,10 +281,19 @@ for (const file of selected) {
   // Whether the page still answers is asked every few seconds: of a long wait
   // nothing else would be left.
   const asked = /page\.evaluate (started|succeeded)/;
+  // A wait looks again each second and says the same: of that the last is
+  // enough, or what it waits for would be cut off.
+  const saysOf = (step) => step.replace(/^\S+ /, "");
   if (result.status !== 0)
     console.error(
       `Its last steps:\n${steps
         .filter((step) => !asked.test(step))
+        .filter(
+          (step, at, all) =>
+            !all
+              .slice(at + 1, at + 4)
+              .some((later) => saysOf(later) === saysOf(step)),
+        )
         .slice(-25)
         .join("\n")}`,
     );

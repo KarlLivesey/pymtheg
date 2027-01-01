@@ -16,7 +16,7 @@ import { shownState } from "../ui/state";
 import type { AskedAbout } from "./asked-about";
 import { toAdd } from "../plan/to-add";
 import { AskWhy, useIsWhyBegun, type Asked } from "./AskWhy";
-import { forWhom } from "./question-words";
+import { answerVerb, forWhom } from "./question-words";
 import { QuestionSign } from "./QuestionSign";
 import { asYou, useYourName } from "./your-name";
 import "./why.css";
@@ -292,7 +292,7 @@ function Said({ reason, you }: { reason: Reason; you: string | null }) {
       )}
       <p className="why-quiet">
         {[
-          by ? `${name(by.name)} decided` : "As the plan says",
+          by ? `${name(by.name)} ${answerVerb(reason)}` : "As the plan says",
           reason.agreedWith && `agreed with ${reason.agreedWith}`,
           day(at),
           ...way,

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import * as imports from "../dist/architecture/imports.js";
-import { openChanges } from "./studio-places.ts";
+import { findHere, openChanges } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-readable-"));
 let app, browser;
@@ -171,12 +171,12 @@ try {
     assert.ok(layout.fonts.every((size) => size >= 14));
   }
   await page.getByRole("button", { name: "List", exact: true }).click();
-  await page.getByLabel("Search architecture").fill("Recovery");
+  await findHere(page).fill("Recovery");
   await page.getByRole("link", { name: "Documents", exact: true }).click();
-  await expect(page.getByLabel("Search architecture")).toHaveValue("");
-  await page.getByLabel("Search architecture").fill("durable");
+  await expect(findHere(page)).toHaveValue("");
+  await findHere(page).fill("durable");
   await page.getByRole("link", { name: "Plan", exact: true }).click();
-  await expect(page.getByLabel("Search architecture")).toHaveValue("Recovery");
+  await expect(findHere(page)).toHaveValue("Recovery");
   await page.screenshot({
     path: browserEvidence("product-audit/architecture-readable-revision.png"),
     fullPage: true,

@@ -291,7 +291,11 @@ test("what changed in a record is told by what each field is, and what has no wo
       ["Its title was “Keep it” and is “Keep all” now.", "more"],
     );
     assert.deepEqual(says(record({ x: [] }), record({ x: [{ a: "b" }] })), [
-      "Its x, 1, a is “b” now.",
+      "Its x, 1, a was empty and is “b” now.",
+    ]);
+    // Words that were not there before are not said to be others now.
+    assert.deepEqual(says(record({}), record({ acceptance: "It is seen" })), [
+      "“Done when” said nothing. Now: “It is seen”.",
     ]);
     const why = (why) => record({ functionDesign: { why } });
     assert.deepEqual(says(why("Old"), why("New")), [

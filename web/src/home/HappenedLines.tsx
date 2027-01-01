@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { Happened } from "../../../src/architecture/happened";
 import { writeAddress } from "../address";
 import { QuestionSign } from "../questions/QuestionSign";
+import { answerVerb } from "../questions/question-words";
 import { follow } from "../Rail";
 import { StateMark } from "../ui/StateMark";
 import { shownState } from "../ui/state";
@@ -76,7 +77,7 @@ export function HappenedLines({
       }),
     ),
     ...(isListed("answered") ? answered.latest : []).map(
-      ({ question, title, answer, by, at }) => ({
+      ({ question, title, answer, by, at, isTold }) => ({
         key: `answer ${question}`,
         at,
         line: (
@@ -89,7 +90,9 @@ export function HappenedLines({
             <strong>{title}</strong>
             <small>
               “{answer}”
-              {by ? `, ${by === you ? "you" : by} decided` : ", decided"}
+              {by
+                ? `, ${by === you ? "you" : by} ${answerVerb({ isTold })}`
+                : ", decided"}
             </small>
           </a>
         ),

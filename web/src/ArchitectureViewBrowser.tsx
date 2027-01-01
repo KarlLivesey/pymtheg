@@ -230,14 +230,14 @@ export function ArchitectureViewBrowser({
             <input
               className="search"
               data-filter
-              title="Filter (/)"
+              title="Find in the documents (/)"
               ref={search}
               enterKeyHint="search"
               aria-keyshortcuts="ArrowDown Enter"
               onKeyDown={navigate}
               onBlur={() => setSubmittedKey(null)}
-              aria-label="Search architecture"
-              placeholder={onPhone ? "Filter" : "Filter  /"}
+              aria-label="Find in the documents"
+              placeholder={`Find in the documents${onPhone ? "" : "  /"}`}
               value={query}
               onChange={(e) => {
                 documentResults.delaySearch();

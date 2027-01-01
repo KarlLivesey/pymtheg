@@ -15,6 +15,7 @@ import { prepareHeadingIdentities } from "../dist/architecture/heading-identitie
 import { proposeContractChange } from "../dist/architecture/planning.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
+import { causeOf, planQuestion } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-link-repair-")),
   expect = baseExpect.configure({ timeout: 0 });
 let store, app, browser;
@@ -79,8 +80,8 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "Attention", exact: true }).click();
-  await page.locator(".plan-row").filter({ hasText: "Keep backups" }).click();
+  await planQuestion(page, "Needs attention").click();
+  await causeOf(page, "Keep backups").click();
   const onPage = page.locator(".architecture-detail"),
     needs = onPage.getByText("not found, or there twice");
   await expect(needs).toBeVisible();

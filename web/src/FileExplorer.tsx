@@ -139,6 +139,8 @@ export function FileExplorer({
     return () => room.disconnect();
   }, [sources]);
   const canSearch = isLong || !!fileQuery;
+  // Nobody is led to a list with nothing in it.
+  const isThere = !!sources?.length || draftPaths.size > 0;
   const pathMatches = searchPaths(query).rows;
   // While typing, keep the filter stable until the set of draft paths changes.
   const unsavedOnly = filterPaths !== null;
@@ -320,8 +322,8 @@ export function FileExplorer({
       <div
         ref={list}
         className="file-list"
-        role="navigation"
-        aria-label="Design files"
+        role={isThere ? "navigation" : undefined}
+        aria-label={isThere ? "Design files" : undefined}
         onKeyDown={navigate}
       >
         {canSearch && (

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import { textPage } from "../../src/shared/text-pages";
@@ -32,19 +32,24 @@ export function useSnapshotLocation(
 ) {
   const files = report?.snapshot.files;
   const sourceAt = useMemo(() => snapshotSource(root, files), [root, files]);
-  return (span: Span, preview?: "excerpt") => {
-    const path = relativePath(root, span.file);
-    const position = snapshotPosition(sourceAt, span);
-    if (!position)
-      return { available: false, label: `${path} · offset ${span.start}` };
-    const text = preview ? sourceAt(span)?.text : undefined;
-    const page = text && textPage(text.slice(span.start, span.end), 0, 240);
-    return {
-      available: true,
-      label: `${path}:${position.line}:${position.column}`,
-      excerpt: page
-        ? page.text + (page.nextOffset === null ? "" : "…")
-        : undefined,
-    };
-  };
+  return useCallback(
+    (span: Span, preview?: "excerpt") => {
+      const path = relativePath(root, span.file);
+      const position = snapshotPosition(sourceAt, span);
+      if (!position)
+        return { available: false, label: `${path} · offset ${span.start}` };
+      const text = preview ? sourceAt(span)?.text : undefined;
+      const page = text && textPage(text.slice(span.start, span.end), 0, 240);
+      return {
+        available: true,
+        path,
+        line: position.line,
+        label: `${path}:${position.line}:${position.column}`,
+        excerpt: page
+          ? page.text + (page.nextOffset === null ? "" : "…")
+          : undefined,
+      };
+    },
+    [root, sourceAt],
+  );
 }

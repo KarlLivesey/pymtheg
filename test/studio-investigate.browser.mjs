@@ -7,11 +7,11 @@ import { wcag } from "./accessibility.ts";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
-import { mkdtemp, cp, readFile, rm, mkdir } from "node:fs/promises";
+import { mkdtemp, cp, readFile, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as studio from "../dist/studio/service.js";
-import { openView, openFindings } from "./studio-places.ts";
+import { openView, openFindings, checkedPart } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-investigate-"));
 let app, browser, context;
@@ -50,26 +50,30 @@ try {
   console.log("stage: evidence");
   await openFindings(page);
   await openView(page, "What was checked");
-  await page.getByLabel("Search evidence").fill("#quote/cost/");
-  await expect(page.locator(".evidence-card")).toHaveCount(1);
-  await expect(page.locator(".evidence-card")).toContainText(
-    "Established for this check",
+  // What holds, each by its name, and the promises that it rests on, each with
+  // its line.
+  const holds = checkedPart(page, "What holds"),
+    find = page.getByLabel("Find a flow or a machine");
+  await find.fill("quote");
+  await expect(holds).toContainText(
+    /quote: .*remote_calls stays within its budget/,
   );
+  await find.fill("");
+  const taken = checkedPart(page, "It takes for granted, and did not check:");
+  await expect(taken).toContainText("currentPrice");
   await expect(
-    page.getByRole("button", { name: /quote\.pym:3:1 · Open related source/ }),
+    taken.getByRole("button", { name: /line \d+$/ }).first(),
   ).toBeVisible();
-  await page.getByLabel("Search evidence").fill("currentPrice: remote_calls");
+  await page.locator(".checked-details summary").press("Enter");
   await expect(
     page
-      .locator(".evidence-card details li")
-      .filter({ hasText: "currentPrice" })
+      .locator(".checked-details li")
+      .filter({ hasText: "currentPrice: remote_calls" })
       .first(),
   ).toBeVisible();
   console.log("stage: unresolved");
-  await page.getByLabel("Search evidence").fill("pay");
-  await page.getByLabel("Evidence status").selectOption("unresolved");
-  await expect(page.locator(".evidence-card").first()).toContainText(
-    "Still unresolved",
+  await expect(checkedPart(page, "Not known")).toContainText(
+    /pay.*Who reconciles a possible capture before another attempt\?/,
   );
   console.log("stage: structure");
   await openView(page, "Structure");
@@ -250,6 +254,43 @@ try {
   await expect(
     page.getByLabel("Source editor").locator(".cm-content"),
   ).toContainText("<= 400");
+  console.log("stage: found by its name");
+  const to = (file) =>
+    page.evaluate((file) => {
+      location.hash = `view=designs&file=${file}`;
+    }, file);
+  const at = page.locator(".cm-activeLine");
+  await to("system.pym");
+  await expect(page.locator(".where")).toContainText("system.pym");
+  await openView(page, "What was checked");
+  await find.fill("quote");
+  await holds
+    .getByRole("button", { name: "quote", exact: true })
+    .press("Enter");
+  await expect(page.locator(".where")).toContainText("quote.pym");
+  await expect(at).toHaveText("flow quote(quantity: Nat) -> Unit");
+  // Where much is open only the first of it stands there, and the field finds
+  // the rest.
+  await writeFile(
+    join(root, "many.pym"),
+    Array.from(
+      { length: 24 },
+      (_, i) => `flow step${i}() -> Unit {\n  unknown "who decides ${i}";\n}\n`,
+    ).join(""),
+  );
+  await to("many.pym");
+  await expect(page.locator(".where")).toContainText("many.pym");
+  await openView(page, "What was checked");
+  const open = checkedPart(page, "Not known"),
+    last = open.getByRole("button", { name: "step23", exact: true });
+  await expect(open.getByRole("button", { name: /^\d+ more$/ })).toBeVisible();
+  await expect(last).toHaveCount(0);
+  await find.fill("step23");
+  await expect(
+    page.locator(".checked").getByRole("button", { name: /^step(?!23$)/ }),
+  ).toHaveCount(0);
+  await last.first().press("Enter");
+  await expect(at).toHaveText("flow step23() -> Unit {");
   console.log(
     "Investigation: multi-file search, independent evidence, transitive impact and scope-aware work comparisons passed.",
   );

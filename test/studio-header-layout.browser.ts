@@ -316,6 +316,21 @@ try {
     [first, last],
   );
   await page.keyboard.press("Escape");
+  // On a phone it also has whom one asks: the arrows go past that, and choose
+  // nobody else on the way.
+  await resize(page, { width: 390, height: 844 });
+  await page.getByRole("button", { name: "More", exact: true }).press("Enter");
+  const whom = more.getByRole("combobox"),
+    askedOf = await whom.inputValue();
+  await page.keyboard.press("Home");
+  await expect(whom).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(whom).not.toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(whom).toBeFocused();
+  await expect(whom).toHaveValue(askedOf);
+  await page.keyboard.press("Escape");
+  await resize(page, { width: 1440, height: 900 });
   // The long file's finished check, as the workspace lists it (with the
   // symbols the entry list is made from).
   const real = await page.evaluate(async (file) => {

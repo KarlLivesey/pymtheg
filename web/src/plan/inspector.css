@@ -600,6 +600,26 @@
 .architecture-detail .target-change pre {
   font: inherit;
 }
+.was-and-is {
+  margin: var(--space-3) 0;
+}
+.was-and-is > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-1) var(--space-3);
+}
+.was-and-is small {
+  color: var(--ink-2);
+}
+.architecture-detail .was-and-is p,
+.was-and-is p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.was-and-is div p {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--corner);
+}
 .target-change + .link-changed {
   margin-top: var(--space-2);
 }

@@ -15,10 +15,12 @@ import assert from "node:assert/strict";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import { architectureDocument } from "../dist/architecture/store-document.js";
 import {
+  findHere,
   ofDocument,
   openChanges,
   openImport,
   openList,
+  planFilter,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-arch-import-"));
@@ -75,7 +77,7 @@ try {
   ).toBeVisible();
   // Its function and its type came in with states of their own; the list has one
   // word for both, and the filter one entry, which finds both.
-  await page.getByRole("button", { name: /^Filters/ }).click();
+  await planFilter(page).click();
   const standing = page.getByLabel("Record status");
   await expect(
     standing.getByRole("option", { name: "from a design", exact: true }),
@@ -569,7 +571,7 @@ try {
   titles.release();
   await expect(listed).toContainText("Design");
   // So it is with what the texts say, on the way back.
-  await page.getByLabel("Search architecture").fill("counting");
+  await findHere(page).fill("counting");
   await expect(listed).toContainText("Start counting.");
   const texts = await hold(
     `**/api/architecture/search-page?revision=${await headNow()}&*`,

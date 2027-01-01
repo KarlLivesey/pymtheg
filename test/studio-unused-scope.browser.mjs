@@ -12,6 +12,7 @@ import {
   askBehaviour,
   openFindings,
   openView,
+  checkedPart,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-unused-scope-ui-"));
@@ -130,15 +131,16 @@ try {
   await draft.getByRole("button", { name: "Close" }).click();
   await expect(edit).toBeFocused();
   await openView(page, "What was checked");
+  const open = checkedPart(page, "Not known");
   await expect(
-    page
-      .locator(".evidence-card")
-      .filter({ hasText: "Scenario scope entries" }),
-  ).toContainText("Unused results scope key need");
-  const search = page.getByLabel("Search evidence");
-  const status = page.getByLabel("Evidence status");
-  await search.fill("main");
-  await status.selectOption("problems");
+    open
+      .locator(".checked-rows > li")
+      .filter({ hasText: "Unused results scope key need" }),
+  ).toContainText("Scenario scope entries");
+  // What does not hold leads to its line, and to how it comes to that.
+  await expect(checkedPart(page, "What does not hold")).toContainText(
+    /main: .+\(line \d+\)/,
+  );
   await page
     .getByRole("button", { name: /^How it comes to that: .*Call requirements/ })
     .press("Enter");
@@ -151,8 +153,7 @@ try {
     fullPage: true,
   });
   await openView(page, "What was checked");
-  await expect(search).toHaveValue("main");
-  await expect(status).toHaveValue("problems");
+  await expect(open).toBeVisible();
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   console.log(
     "An unused result scope stays visible separately while its real precondition counterexample and final trace remain available.",

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { Report } from "../reporting/report.js";
+import { capital, few } from "../shared/project-sentence.js";
 import { knownFields, type KnownFields } from "../reporting/known-fields.js";
 import {
   storageDirectory,
@@ -319,92 +320,106 @@ export function runs(store: RecoveryStore): StudioRun[] {
   }
 }
 
+/** Those that can be read. One that cannot, as another version of Pymtheg wrote
+ * it, costs no other: it is left out, which is said, and stays in the file. */
 function readRuns(store: RecoveryStore, db: Database): StudioRun[] {
-  return db
-    .prepare("SELECT payload FROM history ORDER BY sequence DESC LIMIT 3")
-    .all()
-    .map((row) => {
-      if (typeof row.payload !== "string") throw Error("Invalid saved run");
-      const data: unknown = JSON.parse(row.payload);
-      if (!data || typeof data !== "object") throw Error("Invalid saved run");
-      const r = data as Record<string, unknown>;
-      const span = z
-        .object({
-          file: z.string(),
-          start: z.number().int().min(0),
-          end: z.number().int().min(0),
-        })
-        .refine((v) => v.end >= v.start);
-      const symbol = z.object({
-        id: z.string(),
-        name: z.string(),
-        kind: z.string(),
-        span,
-        signature: z.string(),
-        references: z.array(span).optional(),
-        callable: z.custom(isCallableShape).optional(),
-        machineDomains: z.record(z.string(), z.string()).optional(),
-        states: z.array(z.string()).optional(),
-        terminal: z.array(z.string()).optional(),
-        initial: z.string().optional(),
-        transitions: z
-          .array(z.object({ from: z.string(), to: z.string() }))
-          .optional(),
-      });
-      const request = z.object({
-        clientId: z.string(),
-        revision: z.number().int(),
-        file: z.string(),
-        buffers: z.record(z.string(), z.string()),
-        kind: z.enum(["check", "simulate", "verify"]),
-        entry: z.string(),
-        cover: z.string().optional(),
-        deadlockFree: z.boolean().optional(),
-        seed: z.string(),
-        maxSteps: z.number().int(),
-        maxSamples: z.number().int(),
-        scope: z.record(z.string(), z.unknown()).optional(),
-        timeoutMs: z.number().optional(),
-      });
-      // What is kept stays as it is: a later version opens it again.
-      const read = store.readReport(r.report);
-      const checked = z
-        .object({
-          id: z.string(),
-          sequence: z.number().int().min(0),
-          request,
-          status: z.enum([
-            "running",
-            "completed",
-            "cancelled",
-            "superseded",
-            "failed",
-          ]),
-          phase: z.string(),
-          report: z
-            .unknown()
-            .refine((value) => value === null || read !== undefined),
-          symbols: z.array(symbol),
-          reaches: z.record(z.string(), z.array(z.string())).optional(),
-          absent: z.array(z.string()).optional(),
-          error: z.string().nullable(),
-          persistenceError: z.string().optional(),
-        })
-        .parse(r);
-      const run = checked as StudioRun;
-      if (run.report && read) {
-        run.report = read.value as Report;
-        if (read.passedOver) run.passedOver = read.passedOver;
-      }
-      if (run.status === "running") {
-        run.status = "cancelled";
-        run.phase = "interrupted";
-        run.error =
-          "The previous Studio session ended before this run finished. It was not a pass.";
-        if (run.report) run.report.session.state = "Cancelled";
-      }
-      return run;
-    });
+  const rows = db
+      .prepare("SELECT payload FROM history ORDER BY sequence DESC LIMIT 3")
+      .all(),
+    kept: StudioRun[] = [];
+  for (const { payload } of rows)
+    try {
+      kept.push(readRun(store, payload));
+    } catch {
+      // Counted below: it is not among those that were read.
+    }
+  const left = rows.length - kept.length;
+  if (left)
+    store.cacheError = `${capital(few(left, "earlier run", "earlier runs"))} cannot be read by this version of Pymtheg and ${left === 1 ? "is" : "are"} not listed. ${left === 1 ? "It is kept until newer runs take its place" : "They are kept until newer runs take their place"}.`;
+  return kept;
+}
+
+function readRun(store: RecoveryStore, payload: unknown): StudioRun {
+  if (typeof payload !== "string") throw Error("Invalid saved run");
+  const data: unknown = JSON.parse(payload);
+  if (!data || typeof data !== "object") throw Error("Invalid saved run");
+  const r = data as Record<string, unknown>;
+  const span = z
+    .object({
+      file: z.string(),
+      start: z.number().int().min(0),
+      end: z.number().int().min(0),
+    })
+    .refine((v) => v.end >= v.start);
+  const symbol = z.object({
+    id: z.string(),
+    name: z.string(),
+    kind: z.string(),
+    span,
+    signature: z.string(),
+    references: z.array(span).optional(),
+    callable: z.custom(isCallableShape).optional(),
+    machineDomains: z.record(z.string(), z.string()).optional(),
+    states: z.array(z.string()).optional(),
+    terminal: z.array(z.string()).optional(),
+    initial: z.string().optional(),
+    transitions: z
+      .array(z.object({ from: z.string(), to: z.string() }))
+      .optional(),
+  });
+  const request = z.object({
+    clientId: z.string(),
+    revision: z.number().int(),
+    file: z.string(),
+    buffers: z.record(z.string(), z.string()),
+    kind: z.enum(["check", "simulate", "verify"]),
+    entry: z.string(),
+    cover: z.string().optional(),
+    deadlockFree: z.boolean().optional(),
+    seed: z.string(),
+    maxSteps: z.number().int(),
+    maxSamples: z.number().int(),
+    scope: z.record(z.string(), z.unknown()).optional(),
+    timeoutMs: z.number().optional(),
+  });
+  // What is kept stays as it is: a later version opens it again.
+  const read = store.readReport(r.report);
+  const checked = z
+    .object({
+      id: z.string(),
+      sequence: z.number().int().min(0),
+      request,
+      status: z.enum([
+        "running",
+        "completed",
+        "cancelled",
+        "superseded",
+        "failed",
+      ]),
+      phase: z.string(),
+      report: z
+        .unknown()
+        .refine((value) => value === null || read !== undefined),
+      symbols: z.array(symbol),
+      reaches: z.record(z.string(), z.array(z.string())).optional(),
+      absent: z.array(z.string()).optional(),
+      error: z.string().nullable(),
+      persistenceError: z.string().optional(),
+    })
+    .parse(r);
+  const run = checked as StudioRun;
+  if (run.report && read) {
+    run.report = read.value as Report;
+    if (read.passedOver) run.passedOver = read.passedOver;
+  }
+  if (run.status === "running") {
+    run.status = "cancelled";
+    run.phase = "interrupted";
+    run.error =
+      "The previous Studio session ended before this run finished. It was not a pass.";
+    if (run.report) run.report.session.state = "Cancelled";
+  }
+  return run;
 }
 
 export function close(store: RecoveryStore) {

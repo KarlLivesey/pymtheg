@@ -14,6 +14,8 @@ export const everyRecord: PlanFilters = {
   conflicts: false,
   withoutCheck: false,
   withoutQuestions: false,
+  byRecord: false,
+  cause: "",
 };
 
 /** The filters without those that do nothing in the view. */
@@ -25,8 +27,20 @@ export function forView(filters: PlanFilters): PlanFilters {
     conflicts: !!acts.conflicts && filters.conflicts,
     withoutCheck: !!acts.withoutCheck && filters.withoutCheck,
     withoutQuestions: !!acts.withoutQuestions && filters.withoutQuestions,
+    byRecord: filters.view === "attention" && filters.byRecord,
+    cause: filters.view === "attention" ? filters.cause : "",
   };
 }
+
+/** What needs attention stands by its causes, unless one asks for records: by
+ * themselves, or by what they are. */
+export const isByCause = (filters: PlanFilters) =>
+  filters.view === "attention" &&
+  !filters.byRecord &&
+  !filters.withoutCheck &&
+  !filters.conflicts &&
+  ![filters.query, filters.kind, filters.state, filters.owner].some(Boolean) &&
+  !filters.group;
 
 export const filtersAt = (address: Address): PlanFilters =>
   forView({
@@ -39,6 +53,8 @@ export const filtersAt = (address: Address): PlanFilters =>
     conflicts: address.conflicts === "1",
     withoutCheck: address.without === "check",
     withoutQuestions: address.without === "questions",
+    byRecord: address.by === "record",
+    cause: address.cause ?? "",
   });
 
 export const addressOf = (filters: PlanFilters): Partial<Address> => ({
@@ -54,4 +70,6 @@ export const addressOf = (filters: PlanFilters): Partial<Address> => ({
     : filters.withoutQuestions
       ? "questions"
       : "",
+  by: filters.byRecord ? "record" : "",
+  cause: filters.cause,
 });

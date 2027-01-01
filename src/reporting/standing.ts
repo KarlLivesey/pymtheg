@@ -31,8 +31,9 @@ export interface Standing {
   notTried: readonly string[];
   /** The first part of a text that cannot be read, and why. */
   unread?: Unread;
-  /** Properties it was asked for and could not settle. */
-  unproven: number;
+  /** Those of which something was asked that is not settled, by name: what one
+   * decides about, however many checks wait for it. */
+  unproven: readonly string[];
   /** Machines it read without trying their events or invariants. */
   untried: readonly string[];
   /** How the settled properties were settled, by the weakest of them:
@@ -50,20 +51,26 @@ export interface Standing {
  * call's is there also where nothing is required of it. */
 const statedKinds = new Set(["budget", "contracts", "behaviour"]);
 /** Work is counted by itself, and compared only with a stated budget. */
-const isStated = ({ analysisKind, method }: AnalysisResult) =>
+export const isStated = ({ analysisKind, method }: AnalysisResult) =>
   statedKinds.has(analysisKind) ||
   (analysisKind === "cost" && method === "abstract_interpretation");
 
-/** Advice is no property: it is never proven, and nothing is missing. */
-const isAdvice = ({ method }: AnalysisResult) => method === "heuristic";
+/** Advice is no property: it is never proven, and nothing is missing. That two
+ * rules say the same is a warning, and told as one. */
+export const isAdvice = ({ method, analysisKind }: AnalysisResult) =>
+  method === "heuristic" || analysisKind === "rule-copies";
 /** What an operation outside promises is taken as given, not left open. */
-const isTrusted = ({ completion, outcome, assumptions }: AnalysisResult) =>
+export const isTrusted = ({
+  completion,
+  outcome,
+  assumptions,
+}: AnalysisResult) =>
   completion === "complete" && outcome === "not_run" && !!assumptions.length;
 export const isBroken = ({ outcome }: AnalysisResult) =>
   outcome === "counterexample";
 /** `established` is derived. A search settles only what it tried in full;
  * samples settle what was asked of them, and are said to be samples. */
-const isSettled = (result: AnalysisResult) =>
+export const isSettled = (result: AnalysisResult) =>
   result.completion === "complete" &&
   (result.outcome === "established" ||
     (result.outcome === "no_counterexample" &&
@@ -76,6 +83,20 @@ export const isUnproven = (result: AnalysisResult) =>
   !isTrusted(result) &&
   !isBroken(result) &&
   !isSettled(result);
+
+/** The declaration that a property is of, by its ID. */
+export const ownerOf = (property: string) => {
+  const end = property.indexOf("/", property.lastIndexOf("#"));
+  return end < 0 ? property : property.slice(0, end);
+};
+export const nameOfOwner = (id: string) => id.slice(id.lastIndexOf("#") + 1);
+/** The declarations with something open, each once: the panel names the same
+ * ones that the head counts. */
+const openOwners = (results: readonly AnalysisResult[]) => [
+  ...new Set(
+    results.filter(isUnproven).map(({ propertyId }) => ownerOf(propertyId)),
+  ),
+];
 
 /** Of the first file that has any: how many parts there are, those that follow
  * each other being one, and the first of them. */
@@ -145,7 +166,7 @@ export function standing(
         ),
       ),
     ],
-    unproven: properties.filter(isUnproven).length,
+    unproven: openOwners(properties).map(nameOfOwner),
     untried: machines.filter(({ id }) => untried.has(id)).map((m) => m.name),
     by: isStopped
       ? "stopped"
@@ -300,7 +321,7 @@ function cleanWords(stands: Standing, when: When): Sentence {
       ? samples
         ? ` in ${samples.toLocaleString("en")} ${samples === 1 ? "sample" : "samples"}`
         : " in the samples tried"
-      : by === "every-state" && !unproven && !untried.length
+      : by === "every-state" && !unproven.length && !untried.length
         ? ", and every state was tried"
         : "";
   return how ? [found, { text: how }] : [found];
@@ -322,7 +343,7 @@ export function standingWords(
   if (by === "stopped")
     found.push([
       {
-        text: `${when === "in-short" ? "the" : "The"} check stopped before its end`,
+        text: `${when === "in-short" ? "the" : when === "before-edit" ? "Before your last edit the" : "The"} check stopped before its end`,
         look: "stopped",
       },
     ]);
@@ -368,7 +389,7 @@ export function standingWords(
   if (
     by === "derivation" &&
     proven &&
-    !(faults || looks || unproven) &&
+    !(faults || looks || unproven.length) &&
     !untried.length
   )
     found.push([
@@ -380,10 +401,10 @@ export function standingWords(
         to: "proven",
       },
     ]);
-  if (unproven)
+  if (unproven.length)
     open.push([
       {
-        text: `${capital(few(unproven, "thing is", "things are"))} not proven`,
+        text: `${unproven.length === 1 ? unproven[0]! : capital(few(unproven.length, "part", "parts"))} could not be checked to the end`,
         to: "unproven",
       },
     ]);

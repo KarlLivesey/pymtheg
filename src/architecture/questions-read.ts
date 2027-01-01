@@ -260,6 +260,8 @@ interface StandingAnswer {
   text: string;
   /** The plan's record of it. */
   decision?: string;
+  /** An agent told a person how it is: nobody decided that. */
+  isTold?: true;
   turn?: number;
   by?: Who;
   /** The choice it is, by its ID. */
@@ -346,7 +348,9 @@ function standing(
               ? {
                   ...(planned?.decision && stands === planned
                     ? { decision: planned.decision }
-                    : {}),
+                    : settled.isDecision
+                      ? {}
+                      : { isTold: true as const }),
                   ...answerOfTurn(turnsOf(asked, answers), settled),
                 }
               : stands,

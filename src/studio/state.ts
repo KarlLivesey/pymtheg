@@ -51,16 +51,25 @@ export function chosenRun(
 
 /** The run that is looked at: while the chosen one goes on, its report is only
  * a part, and one that was stopped may have none. Then the last that ended with
- * one stays, if it is of the same file. */
+ * one stays, if it is of the same file; where another file was looked at in
+ * between, the newest of this one that is kept. */
 export function runToShow(
   run: StudioRun | null,
   last: StudioRun | null,
+  runs: readonly StudioRun[] = [],
 ): StudioRun | null {
-  return (isUnfinished(run) || leftNothing(run)) &&
-    last?.report &&
-    last.request.file === run?.request.file
-    ? last
-    : run;
+  if (!run || !(isUnfinished(run) || leftNothing(run))) return run;
+  const { file } = run.request;
+  if (last?.report && last.request.file === file) return last;
+  return (
+    runs.find(
+      (one) =>
+        one.report &&
+        one.request.file === file &&
+        one.request.clientId !== "imported" &&
+        !isUnfinished(one),
+    ) ?? run
+  );
 }
 
 /** It is there, and its text is known. */

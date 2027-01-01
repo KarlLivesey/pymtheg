@@ -38,6 +38,7 @@ export function FindingSteps({
       >
         ‹
       </button>
+      {!rows && "What was found"}
       {rows && (
         <button
           type="button"

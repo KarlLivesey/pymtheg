@@ -7,7 +7,13 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { startStudio } from "../dist/studio/server.js";
-import { actionOf, finding, openView, openFindings } from "./studio-places.ts";
+import {
+  actionOf,
+  finding,
+  openView,
+  openFindings,
+  checkedPart,
+} from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-entry-switch-"));
 let app, browser, context;
@@ -164,31 +170,12 @@ try {
     .press("Enter");
   await expect(head).toContainText("every state was tried");
   await openView(page, "What was checked");
-  const evidence = page.locator(".evidence-summary");
-  await expect(evidence).toContainText(
-    "1 model explored · 1 machine invariant · 1 state-domain check",
+  await expect(checkedPart(page, "What holds")).toContainText(
+    /Worker: .*valid.*the limits it was given/,
   );
-  const search = page.getByLabel("Search evidence");
-  await search.fill("state-domains");
-  await expect(
-    page.getByText("1 matching check", { exact: true }),
-  ).toBeVisible();
-  await expect(evidence).toContainText("1 machine invariant");
-  await page.getByText("Scope, assumptions and provenance").press("Enter");
-  await expect(page.locator(".evidence-card pre")).toContainText(
-    '"done": "Bool"',
-  );
-  await search.fill("done");
-  const includeScope = page.getByLabel(
-    "Include bounds, seeds and tool versions",
-  );
-  await includeScope.check();
-  await expect(page.locator(".evidence-card details[open] pre")).toHaveCount(2);
-  await search.fill("no matching check");
-  await page.getByRole("button", { name: "Clear all filters" }).press("Enter");
-  await expect(search).toBeFocused();
-  await expect(search).toHaveValue("");
-  await expect(includeScope).not.toBeChecked();
+  const howFar = checkedPart(page, "How far it was tried");
+  await expect(howFar).toContainText(/Worker: Every state was tried: \d+\./);
+  await expect(howFar).toContainText("done: Bool");
   await page
     .getByText("Event coverage · 1 event · 0 never enabled")
     .press("Enter");
@@ -206,7 +193,7 @@ try {
   await page
     .getByText("Shortest path · 1 step", { exact: true })
     .press("Enter");
-  await expect(page.locator(".evidence-card ol li")).toHaveText(["finish"]);
+  await expect(page.locator(".checked ol li")).toHaveText(["finish"]);
   await expect(
     page.getByRole("button", { name: /finish · step 1 · Open source/ }),
   ).toBeVisible();
@@ -263,10 +250,11 @@ try {
     .getByRole("button", { name: /c.pym/ })
     .click();
   await head
-    .getByRole("button", { name: "One thing is not proven" })
+    .getByRole("button", { name: "pick could not be checked to the end" })
     .press("Enter");
-  await expect(page.locator(".evidence-card")).toHaveCount(1);
-  await expect(page.locator(".evidence-card")).toContainText("pick");
+  await expect(checkedPart(page, "Not known").locator("li li")).toHaveText([
+    /^pick: /,
+  ]);
   // What was found last stays until another run has ended.
   const entry = page.getByLabel("Behaviour entry point");
   await entry.selectOption("Small");

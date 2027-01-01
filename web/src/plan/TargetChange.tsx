@@ -139,7 +139,9 @@ function Differences({
   return (
     <>
       {told.map((one, i) =>
-        "says" in one ? (
+        "says" in one && one.isText ? (
+          <WasAndIs key={i} of={one.of!} was={one.was!} now={one.now!} />
+        ) : "says" in one ? (
           <p key={i}>{one.says}</p>
         ) : (
           <div key={i}>
@@ -164,6 +166,31 @@ function Differences({
     </>
   );
 }
+
+/** Beside each other, so that one sees what is another without reading twice. */
+const WasAndIs = ({
+  of,
+  was,
+  now,
+}: {
+  of: string;
+  was: string;
+  now: string;
+}) => (
+  <div className="was-and-is" role="group" aria-label={of}>
+    <p>{of}</p>
+    <div>
+      <div>
+        <small>It was</small>
+        <p className="diff-removed">{was}</p>
+      </div>
+      <div>
+        <small>It is now</small>
+        <p className="diff-added">{now}</p>
+      </div>
+    </div>
+  </div>
+);
 
 function AsItWas({ version: { entity, data } }: { version: Version }) {
   const text =

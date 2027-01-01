@@ -55,7 +55,7 @@ export function useShownRun(
   const isGoing =
     isUnfinished(chosen) && !(isInspected && chosen?.status === "superseded");
   const isNone = isGoing || leftNothing(chosen);
-  const current = isNone ? runToShow(chosen, last) : chosen;
+  const current = isNone ? runToShow(chosen, last, runs) : chosen;
   const isBefore = current !== chosen;
   const waitsFor = isBefore ? chosen?.id : undefined;
   if (waitsFor !== awaited) setAwaited(waitsFor);
