@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import type { Report } from "../reporting/report.js";
+import { knownFields, type KnownFields } from "../reporting/known-fields.js";
 import {
   storageDirectory,
   storagePath,
@@ -119,19 +121,21 @@ export class RecoveryConflict extends Error {
 export interface RecoveryStore {
   db: Database;
   runsDb: Database | null;
-  validateReport: (value: unknown) => boolean;
+  /** The report without what this version does not know; undefined where the
+   * rest is no report. */
+  readReport: (value: unknown) => KnownFields | undefined;
   cacheError: string | null;
 }
 export function createRecoveryStore(
   db: Database,
   runsDb: Database | null,
-  validateReport: (value: unknown) => boolean,
+  readReport: RecoveryStore["readReport"],
   cacheError: string | null = null,
 ): RecoveryStore {
   return {
     db,
     runsDb,
-    validateReport,
+    readReport,
     cacheError,
   };
 }
@@ -208,9 +212,13 @@ async function openExistingRecoveryStore(root: string, directory: string) {
         ),
         "utf8",
       ),
-    ) as object;
+    ) as Record<string, unknown>;
     const validate = new Ajv({ strict: true }).compile(schema);
-    return createRecoveryStore(db, runsDb, validate, cacheError);
+    const readReport = (value: unknown) => {
+      const read = knownFields(value, schema);
+      return validate(read.value) ? read : undefined;
+    };
+    return createRecoveryStore(db, runsDb, readReport, cacheError);
   } catch (e) {
     runsDb?.close();
     db.close();
@@ -358,6 +366,8 @@ function readRuns(store: RecoveryStore, db: Database): StudioRun[] {
         scope: z.record(z.string(), z.unknown()).optional(),
         timeoutMs: z.number().optional(),
       });
+      // What is kept stays as it is: a later version opens it again.
+      const read = store.readReport(r.report);
       const checked = z
         .object({
           id: z.string(),
@@ -373,7 +383,7 @@ function readRuns(store: RecoveryStore, db: Database): StudioRun[] {
           phase: z.string(),
           report: z
             .unknown()
-            .refine((value) => value === null || store.validateReport(value)),
+            .refine((value) => value === null || read !== undefined),
           symbols: z.array(symbol),
           reaches: z.record(z.string(), z.array(z.string())).optional(),
           absent: z.array(z.string()).optional(),
@@ -382,6 +392,10 @@ function readRuns(store: RecoveryStore, db: Database): StudioRun[] {
         })
         .parse(r);
       const run = checked as StudioRun;
+      if (run.report && read) {
+        run.report = read.value as Report;
+        if (read.passedOver) run.passedOver = read.passedOver;
+      }
       if (run.status === "running") {
         run.status = "cancelled";
         run.phase = "interrupted";

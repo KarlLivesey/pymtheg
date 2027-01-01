@@ -65,6 +65,9 @@ export interface StudioRun {
   persistenceError?: string;
   /** Local file name for a report opened in this browser session. */
   importName?: string;
+  /** So many things in its report this version does not know: a later one
+   * wrote them, and they are not shown. */
+  passedOver?: number;
 }
 
 export const runBuffersHeader = "x-studio-run-buffers";
