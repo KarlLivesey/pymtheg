@@ -125,7 +125,7 @@ try {
   await expect(changed.locator("ins")).toHaveText("My recovered");
   await changed.getByRole("button", { name: "Accept it again" }).press("Enter");
   await expect(page.locator(".architecture-detail .record-state")).toHaveText(
-    "accepted",
+    "decided",
   );
   await expect(changed).toHaveCount(0);
   // Two tabs save while another write holds the design lock: both wait
