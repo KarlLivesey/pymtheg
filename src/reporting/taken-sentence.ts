@@ -166,7 +166,7 @@ export const outcomeWords = ({
   if (outcome === "no_counterexample" && propertyId.endsWith("/state-domains"))
     return exhaustive
       ? "no value leaves the limits it was given"
-      : "in no sample a value left the limits it was given";
+      : "no value left the limits it was given in any sample";
   if (outcome !== "established" || !takes) return outcome;
   if (analysisKind === "types-effects-outcomes")
     return takes.length ? "every outcome is handled" : "its types fit together";

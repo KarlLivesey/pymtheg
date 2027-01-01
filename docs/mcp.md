@@ -296,7 +296,8 @@ one. `read_run` with `section: "takes"` lists each one with the line that says i
 
 Of a result that is not known, `says` has why, and what to do about it;
 `section: "open"` lists the nearest causes with their lines; `more` says how many
-there are beside them.
+there are beside them. `write` is what one would write in the design to close it:
+only if it is so, so ask whoever knows.
 
 Use `read_run` with `section: "assumptions"` or `"obligations"` to page through
 individual entries in report order, even when a whole property is too large.

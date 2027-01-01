@@ -25,6 +25,7 @@ import { finding, type Finding, type AboutFor } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import {
+  clauseSpan,
   creating,
   endsOf,
   givingBack,
@@ -32,6 +33,7 @@ import {
   once,
   settling,
 } from "../reporting/promises.js";
+import { json } from "../shared/identity.js";
 import type { Taken } from "../shared/taken.js";
 type LeftOpen = Extract<AboutFor<"O004">, { kind: "left-open" }>;
 /** What clean-up rests on: a promise, or what another flow rests on, all of it
@@ -55,6 +57,58 @@ function takenThrough(rests: ReadonlyMap<string, Rest[]>, id: string): Taken[] {
   };
   visit(id);
   return once(found);
+}
+/** What a flow without `on cancel` can hold when it is cancelled, by name, and
+ * all the states that it can be in by then. */
+type AtCancel = Map<string, { r: Owned; states: Set<string>; isSome: boolean }>;
+function heldAtCancel(all: AtCancel, name: string, r: Owned): void {
+  const known = all.get(name) ?? { r, states: new Set(), isSome: false };
+  for (const state of r.states) known.states.add(state);
+  // One that a loop has in hand is of its list, and settled with it.
+  known.isSome ||= !!r.collection || !!r.element;
+  all.set(name, known);
+}
+/** What is open of them, and the handler that would settle them: in the end
+ * that most of their states lead to, and with what its resource has yet to
+ * allow for the others. */
+function cancelOpen(d: Callable, held: AtCancel): Open[] {
+  const names = [...held.keys()],
+    steps: string[] = [],
+    before: Open[] = [];
+  for (const [name, { r, states, isSome }] of held) {
+    const { resource } = r;
+    const shut = (end: string) =>
+      [...states].filter(
+        (from) =>
+          !resource.transitions.some((t) => t.from === from && t.to === end),
+      );
+    const end = resource.terminal.toSorted(
+      (a, b) => shut(a).length - shut(b).length,
+    )[0];
+    if (end === undefined) continue;
+    const settle = (one: string) => `transition ${one} -> ${end};`;
+    steps.push(
+      isSome ? `for one in ${name} { ${settle("one")} }` : settle(name),
+    );
+    for (const from of shut(end))
+      before.push({
+        kind: "settled-before",
+        of: resource.id,
+        span: resource.nameSpan ?? resource.span,
+        what: name,
+        write: `${from} -> ${end};`,
+      });
+  }
+  return [
+    {
+      kind: "cancel",
+      of: d.id,
+      span: d.nameSpan ?? d.span,
+      what: names.join(", "),
+      write: `on cancel { ${steps.join(" ")} }`,
+    },
+    ...before,
+  ];
 }
 interface Owned {
   resource: Resource;
@@ -203,10 +257,11 @@ export function analyseOwnership(
     if (active.has(d.id)) return false;
     active.add(d.id);
     const ds: Finding[] = [],
-      obligations = new Set<string>(),
+      // With why in words of its own; none where a fault or an `unknown` says it.
+      obligations = new Map<string, Open[]>(),
       assumptions = new Set<string>(),
       takes: Rest[] = [],
-      undecided: Open[] = [];
+      atCancel: AtCancel = new Map();
     let used = false,
       quiet = 0;
     const aliases = new Map<string, string>();
@@ -332,8 +387,17 @@ export function analyseOwnership(
     function cancel(s: State, span: Span): void {
       if (![...s.values()].some((r) => !r.borrow && r.moved !== "yes")) return;
       if (!d.cancel) {
-        obligations.add(
+        for (const [name, r] of s)
+          if (!r.borrow && r.moved !== "yes")
+            heldAtCancel(
+              atCancel,
+              // As it is called where it is taken out of a result.
+              r.element ?? aliases.get(r.guard?.result ?? "") ?? nameOf(name),
+              r,
+            );
+        obligations.set(
           "Cancellation cleanup is unspecified for owned resources",
+          cancelOpen(d, atCancel),
         );
         return;
       }
@@ -449,8 +513,9 @@ export function analyseOwnership(
               if (r.borrow)
                 emit("O005", `Cannot transfer borrowed ${s.name}`, s.span);
               r.moved = "yes";
-              obligations.add(
+              obligations.set(
                 `Transfer ${s.name} has no receiver/settlement summary`,
+                [{ kind: "moved", of: d.id, span: s.span, what: s.name }],
               );
             }
             break;
@@ -530,22 +595,46 @@ export function analyseOwnership(
                 r.moved = "yes";
                 if (target && callable(target)) {
                   const parameter = target.params[i];
-                  let settled = false;
+                  let settled = false,
+                    open: Open[] = [];
                   if (target.kind === "flow") {
+                    const isUnderWay = active.has(target.id);
                     settled = analyse(target);
                     for (const assumption of inheritedAssumptions.get(
                       target.id,
                     ) ?? [])
                       assumptions.add(assumption);
                     takes.push({ flow: target.id });
+                    open = [
+                      {
+                        kind: isUnderWay ? "handed-round" : "handed-open",
+                        of: target.id,
+                        span: target.nameSpan ?? target.span,
+                        what: a.expr.name,
+                      },
+                    ];
                   } else if (target.kind === "op" && parameter) {
                     const declared = target.meta.settles
                         .filter((x) => x.param === parameter.name)
                         .flatMap((x) => x.outcomes),
-                      outcomes = endsOf(ir, target);
-                    settled = [...outcomes, "Cancelled"].every((o) =>
-                      declared.includes(o),
-                    );
+                      outcomes = endsOf(ir, target),
+                      ends = [...outcomes, "Cancelled"],
+                      missing = ends.filter((o) => !declared.includes(o));
+                    settled = !missing.length;
+                    open = [
+                      {
+                        kind: "handed-over",
+                        of: target.id,
+                        span:
+                          clauseSpan(target, "settles", parameter.name) ??
+                          target.nameSpan ??
+                          target.span,
+                        what: declared.length
+                          ? `${parameter.name} on (${missing.join(", ")})`
+                          : parameter.name,
+                        write: `settles ${parameter.name} on (${ends.join(", ")})`,
+                      },
+                    ];
                     if (settled) {
                       assumptions.add(
                         `Trusted ${target.name}.${parameter.name} settlement on ${[...outcomes, "Cancelled"].join(", ")}`,
@@ -554,8 +643,9 @@ export function analyseOwnership(
                     }
                   }
                   if (!settled) {
-                    obligations.add(
+                    obligations.set(
                       `${a.expr.name} obligation transferred to ${target.name}; settlement is not established on every outcome/cancellation`,
+                      open,
                     );
                     emit(
                       "O006",
@@ -566,8 +656,9 @@ export function analyseOwnership(
                     );
                   }
                 } else
-                  obligations.add(
+                  obligations.set(
                     `Unknown receiver owns obligation for ${a.expr.name}`,
+                    [],
                   );
               }
             }
@@ -585,8 +676,16 @@ export function analyseOwnership(
                 target.kind === "op" &&
                 !target.meta.creates
               )
-                obligations.add(
+                obligations.set(
                   `${target.name} must declare creates result or define resource-return provenance`,
+                  [
+                    {
+                      ...creating(target, returned),
+                      kind: "not-new",
+                      span: target.result.span,
+                      write: "creates result",
+                    },
+                  ],
                 );
               if (!s.binding)
                 emit(
@@ -857,7 +956,8 @@ export function analyseOwnership(
                 quiet--;
                 if (!next || sameState(next, entry)) break;
                 if (round > height) {
-                  obligations.add("Loop ownership states did not stabilise");
+                  const text = "Loop ownership states did not stabilise";
+                  obligations.set(text, noted([text]));
                   break;
                 }
                 entry = next;
@@ -963,13 +1063,7 @@ export function analyseOwnership(
             break;
           }
           case "unknown":
-            obligations.add(s.reason);
-            undecided.push({
-              kind: "undecided",
-              of: d.id,
-              span: s.span,
-              what: s.reason,
-            });
+            obligations.set(s.reason, []);
             break;
         }
       }
@@ -1026,14 +1120,13 @@ export function analyseOwnership(
           diagnostics: ds,
           assumptions: [...assumptions],
           takes: [],
-          outstandingObligations: [...obligations],
+          outstandingObligations: [...obligations.keys()],
           open: [
-            ...(blocked.has(d.id) ? causes(d.id) : undecided),
-            ...noted(
-              [...obligations].filter(
-                (text) => !undecided.some(({ what }) => what === text),
-              ),
-            ),
+            ...(blocked.has(d.id) ? causes(d.id) : []),
+            // Two can say the same: one operation that is handed two files.
+            ...new Map(
+              [...obligations.values()].flat().map((one) => [json(one), one]),
+            ).values(),
           ],
           witnessOrDerivation: {
             subset:

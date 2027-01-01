@@ -822,6 +822,18 @@ test("what is not known says why, and doing what it says closes it", async () =>
             "interface Store {\n  op load(n: Nat) -> Nat; }\ntype Disk = { id: Nat };\nimpl Store for Disk { op load(n: Nat) -> Nat cost calls exact 1; }\nflow all(d: Disk) -> Unit { call d.load(3) as n; }\n",
         },
       ],
+      // Of two as near, what is wrong comes first.
+      [
+        {
+          "main.pym":
+            open +
+            "flow sum() -> Nat { return nothing; }\n" +
+            flow(["call price() as p;", "call sum() as s;"]),
+        },
+        "all",
+        "all could not be checked to the end: it uses sum, and line 2 has a fault. Put that right first. There is one more after that.",
+        { "main.pym": price + flow(["call price() as p;"]) },
+      ],
       // A name much like one that is there is mistyped, whatever is not found
       // further up.
       [
@@ -888,6 +900,144 @@ test("what is not known says why, and doing what it says closes it", async () =>
         after.report.results.flatMap(({ open }) => open),
         [],
         says,
+      );
+    }
+    // Clean-up: each design has what is taken out of it or put in to close it.
+    const file =
+      "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; Closed -> Closed; }\n";
+    const handler = " on cancel { transition f -> Closed; }";
+    const shut =
+        "op close(take f: File) -> Unit effects(state.File) settles f on (Unit, Cancelled);\n",
+      begin = "op begin() -> File effects(state.File) creates result;\n";
+    const all = (body, after = handler) =>
+      `flow all(n: Nat, take f: File) -> Unit effects(state.File) { ${body} }${after}\n`;
+    for (const [text, says, ...edits] of [
+      // Two things: it can be closed already when it is cancelled.
+      [
+        file.replace(" Closed -> Closed;", "") +
+          all("transition f -> Closed;", ""),
+        [
+          "What becomes of f when all is cancelled. (line 2) Write `on cancel { transition f -> Closed; }` after all.",
+          "f can be Closed already when all is cancelled, and File allows no step from there. (line 1) Write `Closed -> Closed;` in File, if to do it twice does no harm.",
+        ],
+        ["transition f -> Closed; }", `transition f -> Closed; }${handler}`],
+        ["Open -> Closed; }", "Open -> Closed; Closed -> Closed; }"],
+      ],
+      // A list is gone through; what is used up already is passed over.
+      [
+        file +
+          shut +
+          "op many() -> List<File> effects(state.File) creates result bound result <= 2;\n" +
+          all(
+            "call many() as l; for x in l { call close(take x); } call close(take f);",
+            "",
+          ),
+        [
+          "What becomes of f and l when all is cancelled. (line 4) Write `on cancel { transition f -> Closed; for one in l { transition one -> Closed; } }` after all.",
+        ],
+        [
+          "call close(take f); }",
+          "call close(take f); } on cancel { transition f -> Closed; for one in l { transition one -> Closed; } }",
+        ],
+      ],
+      [
+        file + shut + all("move f;"),
+        [
+          "Who has f after `move f`. (line 3) Hand it to an operation or a flow that settles it, with `take f`.",
+        ],
+        ["move f;", "call close(take f);"],
+      ],
+      [
+        file +
+          shut.replace(" settles f on (Unit, Cancelled)", "") +
+          all("call close(take f);"),
+        [
+          "Whether close is done with f, however it ends: it does not say so. (line 2) Write `settles f on (Unit, Cancelled)` there, if it is so.",
+        ],
+        [
+          "effects(state.File);",
+          "effects(state.File) settles f on (Unit, Cancelled);",
+        ],
+      ],
+      [
+        file + shut.replace(", Cancelled", "") + all("call close(take f);"),
+        [
+          "Whether close is done with f, however it ends: it does not say so for Cancelled. (line 2) Write `settles f on (Unit, Cancelled)` there, if it is so.",
+        ],
+        ["on (Unit)", "on (Unit, Cancelled)"],
+      ],
+      [
+        file +
+          begin.replace(" creates result", "") +
+          all(
+            "call begin() as g; transition g -> Closed; transition f -> Closed;",
+            " on cancel { transition f -> Closed; transition g -> Closed; }",
+          ),
+        [
+          "Whether begin gives a new File, or one that somebody has already. (line 2) Write `creates result` there, if it is new.",
+        ],
+        [
+          "-> File effects(state.File);",
+          "-> File effects(state.File) creates result;",
+        ],
+      ],
+      [
+        file +
+          "flow inner(take g: File) -> Unit effects(state.File) { transition g -> Closed; }\n" +
+          all("call inner(take f);"),
+        [
+          "Whether inner is done with f, however it ends: that is not known of inner itself. (line 2) See to inner first.",
+        ],
+        [
+          "transition g -> Closed; }",
+          "transition g -> Closed; } on cancel { transition g -> Closed; }",
+        ],
+      ],
+      [
+        file +
+          all(
+            "if n >= 1 { call all(0, take f); } else { transition f -> Closed; }",
+          ),
+        [
+          "Whether f is settled in the end: all hands it round in a circle, and the check does not follow that. (line 2) Use a loop in its place, or look at it yourself.",
+        ],
+        [
+          "if n >= 1 { call all(0, take f); } else { transition f -> Closed; }",
+          "for i in n { } transition f -> Closed;",
+        ],
+      ],
+    ]) {
+      const { report, text: shown } = await check({ "main.pym": text });
+      const [, lines] =
+        /^all\/ownership: inconclusive .*\n(?: {2}(?!Not known).*\n)* {2}Not known:\n((?: {4}.*\n)*)/m.exec(
+          shown,
+        );
+      assert.deepEqual(
+        lines
+          .trimEnd()
+          .split("\n")
+          .map((one) => one.trim().replace(/\(\S+:(\d+):\d+\)/, "(line $1)")),
+        says,
+      );
+      // What it says to write is in what closes it.
+      const closed = edits.reduce((t, [from, to]) => {
+        assert.ok(t.includes(from), from);
+        return t.replace(from, to);
+      }, text);
+      for (const { write = "" } of report.results.flatMap(({ open }) => open))
+        assert.ok(closed.includes(write), write);
+      const after = await check({ "main.pym": closed });
+      assert.deepEqual(
+        after.report.results.flatMap(({ open }) => open),
+        [],
+        says[0],
+      );
+      assert.equal(
+        after.report.results.find(({ propertyId }) =>
+          propertyId.endsWith("#all/ownership"),
+        ).outcome,
+        "established",
+        says[0],
       );
     }
   } finally {

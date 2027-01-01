@@ -944,6 +944,9 @@
               },
               "what": {
                 "type": "string"
+              },
+              "write": {
+                "type": "string"
               }
             }
           }

@@ -15,7 +15,7 @@ import {
   takenLines,
   takesForGranted,
 } from "./taken-sentence.js";
-import { notKnown, openLines } from "./open-sentence.js";
+import { isStop, notKnown, openLines } from "./open-sentence.js";
 import { findingKey } from "./finding-traces.js";
 import { isBehaviourSearch } from "./status.js";
 
@@ -168,10 +168,14 @@ function openText(
   return lines.length
     ? [
         `  ${notKnown}`,
-        ...lines.map(
-          ({ says, nextStep }) =>
-            `    ${says}${nextStep ? ` ${nextStep}` : ""}`,
-        ),
+        ...lines.map(({ says, nextStep, open: [one] }) => {
+          // One that stops the check has its line in the sentence.
+          const at =
+            isStop(one!) || !one!.span
+              ? ""
+              : ` (${location(snapshot, one!.span)})`;
+          return `    ${says}${at}${nextStep ? ` ${nextStep}` : ""}`;
+        }),
       ]
     : [];
 }

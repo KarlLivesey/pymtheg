@@ -148,7 +148,14 @@ export function openCauses(
     // What a fault can come of is what is named, and not what is gone through:
     // an interface does not go wrong by who stands for it.
     waitedForBy = byWaitedFor(named),
-    nearest = nearestOf(causes.keys(), byWaitedFor([...named, ...goesThrough])),
+    isUndecided = (id: string) => causes.get(id)![0]?.kind === "undecided",
+    // Of two as near, what is wrong comes before what is to be decided.
+    nearest = nearestOf(
+      [...causes.keys()].toSorted(
+        (a, b) => Number(isUndecided(a)) - Number(isUndecided(b)),
+      ),
+      byWaitedFor([...named, ...goesThrough]),
+    ),
     beneath = nearestOf(seen, waitedForBy),
     // Those that have nothing wrong beneath them that is seen from outside.
     roots = nearestOf(
