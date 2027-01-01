@@ -1,5 +1,29 @@
 # Changes
 
+## 0.14.0
+
+Each record of your plan now says in one plain word how far it is, the same word everywhere in Studio, and what it asks of you stands right under its name. A check says what is missing in the words of your design.
+
+Upgrading from 0.13.0 does not change your planning database, and your code is not indexed again.
+
+### What's new
+
+- Studio says done, decided, answered, to build, to decide, not planned yet, left out or replaced, in the list, the map, the search, Versions and Home alike. The command line and your agent's tools keep the plan's own words, such as `accepted` (#3022).
+- "Next to build" is in groups: what waits for you, what you can begin, what is to be decided, and what comes after others. What something waits for stands there by its name and no longer by its number (#3022).
+- On a record, the question that waits for you stands under its name with an Answer button, and it says whether you can begin meanwhile (#3022).
+- After you have answered a question about an open decision of the current version, your answer and what the plan says stand together, with "Accept what the plan says" and "Change it" below them. Until somebody accepts it, the decision stays under "Needs attention", with the answer beside it (#3022).
+- `pymtheg plan next` and your agent's tools say that an open decision was answered and that a person has to accept it. Agents are told to ask you, and not to accept it themselves (#3021).
+- A record that was dropped says why, if somebody gave a reason (#3022).
+- Where a check cannot tell whether a condition holds, it names the condition: "Whether n > 0 holds here, as use asks." It does so for what a call asks for, for a divisor, for a place in a list and for the range of a type, and gives the line that would settle it where there is one (#3021).
+- What a flow requires at its start is now tried with values taken from your own conditions. If some fit, the check shows them, such as "n = 2 fits." If none do, it says that it does not know (#3021).
+
+### Fixes
+
+- A record whose code and plan have come apart was called "built" on the pages of the records beside it, in the search and in Versions, and one that is only proposed was called "planned" in Versions (#3022).
+- When an agent passes on that you agree, it has to say which state of the talk it has read. Until now an "I agree" could land on a newer proposal that you had not heard of. An agent that calls `questions` with `agree` and without `seen` is refused and told what to send (#3021).
+- "Needs attention" could leave out which question a record waits for, or name an old one (#3021).
+- Studio no longer tells you at the top right of a check on a design that you have not opened (#3022).
+
 ## 0.13.0
 
 A check now says what it did not look at, and why something is not known. In Studio, "What was checked" and "Needs attention" are made anew around that.
