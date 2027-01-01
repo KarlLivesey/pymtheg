@@ -49,6 +49,8 @@ export interface AnsweredQuestion {
   title: string;
   answer: string;
   by?: string;
+  /** An agent told a person how it is: nobody decided that. */
+  isTold?: true;
   at: string;
 }
 export interface ResolvedFeedback {
@@ -246,6 +248,7 @@ function answeredIn(
               title: record.title,
               answer: answer.title,
               ...(answer.by ? { by: answer.by.name } : {}),
+              ...(answer.isTold ? { isTold: true as const } : {}),
               at: answer.at,
             },
           ]

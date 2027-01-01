@@ -24,6 +24,7 @@ import { QuestionAround } from "./QuestionAround";
 import { QuestionSign } from "./QuestionSign";
 import { QuestionTurns } from "./QuestionTurns";
 import {
+  answerVerb,
   forWhom,
   lastTurn,
   overruledWords,
@@ -197,7 +198,7 @@ export function QuestionDetail({
               <>
                 {!answer.by
                   ? "Decided"
-                  : `${answer.by.name} ${answer.decision ? "decided" : "says"}`}
+                  : `${answer.by.name} ${answerVerb(answer)}`}
                 {answer.agreedWith && ` with ${answer.agreedWith}`}
                 {answer.at && (
                   <>
