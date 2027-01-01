@@ -167,9 +167,14 @@ try {
   await once(second, "exit");
   await looksAgain();
   await expect(connect).toContainText("Waiting for Gemini CLI.");
-  const leaveToo = agentWorksHere(root, "Another agent");
-  await expect(connect).toContainText("Another agent has come.");
+  // Of two that come at once, the one that fits the choice is meant.
+  const leaveGemini = agentWorksHere(root, "gemini-cli-mcp-client"),
+    leaveToo = agentWorksHere(root, "Another agent");
+  await expect(connect.getByRole("status")).toHaveText(
+    "gemini-cli-mcp-client has come.",
+  );
   await expect(connect).not.toContainText("Waiting for");
+  leaveGemini();
   leaveToo();
   leave();
   await expect(connect).toContainText(/Another agent was here, today, \d/);
@@ -187,6 +192,16 @@ try {
   await expect(connect.getByRole("status")).toBeEmpty();
   await expect(connect).toContainText("claude-code connected now");
   leaveClaude();
+  // So is one that calls itself otherwise than the list does.
+  const leaveCode = agentWorksHere(root, "Visual Studio Code - Insiders");
+  await expect(connect).toContainText("Insiders connected now");
+  await connect
+    .getByRole("button", { name: "VS Code (GitHub Copilot)", exact: true })
+    .click();
+  await expect(
+    connect.getByRole("heading", { name: /^“Visual Studio Code.* connected/ }),
+  ).toBeVisible();
+  leaveCode();
   await page.keyboard.press("Escape");
   // An older Pymtheg in its settings is named until its command was run. One
   // that was here before and only was silent, as after a sleep, is not the one

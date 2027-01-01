@@ -24,8 +24,8 @@ const firstWords =
 const letters = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 /** Whether one that is here can be the one of the list: by the name it gave
  * itself, which can have more to it than ours. */
-const canBe = ({ id }: AgentOffer, { name }: AgentHere) =>
-  letters(name).startsWith(letters(id));
+const canBe = ({ callsItself }: AgentOffer, { name }: AgentHere) =>
+  letters(name).startsWith(letters(callsItself));
 
 export function ConnectAgent({ onClose }: { onClose: () => void }) {
   const [round, setRound] = useState(0);
@@ -40,9 +40,6 @@ export function ConnectAgent({ onClose }: { onClose: () => void }) {
   // this one was chosen, by the clock that both times are of.
   const [chosenAt, setChosenAt] = useState<string>();
   const [came, setCame] = useState<string>();
-  const newest = here?.find(
-    ({ since }) => since && chosenAt && since > chosenAt,
-  );
   const agents = last?.agents ?? [],
     found = agents.filter(({ isFound }) => isFound);
   const isFirst = here?.length === 0;
@@ -50,6 +47,11 @@ export function ConnectAgent({ onClose }: { onClose: () => void }) {
   if (picked === undefined && isFirst && found.length === 1)
     setPicked(found[0]!.id);
   const agent = agents.find((one) => one.id === picked);
+  const begun = here?.filter(
+    ({ since }) => since && chosenAt && since > chosenAt,
+  );
+  // Of several that came, the one that can be the chosen one is meant.
+  const newest = begun?.find((one) => agent && canBe(agent, one)) ?? begun?.[0];
   if (agent && read && !chosenAt) setChosenAt(read.now);
   if (agent && newest && newest.name !== came) setCame(newest.name);
   const older = agents.filter(({ starts }) => starts !== null),
@@ -281,13 +283,15 @@ function Add({
   );
   const lines = (
     <>
-      <p>
-        It adds Pymtheg to {name}’s settings,{" "}
-        <strong>for all your projects</strong>.
-        {!isFound &&
-          ` ${name} was not found on this computer; its settings are prepared all the same.`}
-      </p>
-      {allows ? (
+      {command && (
+        <p>
+          It adds Pymtheg to {name}’s settings,{" "}
+          <strong>for all your projects</strong>.
+          {!isFound &&
+            ` ${name} was not found on this computer; its settings are prepared all the same.`}
+        </p>
+      )}
+      {command && allows ? (
         <label className="may-use">
           <input
             type="checkbox"
@@ -297,24 +301,22 @@ function Add({
           <span>
             <strong>
               {name} may use Pymtheg without asking you each time.
-            </strong>{" "}
-            {covers}
+            </strong>
             {isAdded &&
               !isLet &&
               " If it was let before, that stays until it is taken out."}
           </span>
         </label>
       ) : (
-        asks && (
-          <p>
-            {asking[asks](name)} {asks === "allows" && covers}
-          </p>
-        )
+        asks && <p>{asking[asks](name)}</p>
       )}
-      <p>
-        <code>{agent.remove}</code> takes {allows && isLet ? "both" : "it"} out
-        again.
-      </p>
+      <p>{covers}</p>
+      {command && (
+        <p>
+          <code>{agent.remove}</code> takes {allows && isLet ? "both" : "it"}{" "}
+          out again.
+        </p>
+      )}
     </>
   );
   const theCommand = written && (
@@ -345,7 +347,7 @@ function Add({
     <details>
       <summary>{title}</summary>
       {command && <p>Run this in a terminal.</p>}
-      {command && lines}
+      {lines}
       {theCommand ?? byHand}
     </details>
   );
@@ -400,7 +402,7 @@ function Add({
         ) : (
           <>
             {command && <p>This command does it. Run it in a terminal.</p>}
-            {command && lines}
+            {lines}
             {theCommand ?? byHand}
             {files}
           </>

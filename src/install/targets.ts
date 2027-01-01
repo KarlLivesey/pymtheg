@@ -28,6 +28,9 @@ export interface Launch {
 export interface Target {
   id: string;
   name: string;
+  /** What the name begins with that it gives itself as an MCP client, where
+   * that is not its id. */
+  callsItself?: string;
   /** The MCP configuration file, or null when the location is not offered. */
   file: (location: Location, env: InstallEnv) => string | null;
   format: ConfigFormat;
@@ -140,6 +143,8 @@ export const targets: readonly Target[] = [
   {
     id: "vscode",
     name: "VS Code (GitHub Copilot)",
+    // The long name of the product; that of Insiders has more behind it.
+    callsItself: "Visual Studio Code",
     asks: "asks",
     file: (location, env) =>
       location === "global"

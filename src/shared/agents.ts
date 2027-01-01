@@ -7,6 +7,8 @@ export type AgentAsks = "asks" | "decides" | "allows";
 export interface AgentOffer {
   id: string;
   name: string;
+  /** What the name begins with that it gives itself to a server it starts. */
+  callsItself: string;
   /** It is on the computer Studio runs on. */
   isFound: boolean;
   /** Its configuration has Pymtheg already. */

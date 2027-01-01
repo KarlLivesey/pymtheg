@@ -25,6 +25,7 @@ export function agentOffers(
     return {
       id: target.id,
       name: target.name,
+      callsItself: target.callsItself ?? target.id,
       isFound: target.detect(env),
       isAdded: (["global", "local"] as const).some((location) =>
         configured(target, location, env),
