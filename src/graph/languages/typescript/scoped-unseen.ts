@@ -228,6 +228,13 @@ function namesIn(
 const isDeclared = (name: ts.Identifier): boolean =>
   (name.parent as ts.NamedDeclaration).name === name &&
   !ts.isPropertyAccessExpression(name.parent);
+/** The names of the variables that a name or a pattern makes. */
+const bound = (name: ts.BindingName): string[] =>
+  ts.isIdentifier(name)
+    ? [name.text]
+    : name.elements.flatMap((element) =>
+        ts.isOmittedExpression(element) ? [] : bound(element.name),
+      );
 /** Whether it is assigned to: by any operator, a loop or a pattern. */
 const isWritten = (node: ts.Node): boolean =>
   (ts.isIdentifier(node) ||
@@ -285,7 +292,8 @@ function onlyRun(
   const own = new Set(
     changed
       .filter(ts.isVariableStatement)
-      .flatMap((statement) => [...namesIn(statement, isDeclared)]),
+      .flatMap((statement) => statement.declarationList.declarations)
+      .flatMap((variable) => bound(variable.name)),
   );
   const writtenOutside = (node: ts.Node) =>
     isWritten(node) && !(ts.isIdentifier(node) && own.has(node.text));

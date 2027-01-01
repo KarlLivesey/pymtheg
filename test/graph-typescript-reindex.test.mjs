@@ -698,6 +698,7 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
     stop = "",
     inner = "",
     set = "",
+    done = "",
     grown = "",
     held = "",
     either = "return new A();",
@@ -708,7 +709,7 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
 export function ensure(value: unknown): asserts value is A {\n  if (!value) throw 0;\n}
 const log = (...all: unknown[]) => void all;
 export function open(value: A | B) {\n  ${open}\n  return value;\n}
-export function get() {\n  let __item: A | undefined = new A();\n  const set: () => void = () => {\n    ${set}\n  };\n  set();\n  return () => __item;\n}
+export function get() {\n  let __item: A | undefined = new A();\n  const set: () => void = () => {\n    ${set}\n  };\n  set();\n  const done = () => {\n    ${done}\n    return 1;\n  };\n  void done;\n  return () => __item;\n}
 export function grown() {\n  const all = [];\n  ${grown}\n  return all;\n}
 type Held = (flag: boolean) => () => { a(): void };\nexport const held: Held = (flag) => () => {\n  ${held}\n  return new A();\n};
 type Either = (() => A) | (() => B);\nexport function either() {\n  const one: Either = () => {\n    ${either}\n  };\n  return one;\n}
@@ -1070,6 +1071,10 @@ made.b();
       }),
       shape("the one around it again", { set: "__item = undefined;" }),
       shape("and it is read alone", { set: "log(__item);" }),
+      shape("none of it", {}),
+      shape("one whose name a local's member has", {
+        done: "const was = { __item };\n    log(was);\n    __item = undefined;",
+      }),
       shape("an array that grows", { grown: "all.push(new A());" }),
       shape("by another type", { grown: "all.push(new B());" }),
       shape("what is given back later", { later: "value = new B();" }),
