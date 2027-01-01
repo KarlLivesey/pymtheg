@@ -5,6 +5,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { emptyReport } from "../dist/reporting/report.js";
 import {
   createDraftWriter,
   persistDraft,
@@ -98,6 +101,46 @@ test("killing a writer before commit leaves the previous draft intact", async ()
     await rm(root, { recursive: true, force: true });
   }
 });
+/** A report as a later version could write it. */
+function laterReport(file) {
+  const empty = emptyReport("check");
+  const span = { file, start: 0, end: 1 };
+  const finding = {
+    code: "B018",
+    severity: "info",
+    message: "m",
+    span,
+    related: [],
+    path: [],
+  };
+  return {
+    ...empty,
+    snapshot: { id: "s", files: [{ file, hash: "h", text: "x" }] },
+    later: { any: "thing" },
+    diagnostics: [
+      { ...finding, about: { kind: "never-heard-of", why: "new" } },
+    ],
+    results: [
+      {
+        propertyId: `${file}#a/b`,
+        propertyHash: "h",
+        analysisKind: "b",
+        outcome: "established",
+        method: "structural",
+        completion: "complete",
+        scope: { snapshotHash: "s", configurationHash: "c" },
+        assumptions: [],
+        outstandingObligations: [],
+        witnessOrDerivation: null,
+        witnessValidation: "not_applicable",
+        diagnostics: [],
+        toolVersions: {},
+        measurements: {},
+        takes: [{ kind: "outcomes" }],
+      },
+    ],
+  };
+}
 test("history is bounded and interrupted runs are never restored as passes", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-history-"));
   try {
@@ -132,11 +175,30 @@ test("history is bounded and interrupted runs are never restored as passes", asy
         symbols: [],
         error: null,
       });
+    // The last but one has a report of a later version, with a field and a
+    // kind of finding that are new there. It is read without them, and kept.
+    const report = laterReport(join(root, "main.pym"));
+    store.runsDb
+      .prepare(
+        "UPDATE history SET payload=json_set(payload,'$.report',json(?)) WHERE id='2'",
+      )
+      .run(JSON.stringify(report));
     recoveryStore.close(store);
     const restored = await recoveryStore.openRecoveryStore(root);
     try {
       const runs = recoveryStore.runs(restored);
       assert.equal(runs.length, 3);
+      assert.equal(runs[1].passedOver, 3);
+      const [result] = runs[1].report.results;
+      assert.deepEqual(
+        ["later" in runs[1].report, "takes" in result, "outcome" in result],
+        [false, false, true],
+      );
+      assert.ok(!("about" in runs[1].report.diagnostics[0]));
+      const { payload } = restored.runsDb
+        .prepare("SELECT payload FROM history WHERE id='2'")
+        .get();
+      assert.deepEqual(JSON.parse(payload).report, report);
       assert.equal(runs[0].request.cover, "Pool.start");
       assert.equal(runs[0].request.deadlockFree, true);
       assert.equal(runs[1].request.cover, undefined);
@@ -152,6 +214,84 @@ test("history is bounded and interrupted runs are never restored as passes", asy
     }
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Studio opens a report of a later version without what it does not know, and refuses what it cannot read", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "pym-later-"));
+  try {
+    const outfile = join(folder, "report-files.mjs");
+    await build({
+      entryPoints: ["web/src/report-files.ts"],
+      outfile,
+      bundle: true,
+      platform: "node",
+      format: "esm",
+    });
+    const { importReport } = await import(pathToFileURL(outfile).href);
+    const open = (change) => {
+      const report = laterReport("main.pym");
+      change(report);
+      return importReport(
+        new TextEncoder().encode(JSON.stringify(report)).buffer,
+        undefined,
+      );
+    };
+    const { run } = open(() => {});
+    assert.equal(run.passedOver, 3);
+    assert.doesNotMatch(JSON.stringify(run), /takes|never-heard-of|any/);
+    const own = open((report) => {
+      delete report.later;
+      delete report.results[0].takes;
+      report.diagnostics[0].about = {
+        kind: "not-tried",
+        name: "f",
+        because: { reason: "r" },
+      };
+    });
+    assert.equal(own.run.passedOver, undefined);
+    assert.equal(own.run.report.diagnostics[0].about.name, "f");
+    // Known, for a reason that is new.
+    const reason = open((report) => {
+      report.diagnostics[0].about = {
+        kind: "not-tried",
+        name: "f",
+        because: { weather: "wet" },
+      };
+    });
+    assert.equal(reason.run.passedOver, 3);
+    for (const [change, said] of [
+      [
+        (r) => (r.results[0].outcome = "maybe"),
+        /A later Pymtheg wrote this.* Check the “outcome” field\. Update Pymtheg/,
+      ],
+      [
+        (r) => delete r.results[0].scope,
+        /A later Pymtheg wrote this.* Missing required field “scope”/,
+      ],
+      [
+        (r) => (r.schemaVersion = "pymtheg.report/v2"),
+        /A later Pymtheg wrote this/,
+      ],
+      // Any other file, picked by mistake.
+      [(r) => delete r.schemaVersion, /^This is not a Pymtheg check report\./],
+      [
+        (r) => (r.diagnostics[0].about = { name: "f" }),
+        /cannot read it|does not match/,
+      ],
+      [
+        (r) => {
+          delete r.later;
+          delete r.results[0].takes;
+          delete r.diagnostics[0].about;
+          r.diagnostics[0].severity = 3;
+        },
+        /does not match the Pymtheg evidence schema\. Check the “severity” field/,
+      ],
+    ])
+      assert.match(open(change).error, said);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
   }
 });
 

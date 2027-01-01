@@ -115,6 +115,13 @@ export function HistoryView({
           Review file names, findings, assumptions and trace values before
           sharing.
         </p>
+        {!!current?.passedOver && (
+          <p>
+            <strong>A later Pymtheg wrote this report.</strong> What this
+            version does not know is not shown, and a copy exported here does
+            not have it. Keep the original, or export it with the later version.
+          </p>
+        )}
         {!paths?.mounted && (
           <label>
             <input

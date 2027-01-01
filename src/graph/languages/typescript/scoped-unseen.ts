@@ -10,7 +10,7 @@
 // It is about types. What a body adds to the program itself, an import or a
 // write to another's object, is not told here: `syntacticSurface` and
 // `sameOutsideBodies` (scoped.ts) do, and a caller compares those first.
-import { writeKind } from "./written-to.js";
+import { followedAs, writeKind } from "./written-to.js";
 import ts from "typescript";
 import { calledInPlace, closed, inModule } from "./scoped-contained.js";
 
@@ -228,6 +228,13 @@ function namesIn(
 const isDeclared = (name: ts.Identifier): boolean =>
   (name.parent as ts.NamedDeclaration).name === name &&
   !ts.isPropertyAccessExpression(name.parent);
+/** The names of the variables that a name or a pattern makes. */
+const bound = (name: ts.BindingName): string[] =>
+  ts.isIdentifier(name)
+    ? [name.text]
+    : name.elements.flatMap((element) =>
+        ts.isOmittedExpression(element) ? [] : bound(element.name),
+      );
 /** Whether it is assigned to: by any operator, a loop or a pattern. */
 const isWritten = (node: ts.Node): boolean =>
   (ts.isIdentifier(node) ||
@@ -236,22 +243,23 @@ const isWritten = (node: ts.Node): boolean =>
   !!writeKind(node);
 
 /**
- * The variables from around a function that its body assigns, in order: one
- * that is, is not narrowed in other functions. Both texts have the same
- * assignments, but a name can mean another variable where one of its own came.
+ * The variables from around a function that its body assigns, each once: one
+ * that is, is not narrowed in other functions. With updates alone (`x++`) the
+ * compiler has a variable as never set.
  */
 function captured(fn: ts.Node): string {
-  const names: string[] = [];
+  const names = new Set<string>();
   const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && isWritten(node)) {
+    const as = ts.isIdentifier(node) && followedAs(node);
+    if (as) {
       let at = node as ts.Node & { locals?: ReadonlyMap<ts.__String, unknown> };
       while (at !== fn && !at.locals?.has(node.escapedText)) at = at.parent;
-      if (!at.locals?.has(node.escapedText)) names.push(node.text);
+      if (!at.locals?.has(node.escapedText)) names.add(`${node.text} ${as}`);
     }
     ts.forEachChild(node, visit);
   };
   visit(fn);
-  return names.join();
+  return [...names].sort().join();
 }
 
 /** What the compiler follows from one line to the next beside assignments:
@@ -268,7 +276,7 @@ const FOLLOWED = new Set<ts.SyntaxKind>([
 ]);
 /**
  * The calls among statements of a function that are run and leave nothing:
- * expressions, and constants the rest of it does not name. Undefined for any
+ * expressions, and variables the rest of it does not name. Undefined for any
  * other, and in a `try`, whose `catch` can follow each of them. A call can
  * still tell the compiler something: that is left to ask.
  */
@@ -280,9 +288,19 @@ function onlyRun(
     changed.includes(at as ts.Statement),
   );
   const calls: ts.CallExpression[] = [];
+  /** What they declare: the rest of the function names none of it (below), so
+   * what is written to one is read by them alone. */
+  const own = new Set(
+    changed
+      .filter(ts.isVariableStatement)
+      .flatMap((statement) => statement.declarationList.declarations)
+      .flatMap((variable) => bound(variable.name)),
+  );
+  const writtenOutside = (node: ts.Node) =>
+    isWritten(node) && !(ts.isIdentifier(node) && own.has(node.text));
   /** `inner`: in a function written there, which is not run in line. */
   const leaves = (node: ts.Node, inner: boolean): boolean =>
-    isWritten(node) ||
+    writtenOutside(node) ||
     ts.isClassLike(node) ||
     ts.isDeleteExpression(node) ||
     (!inner &&

@@ -27,7 +27,7 @@ import { loadDesignTextForRead } from "./design-read.js";
 import { authorHere } from "./recorded-author.js";
 import { loadDesignTextForWrite, saveWrittenDesign } from "./design-write.js";
 import { initializeBeforeWrite } from "../project/workspace.js";
-import type { ProjectTrust } from "../shared/config.js";
+import type { TrustAnswer } from "../shared/config.js";
 import { storagePath } from "../storage/local.js";
 import { fileStatKey } from "../graph/store-connection.js";
 import { RequestError } from "../shared/request-error.js";
@@ -37,7 +37,7 @@ import type { FrozenIndex } from "./schema.js";
 export interface ArchitectureAccessHost {
   isClosed(): boolean;
   /** Whether the first write initialises the project, and its trust answer. */
-  firstWrite(): { initialize: boolean; trust: ProjectTrust | undefined };
+  firstWrite(): { initialize: boolean; answer: TrustAnswer | undefined };
 }
 export interface ArchitectureAccess {
   architectureStore: Promise<ArchitectureStore> | null;
@@ -226,7 +226,7 @@ export async function open(
     endRequestSnapshot(access.root);
     const firstWrite = access.host.firstWrite();
     if (!access.architectureStore && firstWrite.initialize)
-      await initializeBeforeWrite(access.root, firstWrite.trust);
+      await initializeBeforeWrite(access.root, firstWrite.answer);
     const store = await (access.architectureStore ??= forgetOnFailure(
       openArchitectureStore(access.root, { indexCache: access.indexCache }),
       () => (access.architectureStore = null),
@@ -343,7 +343,7 @@ export async function withArchitectureAccess<T>(
   run: (access: ArchitectureAccess) => Promise<T>,
   firstWrite: ReturnType<ArchitectureAccessHost["firstWrite"]> = {
     initialize: false,
-    trust: undefined,
+    answer: undefined,
   },
 ): Promise<T> {
   if (held) return run(held);

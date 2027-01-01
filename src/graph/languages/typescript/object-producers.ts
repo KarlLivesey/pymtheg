@@ -18,7 +18,12 @@ import {
   type WriteTargets,
   writeTargets,
 } from "./object-producers-writes.js";
-import { noteFile, noteNamed, noteReturns } from "./looked-bodies.js";
+import {
+  noteFile,
+  noteNamed,
+  noteReturns,
+  noteWritten,
+} from "./looked-bodies.js";
 import { unwrap } from "./symbols.js";
 
 type Callable =
@@ -389,7 +394,11 @@ export function objectProducers(
       symbol = checker.getAliasedSymbol(symbol);
     const mutations = knownWrites().bindings.get(symbol) ?? [];
     const declarations = symbol.declarations ?? [];
-    declarations.forEach(noteFile);
+    for (const declaration of declarations) {
+      noteFile(declaration);
+      const name = ts.getNameOfDeclaration(declaration);
+      if (name && ts.isIdentifier(name)) noteWritten(declaration, name.text);
+    }
     const bodies = declarations.filter(
       (node): node is ts.FunctionDeclaration =>
         ts.isFunctionDeclaration(node) && !!node.body,

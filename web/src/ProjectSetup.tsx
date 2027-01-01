@@ -10,7 +10,9 @@ import {
   projectSetupSchema,
   type ProjectSetup as Setup,
 } from "../../src/shared/project-setup";
-import { trustInShort } from "../../src/shared/trust-words";
+import type { TrustAnswered } from "../../src/shared/config";
+import { dayName } from "../../src/shared/said-time";
+import { answeredBy, trustInShort } from "../../src/shared/trust-words";
 import type { WorkspaceIdentity } from "../../src/shared/workspace";
 import { api, ApiError } from "./api";
 import { answerFor, type Said } from "./documents/answers";
@@ -38,6 +40,7 @@ export function ProjectSetup({
   name,
   workspace,
   trust: answered,
+  trustAnswered,
   isBound,
   onClose,
   onUpdate,
@@ -45,6 +48,7 @@ export function ProjectSetup({
   name: string;
   workspace: WorkspaceIdentity | null;
   trust: Trust | "unanswered" | null;
+  trustAnswered: TrustAnswered | undefined;
   /** The project's own settings say source only, for everybody. */
   isBound: boolean;
   onClose: () => void;
@@ -219,7 +223,11 @@ export function ProjectSetup({
             />
           </form>
         ) : !result ? (
-          <TrustSaid trust={answered} isBound={isBound} />
+          <TrustSaid
+            trust={answered}
+            answered={trustAnswered}
+            isBound={isBound}
+          />
         ) : null}
         {error && <p role="alert">{error}</p>}
         {docs && (
@@ -357,9 +365,11 @@ const Bound = () => (
 
 function TrustSaid({
   trust,
+  answered,
   isBound,
 }: {
   trust: Trust | "unanswered" | null;
+  answered: TrustAnswered | undefined;
   isBound: boolean;
 }) {
   if (isBound) return <Bound />;
@@ -372,6 +382,12 @@ function TrustSaid({
         </strong>{" "}
         {trustInShort[trust]}
       </p>
+      {answered && (
+        <p>
+          Answered by {answeredBy(answered)},{" "}
+          {dayName(new Date(answered.at), new Date())}.
+        </p>
+      )}
       <p className="muted">
         That is kept on this machine alone. To be asked again, run{" "}
         <code>pymtheg trust --revoke</code>.

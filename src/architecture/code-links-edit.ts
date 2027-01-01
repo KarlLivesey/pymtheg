@@ -44,7 +44,7 @@ export interface CreateRequirementInput extends CodeLinkOptions {
   /** Record ID, e.g. `R1` (stored as `plan:R1`). */
   id: string;
   /** D22: the trust answer for a project this write initialises. */
-  trust?: import("../shared/config.js").ProjectTrust;
+  trust?: import("../shared/config.js").TrustAnswer;
   title: string;
   text?: string;
   /** Planning kind; default `requirement`. */
@@ -105,7 +105,7 @@ export async function createRequirement(
     },
     // D22: the answer recorded when this write initialises the project, which
     // it does only once the item has validated and is being saved.
-    { initialize: true, trust: input.trust },
+    { initialize: true, answer: input.trust },
   );
   return {
     schema: codeLinkSchema,

@@ -2,6 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:pymtheg:report:v1",
   "title": "Pymtheg scoped analysis report v1",
+  "description": "What Pymtheg writes: strict, with no field that is not named here. Who reads a report passes over a field that it does not know, as a later version can have written it, and then checks the rest against this schema.",
   "type": "object",
   "additionalProperties": false,
   "required": [

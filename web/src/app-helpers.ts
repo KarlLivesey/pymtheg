@@ -99,6 +99,7 @@ export function runDescription(run: StudioRun, separator = " · ") {
     else if (request.seed) parts.push(`seed ${request.seed}`);
   }
   if (!imported) parts.push(`revision ${request.revision}`);
+  if (run.passedOver) parts.push("by a later Pymtheg, not all shown");
   return parts.join(separator);
 }
 export function snapshotLabel(

@@ -414,8 +414,8 @@ test("a change of trust re-syncs the next query, without source edits", async ()
       );
     assert.equal((await search()).sync.complete, true);
     for (const trust of ["trusted", "source-only", "unanswered"]) {
-      if (trust === "unanswered") await revokeTrust(root);
-      else await writeLocalTrust(root, trust);
+      await revokeTrust(root);
+      if (trust !== "unanswered") await writeLocalTrust(root, trust);
       const historical = await search(true);
       assert.equal(historical.trust, trust);
       assert.equal(historical.sync.complete, false);

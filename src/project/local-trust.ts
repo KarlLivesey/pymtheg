@@ -39,6 +39,7 @@ import {
   type LocalTrust,
   type ProjectTrust,
   type RustInputs,
+  type TrustGivenBy,
 } from "../shared/config.js";
 
 const schema = "pymtheg.trust/v1";
@@ -142,6 +143,17 @@ interface Entry {
   /** C-109: declared Rust compiler inputs, for a trusted checkout only. */
   rustInputs?: RustInputs;
   recorded: string;
+  by?: TrustGivenBy;
+}
+
+/** Who gave an answer, as the file has it; nothing where it says it otherwise. */
+function givenBy(value: unknown): TrustGivenBy | undefined {
+  if (!object(value)) return undefined;
+  const { kind, name } = value;
+  if (kind === "command line" || kind === "Studio") return { kind };
+  return kind === "agent" && typeof name === "string"
+    ? { kind, name }
+    : undefined;
 }
 
 const object = (v: unknown): v is Record<string, unknown> =>
@@ -217,12 +229,14 @@ async function readFileEntries(): Promise<{
         continue;
       }
     }
+    const by = givenBy(entry.by);
     entries[path] = {
       project: entry.project,
       trust: entry.trust as ProjectTrust,
       ...(toolchain && Object.keys(toolchain).length ? { toolchain } : {}),
       ...(inputs ? { rustInputs: inputs } : {}),
       recorded: typeof entry.recorded === "string" ? entry.recorded : "",
+      ...(by ? { by } : {}),
     };
   }
   return { entries, whole };
@@ -258,6 +272,7 @@ export async function readLocalTrust(
   if (!entry || entry.project !== (await projectId(real))) return undefined;
   return {
     trust: entry.trust,
+    ...(entry.by && { answered: { ...entry.by, at: entry.recorded } }),
     ...(entry.toolchain ? { toolchain: entry.toolchain } : {}),
     ...(entry.rustInputs ? { rustInputs: entry.rustInputs } : {}),
   };
@@ -381,21 +396,58 @@ async function setAside(): Promise<string> {
   }
 }
 
-/** Records the user's answer for the checkout at `root`. */
-export async function writeLocalTrust(
-  root: string,
+/**
+ * Whether `trust` is the answer that is there already. Another one is refused:
+ * an answer is only ever removed, never replaced.
+ */
+export function alreadyAnswered(
+  there: ProjectTrust | undefined,
   trust: ProjectTrust,
-): Promise<void> {
-  const real = await realpath(root);
-  const project = await projectId(real);
-  if (!project) throw Error("The trust answer needs an initialised project");
-  if (insideFolder(userConfigDirectory(), real))
+): boolean {
+  if (there && there !== trust)
+    throw Error(
+      `This checkout's trust answer is already "${there}". Init does not change it; run pymtheg trust --revoke to answer again.`,
+    );
+  return there === trust;
+}
+
+/** Refuses a configuration folder inside the checkout: no answer is kept there. */
+export function needConfigOutside(root: string): void {
+  if (insideFolder(userConfigDirectory(), root))
     throw Error(
       `The Pymtheg configuration folder ${userConfigDirectory()} lies inside this checkout, so no trust answer is kept there. Set PYMTHEG_CONFIG_HOME to a folder outside it.`,
     );
+}
+
+/**
+ * Records the user's answer for the checkout at `root`, where there is none.
+ * That is looked at under the lock, so of two answers given at once the
+ * second finds the first. False when the same answer was there.
+ */
+export async function writeLocalTrust(
+  root: string,
+  trust: ProjectTrust,
+  by?: TrustGivenBy,
+): Promise<boolean> {
+  const real = await realpath(root);
+  const project = await projectId(real);
+  if (!project) throw Error("The trust answer needs an initialised project");
+  needConfigOutside(real);
+  let recorded = false;
   await update((entries) => {
-    entries[real] = { project, trust, recorded: new Date().toISOString() };
+    const there = entries[real];
+    // An entry of another project at this path answers nothing here.
+    if (there?.project === project && alreadyAnswered(there.trust, trust))
+      return;
+    recorded = true;
+    entries[real] = {
+      project,
+      trust,
+      recorded: new Date().toISOString(),
+      ...(by ? { by } : {}),
+    };
   });
+  return recorded;
 }
 
 /**
@@ -438,6 +490,7 @@ export async function listTrust(): Promise<
     trust: ProjectTrust;
     recorded: string;
     rustInputs?: RustInputs;
+    by?: TrustGivenBy;
   }[]
 > {
   return Object.entries(await readAll())

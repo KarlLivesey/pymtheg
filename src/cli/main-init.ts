@@ -104,7 +104,9 @@ export async function initCommand(run: CliRun): Promise<void> {
     signal,
     {
       ...(trust.answer ? { trust: trust.answer } : {}),
-      ...(trust.asked === "no-terminal" ? { defaulted: true } : {}),
+      ...(trust.asked === "no-terminal"
+        ? { defaulted: true }
+        : { by: { kind: "command line" as const } }),
       ...(own ? { own } : {}),
       allowBrokenLinks,
       resolutions: values.has("--resolutions")
