@@ -19,6 +19,7 @@ import type { TalkStands } from "./question-talk.js";
 import {
   lastAnswer,
   meaningOf,
+  recordsAbout,
   sameWho,
   turnsOf,
   type Who,
@@ -80,7 +81,7 @@ export interface Waiting {
   question: string;
   /** Something said of the project, and no question. */
   isFeedback?: true;
-  /** The records that feedback is about, by their IDs in the plan. */
+  /** The records it is about, by their IDs in the plan. */
   records?: string[];
   /** Another text whenever somebody has said something, and the same when Git
    * brings it here under another ID. */
@@ -273,13 +274,13 @@ export async function listQuestions(
       question: string,
       said: string,
       by: Who | undefined,
-      feedback?: Feedback,
+      records: string[],
+      isSaid = false,
     ) =>
       yours.push({
         question,
-        ...(feedback
-          ? { isFeedback: true as const, records: recordsOf(now, feedback) }
-          : {}),
+        ...(isSaid ? { isFeedback: true as const } : {}),
+        ...(records.length ? { records } : {}),
         said,
         ...(you.name !== undefined &&
         sameWho(by, { is: you.is, name: you.name })
@@ -313,6 +314,7 @@ export async function listQuestions(
           question.record.id,
           `${question.talk.name} ${answers.length} ${last.at ?? ""}`,
           last.by,
+          recordsAbout(turnsOf(asked, answers)),
         );
       for (const name of [
         asked.by?.name,
@@ -354,7 +356,8 @@ export async function listQuestions(
               ? "yours"
               : "others";
         counts[group]++;
-        if (group === "yours") wait(id, stands, last.by, one);
+        if (group === "yours")
+          wait(id, stands, last.by, recordsOf(now, one), true);
         for (const { by } of [start, ...said]) names.add(by.name);
         const { at } = waitsFor === null ? last : start;
         places.push({ id, feedback: one, group, holdsUp: 0, at });

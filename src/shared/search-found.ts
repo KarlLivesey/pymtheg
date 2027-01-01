@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // What the search over everything answers with, one kind at a time.
+import type { SlateKind } from "./plan-list.js";
 
 /** The kinds the server searches; the page knows its own commands. */
 export const searchedKinds = [
@@ -10,7 +11,8 @@ export const searchedKinds = [
 ] as const;
 export type SearchedKind = (typeof searchedKinds)[number];
 
-export interface FoundRecord {
+export interface FoundRecord
+  extends Pick<SlateKind, "drift" | "waitsForAnswers"> {
   id: string;
   name: string;
   kind: string;
@@ -72,7 +74,9 @@ export interface FoundOutside extends Found<FoundRecord> {
   settled: number;
 }
 export interface FoundOf {
-  records: Found<FoundRecord>;
+  /** With `isStateToCome` how they stand is not known yet: who asks for them
+   * by name is told, once it is. */
+  records: Found<FoundRecord> & { isStateToCome?: true };
   documents: Found<FoundDocument>;
   designs: Found<FoundDeclaration>;
   code: FoundInCode;

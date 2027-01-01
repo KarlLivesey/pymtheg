@@ -31,6 +31,7 @@ export interface RecordFilters {
   ofPlan?: boolean | undefined;
   /** Only the records in this group of a version. */
   group?: RecordsAsk["group"] | undefined;
+  told?: RecordsAsk["told"] | undefined;
   /** Every record's shown state, where a table keeps them. */
   kept?: RecordsAsk["kept"] | undefined;
   /** Without a kind: also the sections of documents (the default). */
@@ -192,6 +193,7 @@ export async function architectureRecordsPage(
     states: filters.states,
     ofPlan: filters.ofPlan,
     ...(filters.group ? { group: filters.group } : {}),
+    told: filters.told,
     kept: filters.kept,
     sections: filters.sections,
     conflicts: filters.conflicts,

@@ -11,6 +11,9 @@ import { counted } from "../app-helpers";
 import { moment } from "../home/moment";
 import { PhotoDeedsOf } from "../photos/PhotoDeeds";
 import { Button } from "../ui/Button";
+import { shownItemState } from "../ui/state";
+import { isFocusFree } from "../free-focus";
+import { AcceptAnswered } from "./AcceptAnswered";
 import { AnswerField } from "./AnswerField";
 import {
   keepAnswerDraft,
@@ -74,6 +77,24 @@ export function QuestionDetail({
   const isSettled = !!answer && (!waitsFor || !!claim);
   const claimWords = claim && lastTurn(talk)?.words;
   const isRemark = open === "remark";
+  // What it is about and nobody has accepted: an answer alone decides none.
+  const toDecide = detail.rests.records.filter(
+    ({ kind, state }) =>
+      kind !== "question" && shownItemState(state, kind).mark === "proposed",
+  );
+  // Those that were accepted right here, while they are.
+  const [pressed, setPressed] = useState<readonly string[]>([]);
+  const accepted = pressed.filter((id) =>
+    toDecide.every(({ record }) => record !== id),
+  ).length;
+  // The press goes with what it was on, and so does the one that undoes it.
+  const wasAccepted = useRef(accepted);
+  useEffect(() => {
+    if (accepted === wasAccepted.current) return;
+    wasAccepted.current = accepted;
+    if (heading.current && isFocusFree(heading.current))
+      heading.current.focus();
+  }, [accepted]);
   // Everything here is drawn for one person. Until it is known who that is, and
   // read for them, there is nothing to press but to say it.
   const you = detail.readAs,
@@ -172,9 +193,10 @@ export function QuestionDetail({
         ?.focus(),
     );
   };
-  // Beside what was just said; later it is one of what can be done.
+  // Beside what was just said; later it is one of what can be done. Once the
+  // plan has it, what is undone is that.
   const isRead = !last || turnsTotal >= last.turns;
-  const undoing = !isAsked && isRead && detail.canTakeBack && (
+  const undoing = !isAsked && isRead && !accepted && detail.canTakeBack && (
     <Button
       bar={!!said}
       reason={saving}
@@ -260,6 +282,33 @@ export function QuestionDetail({
           {isUndoAbove && undoing}
         </div>
         {!isAsked && isSettled && !open && why}
+        {!isAsked &&
+          isSettled &&
+          stands === "answered" &&
+          !claim &&
+          !open &&
+          answer.by &&
+          toDecide.map((one) => (
+            <AcceptAnswered
+              key={one.record}
+              record={one.record}
+              revision={detail.revision}
+              answered={{
+                by: answer.by!.name,
+                isAgents: answer.by!.is === "agent",
+                ...(answer.by!.passedOnBy
+                  ? { passedOnBy: answer.by!.passedOnBy }
+                  : {}),
+                isTold: !!answer.isTold,
+                words: answer.title,
+              }}
+              you={you}
+              onAccepted={() => {
+                setPressed((old) => [...new Set([...old, one.record])]);
+                onChanged();
+              }}
+            />
+          ))}
         {answer && !isSettled && (
           <p className="question-meta">Until then “{answer.title}” stands.</p>
         )}

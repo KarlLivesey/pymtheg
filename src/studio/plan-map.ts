@@ -24,6 +24,7 @@ import {
   type PlanMap,
 } from "../shared/plan-map.js";
 import { StudioError } from "./errors.js";
+import { driftColumn, joinDrift } from "./plan-drifted.js";
 import type { PlanStanding } from "./plan-standing.js";
 import { groupsOf, recordNode } from "./record-groups.js";
 import { counting, kindOf } from "./plan-roof.js";
@@ -84,7 +85,7 @@ function layRecords(db: Database) {
          WHEN g.grp <> '' THEN IIF(e.item IS NULL, '', '${inOpen}') || g.grp
          WHEN e.item IS NOT NULL THEN 'ungrouped' ELSE 'loose' END AS course,
        COALESCE(s.state, p.state, r.status, '') AS state, r.kind,
-       t.id IS NOT NULL AS drift, NULL AS asks,
+       ${driftColumn}, NULL AS asks,
        CASE WHEN e.item IS NULL THEN COALESCE(s.state, r.status, '') IN (${listed(doneStatuses)})
          ELSE p.state IN (${counting("done")}) END AS done,
        IFNULL(n.ties, 0) AS ties,
@@ -96,7 +97,7 @@ function layRecords(db: Database) {
      LEFT JOIN temp.map_entries AS e ON e.item = p.item
      LEFT JOIN (SELECT id, COUNT(DISTINCT other) AS ties FROM temp.map_tied GROUP BY id) AS n ON n.id = u.id
      LEFT JOIN temp.standing AS s ON s.id = substr(u.id, 6)
-     LEFT JOIN temp.trouble AS t ON t.id = u.id AND t.drift = 1;
+     ${joinDrift("u.id")};
      CREATE INDEX temp.map_laid_id ON map_laid (id);`,
   );
   layQuestions(db);

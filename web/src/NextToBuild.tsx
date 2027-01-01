@@ -5,7 +5,7 @@ import { askedThereWords, looksBuiltBriefly } from "../../src/shared/elsewhere";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
 import { Button } from "./ui/Button";
-import { shownItemState, waitsForYou, type ShownState } from "./ui/state";
+import { howItStands, waitsForYou, type ShownState } from "./ui/state";
 import type { IsYours } from "./plan/slates";
 import { StateMark } from "./ui/StateMark";
 import { useElsewhere } from "./plan/useElsewhere";
@@ -98,22 +98,19 @@ export function NextToBuild({
     setStart(at);
     heading.current?.focus();
   }
-  /** One that has a line of its own here is called by its ID. */
-  function recordLink(item: string, title: string, isListed = false) {
+  function recordLink(item: string, title: string) {
     if (!title) return item;
     return (
       <button
         type="button"
         className="text-link opens"
-        title={isListed ? title : item}
-        aria-label={isListed ? `${item} ${title}` : undefined}
+        title={item}
         onClick={() => onOpenRecord(item)}
       >
-        {isListed ? item : title}
+        {title}
       </button>
     );
   }
-  const listed = new Set(page?.items.map(({ item }) => item));
   return (
     <section aria-labelledby="plan-next-heading">
       <h3 id="plan-next-heading" tabIndex={-1} ref={heading}>
@@ -143,15 +140,17 @@ export function NextToBuild({
                   {value === "all"
                     ? "All"
                     : value === "ready"
-                      ? "Can begin"
-                      : "Waiting"}{" "}
+                      ? "Wait for nothing"
+                      : "Wait for others"}{" "}
                   ({counts[value]})
                 </label>
               ))}
             </div>
           ) : (
             <p className="muted">
-              {ready === all ? "All can begin now." : "None can begin yet."}
+              {ready === all
+                ? "None waits for another."
+                : "Each waits for another."}
             </p>
           )}
           <div role="status" className={page ? "sr-only" : "muted"}>
@@ -197,7 +196,7 @@ export function NextToBuild({
                     {n.waitsFor.map((w, index) => (
                       <span key={w.item} title={w.because}>
                         {index > 0 && ", "}
-                        {recordLink(w.item, w.title, listed.has(w.item))}
+                        {recordLink(w.item, w.title)}
                         {w.outOfScope && `, ${w.outOfScope} in this version`}
                       </span>
                     ))}
@@ -209,7 +208,7 @@ export function NextToBuild({
                       state={
                         isHeld(n.item) || isYours(n.item)
                           ? waitsForYou
-                          : shownItemState(n.state, n.kind)
+                          : howItStands({ ...n, state: n.status ?? n.state })
                       }
                     />
                     {recordLink(n.item, n.title)} <code>{n.item}</code>

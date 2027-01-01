@@ -62,7 +62,12 @@ export interface PlanVersionItem {
   /** Not built yet, and made of parts (its clauses: each its own record
    * with its own links): the parts it still waits on, neither built,
    * accepted, dropped nor disabled (at most five), and how many there are. */
-  missingParts?: { item: string; title: string; state: EntryProgressState }[];
+  missingParts?: {
+    item: string;
+    kind: string;
+    title: string;
+    state: EntryProgressState;
+  }[];
   missingPartsTotal?: number;
   /** No code link yet and a planned location: the link it proposes (only
    * when exactly one symbol is there), or why none is. Never applied. */
@@ -443,6 +448,7 @@ export function statusFrom(
           if (waiting.length) {
             row.missingParts = waiting.slice(0, 5).map(({ id, part }) => ({
               item: id,
+              kind: near.records.progressFacts(id)?.kind ?? "",
               title: near.records.record(id)?.title ?? "",
               state: part,
             }));

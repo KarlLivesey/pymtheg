@@ -63,6 +63,11 @@ import {
 import { designWaiting, lastPlan, studioOverview } from "./service-overview.js";
 import { entitiesById, resolveTarget } from "./service-revision-index.js";
 
+/** The questions that whoever looks is to answer. */
+const planListBodySchema = z
+  .object({ yours: z.array(z.string().max(200)).max(100_000).optional() })
+  .strict();
+
 const planId = (key: string) =>
   key.startsWith("plan:") && key.length > 5 && key.length <= 125;
 
@@ -431,7 +436,17 @@ export async function architectureReadRoutes({
       watchLinked(service.knowledge, read);
     return send(found);
   }
-  if (req.method === "GET" && url.pathname === "/api/architecture/plan-list") {
+  if (
+    (req.method === "GET" || req.method === "POST") &&
+    url.pathname === "/api/architecture/plan-list"
+  ) {
+    // Whose questions come first can be more than an address holds.
+    const asked =
+      req.method === "POST"
+        ? planListBodySchema.safeParse(await body(req))
+        : undefined;
+    if (asked && !asked.success)
+      throw new StudioError(400, "Say whose questions come first.");
     // One page of the plan's list, from the last code index.
     const cancel = abortOnClose(res);
     const param = (name: string) => url.searchParams.get(name) || undefined;
@@ -484,6 +499,7 @@ export async function architectureReadRoutes({
           conflicts: param("conflicts") === "1",
           withoutCheck: param("withoutCheck") === "1",
           withoutQuestions: param("withoutQuestions") === "1",
+          yours: asked?.data.yours,
           withRoof: param("withRoof") === "1",
           withCauses: param("withCauses") === "1",
           designs,

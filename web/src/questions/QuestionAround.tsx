@@ -4,7 +4,7 @@
 import type { Resting } from "../../../src/architecture/questions-read";
 import type { QuestionPage } from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
-import { shownState, waitsForYou } from "../ui/state";
+import { shownItemState, waitsForYou } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { Choices } from "./Choices";
 import { QuestionTurns } from "./QuestionTurns";
@@ -92,16 +92,20 @@ function Records({
     <section>
       <h3>{title}</h3>
       <ul className="question-records">
-        {records.map(({ record, title: name, state, waitsForYou: waits }) => (
-          <li key={record}>
-            <button type="button" onClick={() => onOpen(record)}>
-              <code>{record}</code>
-              <span>{name}</span>
-              {/* As the list calls it. */}
-              <StateMark state={waits ? waitsForYou : shownState(state)} />
-            </button>
-          </li>
-        ))}
+        {records.map(
+          ({ record, kind, title: name, state, waitsForYou: waits }) => (
+            <li key={record}>
+              <button type="button" onClick={() => onOpen(record)}>
+                <code>{record}</code>
+                <span>{name}</span>
+                {/* As the list calls it. */}
+                <StateMark
+                  state={waits ? waitsForYou : shownItemState(state, kind)}
+                />
+              </button>
+            </li>
+          ),
+        )}
       </ul>
       {total > records.length && (
         <p className="question-meta">and {total - records.length} more</p>

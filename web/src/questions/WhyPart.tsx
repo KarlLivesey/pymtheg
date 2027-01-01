@@ -12,7 +12,7 @@ import { writeAddress } from "../address";
 import { dayName } from "../home/moment";
 import { NotRead } from "../home/NotRead";
 import { useRead, type Read } from "../home/useRead";
-import { shownState } from "../ui/state";
+import { shownItemState } from "../ui/state";
 import type { AskedAbout } from "./asked-about";
 import { toAdd } from "../plan/to-add";
 import { AskWhy, useIsWhyBegun, type Asked } from "./AskWhy";
@@ -33,6 +33,7 @@ export function useWhy(about: string | null, round: number | string) {
 
 export function WhyPart({
   read: { value, error },
+  toldAbove,
   title,
   about,
   on,
@@ -42,6 +43,8 @@ export function WhyPart({
   onAgain,
 }: {
   read: Read<WhyPage>;
+  /** The question that stands above it already, in what there is to do. */
+  toldAbove?: string | undefined;
   /** What it is asked of, as one calls it. */
   title: string;
   /** What a question from here is about, where it can be said. */
@@ -72,6 +75,7 @@ export function WhyPart({
   // What was asked stands here, whether or not what one looks at finds it.
   const asked = typeof asking === "object" ? asking : null;
   const isFound = value?.undecided.some(({ id }) => id === asked?.question);
+  const undecided = value?.undecided.filter(({ id }) => id !== toldAbove);
   const section = useRef<HTMLElement>(null);
   const isBegun = useIsWhyBegun(about, title);
   const isQuiet = askedFor !== undefined && !error && isEmpty(value, on);
@@ -81,7 +85,7 @@ export function WhyPart({
     asking === "no" &&
     value?.reasons.length === 1 &&
     isOwn(value.reasons[0]!, on) &&
-    !value.undecided.length
+    !undecided?.length
   )
     return null;
   if (isNothingToTell) return null;
@@ -91,7 +95,11 @@ export function WhyPart({
       {value?.fits ? (
         <Several page={value} fits={value.fits} onAsk={onAsk} />
       ) : value ? (
-        <Told page={value} own={on} isSaid={isSaid} />
+        <Told
+          page={{ ...value, undecided: undecided ?? [] }}
+          own={on}
+          isSaid={isSaid}
+        />
       ) : (
         <NotRead error={error} rows={1} onRetry={onAgain} />
       )}
@@ -200,6 +208,7 @@ function Told({
           key={reason.question ?? reason.decision}
           reason={reason}
           you={readAs}
+          isOfRecord={own !== undefined}
         />
       ))}
       {more > 0 && <p className="why-quiet">and {more} more</p>}
@@ -230,11 +239,13 @@ function Told({
         <div>
           <p className="why-title">Said of it, and not decided</p>
           <ul>
-            {fallen.map(({ id, title: name, state, note }) => (
+            {fallen.map(({ id, kind, title: name, state, note }) => (
               <li key={id}>
                 <ToRecord id={id}>{name}</ToRecord>{" "}
                 <span className="why-quiet">
-                  {[shownState(state).word, note].filter(Boolean).join(" · ")}
+                  {[shownItemState(state, kind).word, note]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </li>
             ))}
@@ -263,7 +274,16 @@ const ToQuestion = ({ id, children }: { id: string; children: string }) => (
   </a>
 );
 
-function Said({ reason, you }: { reason: Reason; you: string | null }) {
+function Said({
+  reason,
+  you,
+  isOfRecord,
+}: {
+  reason: Reason;
+  you: string | null;
+  /** On the page of a record: what an agent answered does not decide that. */
+  isOfRecord: boolean;
+}) {
   const { because, means, said, text, by, at, question, decision, way } =
     reason;
   const { notTaken, before, since, pick, overruled } = reason;
@@ -292,7 +312,9 @@ function Said({ reason, you }: { reason: Reason; you: string | null }) {
       )}
       <p className="why-quiet">
         {[
-          by ? `${name(by.name)} ${answerVerb(reason)}` : "As the plan says",
+          by
+            ? `${name(by.name)} ${isOfRecord && by.is === "agent" ? "answered" : answerVerb(reason)}`
+            : "As the plan says",
           reason.agreedWith && `agreed with ${reason.agreedWith}`,
           day(at),
           ...way,

@@ -2,7 +2,7 @@
 import type { PlanVersionItem } from "../../../src/architecture/plan-versions-store";
 import { plannedNode, type PlanOverlay } from "../code-graph-plan";
 import { Button } from "../ui/Button";
-import { shownItemState } from "../ui/state";
+import { howItStands } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { counted } from "./tie-words";
 import "./file-ties.css";
@@ -58,7 +58,7 @@ export function PlannedHere({
 
 /** A record with the mark of how far it is; the mark's word is read aloud. */
 function RecordName({ item }: { item: PlanVersionItem }) {
-  const state = shownItemState(item.state, item.kind);
+  const state = howItStands(item);
   return (
     <span className="inside-record">
       <StateMark state={state}>

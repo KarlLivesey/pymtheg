@@ -24,7 +24,7 @@ import { IndexStatusError, ReindexCode, useCodeIndex } from "./ReindexCode";
 import { Menu } from "./ui/Menu";
 import { StateMark } from "./ui/StateMark";
 import { tellDone } from "./ui/undo";
-import { shownState } from "./ui/state";
+import { shownLinkState } from "./ui/state";
 import { SaidOfLink } from "./questions/SaidInCode";
 import { useSaidIn } from "./questions/SaidInFile";
 import { WhyOfLink } from "./questions/WhyOfCode";
@@ -415,8 +415,10 @@ export function RecordCodeLinks({
           <ul>
             {links.links.map((link) => (
               <li key={link.id} ref={row} data-link={link.id} tabIndex={-1}>
-                <StateMark state={shownState(link.state)}>
-                  <span className="sr-only">{shownState(link.state).word}</span>
+                <StateMark state={shownLinkState(link.state)}>
+                  <span className="sr-only">
+                    {shownLinkState(link.state).word}
+                  </span>
                 </StateMark>
                 {link.ref ? (
                   <CodeLinkActions

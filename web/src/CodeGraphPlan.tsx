@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { PlanDrift as DriftResult } from "../../src/architecture/plan-drift";
+import { howFar } from "../../src/shared/version-progress";
 import { writeAddress } from "./address";
 import { api } from "./api";
 import type { PlanStatus } from "./code-graph-plan";
@@ -27,7 +28,8 @@ export function PlanProgress({
 }) {
   const version = plan.version;
   if (!version) return null;
-  const { built, total, unverified } = version.progress;
+  const { unverified } = version.progress,
+    { done, total } = howFar(version.progress);
   return (
     <p className="plan-line">
       <a
@@ -37,7 +39,7 @@ export function PlanProgress({
         {version.title || version.id}
       </a>{" "}
       {version.status === "finished" && "finished, "}
-      {built.toLocaleString("en")} of {total.toLocaleString("en")} built
+      {done.toLocaleString("en")} of {total.toLocaleString("en")} done
       {unverified > 0 && `, ${unverified.toLocaleString("en")} not checked`}
     </p>
   );

@@ -12,7 +12,11 @@ import type {
 import type { Findable } from "../../../src/shared/search-match";
 import type { Address } from "../address";
 import { basename } from "../app-helpers";
-import { shownRecordState, type ShownState } from "../ui/state";
+import {
+  shownDesignState,
+  type ShownState,
+  type StandFacts,
+} from "../ui/state";
 
 export type RowKind = SearchedKind | "commands";
 
@@ -33,6 +37,8 @@ export interface FoundRow extends Findable {
   id?: string;
   name: string;
   state?: ShownState;
+  /** Of a record, by what it is said whether it waits for whoever looks. */
+  stands?: StandFacts;
   opens: Opens;
   /** The keys that do the same. */
   keys?: string | undefined;
@@ -62,6 +68,8 @@ export function recordRow({
   name,
   kind,
   status,
+  drift,
+  waitsForAnswers,
   text,
   ticket,
   exact,
@@ -78,7 +86,11 @@ export function recordRow({
     ...(ticket ? { path: ticket } : {}),
     ...(exact ? { exact } : {}),
     text: ticket ? `Ticket ${ticket}` : text,
-    ...(status ? { state: shownRecordState(id, status, kind) } : {}),
+    ...(!status
+      ? {}
+      : id.startsWith("plan:")
+        ? { stands: { state: status, kind, drift, waitsForAnswers } }
+        : { state: shownDesignState(status) }),
     opens: { address: { view: "plan", record: id } },
   };
 }

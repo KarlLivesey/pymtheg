@@ -90,6 +90,9 @@
 .roof-slate.half {
   --laid: 50%;
 }
+.roof-slate.undecided {
+  border-style: dashed;
+}
 .roof-slate.waits {
   --laid: 100%;
   --tone: var(--slate-waits);

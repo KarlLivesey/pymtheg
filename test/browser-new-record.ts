@@ -76,6 +76,9 @@ export async function draftInForm(
     tab,
   );
   await page.reload();
+  // Back leads to the record under the form: it is open before the press.
+  if (known && page.url().includes(`record=plan:${id}`))
+    await page.locator(".architecture-detail h2").first().waitFor();
   await page
     .getByRole("button", { name: "Go on with it", exact: true })
     .click();

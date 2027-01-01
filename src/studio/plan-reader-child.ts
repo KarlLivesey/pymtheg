@@ -11,6 +11,7 @@ import {
   type ChildReply,
   type PlanHeld,
 } from "./plan-reader.js";
+import { planJudged } from "./plan-standing.js";
 import { createStudioService } from "./service.js";
 
 process.on("disconnect", () => process.exit());
@@ -28,7 +29,12 @@ registerSource(service.root, {
 process.on("message", (message: ChildAsk) => {
   ({ notices } = message);
   answerPlan(service, held, message.asked, new AbortController().signal).then(
-    (value) => send({ id: message.id, value }),
+    (value) =>
+      send({
+        id: message.id,
+        value,
+        judged: held.plan ? planJudged(held.plan.standing) : null,
+      }),
     (error: unknown) =>
       send({
         id: message.id,

@@ -36,7 +36,8 @@ import { usePanelRead } from "../usePanelRead";
 import { courseOfFiles, tiesOfFile } from "./design-files";
 import { FileRecord } from "./FileRecord";
 import { LinesKey, LooksKey } from "./MapKey";
-import { PlanMap, slateOf, stateOf } from "./PlanMap";
+import { howItStands } from "../ui/state";
+import { PlanMap, slateOf } from "./PlanMap";
 import { Empty } from "../ui/Empty";
 import { StateMark } from "../ui/StateMark";
 import "../design-graph.css";
@@ -309,7 +310,7 @@ export function MapView({
             follow={follow}
             move={(next) => setPosition({ ...position, stop: next })}
             open={inspect}
-            state={own && <StateMark state={stateOf(own, isYours)} />}
+            state={own && <StateMark state={howItStands(own, isYours)} />}
           />
         )}
         {symbol && ties && (

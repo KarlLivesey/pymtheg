@@ -6,6 +6,8 @@ import type { RecordInVersion } from "../../../src/shared/plan-list";
 import type { NamedRecord, RecordNext } from "../../../src/shared/record-next";
 import { writeAddress } from "../address";
 import { useSavingWaits } from "../SaveButton";
+import { AnsweredRecord } from "../questions/AnsweredRecord";
+import { Button } from "../ui/Button";
 import { Named } from "./Named";
 
 /** Something is not as the plan has it: the sentence wears that colour, and
@@ -23,8 +25,12 @@ const wrong: ReadonlySet<RecordNext["do"]> = new Set([
 
 export function NextStep({
   next,
-  stands: { waitsFor, waits },
+  stands: { waitsFor, waits, answered },
+  kind,
+  title,
+  you,
   accept,
+  isAccepting,
   blocked,
   inspect,
   goTo,
@@ -34,10 +40,15 @@ export function NextStep({
 }: {
   next: RecordNext;
   stands: RecordInVersion;
+  kind: string;
+  title: string;
+  /** Whoever looks, by name. */
+  you: string | null;
   /** Keeps it as accepted. */
   accept: () => void;
-  /** Nothing can be kept on this page now. */
-  blocked: boolean;
+  isAccepting: boolean;
+  /** Why nothing can be kept on this page now. */
+  blocked: string | undefined;
   inspect: (id: string) => Promise<void>;
   /** Leads to a part further down. */
   goTo: (what: string, or?: string) => void;
@@ -65,7 +76,7 @@ export function NextStep({
   /** What saves is no press while nothing can be saved: that is said above
    * everything. */
   const saves = (words: string, onPress: () => void) =>
-    savingWaits ? words : press(words, onPress, blocked);
+    savingWaits ? words : press(words, onPress, !!blocked);
   /** As its pencil does; or, open already, leads there. */
   const reword = () =>
     pressAt(
@@ -105,6 +116,13 @@ export function NextStep({
       {more > 0 && ` and ${more} more`}
     </>
   );
+  const because = (reason: string | undefined) =>
+    reason ? `. Somebody wrote: “${reason}”` : ".";
+  const guard = () =>
+    pressAt(
+      '[data-field="detail"] :is([aria-label="Change what it is"], .invite)',
+      '[data-field="detail"] textarea',
+    );
   function said(): ReactNode {
     switch (next.do) {
       case "nothing":
@@ -116,11 +134,11 @@ export function NextStep({
           case "superseded":
             return "Nothing to do: it has been replaced.";
           case "dropped":
-            return `Nothing to do: dropped from ${next.version ?? "the plan"}.`;
+            return `Nothing to do: dropped from ${next.version ?? "the plan"}${because(next.reason)}`;
           case "carried":
-            return `Nothing to do in ${next.version ?? "this version"}: a later one has it.`;
+            return `Nothing to do in ${next.version ?? "this version"}: a later one has it${because(next.reason)}`;
           case "left-out":
-            return `Nothing to do: left out of ${next.version ?? "the plan"}.`;
+            return `Nothing to do: left out of ${next.version ?? "the plan"}${because(next.reason)}`;
         }
         break;
       case "wait":
@@ -209,19 +227,18 @@ export function NextStep({
           </>
         ) : (
           <>
-            To be decided: {saves("accept it", accept)}, or{" "}
+            To decide: {saves("accept it", accept)}, or{" "}
             {saves("change it", reword)} first.
           </>
         );
       case "settle":
-        return (
+        return kind === "risk" ? (
           <>
-            Once it is settled,{" "}
-            {saves("set its status", () =>
-              pressAt('[data-field="status"] button', "h2"),
-            )}
-            .
+            {saves("Say what guards against it", guard)}, or{" "}
+            {saves("accept it as it is", accept)}.
           </>
+        ) : (
+          <>Once it is settled, {saves("accept it", accept)}.</>
         );
       case "answer":
         return "To be answered: by a decision or record that satisfies it.";
@@ -293,6 +310,31 @@ export function NextStep({
     next.do === "wait"
       ? waitsFor.some(({ id }) => isTakenOff(id))
       : next.do === "look-at-connections" && isTakenOff(next.first.id);
+  // An answer settles nothing by itself.
+  if (
+    answered &&
+    (next.do === "settle" || (next.do === "decide" && !next.again))
+  )
+    return (
+      <div
+        className="next-step accept-answered"
+        role="group"
+        aria-label="What to do next"
+      >
+        <AnsweredRecord
+          answered={answered}
+          you={you}
+          title={title}
+          isAccepting={isAccepting}
+          waits={blocked}
+          onAccept={accept}
+        >
+          <Button reason={savingWaits ?? blocked} onClick={reword}>
+            Change it
+          </Button>
+        </AnsweredRecord>
+      </div>
+    );
   const words = said();
   // Its state says it: there is nothing to do.
   if (!words) return null;

@@ -177,6 +177,22 @@
 .question-text {
   white-space: pre-wrap;
 }
+/* What was answered, and below it what the plan says. */
+.accept-answered p {
+  margin: var(--space-2) 0;
+}
+.accept-answered blockquote {
+  margin: var(--space-2) 0 var(--space-3);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--line-control);
+  white-space: pre-wrap;
+}
+.accept-answered-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
 /* Empty it takes no room, and is still there to be heard. */
 .question-said:not(:has(button)):has(> p:empty) {
   position: absolute;

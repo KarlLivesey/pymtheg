@@ -85,6 +85,8 @@ export function useFoundList({
   const [list, setList] = useState<FoundList>(() => asked([], "", start(), []));
   const [failed, setFailed] = useState<readonly SearchedKind[]>([]);
   const [slow, setSlow] = useState(false);
+  /** Whether it is still to come how the records found stand. */
+  const [stands, setStands] = useState<"" | "to come" | "unread">("");
   const [index, setIndex] = useState<FoundInCode["index"]>();
   // The list as it is now, for answers and keys between two renders.
   const now = useRef(list);
@@ -127,6 +129,7 @@ export function useFoundList({
     setTyped(next);
     setFailed([]);
     setSlow(false);
+    setStands("");
     const words = searchWords(next.query);
     const isHere = next.only === "here",
       kindAsked: RowKind | "" = isHere ? "code" : (next.only as RowKind | "");
@@ -210,6 +213,7 @@ export function useFoundList({
           if (found.more) more.add(kind);
           if ("index" in found) setIndex(found.index);
           place(answered(now.current, kind, rows));
+          if ("isStateToCome" in found) void fillIn(rows, signal);
         })
         .catch(() => {
           if (signal.aborted) return;
@@ -217,6 +221,31 @@ export function useFoundList({
           setFailed([...silent]);
           place(answered(now.current, kind, null));
         });
+  }
+
+  /** Says how the records stand, once that is known: the lines stay. */
+  async function fillIn(rows: readonly FoundRow[], signal: AbortSignal) {
+    const asks = rows
+      .slice(0, 20)
+      .map(({ key }): [string, string] => ["id", key.replace("record ", "")]);
+    setStands("to come");
+    const answer = await api(address("records", asks), undefined, signal).catch(
+      () => undefined,
+    );
+    if (signal.aborted) return;
+    setStands(answer ? "" : "unread");
+    if (!answer) return;
+    const stand = new Map(
+      (answer as FoundOf["records"]).items
+        .map((one) => recordRow(one))
+        .map(({ key, stands }) => [key, stands]),
+    );
+    const filled = <Row extends FoundRow>(row: Row) => {
+      const stands = stand.get(row.key);
+      return stands ? { ...row, stands } : row;
+    };
+    known.current.set("records", rows.map(filled));
+    show({ ...now.current, rows: now.current.rows.map(filled) });
   }
 
   /** The same lines, called what they are called now. */
@@ -270,6 +299,13 @@ export function useFoundList({
     list,
     failed,
     slow,
+    /** Said of the records found where that takes a while, or failed. */
+    standsSaid:
+      stands === "unread"
+        ? "How they stand could not be read."
+        : stands && slow
+          ? "How they stand is still being read."
+          : "",
     index,
     type,
     /** Asks once more. In a field one stays at the line one went to, at

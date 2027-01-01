@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Another line of the plan, which came with the history of another checkout:
 // what is different in it, and what is to become of it.
+import { object } from "../../../src/shared/guards";
 import { useRef } from "react";
 import type { ShownState } from "../../../src/architecture/plan-shown-state";
 import type {
@@ -169,6 +170,15 @@ function Different({
 /** So many stand there at once; the others are a press away. */
 const atOnce = 5;
 const isPlanned = ({ id }: ComparedRecord) => id.startsWith("plan:");
+/** As it is in either of the two: the kind of one that is too long to send is
+ * not known. */
+const kindOf = ({ was, now }: ComparedRecord): string => {
+  const kind = [now, was].flatMap((one) =>
+    object(one) && typeof one.kind === "string" ? one.kind : [],
+  )[0];
+  return kind ?? "";
+};
+
 const bare = ({ id }: ComparedRecord) => id.replace(/^plan:/, "");
 
 function Records({
@@ -188,14 +198,15 @@ function Records({
   const { count, first } = of;
   const lines = first.map((one) => {
     const said = saidOf(one),
-      state = states?.[bare(one)]?.state;
+      state = states?.[bare(one)]?.state,
+      stands = state && shownItemState(state, kindOf(one));
     return (
       <li key={one.id}>
         <a className="history-line" href={hrefOf(one)}>
           <span className="history-mark">
-            {state && (
-              <StateMark state={shownItemState(state)}>
-                <span className="sr-only">{shownItemState(state).word}</span>
+            {stands && (
+              <StateMark state={stands}>
+                <span className="sr-only">{stands.word}</span>
               </StateMark>
             )}
           </span>

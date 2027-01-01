@@ -88,6 +88,7 @@ export interface Reason {
 /** What was said of it and does not stand. */
 export interface Fallen {
   id: string;
+  kind: string;
   title: string;
   /** As the plan shows it: proposed, dropped, superseded, … */
   state: string;
@@ -567,7 +568,7 @@ function fallen(now: Reading, { subject }: Found): Fallen[] {
         : owner
           ? "set aside"
           : stateOf(now, record);
-    return [{ id: record.id, title: record.title, state }];
+    return [{ id: record.id, kind: record.kind, title: record.title, state }];
   }
   const state = stateOf(now, subject);
   const [by] = now.plan.records
@@ -576,6 +577,7 @@ function fallen(now: Reading, { subject }: Found): Fallen[] {
   return [
     {
       id: subject.id,
+      kind: subject.kind,
       title: subject.title,
       state,
       ...(by && state === "superseded" ? { supersededBy: bare(by.from) } : {}),

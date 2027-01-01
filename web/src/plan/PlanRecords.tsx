@@ -27,6 +27,7 @@ import { PlanTools } from "./PlanTools";
 import { likelyParents } from "./likely-parents";
 import type { Likely } from "../search/RecordField";
 import { versionName } from "../../../src/shared/project-sentence";
+import { forWhom } from "../questions/question-words";
 import type { IsYours, SaidWaits } from "./slates";
 import { usePlanList, type PlanFilters } from "./usePlanList";
 import { useUnreadHere } from "../plan-unread";
@@ -72,7 +73,9 @@ export function PlanRecords({
   onClose,
   onReturnToMap,
   isYours,
+  yours,
   saidWaits,
+  questionsOn,
   above,
   offers,
   children,
@@ -96,7 +99,11 @@ export function PlanRecords({
   onReturnToMap: (() => void) | undefined;
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
+  /** All of those, by their IDs; null while that is being read, and none where
+   * it cannot be. */
+  yours: readonly string[] | null | undefined;
   saidWaits: SaidWaits;
+  questionsOn: (record: string) => number;
   offers: NewRecord;
   /** What stands above the list. */
   above: ReactNode;
@@ -119,9 +126,10 @@ export function PlanRecords({
   >({ revision, owners: [], statuses: [], groups: [] });
   const listing = usePlanList(
     past ? revision : "",
-    !notKept && !byCause,
+    !notKept && !byCause && !(yours === null && filters.view === "next"),
     filters,
     filters.state ? alikeStates(filters.state, offer.statuses) : [],
+    yours ?? undefined,
     `${changes} ${revision}`,
     start,
   );
@@ -289,6 +297,7 @@ export function PlanRecords({
           wentBack={wentBack}
           isYours={isYours}
           saidWaits={saidWaits}
+          questionsOn={questionsOn}
           past={past}
           isFormOpen={!offers}
           version={head?.sectionsOf ? versionName(head.sectionsOf) : ""}
@@ -327,6 +336,7 @@ export function PlanRecords({
           {own && head?.total === 0 && (
             <Nothing
               filters={filters}
+              others={head.othersQuestions}
               narrowed={narrowed}
               onClear={clear}
               onAll={() => onFilter({ ...noFilters, view: "all" })}
@@ -410,12 +420,15 @@ export function PlanRecords({
 
 function Nothing({
   filters: { view },
+  others,
   narrowed,
   onClear,
   onAll,
   offers,
 }: {
   filters: PlanFilters;
+  /** Questions of the version that wait for somebody else. */
+  others: Answer["othersQuestions"];
   narrowed: boolean;
   onClear: () => void;
   onAll: () => void;
@@ -442,6 +455,13 @@ function Nothing({
   }[view];
   return (
     <Empty title={says[0]!}>
+      {view === "next" && !!others?.count && (
+        <p>
+          {others.count === 1
+            ? `One question waits for ${forWhom(others.waitsFor ?? "somebody else")}.`
+            : `${others.count.toLocaleString("en")} questions wait for others.`}
+        </p>
+      )}
       <p>{says[1]}</p>
       <Button onClick={onAll}>Show all records</Button>
     </Empty>

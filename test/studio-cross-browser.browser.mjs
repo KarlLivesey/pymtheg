@@ -174,7 +174,7 @@ try {
   await page.reload();
   const state = page.locator(".inspector-state");
   await expect(state.locator(".record-state")).toBeVisible();
-  await expect(state).toContainText(/proposed[^]*as recorded/);
+  await expect(state).toContainText(/to build[^]*as recorded/);
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({

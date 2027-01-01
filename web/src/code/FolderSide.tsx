@@ -15,7 +15,7 @@ import { Awaited } from "../ui/Awaited";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { Paging } from "../ui/Paging";
-import { drifted, shownItemState } from "../ui/state";
+import { howItStands } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { usePanelRead } from "../usePanelRead";
 import { EntryTies } from "./EntryTies";
@@ -154,16 +154,17 @@ export function BuiltFor({
     <section aria-label={called}>
       <h3>{called}</h3>
       <ul role="list" className="folder-records">
-        {items.map(({ id, title, state, kind, drift, gist }) => {
-          const shown = shownItemState(state, kind);
+        {items.map((item) => {
+          const { id, title, gist } = item,
+            shown = howItStands(item);
           return (
             <li key={id}>
-              <StateMark state={drift ? drifted(shown) : shown}>
+              <StateMark state={shown}>
                 <RecordLink
                   id={id}
                   className="folder-record"
                   onOpen={onOpen}
-                  label={`${title}, ${(drift ? drifted(shown) : shown).word}`}
+                  label={`${title}, ${shown.word}`}
                 >
                   {title}
                 </RecordLink>
@@ -211,11 +212,11 @@ export function Differing({
   if (!all.length) return null;
   return (
     <ul role="list" className="folder-differs">
-      {all.map(({ id, title, state, kind }) => (
-        <li key={id}>
-          <StateMark state={drifted(shownItemState(state, kind))}>
-            <RecordLink id={id} className="text-link" onOpen={onOpen}>
-              {title}
+      {all.map((slate) => (
+        <li key={slate.id}>
+          <StateMark state={howItStands(slate)}>
+            <RecordLink id={slate.id} className="text-link" onOpen={onOpen}>
+              {slate.title}
             </RecordLink>
           </StateMark>
         </li>

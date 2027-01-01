@@ -348,6 +348,15 @@
 .plan-list > ul[data-plain] {
   margin-top: var(--space-2);
 }
+/* Its section's name says how a row stands: beside it is only what that does
+   not say, which is a name as well. */
+.plan-list > ul[data-view="next"] .plan-row-state {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.plan-list > ul[data-view="next"] .plan-row-trouble {
+  flex: 1 1 20rem;
+}
 /* There one reads what is wrong with each: its section's name says it, and
    what is only its own has as much room as what it is called. */
 .plan-list > ul[data-view="attention"] :is(.plan-row-name, .plan-row-trouble) {
@@ -494,6 +503,23 @@
   .plan-list > ul .plan-row > .plan-row-trouble {
     grid-area: 2 / 3;
     max-width: none;
+  }
+  .plan-list > ul[data-view="next"] .plan-row > .plan-row-trouble {
+    grid-column: 2 / -1;
+  }
+  .plan-list > ul[data-view="next"] [data-lines="1"] > .plan-row {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+  }
+  /* The sign says whose it is, and the name needs the room. */
+  .plan-list > ul[data-view="next"] .plan-row-whose {
+    display: none;
+  }
+  .plan-list > ul[data-view="next"] [data-lines="1"] .plan-row-name {
+    grid-column: 2;
+  }
+  .plan-list > ul[data-view="next"] [data-lines="1"] .plan-row-trouble {
+    grid-area: 1 / 3;
+    max-width: 45vw;
   }
   .plan-row-owner {
     display: none;

@@ -42,7 +42,7 @@ try {
     question: sail,
     reply: { choice: "a" },
   });
-  await page.goto(`${app.url}&view=questions&question=${flagAsked}`);
+  await page.goto(`${app.url}&view=plan&show=questions&question=${flagAsked}`);
   await page.getByLabel("Who are you?").fill("Ivy");
   await page.getByRole("button", { name: "That’s me" }).press("Enter");
   await page.getByRole("textbox", { name: "Your answer" }).fill("The old flag");
@@ -168,7 +168,7 @@ try {
     pick: { choice: "a", why: "nothing is lost" },
   });
   await page.clock.runFor(60_000);
-  await expect(why).toContainText("Which writes are counted?");
+  await expect(toDo).toContainText("Which writes are counted?");
   await expect(asksWhy).toHaveValue("Why every single one?");
   const keyOf = (request) => request.postDataJSON().key;
   let key;
@@ -186,7 +186,6 @@ try {
   await asksWhy.press("Control+Enter");
   expect([!!key, keyOf(await sentAgain)]).toEqual([true, key]);
   await expect(why).toContainText("Why every single one?");
-  await expect(why).toContainText("waits for anyone");
   await expect(why).toBeFocused();
   // The question stands there, and not once more in the lists below.
   await expect(
@@ -283,6 +282,7 @@ try {
   const toQuestion = page.getByRole("link", {
     name: "How long is a write kept?",
   });
+  // It is accepted: nothing is to be done with it, and why it is so is open.
   await expect(why).toContainText("Not decided yet");
   await toQuestion.click();
   await expect(
@@ -433,7 +433,7 @@ try {
   await expect(copies).toBeFocused();
   await copies.press("Enter");
   const inWords = page.getByPlaceholder("Or say it in your own words…"),
-    decide = page.getByRole("button", { name: "Decide" });
+    decide = page.getByRole("button", { name: "Decide", exact: true });
   // A finger has no tooltip: a press says why it does nothing yet.
   await decide.click({ force: true });
   const reason = page.getByRole("status").filter({ hasText: "Write first" });
@@ -503,6 +503,59 @@ try {
   await writeFile(rules, "");
   await page.reload();
   await expect(whoReads).toContainText("All who have the project");
+  // An answer decides nothing in the plan, and can say the opposite of it: what
+  // is accepted right there is what the plan says, which stands before the press.
+  await changePlanVersion({
+    root,
+    action: "plan",
+    items: [
+      {
+        item: "JARS",
+        title: "Jars go in straw",
+        note: "It is cheap.",
+        kind: "decision",
+      },
+    ],
+  });
+  const { question: packed } = await asked("Do jars go in straw?", {
+    about: [{ of: "record", id: "JARS" }],
+  });
+  await page.goto(`${app.url}&view=plan&show=questions&question=${packed}`);
+  const open = page.getByRole("region", { name: "Still to decide" });
+  await expect(open).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Your answer" }).fill("No, in paper");
+  await decide.click();
+  const acceptIt = { name: "Accept what the plan says" };
+  await expect(open).toContainText(
+    /You decided: No, in paper\.\s*The plan says: “Jars go in straw”\.\s*It is cheap\.\s*Accept what the plan says\s*Change it/,
+  );
+  // By the keyboard, and twice: it is saved once, the focus stays with what
+  // was answered, and the one Undo there takes that back.
+  const undo = page.getByRole("button", { name: /^Undo/ });
+  await open.getByRole("button", acceptIt).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(open).toHaveCount(0);
+  const answerShown = page.getByRole("heading", { name: "No, in paper" });
+  await expect(answerShown).toBeFocused();
+  await expect(undo).toHaveCount(1);
+  await undo.press("Enter");
+  await expect(open).toContainText("The plan says: “Jars go in straw”.");
+  await expect(answerShown).toBeFocused();
+  // The record says the same, with the same press.
+  await page.goto(`${app.url}&view=plan&record=plan:JARS`);
+  await expect(toDo).toContainText(
+    /Asked “Do jars go in straw\?”, you decided: No, in paper\.\s*The plan says: “Jars go in straw”\./,
+  );
+  await toDo.getByRole("button", acceptIt).focus();
+  await page.keyboard.press("Enter");
+  await expect(toDo).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Change status" }),
+  ).toBeFocused();
+  await expect(page.locator(".inspector-state")).toContainText(
+    /decided[^]*accepted in Studio, today/,
+  );
   console.log(
     "Asking GUI: asked from a record and from the search, taken back, refused and sent again, and found again; accessibility passed.",
   );

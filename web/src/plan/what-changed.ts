@@ -13,7 +13,7 @@ import { relationshipText } from "../../../src/architecture/relationship-text";
 import { ticketsOf } from "../../../src/shared/ticket-names";
 import { object } from "../../../src/shared/guards";
 import { shownRecordId } from "../display";
-import { shownState } from "../ui/state";
+import { shownItemState } from "../ui/state";
 import { verbOf } from "./verb-of";
 
 /** As far as it is compared. */
@@ -235,7 +235,7 @@ function fieldsOf(item: PlanItem, nameOf: (target: string) => string): Field[] {
     ["title", "Its title", item.title],
     ["detail", "What it says", item.detail],
     ["kind", "Its kind", item.kind.replaceAll("-", " ")],
-    ["status", "Its state", shownState(item.status).word],
+    ["status", "Its state", shownItemState(item.status, item.kind).word],
     ["owner", "Its owner", item.owner === "unassigned" ? "" : item.owner],
     ["acceptance", "“Done when”", item.acceptance],
     ["parent", "What it is part of", item.parent ? nameOf(item.parent) : ""],

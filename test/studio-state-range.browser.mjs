@@ -238,7 +238,7 @@ try {
   await showSide(page, "Results");
   await openView(page, "What was checked");
   await expect(checkedPart(page, "Not known")).toContainText(
-    "Establish use precondition at other.pym:3:3",
+    "Whether n > 0 holds here, as use asks.",
   );
   // A new design made from the list is what one sees then.
   await openDesignList(page);

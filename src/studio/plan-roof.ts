@@ -12,6 +12,7 @@ import type {
 } from "../shared/plan-list.js";
 import { isBuiltKnown } from "../architecture/plan-code.js";
 import { countedAs } from "../shared/version-progress.js";
+import { driftColumn, joinDrift } from "./plan-drifted.js";
 import type { PlanStanding } from "./plan-standing.js";
 
 /** With more in one group they are not named, but counted. */
@@ -27,11 +28,10 @@ export const counting = (as: "done" | "gone") =>
 const entries = `FROM plan_version_entries AS e
   JOIN temp.progressed AS p ON p.item = e.item
   LEFT JOIN temp.standing AS s ON s.id = e.item
-  LEFT JOIN temp.trouble AS t ON t.id = 'plan:' || e.item AND t.drift = 1
+  ${joinDrift("'plan:' || e.item")}
   LEFT JOIN temp.ordered AS o ON o.id = 'plan:' || e.item
   WHERE e.version = ? AND p.state NOT IN (${counting("gone")})`;
-const kinds =
-  "IFNULL(s.state, p.state) AS state, IFNULL(s.kind, '') AS kind, t.id IS NOT NULL AS drift, o.asks AS asks";
+const kinds = `IFNULL(s.state, p.state) AS state, IFNULL(s.kind, '') AS kind, ${driftColumn}, o.asks AS asks`;
 /** How a record stands, from a row with these columns. */
 export const kindOf = (row: Record<string, unknown>): SlateKind => ({
   state: String(row.state),

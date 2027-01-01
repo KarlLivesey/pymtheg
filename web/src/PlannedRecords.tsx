@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef } from "react";
+import type { IsYours } from "./plan/slates";
 import { Menu } from "./ui/Menu";
 import { shownRecordId } from "./display";
 import {
@@ -9,7 +10,7 @@ import {
 } from "./useVersionItems";
 import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
-import { shownItemState, shownState } from "./ui/state";
+import { howItStands, shownItemState, shownLinkState } from "./ui/state";
 import { tellDone } from "./ui/undo";
 import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
 
@@ -33,6 +34,7 @@ export function PlannedRecords({
   toBuildOnly,
   refresh,
   onOpenRecord,
+  isYours,
   busy,
   change,
   takeBack,
@@ -44,6 +46,7 @@ export function PlannedRecords({
   toBuildOnly: boolean;
   refresh: () => void;
   onOpenRecord: (item: string) => void;
+  isYours: IsYours;
   busy: boolean;
   change: ChangeVersion;
   /** Sends the reverse of a change; it fails when that is refused. */
@@ -271,6 +274,30 @@ export function PlannedRecords({
           </button>
         </p>
       )}
+      {/* Its line stays once all is known: nothing below it moves. */}
+      {page?.isStateToCome && (
+        <p role="status" className="muted stands-to-come">
+          {records.standsError ? (
+            <>
+              How they stand could not be read.{" "}
+              <button
+                type="button"
+                className="text-link"
+                title={records.standsError}
+                onClick={() => {
+                  // The button goes with the press.
+                  table.current?.focus();
+                  records.readStands();
+                }}
+              >
+                Try again
+              </button>
+            </>
+          ) : (
+            records.isToCome && "How they stand is still being read."
+          )}
+        </p>
+      )}
       <table
         ref={table}
         tabIndex={-1}
@@ -311,7 +338,10 @@ export function PlannedRecords({
               </td>
               <td>
                 <StateMark
-                  state={shownItemState(i.status ?? i.state, i.kind)}
+                  state={howItStands(
+                    { ...i, state: i.status ?? i.state },
+                    isYours,
+                  )}
                 />
                 {i.reason ? ` (${i.reason})` : ""}
                 {i.unchangedSincePlanned && (
@@ -326,7 +356,7 @@ export function PlannedRecords({
                     {i.missingParts
                       .map(
                         (p) =>
-                          `${shownRecordId(p.item)} ${p.title} (${shownState(p.state).word})`,
+                          `${shownRecordId(p.item)} ${p.title} (${shownItemState(p.state, p.kind).word})`,
                       )
                       .join(", ")}
                     {(i.missingPartsTotal ?? 0) > i.missingParts.length
@@ -344,7 +374,7 @@ export function PlannedRecords({
                   ? i.links.map((l) => (
                       <div key={l.id}>
                         <code>{l.identity}</code> in {l.path}{" "}
-                        <StateMark state={shownState(l.state)} />
+                        <StateMark state={shownLinkState(l.state)} />
                       </div>
                     ))
                   : i.builtThrough?.length

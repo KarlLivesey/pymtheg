@@ -14,7 +14,7 @@ import { PhotoDeedsOf } from "../photos/PhotoDeeds";
 import { PhotosShown } from "../photos/PhotosShown";
 import { Button } from "../ui/Button";
 import { withMod } from "../ui/keys";
-import { shownState } from "../ui/state";
+import { shownItemState } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import {
   answerDrafts,
@@ -115,10 +115,12 @@ export function FeedbackDetail({
       },
     );
   // One agrees to what is there: what came of it can still be to do.
-  const cameOf = became?.state ? shownState(became.state) : undefined;
+  const cameOf = became?.state
+    ? shownItemState(became.state, became.kind ?? "")
+    : undefined;
   const unbuilt =
     became && cameOf && cameOf.tone !== "good"
-      ? `${shownRecordId(became.record)} is ${cameOf.word}, and not built.`
+      ? `${shownRecordId(became.record)} is ${cameOf.word === "to build" ? "still to build" : `${cameOf.word}, and not done`}.`
       : "";
   const saving = isSaving ? "Saving…" : photos.reason,
     needsWords = saving ?? (isBegun ? undefined : "Write something first");
@@ -188,9 +190,7 @@ export function FeedbackDetail({
                 >
                   <code>{shownRecordId(became.record)}</code>
                   <span>{became.title ?? "not in the plan here"}</span>
-                  {became.state && (
-                    <StateMark state={shownState(became.state)} />
-                  )}
+                  {cameOf && <StateMark state={cameOf} />}
                 </button>
               </li>
             </ul>

@@ -1293,7 +1293,8 @@ what waits for whom. A question can be one sentence. A question or an answer
 can offer choices (`choices`, `pick`), and then waits for the other side. Who
 it waits for settles it, with a choice or in words, and that becomes a decision
 of the plan; what an agent tells a person who asked decides nothing until they
-agree. Records it is about wait for the answer only where `meanwhile` is `waits`.
+agree. `agree` takes `seen`, `turnsTotal` as you read it, so that nobody agrees to
+what they have not read. Records it is about wait for the answer only where `meanwhile` is `waits`.
 `list` (the default) puts what holds up most work first.
 
 A question asked in another worktree of the repository is listed too, with
@@ -1381,6 +1382,7 @@ const notMine = await refuse("questions", {
   action: "answer",
   question: askedByPerson.question,
   by: "Claude",
+  seen: handedBack.turn,
   reply: { agree: true },
 });
 expect(notMine.body.error.message.includes("needs a person"));

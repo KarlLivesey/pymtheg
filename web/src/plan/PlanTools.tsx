@@ -14,7 +14,7 @@ import { Slot } from "../Slots";
 import { IconButton } from "../ui/IconButton";
 import { Menu } from "../ui/Menu";
 import { Popover } from "../ui/Popover";
-import { oneForEachWord, sameWord, shownState } from "../ui/state";
+import { oneForEachWord, sameWord, shownListed } from "../ui/state";
 import { FilterNames } from "./FilterNames";
 import { kindName } from "./kind-name";
 import type { PlanFilters, PlanListing } from "./usePlanList";
@@ -30,14 +30,14 @@ const questions: readonly {
   {
     id: "next",
     title: "Next to build",
-    about: "What can start, in its order; then what waits",
+    about: "What waits for you, then what you can begin with",
   },
   {
     id: "attention",
     title: "Needs attention",
     about: "What changed, and what is to be decided",
   },
-  { id: "built", title: "Built" },
+  { id: "built", title: "Done" },
 ];
 
 export function PlanTools({
@@ -72,15 +72,15 @@ export function PlanTools({
   const chosen = [owner, kind, state, group, conflicts].filter(Boolean).length;
   const what = total === 1 ? "record" : "records";
   // One entry for each word: it stands for all the states that are said so.
-  const statuses = oneForEachWord(
-    state ? [...offer.statuses, state] : offer.statuses,
-  );
+  // Of an earlier plan that says nothing of how a record stood (isStateKept).
+  const there = offer.statuses.filter((one) => !past || one !== "proposed");
+  const statuses = oneForEachWord(state ? [...there, state] : there);
   const asked = chosen + (query ? 1 : 0);
   const found =
     total === undefined
       ? ""
       : view === "next" && total > 0
-        ? `${shown!.head.ready} of ${total} can start`
+        ? `${shown!.head.ready} of ${total} can begin`
         : total === 0
           ? "No records"
           : `${total.toLocaleString()} ${what}`;
@@ -202,7 +202,7 @@ export function PlanTools({
               <option value="">All statuses</option>
               {statuses.map((name) => (
                 <option key={name} value={name}>
-                  {shownState(name).word}
+                  {shownListed(name).word}
                 </option>
               ))}
             </select>
