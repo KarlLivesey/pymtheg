@@ -287,6 +287,13 @@ Recorded counterexamples include `trace.total` and, where applicable,
 section with that `propertyId` and offset `trace.total - 1`.
 Completion alone does not establish a property.
 
+A result that holds can take things for granted that were not checked: that an
+operation ends only in the ways it names or costs what it says, or that whoever
+calls a flow keeps to its conditions. Then `says` has it in words, and what the
+check does not look at. Tell a person that, and not "established" alone. With
+`takesAll` the list can be more than the result needs, as it was not tried one by
+one. `read_run` with `section: "takes"` lists each one with the line that says it.
+
 Use `read_run` with `section: "assumptions"` or `"obligations"` to page through
 individual entries in report order, even when a whole property is too large.
 Each item has a `propertyId`, a zero-based `index` within that property's list
@@ -455,6 +462,23 @@ expect(
   assumptions.total === writeCost.assumptionCount &&
     assumptions.total === 1 &&
     assumptions.items[0].text.endsWith("calls exact 2"),
+);
+const handled = index.items.find(
+  (item) => item.propertyId === "work.pym#load/types-effects-outcomes",
+);
+expect(
+  handled.says ===
+    "Every outcome is handled. It takes for granted, and did not check: read always answers. read does nothing outside.",
+);
+const takes = await call("read_run", {
+  runId: twice.runId,
+  section: "takes",
+  propertyId: handled.propertyId,
+});
+expect(
+  takes.total === 2 &&
+    takes.items[0].says === "read always answers." &&
+    takes.items[0].of === "work.pym#read",
 );
 ```
 

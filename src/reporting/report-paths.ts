@@ -126,6 +126,8 @@ export function mapReportPaths(
               typeof text === "string" ? assumption(text) : text,
             );
         }
+        if (analysisKind === "cost" && typeof item.of === "string")
+          item.of = reference(item.of);
         for (const field of fields) {
           const location = item[field];
           if (isSpan(location)) item[field] = span(location);
@@ -144,6 +146,10 @@ export function mapReportPaths(
       /^source-.*-counterexamples$/.test(value.kind)
     )
       locations("examples", ["call", "condition"]);
+    if (analysisKind === "cost") {
+      locations("parts", ["span"]);
+      locations("counted", []);
+    }
     if (value.kind === "candidate-call-arguments")
       locations("candidates", ["precondition"]);
     return result;
@@ -152,6 +158,13 @@ export function mapReportPaths(
     ...value,
     propertyId: reference(value.propertyId),
     assumptions: value.assumptions.map(assumption),
+    ...(value.takes && {
+      takes: value.takes.map((one) => ({
+        ...one,
+        ...(one.of !== undefined && { of: reference(one.of) }),
+        ...(one.span && { span: span(one.span) }),
+      })),
+    }),
     diagnostics: value.diagnostics.map(finding),
     witnessOrDerivation: witness(value),
   });

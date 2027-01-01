@@ -43,7 +43,10 @@ test("check on a behaviourally broken machine says behaviour was not checked and
   withModel("broken.pym", broken, (file) => {
     const checked = run("check", file);
     assert.equal(checked.status, 0, checked.stderr);
-    assert.match(checked.stdout, /Dedup\/types-effects-outcomes: established/);
+    assert.match(
+      checked.stdout,
+      /Dedup\/types-effects-outcomes: its types fit together/,
+    );
     assert.match(
       checked.stdout,
       /BEHAVIOUR NOT CHECKED: check covers types, effects and outcomes only/,
@@ -178,7 +181,7 @@ machine Pool(w: Nat = 2) {
       assert.doesNotMatch(fixed.stdout, /error/);
       assert.match(
         fixed.stdout,
-        /Counter\/types-effects-outcomes: established/,
+        /Counter\/types-effects-outcomes: its types fit together/,
       );
     },
   ));

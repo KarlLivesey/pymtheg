@@ -36,7 +36,12 @@ import type { ProjectIR } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
-import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
+import {
+  checkCall,
+  countStep,
+  hasCall,
+  type ContractScope,
+} from "./contracts-call.js";
 import {
   checkDefined,
   narrowing,
@@ -52,6 +57,7 @@ export function checkExpression(
   env: Facts,
 ): void {
   const { ir } = scope;
+  countStep(scope, env);
   if (e.kind === "binary" && ["&&", "||"].includes(e.op)) {
     checkExpression(scope, e.left, env);
     const left = truth(ir, e.left, env);
@@ -205,6 +211,7 @@ export function checkReturn(
   const { ir, owner } = scope;
   scope.exits++;
   if (!owner.meta.ensures.length) return;
+  countStep(scope, env, owner.meta.ensures.length);
   const returned = e ? fact(ir, e, env) : unknown;
   const values = new Map(env);
   values.set(returnKey, returned);
@@ -333,6 +340,7 @@ export function walk(
   let env = new Map(input);
   if (!feasible(env)) return null;
   for (const s of body) {
+    countStep(scope, env);
     const returned =
       s.kind === "invoke" ? checkCall(scope, s.span, s.args, env) : unknown;
     const earlier = results.length;

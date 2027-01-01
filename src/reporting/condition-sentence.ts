@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** A value or a condition as a part of a sentence. */
+import { asWritten } from "./as-written.js";
 import type { Expr } from "../language/ast.js";
-import { lex } from "../language/lexer.js";
 import type { ProjectIR } from "../semantic/core.js";
 import type { Sentence, SentencePart } from "./sentence.js";
 
@@ -47,22 +47,7 @@ export const joinedBy = (op: string, e: Expr): Expr[] =>
     : [e];
 
 export function conditionsOf(ir: ProjectIR) {
-  /** Letter for letter; only between two words a break of the line goes. */
-  const written = ({ span }: Expr) => {
-    const text = (
-      ir.snapshot.sources.find(({ file }) => file === span.file)?.text ?? ""
-    ).slice(span.start, span.end);
-    if (!text.includes("\n")) return text;
-    let end = 0;
-    return lex(span.file, text)
-      .tokens.filter(({ kind }) => kind !== "eof")
-      .map(({ span: at }) => {
-        const gap = text.slice(end, at.start);
-        end = at.end;
-        return (gap.includes("\n") ? " " : gap) + text.slice(at.start, at.end);
-      })
-      .join("");
-  };
+  const written = ({ span }: Expr) => asWritten(ir, span);
   /** A value in a word or two; undefined where that would be a detour. */
   function value(e: Expr): SentencePart | undefined {
     if (e.kind === "unknown") return open(e.reason);

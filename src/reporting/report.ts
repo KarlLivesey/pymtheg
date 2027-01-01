@@ -22,6 +22,8 @@ import { finding, type Finding } from "../shared/finding.js";
 import { identity, hash } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
 import { sourceDigest } from "./source-digest.js";
+import type { Limit, Taken } from "../shared/taken.js";
+import { promisesOf } from "./promises.js";
 
 export const analysisMethods = [
   "structural",
@@ -64,6 +66,15 @@ export interface AnalysisResult {
     seed?: string;
   };
   assumptions: string[];
+  /** What it takes for granted and did not check. Missing where that is not
+   * recorded, which is not the same as nothing. `assumptions` keeps its
+   * sentences to the letter: runs are compared by them. */
+  takes?: Taken[];
+  /** These are all that it can rest on: which of them it needs was too much to
+   * ask. */
+  takesAll?: true;
+  /** What the check does not look at. */
+  limits?: Limit[];
   outstandingObligations: string[];
   witnessOrDerivation: unknown;
   witnessValidation:
@@ -144,6 +155,7 @@ export function localReport(
   const blocked = blockedSymbols(ir),
     bySymbol = diagnosticsBySymbol(ir);
   const results: AnalysisResult[] = [];
+  const promises = promisesOf(ir);
   // Share the call graph and expand each reached protocol once per report.
   const protocols: ProtocolChecks = { expansions: new Map() };
   for (const d of ir.declarations)
@@ -164,6 +176,7 @@ export function localReport(
           outstandingObligations: blocked.has(d.id)
             ? [`Resolve holes/errors in dependency closure of ${d.name}`]
             : [],
+          takes: callable(d) ? promises(d) : [],
           diagnostics: ds,
         }),
       );

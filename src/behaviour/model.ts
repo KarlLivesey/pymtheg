@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+import type { Limit, Taken } from "../shared/taken.js";
+import { askedOfCallers } from "../reporting/promises.js";
+import { NO_PROPERTY } from "./flow-machine.js";
 import {
   compileScalar,
   evaluateScalar as evaluate,
@@ -49,6 +52,10 @@ export interface GeneratedModel {
   events: { source: string; index: number; span: Span }[];
   properties: { source: string; span: Span }[];
   assumptions: string[];
+  takes: Taken[];
+  /** And what is taken only where something is to happen at some time. */
+  takesToHappen: Taken[];
+  limits: Limit[];
   bounds: Record<string, string>;
 }
 function mappingFor(
@@ -204,6 +211,32 @@ export function lower(
         ...graph.assumptions,
         "Finite source-state graph; no unbounded executions are represented",
       );
+      const protocols = [...plan.protocols.keys()].flatMap((id) => {
+        const machine = ir.symbols.get(id);
+        return machine?.kind === "machine"
+          ? [asMade(machine, composeMachine(ir, machine))]
+          : [];
+      });
+      // Of the machine that it is run as, only what is true of a flow too.
+      lowered.model.takes = [
+        ...askedOfCallers(ir, d),
+        ...[...plan.takes.values()].flat(),
+        ...protocols.flatMap(({ takes }) => takes),
+      ];
+      const chosen = Object.keys({
+        ...plan.scope.inputs,
+        ...plan.scope.results,
+      });
+      lowered.model.limits = [
+        ...lowered.model.limits,
+        ...protocols.flatMap(({ limits }) => limits),
+        ...(chosen.length
+          ? [{ kind: "chosen-scope", what: chosen.join(", ") }]
+          : []),
+        ...(graph.assumptions.includes(NO_PROPERTY)
+          ? [{ kind: "nothing-asked" }]
+          : []),
+      ];
       lowered.model.bounds = {
         ...lowered.model.bounds,
         sourceStates: String(graph.states.length),
@@ -264,7 +297,8 @@ function lowerMachine(
   } catch (e) {
     return { kind: "incomplete", reasons: [String(e)] };
   }
-  const { variables, events, properties } = mappingFor(d);
+  const { variables, events, properties } = mappingFor(d),
+    made = asMade(source, composed);
   const bounds = Object.fromEntries(
     d.states.map((s) => [s.name, stateDomain(s)]),
   );
@@ -312,6 +346,23 @@ function lowerMachine(
           : []),
         ...scopeAssumptions,
       ],
+      takes: [
+        { kind: "event-whole" },
+        ...made.takes,
+        ...scopeAssumptions.map((what) => ({ kind: "scenario", what })),
+      ],
+      takesToHappen: [
+        { kind: "progress" },
+        ...fairEventNames(d).map((name) => ({
+          kind: "fair",
+          of: source.id,
+          span: d.events.find(
+            (e) => e.fair && e.name.replace(/\(.*$/, "") === name,
+          )!.span,
+          what: name,
+        })),
+      ],
+      limits: [{ kind: "one-instance" }, ...made.limits],
       bounds,
     },
   };
@@ -325,6 +376,31 @@ export function fairEventNames(d: Machine): string[] {
   ];
 }
 
+/** What is taken and left out as the machine is made: the steps of its time, and
+ * the sizes that it has. */
+const asMade = (
+  source: Machine,
+  { clock, params }: Machine,
+): { takes: Taken[]; limits: Limit[] } => ({
+  takes: clock
+    ? [
+        {
+          kind: "time-steps",
+          of: source.id,
+          span: clock.stepSpan,
+          what: formatDuration(clock.step),
+        },
+      ]
+    : [],
+  limits: params?.length
+    ? [
+        {
+          kind: "fixed-parameters",
+          what: params.map((p) => `${p.name} = ${p.value}`).join(", "),
+        },
+      ]
+    : [],
+});
 /** The fairness that eventually rules rely on, stated with every result. */
 function fairness(source: Machine, d: Machine): string {
   const fair = fairEventNames(d);

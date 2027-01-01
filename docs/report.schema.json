@@ -925,6 +925,50 @@
         "assumptions": {
           "$ref": "#/definitions/strings"
         },
+        "takes": {
+          "type": "array",
+          "description": "What the result takes for granted and did not check, with the line that says it. Missing where a run did not record it, which is not the same as nothing. A later version can have further kinds.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "of": {
+                "type": "string"
+              },
+              "span": {
+                "$ref": "#/definitions/span"
+              },
+              "what": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "takesAll": {
+          "const": true,
+          "description": "takes has all that the result can rest on: which of them it needs was too much to ask."
+        },
+        "limits": {
+          "type": "array",
+          "description": "What the check does not look at. A later version can have further kinds.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "what": {
+                "type": "string"
+              }
+            }
+          }
+        },
         "outstandingObligations": {
           "$ref": "#/definitions/strings"
         },

@@ -13,7 +13,6 @@ import {
 import {
   type ProjectIR,
   callable,
-  variants,
   blockedSymbols,
   resourceCollection,
   ownedResource,
@@ -23,7 +22,38 @@ import { obligationDischarged } from "../shared/judgements.js";
 import { finding, type Finding, type AboutFor } from "../shared/finding.js";
 import type { Span } from "../shared/identity.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
+import {
+  creating,
+  endsOf,
+  givingBack,
+  inRounds,
+  once,
+  settling,
+} from "../reporting/promises.js";
+import type { Taken } from "../shared/taken.js";
 type LeftOpen = Extract<AboutFor<"O004">, { kind: "left-open" }>;
+/** What clean-up rests on: a promise, or what another flow rests on, all of it
+ * or for an input that it is lent. `about` is the resource here that is lent:
+ * nothing else of a flow is asked by whoever lends it one. */
+type Rest = (Taken | { flow: string; input?: string; kind?: undefined }) & {
+  about?: string;
+};
+/** All that a flow rests on, with that of the flows that it hands to. */
+function takenThrough(rests: ReadonlyMap<string, Rest[]>, id: string): Taken[] {
+  const found: Taken[] = [],
+    seen = new Set<string>();
+  const visit = (flow: string, input?: string): void => {
+    const key = `${flow} ${input ?? ""}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    for (const { about, ...one } of rests.get(flow) ?? [])
+      if (input !== undefined && about !== input) continue;
+      else if (one.kind === undefined) visit(one.flow, one.input);
+      else found.push(one);
+  };
+  visit(id);
+  return once(found);
+}
 interface Owned {
   resource: Resource;
   states: Set<string>;
@@ -157,6 +187,7 @@ export function analyseOwnership(
     blocked = blockedSymbols(ir),
     verified = new Map<string, boolean>(),
     inheritedAssumptions = new Map<string, string[]>(),
+    rests = new Map<string, Rest[]>(),
     active = new Set<string>();
   let steps = 0;
   function analyse(d: Callable): boolean {
@@ -165,7 +196,8 @@ export function analyseOwnership(
     active.add(d.id);
     const ds: Finding[] = [],
       obligations = new Set<string>(),
-      assumptions = new Set<string>();
+      assumptions = new Set<string>(),
+      takes: Rest[] = [];
     let used = false,
       quiet = 0;
     const aliases = new Map<string, string>();
@@ -461,6 +493,15 @@ export function analyseOwnership(
                   a.expr.span,
                   [r.resource.span],
                 );
+              const lent = target && callable(target) ? target.params[i] : null;
+              if (target && callable(target) && lent && isBorrow(lent.mode)) {
+                const about = r.element ?? a.expr.name;
+                takes.push(
+                  target.kind === "op"
+                    ? { ...givingBack(target, lent), about }
+                    : { flow: target.id, input: lent.name, about },
+                );
+              }
               if (a.mode === "take") {
                 if (r.borrow)
                   emit(
@@ -479,27 +520,21 @@ export function analyseOwnership(
                       target.id,
                     ) ?? [])
                       assumptions.add(assumption);
+                    takes.push({ flow: target.id });
                   } else if (target.kind === "op" && parameter) {
                     const declared = target.meta.settles
                         .filter((x) => x.param === parameter.name)
                         .flatMap((x) => x.outcomes),
-                      outcomes = [
-                        ...variants(
-                          ir,
-                          ir.types.get(nodeKey(target.result.span))!,
-                        ).keys(),
-                      ];
-                    if (!outcomes.length)
-                      outcomes.push(
-                        target.result.name === "Unit" ? "Unit" : "Return",
-                      );
+                      outcomes = endsOf(ir, target);
                     settled = [...outcomes, "Cancelled"].every((o) =>
                       declared.includes(o),
                     );
-                    if (settled)
+                    if (settled) {
                       assumptions.add(
                         `Trusted ${target.name}.${parameter.name} settlement on ${[...outcomes, "Cancelled"].join(", ")}`,
                       );
+                      takes.push(settling(ir, target, parameter.name));
+                    }
                   }
                   if (!settled) {
                     obligations.add(
@@ -525,6 +560,8 @@ export function analyseOwnership(
                 : null;
             if (returned) {
               used = true;
+              if (target?.kind === "op" && target.meta.creates)
+                takes.push(creating(target, returned));
               if (
                 target &&
                 callable(target) &&
@@ -698,7 +735,10 @@ export function analyseOwnership(
           case "retry":
           case "while": {
             const count = s.kind === "while" ? s.bound : s.count;
-            if (count?.kind === "literal" && count.value === 0n) break;
+            if (count?.kind === "literal" && count.value === 0n) {
+              if (s.kind === "while") takes.push(inRounds(ir, d, count));
+              break;
+            }
             // Every iteration starts from the join of the loop entry and
             // the states earlier iterations leave behind. The domain is
             // finite (lifecycle state sets and transfer flags of the outer
@@ -946,6 +986,7 @@ export function analyseOwnership(
       !obligations.size;
     verified.set(d.id, ok);
     inheritedAssumptions.set(d.id, [...assumptions]);
+    rests.set(d.id, takes);
     active.delete(d.id);
     if (used || ds.length || obligations.size)
       results.push(
@@ -960,6 +1001,7 @@ export function analyseOwnership(
           method: "abstract_interpretation",
           diagnostics: ds,
           assumptions: [...assumptions],
+          takes: [],
           outstandingObligations: [...obligations],
           witnessOrDerivation: {
             subset:
@@ -971,6 +1013,9 @@ export function analyseOwnership(
     return ok;
   }
   for (const d of ir.declarations) if (d.kind === "flow") analyse(d);
+  // Once all are known, in whichever order one comes to another.
+  for (const one of results)
+    one.takes = takenThrough(rests, one.propertyId.replace(/\/ownership$/, ""));
   ir.measurements.ownershipStatements = steps;
   return results;
 }

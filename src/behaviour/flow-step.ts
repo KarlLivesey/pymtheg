@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // One ordinary execution step of the top flow frame.
+import { promisesInRun } from "../reporting/promises.js";
 import { flowStateLimit } from "./flow-scope.js";
 import type { Expr } from "../language/ast.js";
 import { declaredResultBound, nodeKey, wildcard } from "../language/ast.js";
@@ -704,6 +705,8 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
           next.error!.condition = pre.span;
           return [edge(next, d.name)];
         }
+      if (d.kind === "op" && !plan.takes.has(d.id))
+        plan.takes.set(d.id, promisesInRun(plan.ir, d));
       if (d.meta.protocol) {
         // A branch of a parallel block (this call returns to the block)
         // leaves its call pending in the block, so other branches go on.

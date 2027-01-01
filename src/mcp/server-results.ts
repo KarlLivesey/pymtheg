@@ -532,7 +532,7 @@ export function registerResultTools(
           "request a smaller page or a specific property. For individual checks, use section budget_checks.";
       if (a.section === "properties")
         overflowHint =
-          "use property_index to find a property, then read individual entries with findings, assumptions, obligations, budget_checks, event_coverage, event_path, sampled_events or replay_examples.";
+          "use property_index to find a property, then read individual entries with findings, takes (what it takes for granted), assumptions, obligations, budget_checks, event_coverage, event_path, sampled_events or replay_examples.";
       const results =
         a.section === "costs"
           ? properties.filter((r) => r.analysisKind === "cost")

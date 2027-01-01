@@ -226,6 +226,7 @@ export async function runBackend(
   ): AnalysisResult[] => [
     result(ir, id + "/backend", "behaviour", {
       outcome: "inconclusive",
+      takes: [],
       completion,
       method: options.method === "sample" ? "simulation" : "finite_model_check",
       exhaustive: false,
@@ -467,6 +468,8 @@ export async function runBackend(
         exhaustive: method === "exhaustive" && search.completion === "complete",
         scope,
         assumptions: model.assumptions,
+        takes: model.takes,
+        limits: [...model.limits, { kind: "safety-only" }],
         outstandingObligations: unresolved ? [message] : [],
         witnessValidation: violation ? "source_replayed" : "not_applicable",
         witnessOrDerivation: {
@@ -603,6 +606,8 @@ export async function runBackend(
       exhaustive: method === "exhaustive" && search.completion === "complete",
       scope,
       assumptions: model.assumptions,
+      takes: [...model.takes, ...model.takesToHappen],
+      limits: model.limits,
       outstandingObligations: unresolved || vacuous ? [message] : [],
       witnessValidation: violation ? "source_replayed" : "not_applicable",
       witnessOrDerivation: {

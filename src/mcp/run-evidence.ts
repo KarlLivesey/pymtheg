@@ -1,7 +1,18 @@
 // SPDX-License-Identifier: MIT
 import { costMaximum } from "../reporting/compare.js";
 import type { AnalysisResult } from "../reporting/report.js";
+import {
+  isSaidToHold,
+  limitSentence,
+  looksNotAt,
+  standsWords,
+  takenLines,
+  takenSentence,
+  takesAllInReach,
+  takesForGranted,
+} from "../reporting/taken-sentence.js";
 import { traceSummary } from "../reporting/trace.js";
+import { capital } from "../shared/project-sentence.js";
 import { pathLocations } from "../reporting/recorded-events.js";
 import { isSpan, object } from "../shared/guards.js";
 import { json, type Span } from "../shared/identity.js";
@@ -15,10 +26,12 @@ import { agentLimits } from "./limits.js";
 import { runCounts } from "./run-counts.js";
 import { eventLocation } from "./run-source.js";
 import type { AgentRun } from "./workspace.js";
+import type { Taken } from "../shared/taken.js";
 
 export const evidenceSections = [
   "property_index",
   "assumptions",
+  "takes",
   "obligations",
   "budget_checks",
   "event_coverage",
@@ -215,6 +228,8 @@ function propertySummary(root: string, r: AnalysisResult) {
       ? r.diagnostics.reduce((n, d) => n + Number(d.code === "B019"), 0)
       : undefined,
     assumptionCount: r.assumptions.length,
+    // What an agent tells a person: no "established" without it.
+    says: saidOf(r),
     obligationCount: r.outstandingObligations.length,
     ...(r.analysisKind === "cost"
       ? {
@@ -230,6 +245,35 @@ function propertySummary(root: string, r: AnalysisResult) {
         }
       : {}),
   };
+}
+
+const takenOutput = (
+  root: string,
+  taken: Taken,
+  locate: ReturnType<typeof eventLocation>,
+) => ({
+  says: takenSentence(taken),
+  kind: taken.kind,
+  ...(taken.of !== undefined && { of: agentSource(root, taken.of) }),
+  ...(taken.what !== undefined && { what: taken.what }),
+  ...(taken.span && { span: locate(taken.span) }),
+});
+
+/** So many lines are said with a property; the section "takes" has each thing. */
+const mostLines = 6;
+function saidOf(r: AnalysisResult): string | undefined {
+  if (!isSaidToHold(r) || !(r.takes?.length || r.limits?.length))
+    return undefined;
+  const lines = takenLines(r.takes ?? []),
+    more = lines.length - mostLines;
+  return [
+    `${capital(standsWords(r))}.`,
+    ...(lines.length ? [takesForGranted] : []),
+    ...lines.slice(0, mostLines).map(({ says }) => says),
+    ...(r.takesAll ? [takesAllInReach] : []),
+    ...(more > 0 ? [`And ${more} more: section takes.`] : []),
+    ...(r.limits?.length ? [looksNotAt, ...r.limits.map(limitSentence)] : []),
+  ].join(" ");
 }
 
 function entriesFor(
@@ -258,6 +302,8 @@ function recordedEntries(
       return budgetChecks(result);
     case "assumptions":
       return result.assumptions;
+    case "takes":
+      return result.takes ?? [];
     case "obligations":
       return result.outstandingObligations;
   }
@@ -380,6 +426,12 @@ function* entriesFrom(
           outcome: result.outcome,
           witnessValidation: result.witnessValidation,
           check: entry,
+        };
+      else if (section === "takes")
+        yield {
+          propertyId,
+          index,
+          ...takenOutput(root, entry as Taken, locate),
         };
       else yield { propertyId, index, text: entry };
     }
