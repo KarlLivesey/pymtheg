@@ -5,7 +5,7 @@
 import type { Span } from "./identity.js";
 
 /** What can be taken for granted. `of` ends, does, gives or keeps it:
- * - outcomes: it ends only in these ways (`what`), or always answers
+ * - outcomes: it ends only in these ways (`ends`), or always answers
  * - effects: it does only this outside, or nothing
  * - answers: what it gives is so
  * - cost: it counts as so much of a unit (`what`)
@@ -14,7 +14,7 @@ import type { Span } from "./identity.js";
  * - rounds: a loop of it goes round at most so often
  * - overhead: itself, beside what it calls, it counts as so much of a unit
  * - settles: it is done with what it is given, however it ends, or where it
- *   ends in the ways named (`f on (Unit)`)
+ *   ends in these ways (`ends`)
  * - gives-back: it leaves what it only borrows in the state it was in
  * - creates: what it gives is new each time, and its receiver's
  * - protocol: it keeps to this machine
@@ -50,8 +50,10 @@ export interface Taken {
   readonly of?: string;
   /** Where the design says it. */
   readonly span?: Span;
-  /** What, as the design writes it. */
+  /** What, as the design writes it: one name or one text, never several. */
   readonly what?: string;
+  /** The ways it can end that this is said of, as the design names them. */
+  readonly ends?: readonly string[];
 }
 /** What a check does not look at: two at the same time, whether anything ever
  * gets done, other values than these. */

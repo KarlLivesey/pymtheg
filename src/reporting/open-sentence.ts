@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Why something is not known, in words: first what, then what one can do. */
+import { capital } from "../shared/project-sentence.js";
 import { either, listed } from "./explain-about.js";
 import type { Open } from "../shared/open.js";
 import type { Span } from "../shared/identity.js";
@@ -35,72 +36,79 @@ const stops: Record<
   },
 };
 type Words = (
-  one: { name: string; what: string; write: string },
+  one: {
+    name: string;
+    what: string;
+    write: string;
+    held: NonNullable<Open["held"]>;
+    states: readonly string[];
+    ends: readonly string[];
+    ways: NonNullable<Open["ways"]>;
+    first: string | undefined;
+  },
   /** The declaration that the result is of. */
   within: string,
 ) => Omit<OpenSaid, "open">;
 const code = (text: string) => `\`${text}\``;
 const words: Record<string, Words> = {
-  cancel: ({ what, write }, within) => {
-    const ways = what.split("; ").flatMap((one) => {
-      const [, name, ends] = /^(.*) -> \((.*)\)$/.exec(one) ?? [];
-      return name && ends ? [{ name, ends: ends.split(", ") }] : [];
-    });
-    const names = ways.length ? ways.map(({ name }) => name) : what.split(", ");
-    return {
-      says: `What becomes of ${listed(names)} when ${within} is cancelled.`,
-      nextStep: write
-        ? `Write ${code(write)} after ${within}.`
-        : `Write ${code("on cancel")} after ${within}, and bring ${listed(
-            ways.map(({ name, ends }) => `${name} to ${either(ends)}`),
-          )} there${ways.some(({ ends }) => ends.length > 1) ? ", whichever is right then" : ""}.`,
-    };
-  },
-  "in-result": ({ name, what }, within) => ({
-    says: `What becomes of the ${name} in ${what} when ${within} is cancelled: a handler can name only what was taken out of a result.`,
+  cancel: ({ held, write }, within) => ({
+    says: `What becomes of ${listed(held.map(({ name }) => name))} when ${within} is cancelled.`,
+    nextStep: write
+      ? `Write ${code(write)} after ${within}.`
+      : `Write ${code("on cancel")} after ${within}, and bring ${listed(
+          held.map(
+            ({ name, ends, isList }) =>
+              `${isList ? `each in ${name}, in a ${code("for")} over it,` : name} to ${either(ends)}`,
+          ),
+        )} there${held.some(({ ends }) => ends.length > 1) ? ", whichever is right then" : ""}.`,
+  }),
+  "in-result": ({ what }, within) => ({
+    says: `What becomes of what ${what} holds when ${within} is cancelled: a handler can name only what was taken out of a result.`,
     nextStep: `Take it out of ${what} first, with ${code(`match ${what}`)}, and then write ${code("on cancel")} for it.`,
   }),
   "one-name": ({ what }, within) => ({
     says: `What becomes of ${what} when ${within} is cancelled: two different things have that name.`,
     nextStep: "Give each a name of its own first.",
   }),
-  "settled-before": ({ name, what, write }, within) => {
-    const end = write.split(" -> ")[0]!;
-    return {
-      says: `${what} can be ${end} already when ${within} is cancelled, and nothing in ${name} leads from ${end} to ${end}.`,
-      nextStep: `Write ${code(write)} in ${name}, if to do it twice does no harm.`,
-    };
-  },
-  "ended-before": ({ name, what }, within) => {
-    const [, one = what, ends = ""] = /^(.*) in \((.*)\)$/.exec(what) ?? [];
-    return {
-      says: `${one} can be ${either(ends.split(", "))} already when ${within} is cancelled, and a handler cannot ask.`,
-      nextStep: `Bring it there with an operation that takes it: then the handler passes over it. Or let ${name} go on from there, if that does no harm.`,
-    };
-  },
-  "no-way": ({ name, what, write }, within) => {
-    const [, one = what, from = "", ends = ""] =
-      /^(.*) from (.*) to \((.*)\)$/.exec(what) ?? [];
-    return {
-      says: `${one} can still be ${from} when ${within} is cancelled, and nothing in ${name} leads from ${from} to ${either(ends.split(", "))}.`,
-      nextStep: write
-        ? `Write ${code(write)} in ${name}, if it may go there at once.`
-        : `Let a step lead from ${from} to an end in ${name}, if it may go there at once.`,
-    };
-  },
-  moved: ({ what }) => ({
-    says: `Who has ${what} after ${code(`move ${what}`)}.`,
-    nextStep: `Hand it to an operation or a flow that settles it, with ${code(`take ${what}`)}.`,
+  "no-step": ({ name, what, states, ends, write }, within) => ({
+    says: `${what} can be ${either(states)} when ${within} is cancelled, and no single step leads from ${either(states)} to ${either(ends)}.`,
+    nextStep: `Write ${code(write)} in ${name}, if ${states.join() === ends.join() ? "to do it twice does no harm" : "that may happen"}.`,
   }),
-  "handed-over": ({ name, what, write }) => {
-    const [, input = what, ends] = /^(.*) on \((.*)\)$/.exec(what) ?? [];
+  "no-common-end": ({ name, what, states, ways, first }, within) => {
+    const allowed =
+        ways.length &&
+        `let ${name} have ${either(
+          ways.map((way) =>
+            listed(way.map((step) => code(step.replace(";", "")))),
+          ),
+        )}, ${ways.length > 1 ? "whichever" : "if that"} may happen`,
+      handed =
+        first &&
+        `hand it to an operation that settles it while it is still ${first}: then a handler passes over it`,
+      nextStep = [allowed, handed].filter(Boolean).join(", or ");
+    return {
+      says: `${what} can be ${either(states)} when ${within} is cancelled, and ${
+        states.length > 1
+          ? `no end can be reached from ${states.length > 2 ? "each of them" : "both"} in one step`
+          : `no single step leads from ${states[0]} to an end`
+      }.`,
+      ...(nextStep && { nextStep: `${capital(nextStep)}.` }),
+    };
+  },
+  moved: ({ what, first }) => ({
+    says: `Who has ${what} after ${code(`move ${what}`)}.`,
+    ...(first && {
+      nextStep: `Hand it to an operation or a flow that settles it, with ${code(`take ${what}`)}.`,
+    }),
+  }),
+  "handed-over": ({ name, what, ends, write }) => {
     if (!write)
       return {
-        says: `Whether ${name} is done with ${input}, however it ends: it cannot say so, as its answer has no outcomes.`,
+        says: `Whether ${name} is done with ${what}, however it ends: it cannot say so, as its answer has no outcomes.`,
         nextStep: `Let it answer with ${code("Unit")} or a ${code("Result")}, and write there what it settles.`,
       };
     return {
-      says: `Whether ${name} is done with ${input}, however it ends: ${ends ? `it does not say so for ${listed(ends.split(", "))}` : "it does not say so"}.`,
+      says: `Whether ${name} is done with ${what}, however it ends: ${ends.length ? `it does not say so for ${listed(ends)}` : "it does not say so"}.`,
       nextStep: `Write ${code(write)} there, if it is so.`,
     };
   },
@@ -110,7 +118,7 @@ const words: Record<string, Words> = {
   }),
   "handed-round": ({ name, what }) => ({
     says: `Whether ${what} is settled in the end: ${name} hands it round in a circle, and the check does not follow that.`,
-    nextStep: "Use a loop in its place, or look at it yourself.",
+    nextStep: "Look at it yourself.",
   }),
   "not-new": ({ name, what, write }) => ({
     says: what.startsWith("List<")
@@ -121,10 +129,10 @@ const words: Record<string, Words> = {
 };
 export const isStop = ({ kind }: Open) => Object.hasOwn(stops, kind);
 
-function andMore(named: number, rest: string): string {
-  const all = named + parseInt(rest, 10);
+function andMore(named: number, more: Open | undefined): string {
+  const all = named + (more?.number ?? 0);
   if (!all) return "";
-  return rest.endsWith("+")
+  return more?.atLeast
     ? ` There are more than ${all} more after that.`
     : ` There ${all === 1 ? "is one" : `are ${all}`} more after that.`;
 }
@@ -142,16 +150,31 @@ export function openLines(
       ? `line ${place.line}`
       : `line ${place.line} of ${place.file}`;
   };
-  const rest = open.find(({ kind }) => kind === "more")?.what ?? "0";
+  const rest = open.find(({ kind }) => kind === "more");
   const from = propertyId.lastIndexOf("#"),
     of = propertyId.slice(0, propertyId.indexOf("/", from));
   const lines = open
     .filter((one) => !isStop(one) && one.kind !== "more")
     .map((one): OpenSaid => {
-      const { kind, what = "", write = "" } = one,
+      const {
+          kind,
+          what = "",
+          write = "",
+          held = [],
+          states = [],
+          ends = [],
+          ways = [],
+          first,
+        } = one,
         own = Object.hasOwn(words, kind) ? words[kind] : undefined;
       return {
-        ...(own?.({ name: nameOf(one.of), what, write }, nameOf(of)) ?? {
+        ...(own?.(
+          {
+            ...{ name: nameOf(one.of), what, write, held },
+            ...{ states, ends, ways, first },
+          },
+          nameOf(of),
+        ) ?? {
           says: what || `${kind}.`,
         }),
         open: [one],

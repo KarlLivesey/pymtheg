@@ -472,7 +472,18 @@ export function analyseOwnership(
               r.moved = "yes";
               obligations.set(
                 `Transfer ${s.name} has no receiver/settlement summary`,
-                [{ kind: "moved", of: d.id, span: s.span, what: s.name }],
+                [
+                  {
+                    kind: "moved",
+                    of: d.id,
+                    span: s.span,
+                    what: s.name,
+                    // Nobody takes it in another state.
+                    ...([...r.states].every(
+                      (state) => state === r.resource.initial,
+                    ) && { first: r.resource.initial }),
+                  },
+                ],
               );
             }
             break;
@@ -588,9 +599,8 @@ export function analyseOwnership(
                           clauseSpan(target, "settles", parameter.name) ??
                           target.nameSpan ??
                           target.span,
-                        what: declared.length
-                          ? `${parameter.name} on (${missing.join(", ")})`
-                          : parameter.name,
+                        what: parameter.name,
+                        ...(declared.length && { ends: missing }),
                         ...(canSay && {
                           write: `settles ${parameter.name} on (${ends.join(", ")})`,
                         }),

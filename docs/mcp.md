@@ -296,8 +296,11 @@ one. `read_run` with `section: "takes"` lists each one with the line that says i
 
 Of a result that is not known, `says` has why, and what to do about it;
 `section: "open"` lists the nearest causes with their lines; `more` says how many
-there are beside them. `write` is what one would write in the design to close it:
-only if it is so, so ask whoever knows.
+there are beside them (`number`). `write` is what one would write in the design to
+close it: only if it is so, so ask whoever knows. `what` is one name or one text
+of the design; `ends` are the ends of an operation or a resource, in `takes` too;
+`states` are where a resource can be, `held` what a flow holds when it is cancelled,
+`ways` steps that would do, each list by itself.
 
 Use `read_run` with `section: "assumptions"` or `"obligations"` to page through
 individual entries in report order, even when a whole property is too large.

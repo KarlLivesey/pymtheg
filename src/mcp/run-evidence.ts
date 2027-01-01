@@ -264,6 +264,7 @@ const takenOutput = (
   kind: taken.kind,
   ...(taken.of !== undefined && { of: agentSource(root, taken.of) }),
   ...(taken.what !== undefined && { what: taken.what }),
+  ...(taken.ends && { ends: taken.ends }),
   ...(taken.span && { span: locate(taken.span) }),
 });
 

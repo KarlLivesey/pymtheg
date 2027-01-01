@@ -654,7 +654,12 @@ flow f(a: Nat) -> Unit requires a <= 9 requires a <= 5 {
     }
     assert.deepEqual(
       [
-        { kind: "settles", of: "a#close", what: "f on (Ok, Late, Cancelled)" },
+        {
+          kind: "settles",
+          of: "a#close",
+          what: "f",
+          ends: ["Ok", "Late", "Cancelled"],
+        },
         { kind: "creates", of: "a#many", what: "List<File>" },
         { kind: "scenario", what: "it is late" },
       ].map(takenSentence),
@@ -905,7 +910,9 @@ test("what is not known says why, and doing what it says closes it", async () =>
     // Clean-up: each design has what is taken out of it or put in to close it.
     const file =
       "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; Closed -> Closed; }\n";
-    const handler = " on cancel { transition f -> Closed; }";
+    const handler = " on cancel { transition f -> Closed; }",
+      order =
+        "resource Order { states New, Paid, Shipped, Dropped; initial New; terminal Shipped, Dropped; New -> Paid; New -> Dropped; Paid -> Shipped; }\n";
     const shut =
         "op close(take f: File) -> Unit effects(state.File) settles f on (Unit, Cancelled);\n",
       begin = "op begin() -> File effects(state.File) creates result;\n";
@@ -917,7 +924,7 @@ test("what is not known says why, and doing what it says closes it", async () =>
         file.replace(" Closed -> Closed;", "") +
           all("transition f -> Closed;", ""),
         [
-          "f can be Closed already when all is cancelled, and nothing in File leads from Closed to Closed. (line 1) Write `Closed -> Closed;` in File, if to do it twice does no harm.",
+          "f can be Closed when all is cancelled, and no single step leads from Closed to Closed. (line 1) Write `Closed -> Closed;` in File, if to do it twice does no harm.",
           "What becomes of f when all is cancelled. (line 2) Write `on cancel { transition f -> Closed; }` after all.",
         ],
         ["transition f -> Closed; }", `transition f -> Closed; }${handler}`],
@@ -929,8 +936,7 @@ test("what is not known says why, and doing what it says closes it", async () =>
           "op commit(take t: Tx) -> Unit effects(state.Tx) settles t on (Unit, Cancelled);\n" +
           "flow all(n: Nat, take t: Tx) -> Unit effects(state.Tx) { if n >= 1 { transition t -> Committed; } else { transition t -> RolledBack; } }\n",
         [
-          "t can be Committed or RolledBack already when all is cancelled, and a handler cannot ask. (line 1) Bring it there with an operation that takes it: then the handler passes over it. Or let Tx go on from there, if that does no harm.",
-          "What becomes of t when all is cancelled. (line 3) Write `on cancel` after all, and bring t to Committed or RolledBack there, whichever is right then.",
+          "t can be Begun, Committed or RolledBack when all is cancelled, and no end can be reached from each of them in one step. (line 1) Hand it to an operation that settles it while it is still Begun: then a handler passes over it.",
         ],
         ["transition t -> Committed; }", "call commit(take t); }"],
         [
@@ -938,12 +944,53 @@ test("what is not known says why, and doing what it says closes it", async () =>
           "else { call commit(take t); } } on cancel { transition t -> RolledBack; }",
         ],
       ],
+      // Two ends behind different steps: what would let one be reached from
+      // both, each only if it may be; and the ends are named once they are.
+      [
+        order +
+          "op ship(take o: Order) -> Unit effects(state.Order) settles o on (Unit, Cancelled);\n" +
+          "flow all(take o: Order) -> Unit effects(state.Order) { transition o -> Paid; move o; }\n",
+        [
+          "o can be New or Paid when all is cancelled, and no end can be reached from both in one step. (line 1) Let Order have `New -> Shipped` or `Paid -> Dropped`, whichever may happen, or hand it to an operation that settles it while it is still New: then a handler passes over it.",
+          "Who has o after `move o`. (line 3)",
+        ],
+        [
+          "{ transition o -> Paid; move o; }",
+          "{ call ship(take o); } on cancel { transition o -> Dropped; }",
+        ],
+      ],
+      [
+        order +
+          "flow all(take l: List<Order>) -> Unit effects(state.Order) { for x in l { transition x -> Dropped; } }\n",
+        [
+          "l can be New or Dropped when all is cancelled, and no end can be reached from both in one step. (line 1) Hand it to an operation that settles it while it is still New: then a handler passes over it.",
+        ],
+        ["Paid -> Shipped;", "Paid -> Shipped; Dropped -> Dropped;"],
+        [
+          "Dropped; } }",
+          "Dropped; } } on cancel { for x in l { transition x -> Dropped; } }",
+        ],
+      ],
+      [
+        order.replace(
+          "Paid -> Shipped;",
+          "New -> Shipped; Shipped -> Dropped; Dropped -> Dropped; Shipped -> Shipped; Dropped -> Shipped;",
+        ) +
+          "flow all(take l: List<Order>) -> Unit effects(state.Order) { for x in l { transition x -> Dropped; } }\n",
+        [
+          "What becomes of l when all is cancelled. (line 2) Write `on cancel` after all, and bring each in l, in a `for` over it, to Shipped or Dropped there, whichever is right then.",
+        ],
+        [
+          "Dropped; } }",
+          "Dropped; } } on cancel { for x in l { transition x -> Dropped; } }",
+        ],
+      ],
       // A step that is not there is said as it is, and only with an "if".
       [
         "resource Job { states New, Running, Done; initial New; terminal Done; New -> Running; Running -> Done; Done -> Done; }\n" +
           "flow all(take j: Job) -> Unit effects(state.Job) { transition j -> Running; transition j -> Done; }\n",
         [
-          "j can still be New when all is cancelled, and nothing in Job leads from New to Done. (line 1) Write `New -> Done;` in Job, if it may go there at once.",
+          "j can be New when all is cancelled, and no single step leads from New to Done. (line 1) Write `New -> Done;` in Job, if that may happen.",
           "What becomes of j when all is cancelled. (line 2) Write `on cancel { transition j -> Done; }` after all.",
         ],
         ["Done -> Done;", "Done -> Done; New -> Done;"],
@@ -958,7 +1005,7 @@ test("what is not known says why, and doing what it says closes it", async () =>
           "type Full = Busy;\nop open() -> Result<File, Full> effects(state.File) creates result;\n" +
           "flow all() -> Result<File, Full> effects(state.File) { call open() as r; propagate r; }\n",
         [
-          "What becomes of the File in r when all is cancelled: a handler can name only what was taken out of a result. (line 4) Take it out of r first, with `match r`, and then write `on cancel` for it.",
+          "What becomes of what r holds when all is cancelled: a handler can name only what was taken out of a result. (line 4) Take it out of r first, with `match r`, and then write `on cancel` for it.",
         ],
         [
           "propagate r; }",
@@ -1068,7 +1115,7 @@ test("what is not known says why, and doing what it says closes it", async () =>
             "if n >= 1 { call all(0, take f); } else { transition f -> Closed; }",
           ),
         [
-          "Whether f is settled in the end: all hands it round in a circle, and the check does not follow that. (line 2) Use a loop in its place, or look at it yourself.",
+          "Whether f is settled in the end: all hands it round in a circle, and the check does not follow that. (line 2) Look at it yourself.",
         ],
         [
           "if n >= 1 { call all(0, take f); } else { transition f -> Closed; }",

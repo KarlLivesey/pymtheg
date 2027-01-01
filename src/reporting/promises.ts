@@ -66,8 +66,8 @@ export const boundCondition = (
     };
   });
 /** What makes two the same. A loop has no name: it is known by its place. */
-export const takenKey = ({ kind, of, what, span }: Taken): string =>
-  `${kind} ${of} ${what}${kind === "rounds" ? ` ${span?.start}` : ""}`;
+export const takenKey = ({ kind, of, what, ends, span }: Taken): string =>
+  `${kind} ${of} ${what} ${ends?.join()}${kind === "rounds" ? ` ${span?.start}` : ""}`;
 /** Each once, as they came. */
 export const once = (takes: readonly Taken[]): Taken[] => [
   ...new Map(takes.map((one) => [takenKey(one), one])).values(),
@@ -123,7 +123,7 @@ function outcomesOf(ir: ProjectIR, op: Callable): Taken {
     kind: "outcomes",
     of: op.id,
     span: op.result.span,
-    ...(ends.length && { what: ends.join(", ") }),
+    ...(ends.length && { ends }),
   };
 }
 /** In which ways it can end, as a `settles` names them. */
@@ -132,7 +132,7 @@ export const endsOf = (ir: ProjectIR, op: Callable): string[] => {
   return ends.length ? ends : [op.result.name === "Unit" ? "Unit" : "Return"];
 };
 /** That it is done with what it is given for good, where it ends in one of the
- * ways that its clauses name: `f`, if that is every way, or `f on (Unit)`. */
+ * ways that its clauses name; those are left out if that is every way. */
 export const settling = (ir: ProjectIR, op: Callable, input: string): Taken => {
   const named = op.meta.settles
       .filter(({ param }) => param === input)
@@ -144,7 +144,8 @@ export const settling = (ir: ProjectIR, op: Callable, input: string): Taken => {
     kind: "settles",
     of: op.id,
     ...placed(clauseSpan(op, "settles", input)),
-    what: isAll ? input : `${input} on (${[...new Set(named)].join(", ")})`,
+    what: input,
+    ...(!isAll && { ends: [...new Set(named)] }),
   };
 };
 /** That what it only borrows is in the same state afterwards. */

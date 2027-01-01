@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: MIT
 /** What a result takes for granted, in words: who, does what, and only that.
  * The same everywhere it is shown. */
-import { listed, one } from "./explain-about.js";
+import { either, listed, one } from "./explain-about.js";
 import type { AnalysisResult } from "./report.js";
 import type { Limit, Taken, TakenKind } from "../shared/taken.js";
 
 /** Above the sentences. */
 export const takesForGranted = "It takes for granted, and did not check:";
 const said: Partial<
-  Record<TakenKind, (name: string, what: string | undefined) => string>
+  Record<
+    TakenKind,
+    (
+      name: string,
+      what: string | undefined,
+      ends: readonly string[] | undefined,
+    ) => string
+  >
 > = {
-  outcomes: (name, what) =>
-    what ? `${name} ends only as ${orList(what)}.` : `${name} always answers.`,
+  outcomes: (name, _, ends) =>
+    ends ? `${name} ends only as ${either(ends)}.` : `${name} always answers.`,
   effects: (name, what) =>
     `${name} does nothing outside${what ? ` but ${what}` : ""}.`,
   answers: (name, what) => `${name} answers with ${what}.`,
@@ -25,12 +32,8 @@ const said: Partial<
     `The loop in ${name} goes round at most ${times(what)}.`,
   overhead: (name, what) =>
     `${name} itself, beside what it calls, counts as ${what} each time.`,
-  settles: (name, what = "") => {
-    const [, input, named] = /^(.*) on \((.*)\)$/.exec(what) ?? [];
-    return input === undefined
-      ? `${name} is done with ${what}, however it ends.`
-      : `${name} is done with ${input} ${whenEnded(named!.split(", "))}.`;
-  },
+  settles: (name, what, ends) =>
+    `${name} is done with ${what}${ends ? ` ${whenEnded(ends)}` : ", however it ends"}.`,
   "gives-back": (name, what) =>
     `${name} leaves ${what} in the state it was in.`,
   creates: (name, what = "") =>
@@ -57,17 +60,11 @@ function whenEnded(named: readonly string[]): string {
   const isPlain = ["Unit", "Return"].includes(ends.join());
   return [
     ...(ends.length
-      ? [
-          isPlain
-            ? "when it answers"
-            : `when it ends as ${orList(ends.join(", "))}`,
-        ]
+      ? [isPlain ? "when it answers" : `when it ends as ${either(ends)}`]
       : []),
     ...(isCancelled ? ["when it is cancelled"] : []),
   ].join(" or ");
 }
-const orList = (what: string) =>
-  listed(what.split(", ")).replace(/ and ([^ ]+)$/, " or $1");
 
 const nameOf = ({ of }: Taken) => of?.slice(of.lastIndexOf("#") + 1) ?? "";
 
@@ -91,7 +88,7 @@ export function takenSentence(taken: Taken): string {
     words = Object.hasOwn(said, taken.kind)
       ? said[taken.kind as TakenKind]
       : undefined;
-  if (words) return words(name, taken.what);
+  if (words) return words(name, taken.what, taken.ends);
   const what = taken.what === undefined ? "" : `, ${taken.what}`;
   return `${name ? `${name}: ` : ""}${taken.kind}${what}.`;
 }
@@ -125,8 +122,8 @@ export function takenLines(takes: readonly Taken[]): TakenLine[] {
   };
   const alone = (one: Taken) => ({ says: takenSentence(one), taken: [one] });
   const isEffect = ({ kind }: Taken) => kind === "effects";
-  const answers = ({ kind, what }: Taken) =>
-    kind === "outcomes" && what === undefined;
+  const answers = ({ kind, ends }: Taken) =>
+    kind === "outcomes" && ends === undefined;
   for (const one of takes) {
     const same = takes.filter(
       ({ kind, of, what }) =>

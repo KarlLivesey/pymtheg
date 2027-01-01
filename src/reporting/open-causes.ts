@@ -185,7 +185,11 @@ export function openCauses(
     return more > 0
       ? [
           ...all.slice(0, mostKept),
-          { kind: "more", what: `${more}${isMore ? "+" : ""}` },
+          {
+            kind: "more",
+            number: more,
+            ...(isMore && { atLeast: true as const }),
+          },
         ]
       : all;
   };

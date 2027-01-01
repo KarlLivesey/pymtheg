@@ -94,86 +94,112 @@ const free = (word: string, taken: ReadonlySet<string>): string => {
   }
 };
 
+/** The ends of a resource as a handler comes to them, which brings it there in
+ * one step: what leads there from each state that it can be in by then. */
+function endsFrom(
+  { transitions, terminal, initial }: Resource,
+  states: readonly string[],
+) {
+  const leads = (from: string, to: string) =>
+      transitions.some((t) => t.from === from && t.to === to),
+    missing = (end: string) => states.filter((from) => !leads(from, end));
+  return {
+    /** From wherever it can be. */
+    common: terminal.filter((end) => !missing(end).length),
+    /** The steps that are not there, for each end. */
+    ways: terminal.map((end) =>
+      missing(end).map((from) => `${from} -> ${end};`),
+    ),
+    /** An operation takes it in its first state alone. Handed on then, it is
+     * in no other when the flow is cancelled. */
+    isSettledAtFirst:
+      states.some((state) => state !== initial) &&
+      terminal.some((end) => leads(initial, end)),
+  };
+}
+/** More than these nobody reads in one sentence. */
+const mostWays = 3,
+  mostSteps = 2;
+
 /** What is open of all that is held: first what stands in the way of a handler,
  * then the handler. */
 export function cancelOpen(ir: ProjectIR, d: Callable, all: AtCancel): Open[] {
-  const unnamed: Open[] = [],
+  const blocking: Open[] = [],
     before: Open[] = [],
     steps: string[] = [],
-    ways: { name: string; ends: readonly string[] }[] = [];
-  let isOneWay = true;
-  for (const [key, held] of all) {
+    ready: NonNullable<Open["held"]>[number][] = [];
+  for (const [key, { resources, isInResult, isLost, ...held }] of all) {
     const name = key.split(" ")[0]!,
-      [resource, other] = [...held.resources.values()] as [Resource, Resource?],
+      [resource, other] = [...resources.values()] as [Resource, Resource?],
+      { terminal, initial } = resource,
       place = { of: resource.id, span: held.origin, what: name };
-    if (held.isInResult) unnamed.push({ kind: "in-result", ...place });
-    else if (other || held.isLost) unnamed.push({ kind: "one-name", ...place });
-    else {
-      const { terminal } = resource,
-        leads = (from: string, to: string) =>
-          resource.transitions.some((t) => t.from === from && t.to === to),
-        states = resource.states.filter((state) => held.states.has(state)),
-        under = states.filter((state) => !terminal.includes(state)),
-        ended = states.filter((state) => terminal.includes(state)),
-        // Only an end that it can come to, from wherever it is.
-        can = terminal.filter((end) => under.every((from) => leads(from, end))),
-        ends = can.length ? can : terminal,
-        of = { of: resource.id, span: resource.nameSpan ?? resource.span };
-      const only = terminal.length === 1 ? terminal[0] : undefined;
-      if (!can.length)
-        for (const from of under)
-          if (!terminal.every((end) => leads(from, end)))
-            before.push({
-              kind: "no-way",
-              ...of,
-              what: `${name} from ${from} to (${terminal.filter((end) => !leads(from, end)).join(", ")})`,
-              ...(only && { write: `${from} -> ${only};` }),
-            });
-      const stuck = ended.filter(
-        (from) => !ends.every((end) => leads(from, end)),
-      );
-      if (stuck.length)
-        before.push(
-          only
-            ? {
-                kind: "settled-before",
-                ...of,
-                what: name,
-                write: `${only} -> ${only};`,
-              }
-            : {
-                kind: "ended-before",
-                ...of,
-                what: `${name} in (${stuck.join(", ")})`,
-              },
-        );
-      if (!only) isOneWay = false;
-      ways.push({ name, ends });
-      const settle = (one: string) => `transition ${one} -> ${ends[0]};`;
-      if (held.isSome) {
-        const one = free("one", namesOf(ir, d));
-        steps.push(`for ${one} in ${name} { ${settle(one)} }`);
-      } else steps.push(settle(name));
+    if (isInResult || other || isLost) {
+      blocking.push({ kind: isInResult ? "in-result" : "one-name", ...place });
+      continue;
     }
+    const states = resource.states.filter((state) => held.states.has(state)),
+      { common, ways, isSettledAtFirst } = endsFrom(resource, states),
+      of = {
+        of: resource.id,
+        span: resource.nameSpan ?? resource.span,
+        what: name,
+      },
+      [end, ...others] = terminal;
+    if (end === undefined || (!common.length && others.length)) {
+      // Which of the ends is meant nobody here knows, and from one end to
+      // another hardly anything goes.
+      const isShown =
+        !states.some((state) => terminal.includes(state)) &&
+        ways.length > 0 &&
+        ways.length <= mostWays &&
+        ways.every((way) => way.length <= mostSteps);
+      blocking.push({
+        kind: "no-common-end",
+        ...of,
+        states,
+        ...(isShown && { ways }),
+        ...(isSettledAtFirst && { first: initial }),
+      });
+      continue;
+    }
+    if (!common.length)
+      before.push({
+        kind: "no-step",
+        ...of,
+        states: states.filter((from) =>
+          ways[0]!.includes(`${from} -> ${end};`),
+        ),
+        ends: [end],
+        write: ways[0]!.join(" "),
+      });
+    ready.push({
+      name,
+      ends: common.length ? common : [end],
+      ...(held.isSome && { isList: true }),
+    });
+    const settle = (one: string) => `transition ${one} -> ${end};`;
+    if (held.isSome) {
+      const one = free("one", namesOf(ir, d));
+      steps.push(`for ${one} in ${name} { ${settle(one)} }`);
+    } else steps.push(settle(name));
   }
-  const isWhole = isOneWay && !unnamed.length;
+  const isWritten = [...all.values()].every(({ resources }) =>
+    [...resources.values()].every(({ terminal }) => terminal.length === 1),
+  );
   return [
-    ...unnamed,
+    ...blocking,
     ...before,
-    ...(ways.length
-      ? [
+    // A handler for some of them would leave the others.
+    ...(blocking.length
+      ? []
+      : [
           {
             kind: "cancel",
             of: d.id,
             span: d.nameSpan ?? d.span,
-            what: isWhole
-              ? ways.map(({ name }) => name).join(", ")
-              : ways
-                  .map(({ name, ends }) => `${name} -> (${ends.join(", ")})`)
-                  .join("; "),
-            ...(isWhole && { write: `on cancel { ${steps.join(" ")} }` }),
+            held: ready,
+            ...(isWritten && { write: `on cancel { ${steps.join(" ")} }` }),
           },
-        ]
-      : []),
+        ]),
   ];
 }

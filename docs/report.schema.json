@@ -946,7 +946,56 @@
                 "type": "string"
               },
               "write": {
-                "type": "string"
+                "type": "string",
+                "description": "What one would write in the design to close it, if it is so."
+              },
+              "ends": {
+                "description": "The ends of an operation, or of a resource, that this is about.",
+                "$ref": "#/definitions/strings"
+              },
+              "states": {
+                "description": "The states of a resource that it can be in by then.",
+                "$ref": "#/definitions/strings"
+              },
+              "ways": {
+                "type": "array",
+                "description": "Steps of a resource that would close it, if the design may have them: each list by itself.",
+                "items": {
+                  "$ref": "#/definitions/strings"
+                }
+              },
+              "first": {
+                "type": "string",
+                "description": "The state in which an operation can take it, where that would close it."
+              },
+              "held": {
+                "type": "array",
+                "description": "What the flow holds when it is cancelled.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "ends"],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "ends": {
+                      "description": "The states that it can be brought to there.",
+                      "$ref": "#/definitions/strings"
+                    },
+                    "isList": {
+                      "const": true
+                    }
+                  }
+                }
+              },
+              "number": {
+                "type": "integer",
+                "description": "Of `more`: how many causes there are beside those listed."
+              },
+              "atLeast": {
+                "const": true,
+                "description": "There are that many at least."
               }
             }
           }
@@ -970,6 +1019,10 @@
               },
               "what": {
                 "type": "string"
+              },
+              "ends": {
+                "description": "The ends of the operation that this is said of.",
+                "$ref": "#/definitions/strings"
               }
             }
           }
