@@ -11,6 +11,12 @@
   text-decoration: none;
   white-space: nowrap;
 }
+/* A link has its words in the middle too; any other rule goes before this. */
+:where(a).button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .button.in-bar {
   min-height: var(--control-bar);
   padding-block: 0;

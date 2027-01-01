@@ -3,10 +3,8 @@
 // when it is done, its code, why it is so, what it needs and what needs it.
 // A part with nothing in it is offered in one line at the end, not shown.
 import { useEffect, useRef, useState } from "react";
-import {
-  codeKinds,
-  keptCodeStatuses,
-} from "../../../src/architecture/plan-status";
+import { isFocusFree } from "../free-focus";
+import { codeKinds } from "../../../src/architecture/plan-status";
 import {
   planItemSchema,
   planKinds,
@@ -39,15 +37,14 @@ import { RemovePlanRecord } from "../RemovePlanRecord";
 import { SaveButton, useSavingWaits } from "../SaveButton";
 import { Menu } from "../ui/Menu";
 import {
-  drifted,
+  howItStands,
   shownItemState,
-  shownState,
+  studioState,
   waitsForYou,
   type ShownState,
 } from "../ui/state";
 import { IconButton } from "../ui/IconButton";
 import { footSigns } from "../Rail";
-import { writeAddress } from "../address";
 import type { IsYours, SaidWaits } from "./slates";
 import { AddConnection } from "./AddConnection";
 import { verbOf } from "./verb-of";
@@ -81,6 +78,9 @@ import {
   type ChosenField,
   type EditedField,
 } from "./useRecordEdit";
+import { useAcceptedBy } from "./accepted-by";
+import { AskedOfItBox, type AskedOfIt } from "./AskedOfIt";
+import { statusChoices } from "./status-choices";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
 import { besideLink, Connections } from "./Connections";
@@ -343,23 +343,64 @@ export function Inspector({
     parent = valueOf("parent", own.parent),
     requiresParts = valueOf("requires", own.requires) === "parts";
   // What was kept a moment ago shows in the state too, where that was it.
-  const state = shownItemState(
-    status === entity.status ? ownStatus : status,
-    entity.kind,
+  const wasOwn = [false, true].some(
+    (isOpen) => studioState(entity.status, entity.kind, isOpen) === status,
   );
-  const seen = drift ? drifted(state) : state;
+  // The press goes with what it was on: the focus then goes to the state.
+  const isPressed = useRef(false);
+  useEffect(() => {
+    const record = top.current?.parentElement,
+      state = record?.querySelector<HTMLElement>(
+        '[data-field="status"] button',
+      );
+    if (!isPressed.current || !state) return;
+    if (isFocusFree(state)) state.focus();
+    else if (
+      record?.querySelector(".next-step")?.contains(document.activeElement)
+    )
+      return;
+    isPressed.current = false;
+  });
+  const accept = () => {
+    isPressed.current = true;
+    keep("status", "accepted", ownStatus);
+  };
+  const stateNow = wasOwn && ownStatus !== entity.status ? ownStatus : status;
+  const state = shownItemState(stateNow, entity.kind);
+
+  // The list has a row of it only where it shows one: what the record itself was
+  // read with counts first.
+  const seen = howItStands({
+    state: stateNow,
+    kind: entity.kind,
+    drift: (stands ? stands.drift : drift) || undefined,
+  });
   // What it is besides was not taken back: only the two have come apart.
+  const isAccepted =
+    !past &&
+    shown?.because === "status" &&
+    statusSettled.has(entity.kind) &&
+    state.tone === "good";
+  const acceptedBy = useAcceptedBy(
+    isAccepted ? id : null,
+    String(changes + again),
+  );
   const whyThisState =
     seen !== state
       ? `${state.word}, but it and its code differ`
-      : whyShown(
-          status === entity.status ? ownStatus : status,
-          entity.kind,
-          shown,
-          next?.do === "read-code",
-        );
+      : whyShown(stateNow, entity.kind, shown, next?.do === "read-code") ||
+        acceptedBy;
   const shownWord = seen.word;
-  const setWord = shownState(ownStatus).word;
+  // What one sets it to is shown by that: the open version does not have it.
+  // One that an earlier version finished stands as that left it, and code says
+  // of itself how it stands.
+  const isOutside =
+    stateNow === "unplanned" ||
+    (!!stands?.version &&
+      !stands.place &&
+      !shown?.endedIn &&
+      !codeKinds.has(entity.kind));
+  const setWord = shownItemState(ownStatus, entity.kind, isOutside).word;
   type Added =
     | "detail"
     | "owner"
@@ -497,11 +538,10 @@ export function Inspector({
     <>
       {!past && around?.[target] && (
         <Marked
-          state={
-            around[target].waitsForAnswers?.some(isYours)
-              ? waitsForYou
-              : shownItemState(around[target].state, byId.get(target)?.kind)
-          }
+          state={howItStands(
+            { ...around[target], kind: byId.get(target)?.kind ?? "" },
+            isYours,
+          )}
         />
       )}
       <button
@@ -519,7 +559,7 @@ export function Inspector({
   // Of what was chosen and refused.
   const inVain = refused && (
     <span role="alert" className="in-place-refused">
-      {!refused.isUnknown && notKept(refused)} {refused.reason}
+      {!refused.isUnknown && notKept(refused, entity.kind)} {refused.reason}
     </span>
   );
   // What waits for one's own answer is said once, on top.
@@ -527,6 +567,38 @@ export function Inspector({
       isYours(shownRecordId(one)),
     ),
     answer = answers[0];
+  // Else one about it that holds nothing up: first the one for whoever looks.
+  const open = (why.value?.undecided ?? []).filter(
+      ({ way, askedIn }) => !way.length && !askedIn,
+    ),
+    about = open.find((one) => isYours(one.id)) ?? open[0];
+  const isWhyKnown = question || !!why.value || !!why.error,
+    canBegin =
+      !stands?.waits &&
+      ["implement", "design", "evidence"].includes(stands?.work ?? "");
+  const holdsIt = (one: string) =>
+    !!stands?.waitsFor.some(({ id }) => id === `plan:${one}`);
+  const inBox: AskedOfIt | undefined = past
+    ? undefined
+    : answer
+      ? {
+          question: shownRecordId(answer.id),
+          title: answer.name,
+          isYours: true,
+          holdsUp: true,
+        }
+      : about &&
+          state.tone !== "good" &&
+          next?.do !== "nothing" &&
+          (next?.do !== "wait" || holdsIt(about.id))
+        ? {
+            question: about.id,
+            title: about.title,
+            isYours: isYours(about.id),
+            waitsFor: about.waitsFor,
+            holdsUp: holdsIt(about.id),
+          }
+        : undefined;
   return (
     <>
       <p className="inspector-top" ref={top}>
@@ -626,29 +698,23 @@ export function Inspector({
                     label="Change"
                     ariaLabel="Change status"
                     title={
-                      savingWaits ??
-                      notNow ??
-                      `Its own status: ${shownState(ownStatus).word}`
+                      savingWaits ?? notNow ?? `Its own status: ${setWord}`
                     }
                     disabled={!!(savingWaits ?? notNow)}
                     intro={
                       setWord === shownWord
                         ? undefined
-                        : `Set to ${setWord}. Shown as ${shownWord}${whyThisState && `: ${whyThisState}`}.`
+                        : `Set to “${setWord}”. Shown as “${shownWord}”${whyThisState && `: ${whyThisState}`}.`
                     }
-                    items={planItemSchema.shape.status.options
-                      .filter(
-                        (word) =>
-                          !codeKinds.has(entity.kind) ||
-                          keptCodeStatuses.has(word),
-                      )
-                      .map((word) => ({
-                        id: word,
-                        label: shownState(word).word,
-                        isChosen: word === ownStatus,
+                    items={statusChoices(entity.kind, ownStatus, isOutside)
+                      .filter(({ isKept }) => isKept)
+                      .map(({ status, word }) => ({
+                        id: status,
+                        label: word,
+                        isChosen: status === ownStatus,
                         onSelect: () => {
-                          if (word !== ownStatus)
-                            keep("status", word, ownStatus);
+                          if (status !== ownStatus)
+                            keep("status", status, ownStatus);
                         },
                       }))}
                   />
@@ -667,8 +733,8 @@ export function Inspector({
           </div>
         )}
       </dl>
-      {!past && setInVain(entity.status, shown) && (
-        <p className="muted">{setInVain(entity.status, shown)}</p>
+      {!past && setInVain(entity, shown) && (
+        <p className="muted">{setInVain(entity, shown)}</p>
       )}
       {unsure && (
         <p role="alert" className="message error-message not-known">
@@ -687,6 +753,52 @@ export function Inspector({
       {entity.conflictOf && (
         <DefinedTwice id={entity.conflictOf} document={entity.document} />
       )}
+      {inBox && (
+        <AskedOfItBox
+          asked={inBox}
+          isOwn={inBox.question === shownRecordId(entity.id)}
+          isAwaited={isTakenOff(`plan:${inBox.question}`)}
+        >
+          {!inBox.holdsUp && canBegin && "You can begin meanwhile."}
+        </AskedOfItBox>
+      )}
+      {agreed?.previousDecision && (
+        <AgreedWords
+          item={agreed}
+          previous={agreed.previousDecision}
+          waits={savingWaits ?? notNow}
+          onAccept={accept}
+          onPutBack={(words) =>
+            change((item) => ({ ...item, ...words }), {
+              label: `Put the accepted words back: ${words.title}`,
+              done: `Put the accepted words of ${id} back`,
+            })
+          }
+        />
+      )}
+      {!past &&
+        !inBox &&
+        isWhyKnown &&
+        next &&
+        stands &&
+        !agreed?.previousDecision &&
+        !(isIdle && said.waits(planId)) && (
+          <NextStep
+            next={next}
+            stands={stands}
+            kind={entity.kind}
+            you={you}
+            title={valueOf("title", own.title)}
+            accept={accept}
+            isAccepting={ownStatus === "accepted"}
+            blocked={notNow}
+            inspect={inspect}
+            goTo={goTo}
+            pressAt={pressAt}
+            faults={wrong.length}
+            isTakenOff={isTakenOff}
+          />
+        )}
       <div data-field="detail">
         {!note && !written.detail ? (
           add("detail", "Say what it is")
@@ -704,17 +816,20 @@ export function Inspector({
       {!past && (
         <SaidAbout key={`said ${id}`} record={planId} round={said.round} />
       )}
-      {!past && !question && (asked.why > 0 || !isAllTold(why, answer)) && (
-        <WhyPart
-          key={`why ${id}`}
-          read={withoutAnswer(why, answer && shownRecordId(answer.id))}
-          title={own.title}
-          about={{ of: "record", id }}
-          on={id}
-          askedFor={asked.why}
-          onAgain={() => setAgain((n) => n + 1)}
-        />
-      )}
+      {!past &&
+        !question &&
+        (asked.why > 0 || !isAllTold(why, inBox?.question)) && (
+          <WhyPart
+            key={`why ${id}`}
+            read={why}
+            toldAbove={inBox?.question}
+            title={own.title}
+            about={{ of: "record", id }}
+            on={id}
+            askedFor={asked.why}
+            onAgain={() => setAgain((n) => n + 1)}
+          />
+        )}
       {acceptance || written.acceptance ? (
         <section data-field="acceptance">
           <h3>Done when</h3>
@@ -811,61 +926,6 @@ export function Inspector({
           </div>
         )}
       </dl>
-      {answer && (
-        <p
-          className={`next-step waits${isTakenOff(answer.id) ? " awaited" : ""}`}
-          role="group"
-          aria-label="What to do next"
-        >
-          <Marked state={waitsForYou} />
-          <span>
-            <strong>Waits for your answer</strong>
-            {answer.id !== entity.id && answer.name}
-          </span>
-          <a
-            className="button primary"
-            href={writeAddress({
-              view: "plan",
-              show: "questions",
-              question: shownRecordId(answer.id),
-            })}
-          >
-            Answer
-          </a>
-        </p>
-      )}
-      {agreed?.previousDecision && (
-        <AgreedWords
-          item={agreed}
-          previous={agreed.previousDecision}
-          waits={savingWaits ?? notNow}
-          onAccept={() => keep("status", "accepted", ownStatus)}
-          onPutBack={(words) =>
-            change((item) => ({ ...item, ...words }), {
-              label: `Put the accepted words back: ${words.title}`,
-              done: `Put the accepted words of ${id} back`,
-            })
-          }
-        />
-      )}
-      {!past &&
-        !answer &&
-        next &&
-        stands &&
-        !agreed?.previousDecision &&
-        !(isIdle && said.waits(planId)) && (
-          <NextStep
-            next={next}
-            stands={stands}
-            accept={() => keep("status", "accepted", ownStatus)}
-            blocked={!!notNow}
-            inspect={inspect}
-            goTo={goTo}
-            pressAt={pressAt}
-            faults={wrong.length}
-            isTakenOff={isTakenOff}
-          />
-        )}
       {!past && (wrong.length > 0 || read.error) && (
         <RecordIssues
           read={{
@@ -1120,6 +1180,7 @@ export function Inspector({
         <RecordHistoryFold
           key={`history ${entity.id} ${past ? revision : ""}`}
           item={id}
+          kind={entity.kind}
           changes={changes}
           version={revision}
           past={past}
@@ -1252,9 +1313,12 @@ const textOf = (data: Record<string, unknown>, field: string) =>
   typeof data[field] === "string" ? data[field] : "";
 
 /** Said of what was chosen and refused. */
-const notKept = ({ field, value }: { field: ChosenField; value: string }) =>
+const notKept = (
+  { field, value }: { field: ChosenField; value: string },
+  kind: string,
+) =>
   field === "status"
-    ? `“${shownState(value).word}” was not kept.`
+    ? `“${shownItemState(value, kind).word}” was not kept.`
     : field === "kind"
       ? `“${value.replaceAll("-", " ")}” was not kept.`
       : field === "parent"
@@ -1272,23 +1336,8 @@ const Marked = ({ state }: { state: ShownState }) => (
 /** Nothing says why but that question. */
 const isAllTold = (
   { value }: ReturnType<typeof useWhy>,
-  answer: { id: string } | undefined,
-) =>
-  !!answer &&
-  value?.reasons.length === 0 &&
-  value.undecided.every(({ id }) => id === shownRecordId(answer.id));
-
-/** Why it is so, without the question that is told on top. */
-const withoutAnswer = (
-  read: ReturnType<typeof useWhy>,
   question: string | undefined,
-): ReturnType<typeof useWhy> =>
-  read.value && question
-    ? {
-        ...read,
-        value: {
-          ...read.value,
-          undecided: read.value.undecided.filter(({ id }) => id !== question),
-        },
-      }
-    : read;
+) =>
+  !!question &&
+  value?.reasons.length === 0 &&
+  value.undecided.every(({ id }) => id === question);

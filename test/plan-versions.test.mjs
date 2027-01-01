@@ -243,6 +243,7 @@ test("plan versions: built comes from code links; finish needs every item built,
         [
           {
             item: "R2",
+            kind: "requirement",
             title: waiting.missingParts?.[0]?.title,
             state: "planned",
           },

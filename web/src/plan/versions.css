@@ -199,6 +199,9 @@
   height: 1px;
   clip-path: inset(50%);
 }
+.stands-to-come {
+  min-height: 1.5em;
+}
 .planned-records small {
   margin-left: var(--space-1);
   color: var(--ink-2);

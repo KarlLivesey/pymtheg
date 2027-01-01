@@ -57,7 +57,12 @@ export function PlanningEvidence({
                   {source && (
                     <small>
                       {status(source.kind)},{" "}
-                      {shownRecordState(from, source.status, source.kind).word}
+                      {
+                        shownRecordState(from, {
+                          state: source.status,
+                          kind: source.kind,
+                        }).word
+                      }
                       {kind === "satisfies" &&
                         answers.has(from) &&
                         ", answers this question"}

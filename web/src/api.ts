@@ -265,10 +265,15 @@ function nextChance(pause: number | undefined, signal: AbortSignal) {
  * to end the read by `signal` as soon as they ask for something newer, or go
  * away: an effect with a controller of its own, ended in its clean-up, and
  * with all the answer depends on among its dependencies. Others use `api`. */
-export async function readUntilAnswered(path: string, signal: AbortSignal) {
+export async function readUntilAnswered(
+  path: string,
+  signal: AbortSignal,
+  /** What is asked with it, where that is more than an address holds. */
+  asked?: object,
+) {
   for (let tries = 0; ; tries++) {
     try {
-      return await api(path, undefined, signal);
+      return await api(path, asked, signal);
     } catch (error) {
       const isLast = isConnected && tries >= pauses.length;
       if (!(error instanceof NoAnswer) || isLast) throw error;

@@ -175,7 +175,7 @@ export function draw(
         detail:
           item.state === "planned"
             ? `planned ${item.kind}${item.group ? ` · ${item.group}` : ""}`
-            : `${item.kind} · ${stateWord(item.state)}`,
+            : `${item.kind} · ${stateWord(item)}`,
         type: "planned",
         unresolved: 0,
         library: 0,

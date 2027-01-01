@@ -32,7 +32,7 @@ import { ReindexCode } from "../ReindexCode";
 import { useSavingWaits } from "../SaveButton";
 import { Button } from "../ui/Button";
 import { Empty } from "../ui/Empty";
-import { shownState } from "../ui/state";
+import { shownListed } from "../ui/state";
 import { tellDone } from "../ui/undo";
 import { useTalkInTurns } from "../useCompactArchitecture";
 import { usePanelRead } from "../usePanelRead";
@@ -213,6 +213,9 @@ export function Causes({
                           <strong>
                             {line.name} <code>{shownRecordId(line.cause)}</code>
                           </strong>
+                          {sort === "undecided" && line.answered && (
+                            <small>{line.answered}</small>
+                          )}
                           {sort !== "undecided" && (
                             <small>
                               {line.brief}
@@ -637,7 +640,7 @@ function Resting({
         {why && <small role="alert">{why}</small>}
       </div>
       <small className="muted">
-        {shownState(state).word}
+        {shownListed(state).word}
         {looked && ` · not looked at since ${shortMoment(looked)}`}
       </small>
     </li>

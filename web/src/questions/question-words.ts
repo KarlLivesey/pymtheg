@@ -10,7 +10,7 @@ import type {
 } from "../../../src/studio/questions-protocol";
 import { counted } from "../app-helpers";
 import { shownRecordId } from "../display";
-import { shownState } from "../ui/state";
+import { shownItemState } from "../ui/state";
 
 /** For whom: a name, or one of a kind. */
 export const forWhom = (target: string) =>
@@ -157,6 +157,15 @@ export function answerWords({
 export const photosLeftWords = (why: string) =>
   `The photos did not go along: ${why.replace(/[.!]*$/, ".")}`;
 
+/** "2 done", "1 to decide": those that are called the same together. */
+function cameOfWords(cameOf: NonNullable<QuestionRow["cameOf"]>): string[] {
+  const counts = new Map<string, number>();
+  for (const { kind, state, count } of cameOf) {
+    const { word } = shownItemState(state, kind);
+    counts.set(word, (counts.get(word) ?? 0) + count);
+  }
+  return [...counts].map(([word, count]) => `${count} ${word}`);
+}
 /** The line below a question in the list. */
 export function rowWords(row: QuestionRow, you: string | null) {
   const { stands, waitsForYou, waitsFor, askedBy, holdsUp, resolved } = row;
@@ -164,13 +173,7 @@ export function rowWords(row: QuestionRow, you: string | null) {
     holdsUp > 0 && `holds up ${counted(holdsUp, "record", "records")}`;
   const parts =
     stands === "answered"
-      ? [
-          row.answer,
-          row.answeredBy,
-          ...Object.entries(row.became ?? {}).map(
-            ([state, count]) => `${count} ${shownState(state).word}`,
-          ),
-        ]
+      ? [row.answer, row.answeredBy, ...cameOfWords(row.cameOf ?? [])]
       : stands === "set-aside"
         ? [askedBy, "set aside"]
         : [
@@ -212,7 +215,7 @@ export function feedbackWords(
         : `${who(by.name)} said it`,
     !waitsForYou && waitsFor && `waits for ${forWhom(waitsFor)}`,
     became &&
-      `became ${shownRecordId(became.record)}${became.state ? `, ${shownState(became.state).word}` : ""}`,
+      `became ${shownRecordId(became.record)}${became.state ? `, ${shownItemState(became.state, became.kind ?? "").word}` : ""}`,
     about.length > 0 && `about ${about.map(placeWords).join(", ")}`,
   ]
     .filter(Boolean)

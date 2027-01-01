@@ -93,7 +93,7 @@ try {
   );
   await page.getByRole("button", { name: "Change status" }).click();
   await page
-    .getByRole("menuitemradio", { name: "superseded", exact: true })
+    .getByRole("menuitemradio", { name: "replaced", exact: true })
     .click();
   await expect(detail.locator(".in-place-refused")).toHaveText(
     /^\s*It is not known whether/,

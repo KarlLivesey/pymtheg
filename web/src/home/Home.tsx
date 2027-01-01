@@ -268,6 +268,7 @@ export function Home({
             onOpen={onRecord}
             onAll={() => onPlan("next", { withoutQuestions: true })}
             noRecords={data?.records === false}
+            isYours={(one) => yours.has(one)}
             onVersion={() => onPlan("versions", undefined, "form")}
             onDocuments={() => onPlan("documents")}
             onNew={onFirstRecord}

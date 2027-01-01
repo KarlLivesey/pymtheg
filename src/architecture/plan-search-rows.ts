@@ -42,6 +42,9 @@ export interface RecordsAsk {
   first?: Frozen<SearchListing>;
   /** Code items' shown status, by plan item ID. */
   codeStatuses: Readonly<Record<string, string>>;
+  /** What a record's own status is told as, by what it is: of an earlier plan,
+   * of which nothing else is known. */
+  told?: ((status: string, kind: string) => string) | undefined;
   /** Every record's shown state instead, by plan item ID, where a table of
    * the connection keeps them (`id`, `state`). */
   kept?: { table: string; of: (id: string) => string | undefined } | undefined;
@@ -77,13 +80,15 @@ export const shownStatus = (
 
 /** A record's status as `ask` has it shown. */
 export const askedStatus = (
-  e: Pick<Filtered, "id" | "status">,
-  ask: Pick<RecordsAsk, "codeStatuses" | "kept">,
+  e: Pick<Filtered, "id" | "kind" | "status">,
+  ask: Pick<RecordsAsk, "codeStatuses" | "kept" | "told">,
 ): string =>
-  ask.kept
-    ? ((e.id.startsWith("plan:") ? ask.kept.of(e.id.slice(5)) : undefined) ??
-      e.status)
-    : shownStatus(e, ask.codeStatuses);
+  ask.told && e.id.startsWith("plan:")
+    ? ask.told(e.status, e.kind)
+    : ask.kept
+      ? ((e.id.startsWith("plan:") ? ask.kept.of(e.id.slice(5)) : undefined) ??
+        e.status)
+      : shownStatus(e, ask.codeStatuses);
 
 /** The condition that a row `r` is in a group of a version; without a version
  * there may be no table to ask, and nothing is in a group. */

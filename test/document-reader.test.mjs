@@ -254,7 +254,7 @@ test("what changed in a record is told by what each field is, and what has no wo
         record({ state: "calm" }),
         record({ state: "calm", status: "accepted" }),
       ),
-      ["Its state was “proposed” and is “accepted” now."],
+      ["Its state was “to build” and is “accepted” now."],
     );
     assert.deepEqual(says(record({ state: "calm" }), record({ state: "x" })), [
       "Its state (its own field) was “calm” and is “x” now.",

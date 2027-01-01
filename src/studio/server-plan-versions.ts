@@ -32,6 +32,7 @@ import type { OpenVersion } from "../shared/plan-list.js";
 import { StudioError } from "./service.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import { remarksElsewhere } from "./elsewhere-look.js";
+import { askPlan, standsSoon } from "./plan-reader.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
 
 const name = z.string().min(1).max(60);
@@ -188,21 +189,48 @@ export function planVersionRoutes(
       signal: cancel.signal,
     };
     try {
-      if (req.method === "GET" && url.pathname === "/api/plan-versions")
-        return send(
-          await planVersionStatus({
-            ...options,
-            includeFilterDigest: true,
-            toBuildOnly: url.searchParams.get("toBuildOnly") === "true",
-            ...(url.searchParams.get("version")
-              ? { version: url.searchParams.get("version")! }
-              : {}),
-            // A page of the version's items: "Show more" asks for the next.
-            ...(url.searchParams.has("offset")
-              ? { offset: Number(url.searchParams.get("offset")) }
-              : {}),
-          }),
-        );
+      if (req.method === "GET" && url.pathname === "/api/plan-versions") {
+        const status = await planVersionStatus({
+          ...options,
+          includeFilterDigest: true,
+          toBuildOnly: url.searchParams.get("toBuildOnly") === "true",
+          ...(url.searchParams.get("version")
+            ? { version: url.searchParams.get("version")! }
+            : {}),
+          // A page of the version's items: "Show more" asks for the next.
+          ...(url.searchParams.has("offset")
+            ? { offset: Number(url.searchParams.get("offset")) }
+            : {}),
+        });
+        const { version } = status;
+        if (version?.status !== "open" || !version.items.length)
+          return send(status);
+        // A finished version tells how it ended; the open one how all stands.
+        // Its table does not wait for that, but for who asks for it (`stands`).
+        const ids = version.items.map(({ record }) => record);
+        const stand = url.searchParams.has("stands")
+          ? await askPlan(service, { what: "stands", ids }, cancel.signal)
+          : await standsSoon(service, ids, cancel.signal);
+        if (!stand)
+          return send({
+            ...status,
+            version: { ...version, isStateToCome: true },
+          });
+        return send({
+          ...status,
+          version: {
+            ...version,
+            items: version.items.map((one) => {
+              const { drift, waitsForAnswers } = stand[one.record] ?? {};
+              return {
+                ...one,
+                ...(drift ? { drift } : {}),
+                ...(waitsForAnswers ? { waitsForAnswers } : {}),
+              };
+            }),
+          },
+        });
+      }
       if (req.method === "GET" && url.pathname === "/api/plan-versions/open") {
         const store = await open(service.architecture);
         const version =

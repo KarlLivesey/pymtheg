@@ -70,6 +70,7 @@ import { useDesignWaiting } from "./two-versions/useDesignWaiting";
 import { useDesignsSides } from "./useDesignsSides";
 import { StatusBar } from "./StatusBar";
 import { RunMark, useRunSaid, type NotStarted } from "./RunMark";
+import { IsYoursHere } from "./plan/is-yours";
 import { Shell } from "./Shell";
 import { ShownSlots, Slot } from "./Slots";
 import { saidByOthers } from "./design-words";
@@ -956,9 +957,13 @@ function App() {
   // Who was in Designs has seen there why a check did not start.
   if (useChanged([editorOpen]) && !editorOpen && notStarted)
     setNotStarted(null);
+  // Studio checks the first design by itself. Who has not been in Designs asked
+  // for nothing, and is told of no file that they never opened.
+  const [wasInDesigns, setWasInDesigns] = useState(editorOpen);
+  if (editorOpen && !wasInDesigns) setWasInDesigns(true);
   const run = useRunSaid({
     place: editorOpen ? "designs" : "elsewhere",
-    active,
+    active: wasInDesigns ? active : undefined,
     runs,
     root,
     // The editor says it over its text.
@@ -972,7 +977,7 @@ function App() {
   const isRunInBar = phone && !editorOpen;
   const notInGit = useLeftOut(project, `${places.place} ${recordChanges}`),
     leftOut = notInGit && { ...notInGit, root: root ?? "" };
-  return (
+  const page = (
     <LeftOut value={leftOut}>
       <SavingWaits
         value={
@@ -1096,6 +1101,7 @@ function App() {
                 guide: () => setHelp(true),
               }}
               codeChanges={codeChanges}
+              isYours={isYours}
               onAddress={places.open}
               onDeclaration={(path, start) => void openDeclaration(path, start)}
               onNewRecord={(title) =>
@@ -1839,6 +1845,7 @@ function App() {
       </SavingWaits>
     </LeftOut>
   );
+  return <IsYoursHere value={isYours}>{page}</IsYoursHere>;
 }
 const page = createRoot(document.getElementById("root")!);
 page.render(session ? <App /> : <NoSession />);

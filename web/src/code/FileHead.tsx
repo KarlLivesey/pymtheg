@@ -8,7 +8,7 @@ import type { PlanOverlay } from "../code-graph-plan";
 import { plannedNode } from "../code-graph-plan";
 import { useOwnEditor } from "../own-editor";
 import { Menu } from "../ui/Menu";
-import { shownItemState } from "../ui/state";
+import { howItStands } from "../ui/state";
 import { StateMark } from "../ui/StateMark";
 import { usePhone } from "../useCompactArchitecture";
 import { fileInWords, linesOf, usersInWords } from "./file-words";
@@ -86,10 +86,7 @@ export function FileHead({
           <p className="file-planned">
             <span>Planned here:</span>
             {planned.map((item) => (
-              <StateMark
-                key={item.item}
-                state={shownItemState(item.state, item.kind)}
-              >
+              <StateMark key={item.item} state={howItStands(item)}>
                 <button
                   type="button"
                   className="text-link"

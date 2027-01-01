@@ -94,7 +94,7 @@ export function Roof({
               {look === "waits" && sums[look] === 1
                 ? "waits for you"
                 : look === "open" && builtUnknown
-                  ? "to build or built: not known"
+                  ? "to build or done: not known"
                   : legend[look]}
             </li>
           ))}

@@ -3,6 +3,7 @@ import type { TicketPattern } from "./ticket-address.js";
 import type { Saved } from "./plan-changes.js";
 import type { ShownState } from "../architecture/plan-shown-state.js";
 import type { WorkIssue } from "../architecture/work.js";
+import type { AnsweredAbout } from "./answered-line.js";
 import type { NamedRecord, RecordNext } from "./record-next.js";
 // The list of the plan as Studio reads it: a page of one of its views, each
 // record as one row whichever view it stands in.
@@ -54,6 +55,15 @@ export interface PlanListVersion {
   leftOut: number;
 }
 
+/** What is next, by what it asks of whoever looks: these follow each other. */
+export const nextSections = [
+  "Waits for you",
+  "You can begin",
+  "To decide",
+  "Not checked",
+  "After others",
+] as const;
+
 /** How a record stands, all of it from one reading. */
 export interface RecordInVersion {
   /** The open version; none is open without it. */
@@ -70,11 +80,15 @@ export interface RecordInVersion {
   /** The open questions it waits for, also through others. */
   asks: NamedRecord[];
   /** How the records round it stand, by their IDs. */
-  around: Record<string, { state: string; waitsForAnswers?: string[] }>;
+  around: Record<string, Omit<SlateKind, "kind">>;
+  /** Its own code and the plan have come apart. */
+  drift?: true;
   /** Its state and where that comes from; not of an earlier plan. */
   shown?: ShownState;
   /** What to do with it next; not of an earlier plan. */
   next?: RecordNext;
+  /** Of a decision or a risk that is open: what was answered about it. */
+  answered?: AnsweredAbout;
   /** What the checks say about it. */
   issues: WorkIssue[];
   /** How the names of tickets become addresses here. */
@@ -129,6 +143,9 @@ export interface CauseLine {
   cause: string;
   name: string;
   brief: string;
+  /** Of one that is to be decided: what somebody answered to a question about
+   * it, in a sentence. */
+  answered?: string;
   /** How many other things of this sort there are with it. */
   more: number;
   /** How many records it is said of. */
@@ -301,7 +318,10 @@ export interface PlanList {
   sectionsOf?: { id: string; title: string };
   /** The rows by groups, in this order; none where they are not. */
   sections?: PlanSection[];
-  /** Next: how many of them wait for nothing. */
+  /** Next: the open questions of the version that wait for somebody else, and
+   * are not among them. Where one is all that is left, whom it waits for. */
+  othersQuestions?: { count: number; waitsFor?: string };
+  /** Next: how many of them one can begin with. */
   ready?: number;
   /** Next: the version they are of; none before the first. */
   version?: PlanListVersion;

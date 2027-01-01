@@ -34,6 +34,8 @@ const noChange = new Set([
   "try-inputs",
   "code-index",
   "code-index/cancel",
+  // Asked with more than an address holds.
+  "architecture/plan-list",
 ]);
 export const isChange = (path: string) =>
   !noChange.has(path.replace(/\?.*/, ""));

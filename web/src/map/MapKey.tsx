@@ -18,7 +18,10 @@ const marks: Record<Look, ShownState> = {
   slipped: shownState("changed"),
   half: shownState("unverified"),
   waits: waitsForYou,
+  undecided: shownState("undecided"),
   open: shownState("planned"),
+  unplanned: shownState("unplanned"),
+  out: shownState("dropped"),
 };
 
 /** The looks that there are on this map, each with its word. */
@@ -43,7 +46,7 @@ export function LooksKey({
               {look === "waits"
                 ? waitsForYou.word
                 : look === "open" && plan.builtUnknown
-                  ? "to build or built: not known"
+                  ? "to build or done: not known"
                   : legend[look]}
             </StateMark>
           </li>

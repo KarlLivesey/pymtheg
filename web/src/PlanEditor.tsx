@@ -13,11 +13,9 @@ import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
 import { PlanStructureFields } from "./PlanStructureFields";
 import { FunctionDesignFields } from "./FunctionDesign";
-import {
-  codeKinds,
-  keptCodeStatuses,
-  statusFromCode,
-} from "../../src/architecture/plan-status";
+import { statusFromCode } from "../../src/architecture/plan-status";
+import { statusChoices } from "./plan/status-choices";
+import { shownItemState } from "./ui/state";
 import { useShownState } from "./ArchitectureViewBrowser";
 import { api, ApiError } from "./api";
 import {
@@ -412,41 +410,21 @@ export function PlanEditor({
             value={item.status}
             onChange={(e) => change("status", e.target.value)}
           >
-            {[
-              "proposed",
-              "accepted",
-              "in-progress",
-              "implemented",
-              "reviewed",
-              "superseded",
-            ]
-              // A code item's progress comes from its code links, not its
-              // status: offer only the statuses it keeps (and show an older
-              // stored one, which cannot be saved again).
-              .filter(
-                (k) =>
-                  !codeKinds.has(item.kind) ||
-                  keptCodeStatuses.has(k) ||
-                  k === item.status,
-              )
-              .map((k) => (
-                <option
-                  key={k}
-                  value={k}
-                  disabled={
-                    codeKinds.has(item.kind) && !keptCodeStatuses.has(k)
-                  }
-                >
-                  {k.replaceAll("-", " ")}
+            {statusChoices(item.kind, item.status).map(
+              ({ status, word, isKept }) => (
+                <option key={status} value={status} disabled={!isKept}>
+                  {word}
                 </option>
-              ))}
+              ),
+            )}
           </select>
         </label>
         {derivedStatus && (
           <p className="muted" aria-label="Shown status">
-            Shown as <strong>{derivedStatus.replaceAll("-", " ")}</strong>, from
-            its code links. A {item.kind.replaceAll("-", " ")}&apos;s progress
-            is not set here; the status above is its design status.
+            Shown as{" "}
+            <strong>{shownItemState(derivedStatus, item.kind).word}</strong>,
+            from its code links. A {item.kind.replaceAll("-", " ")}&apos;s
+            progress is not set here; the status above is its design status.
           </p>
         )}
         <label>

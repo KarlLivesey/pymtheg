@@ -93,7 +93,7 @@ try {
   await form.getByLabel("Name").fill("Refunds");
   await form.getByLabel("Name").press("Enter");
   await expect(plannedNode("Refunds")).toBeVisible();
-  await expect(panel).toContainText("component, planned");
+  await expect(panel).toContainText("component, to build");
   // What it is for is said on the record, which opened beside the code.
   await panel.getByText("Edit note, criteria or connection").click();
   await panel.getByLabel("Note: what it is for").fill("Refund once, in full.");
@@ -208,7 +208,7 @@ try {
   });
   // Written outside Studio: the open graph follows without a reload.
   await expect(
-    graph.getByRole("link", { name: /^Compute the total, built/ }),
+    graph.getByRole("link", { name: /^Compute the total, done/ }),
   ).toBeVisible();
   // From a record beside the rows one goes on to what is planned in it.
   await beside("plan:PRICING");
@@ -362,7 +362,7 @@ try {
   await expect(legend.getByLabel("As of")).toHaveValue("v2");
   await page.keyboard.press("Escape");
   await expect(show).toBeFocused();
-  await expect(planned).toContainText("built in");
+  await expect(planned).toContainText("function, done in");
   await page.screenshot({
     path: browserEvidence("product-audit/code-graph-finished.png"),
     fullPage: true,
@@ -401,7 +401,7 @@ try {
   await page.getByRole("button", { name: "Change status" }).click();
   await expect(
     page.getByText(
-      /^Set to proposed\. Shown as drifted: built, but it and its code differ/,
+      /^Set to “to build”\. Shown as “drifted”: done, but it and its code differ/,
     ),
   ).toBeVisible();
   await page.keyboard.press("Escape");
@@ -613,7 +613,7 @@ try {
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   const [pastRow, ...pastState] = await recordStatus(builtAt);
   assert.match(pastRow, /function/);
-  assert.doesNotMatch(pastRow, /proposed|built|drifted/);
+  assert.doesNotMatch(pastRow, /proposed|built|done|drifted/);
   assert.deepEqual(pastState, ["", ""]);
   // The row already knows the code status. Opening it must not briefly
   // show the recorded status while the revision-wide lookup is still pending.
@@ -630,7 +630,7 @@ try {
   assert.doesNotMatch(notYet, /as recorded/);
   lookup.resolve();
   await expect(page.locator(".architecture-detail .eyebrow")).toHaveText(
-    "built, but it and its code differ",
+    "done, but it and its code differ",
   );
   assert.match(nowRow, /function[^]*\bdrifted\nits code \w+ changed$/);
   assert.equal(nowBadge, "drifted");

@@ -16,6 +16,10 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
+import {
+  answerQuestion,
+  askQuestion,
+} from "../dist/architecture/questions-change.js";
 import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
 import {
   closeCodeGraph,
@@ -642,7 +646,7 @@ test("each design keeps what its last check of each kind found, until it is mend
     assert.deepEqual(
       every.causes.lines.map((l) => [l.brief, l.more, l.resting]),
       [
-        ["nobody has decided yet", 0, 1],
+        ["to be decided", 0, 1],
         ["the design pay.pym changed, in charge", 0, 4],
         ["the design fee.pym changed, in fee", 0, 1],
       ],
@@ -723,7 +727,7 @@ test("each design keeps what its last check of each kind found, until it is mend
         "plan-list?view=attention&limit=20",
       );
       return [
-        sections.find(({ name }) => name === "Nobody has decided yet")?.rows,
+        sections.find(({ name }) => name === "To be decided")?.rows,
         items.find(({ id }) => id === "plan:D2")?.trouble.brief,
       ];
     };
@@ -733,8 +737,106 @@ test("each design keeps what its last check of each kind found, until it is mend
       ],
     });
     assert.deepEqual(await undecided(), [1, ""]);
+    // What somebody answered to a question about it stands with it, and it is
+    // still to be decided.
+    const about = {
+        root: dir,
+        source: "Test",
+        by: { name: "Sam", is: "person" },
+      },
+      { question } = await askQuestion({
+        ...about,
+        ask: {
+          title: "Is it free?",
+          situation: "",
+          about: [{ of: "record", id: "D2" }],
+        },
+      });
+    assert.deepEqual(await undecided(), [1, ""]);
+    await answerQuestion({
+      ...about,
+      question,
+      reply: { words: "For a year" },
+    });
+    assert.deepEqual(await undecided(), [
+      1,
+      "Asked “Is it free?”, Sam decided: For a year.",
+    ]);
     await version("drop", { item: "D2", reason: "Not now" });
     assert.deepEqual(await undecided(), [undefined, undefined]);
+    // Only of an answer that stands, as the question's own page has it: not
+    // once the plan has other words for it, or dropped it, nor while new
+    // choices wait.
+    const claude = { name: "Claude", is: "agent" },
+      plan = (...items) => version("plan", { items });
+    const ways = {
+      REWORDED: (own) =>
+        plan({ item: own, title: "Never", status: "accepted" }),
+      REPLACED: (own) => plan({ item: own, status: "superseded" }),
+      UNPLANNED: async (own) => {
+        await plan({ item: own });
+        await version("drop", { item: own, reason: "No more" });
+      },
+      WITHDRAWN: (_, of) => version("drop", { item: of, reason: "No more" }),
+      OFFERED: (_, of) =>
+        answerQuestion({
+          ...about,
+          by: claude,
+          question: of,
+          reply: {
+            words: "It is small.",
+            choices: [{ title: "A month" }, { title: "A day" }],
+          },
+        }),
+      TOLD: () => undefined,
+    };
+    const cases = Object.keys(ways);
+    await plan(
+      ...cases.map((item) => ({
+        item,
+        title: `${item} is free`,
+        kind: "decision",
+        status: "proposed",
+      })),
+    );
+    for (const item of cases) {
+      const asked = await askQuestion({
+        ...about,
+        by: claude,
+        ask: {
+          title: `How long is ${item} free?`,
+          situation: "",
+          about: [{ of: "record", id: item }],
+        },
+      });
+      await answerQuestion({
+        ...about,
+        by: { ...about.by, passedOnBy: "Claude" },
+        question: asked.question,
+        reply: { words: "No" },
+      });
+      await plan({ item: asked.question, kind: "question" });
+      await ways[item](`${asked.question}-answer`, asked.question);
+    }
+    const { items: rows } = await get("plan-list?view=attention&limit=50");
+    const words = (id) =>
+      rows.find((row) => row.id === `plan:${id}`)?.trouble.brief;
+    assert.deepEqual(
+      cases.map((item) => [item, words(item)]),
+      cases.map((item) => [
+        item,
+        item === "TOLD"
+          ? "Asked “How long is TOLD free?”, Sam decided (told Claude): No."
+          : "",
+      ]),
+    );
+    // The record says the same, from the same reading.
+    for (const item of ["TOLD", "OFFERED", "REWORDED"])
+      assert.equal(
+        (await get(`record-in-version?id=plan:${item}`)).answered?.words,
+        item === "TOLD" ? "No" : undefined,
+        item,
+      );
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });

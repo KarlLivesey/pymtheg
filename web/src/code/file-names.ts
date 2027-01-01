@@ -3,10 +3,9 @@
 import type { NameInFile } from "../../../src/shared/code-file";
 import type { PlanVersionItem } from "../../../src/architecture/plan-versions-store";
 import { kindFits } from "../../../src/shared/plan-code-kinds";
-import type { PlanSlate } from "../../../src/shared/plan-list";
 import { plannedNode } from "../code-graph-plan";
 import { recordRow, type FoundRow } from "../search/found-rows";
-import { drifted, shownItemState, type ShownState } from "../ui/state";
+import { howItStands, type ShownState } from "../ui/state";
 import { usedInWords } from "./file-words";
 import type { LineMark } from "./text-marks";
 
@@ -81,10 +80,6 @@ export function nextName(
 export const strongNames = (names: readonly NameInFile[]) =>
   names.filter((one) => !isMember(one));
 
-const stateOf = ({ state, kind, drift }: PlanSlate): ShownState => {
-  const shown = shownItemState(state, kind);
-  return drift ? drifted(shown) : shown;
-};
 /** The mark of a state by one name. */
 const markOf = ({ mark, tone }: ShownState) => `${mark} ${tone}`.trim();
 
@@ -109,7 +104,7 @@ export function marksOf(names: readonly NameInFile[]): {
       [first] = slates;
     const line = lineOf(one);
     if (marks.has(line) || (!total && !used)) continue;
-    const state = first && stateOf(first),
+    const state = first && howItStands(first),
       slate = state && markOf(state);
     if (state && slate) states.set(slate, state);
     marks.set(line, {

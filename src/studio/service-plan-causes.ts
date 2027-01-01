@@ -11,6 +11,8 @@ import { seenInVersions } from "../architecture/record-then.js";
 import { storeRevisionsById } from "../architecture/store.js";
 import type { CauseRecords, PlanCauses } from "../shared/plan-list.js";
 import type { DesignsRead } from "./service-source-attention.js";
+import { answeredWords } from "../shared/answered-line.js";
+import { answeredAbout } from "./answered-about.js";
 import { causeSections, recordsOfCause } from "./plan-causes.js";
 import { standingOf } from "./plan-standing.js";
 import { StudioError } from "./errors.js";
@@ -37,6 +39,14 @@ export async function planCauses(
   if (!wrong) return null;
   const { db } = wrong.store,
     changedBy = lastReworded(db);
+  const sections = causeSections(db, limit),
+    answered = await answeredAbout(
+      source.standing,
+      sections.flatMap(({ sort, lines }) =>
+        sort === "undecided" ? lines.map(({ cause }) => cause.slice(5)) : [],
+      ),
+      signal,
+    );
   const howMany = db
     .prepare(
       "SELECT COALESCE(SUM(NOT of_question), 0) AS records, COALESCE(SUM(of_question AND state = 'open'), 0) AS open, COALESCE(SUM(of_question AND state <> 'open'), 0) AS others FROM (SELECT IFNULL(s.kind, '') = 'question' AS of_question, IFNULL(s.state, '') AS state FROM temp.wrong AS w LEFT JOIN temp.standing AS s ON s.id = substr(w.id, 6))",
@@ -44,16 +54,24 @@ export async function planCauses(
     .get()!;
   return {
     revision: wrong.view.id,
-    sections: causeSections(db, limit).map((section) =>
-      section.sort === "changed"
+    sections: sections.map((section) =>
+      section.sort === "undecided"
         ? {
             ...section,
             lines: section.lines.map((line) => {
-              const changed = changedBy(line.cause.slice(5));
-              return changed ? { ...line, changed } : line;
+              const found = answered.get(line.cause.slice(5));
+              return found ? { ...line, answered: answeredWords(found) } : line;
             }),
           }
-        : section,
+        : section.sort === "changed"
+          ? {
+              ...section,
+              lines: section.lines.map((line) => {
+                const changed = changedBy(line.cause.slice(5));
+                return changed ? { ...line, changed } : line;
+              }),
+            }
+          : section,
     ),
     withoutCheck: wrong.withoutCheck,
     records: Number(howMany.records),

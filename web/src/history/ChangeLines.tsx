@@ -106,7 +106,7 @@ function RecordLine({
         ? undefined
         : tags[change.change],
     isGone = change.change === "gone" || change.change === "passed",
-    kind = object(now) && typeof now.kind === "string" ? now.kind : undefined;
+    kind = object(now) && typeof now.kind === "string" ? now.kind : "";
   const line = (
     <>
       {/* Until it is known how it stands, the room for it. */}

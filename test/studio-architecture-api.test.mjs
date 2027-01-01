@@ -28,6 +28,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { studioState } from "../dist/shared/stands.js";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -2915,6 +2916,24 @@ test("a planning record shows its requirement links to code and their state afte
       assert.equal(lines.length, 1);
       assert.match(lines[0].trouble.brief, /^its code \w+ changed$/);
     }
+    // And so does whoever else tells how it stands: its own page, the search,
+    // and the page of a record that is connected with it.
+    const standsOn = (id) => ok("architecture/record-in-version?id=plan:" + id);
+    const own = await standsOn("R1");
+    const { items: met } = await ok("search?in=records&id=plan:R1");
+    assert.deepEqual([own.drift, met[0].drift], [true, true]);
+    await ok("architecture/plan", {
+      revision: (await ok("architecture")).index.id,
+      label: "Beside it",
+      item: {
+        ...newPlanItem("BESIDE"),
+        kind: "component",
+        title: "Beside it",
+        links: [{ kind: "depends-on", target: "plan:R1" }],
+      },
+    });
+    const { around } = await standsOn("BESIDE");
+    assert.deepEqual(around["plan:R1"], { state: "accepted", drift: true });
     // Several states are asked for as one: the rows and their count are of all.
     const standing = (...some) =>
       ok(
@@ -3224,8 +3243,10 @@ test("a planning record shows its requirement links to code and their state afte
     // superseded. What was judged before is not reused once the saves below
     // land.
     const stateOf = async (id) =>
-      (await ok("architecture/plan-list?view=all&query=" + id)).items[0]
-        ?.status;
+      // The text finds the hash of a link too, where the ID is in that.
+      (await ok("architecture/plan-list?view=all&query=" + id)).items.find(
+        (row) => row.id === "plan:" + id,
+      )?.status;
     assert.equal(await stateOf("F3"), undefined);
     for (const [id, title, status] of [
       ["F2", "later", "accepted"],
@@ -3280,10 +3301,12 @@ test("a planning record shows its requirement links to code and their state afte
         (r) => [r.id, r.trouble?.brief],
       );
     assert.deepEqual(await nextRows(""), [
-      ["plan:N2", "1 waits for it"],
-      ["plan:N1", "waits for N2"],
+      ["plan:N2", undefined],
+      ["plan:N1", "waits for second planned"],
     ]);
-    assert.deepEqual(await nextRows("first"), [["plan:N1", "waits for N2"]]);
+    assert.deepEqual(await nextRows("first"), [
+      ["plan:N1", "waits for second planned"],
+    ]);
     // The record says it too, by name.
     const inVersion = async (id) => {
       const { place, waitsFor, waits, next } = await ok(
@@ -3322,7 +3345,7 @@ test("a planning record shows its requirement links to code and their state afte
           carried: 0,
           leftOut: 0,
         },
-        [["plan:N1", "waits for N2"]],
+        [["plan:N1", "waits for second planned"]],
       ],
     );
     const [waiting] = (await ok("plan-versions/next")).items;
@@ -3396,6 +3419,29 @@ test("a planning record shows its requirement links to code and their state afte
       ).items.find((r) => r.id === "plan:N3").trouble.waitsForAnswer,
       clock,
     );
+    // For who looks it begins with the questions that are theirs, and has none
+    // of others; nobody begins with a choice or with what waits.
+    const nextFor = async (yours) => {
+      const { items, sections, ready } = await ok(
+        "architecture/plan-list?view=next",
+        { yours },
+      );
+      let row = 0;
+      const parts = sections.map(({ name, rows }) => [
+        name,
+        items.slice(row, (row += rows)),
+      ]);
+      assert.equal(row, items.length);
+      assert.equal(ready, new Map(parts).get("You can begin")?.length ?? 0);
+      return new Map(parts);
+    };
+    const forMe = await nextFor([clock]);
+    assert.deepEqual(
+      forMe.get("Waits for you").map((r) => [r.id, r.trouble.brief]),
+      [["plan:" + clock, "holds up 4 records"]],
+    );
+    assert.ok(forMe.get("After others").every((r) => r.trouble.waits));
+    assert.equal((await nextFor([])).get("Waits for you"), undefined);
     // Its roof knows who waits for an answer, also behind another record, as
     // the question itself counts them.
     const { roof, version } = await ok(
@@ -3479,6 +3525,12 @@ test("a planning record shows its requirement links to code and their state afte
         about: [{ of: "record", id: "N3" }],
       },
     });
+    // Who it waits for is told what it is about.
+    const { yours } = await ok("questions?limit=1&first=1");
+    assert.deepEqual(
+      yours.find((one) => one.question === saved.question).records,
+      ["N3"],
+    );
     // It is in no version, and waits for whoever answers it all the same.
     const { items: listed } = await ok(
       "architecture/plan-list?view=all&limit=1000",
@@ -3673,6 +3725,7 @@ test("a planning record shows its requirement links to code and their state afte
         status,
       })),
     });
+    const then = (await ok("architecture")).index.id;
     const { saved: rule } = await ok("questions/ask", {
       by: "Robin",
       ask: {
@@ -3681,6 +3734,19 @@ test("a planning record shows its requirement links to code and their state afte
         about: [0, 1].map((i) => ({ of: "record", id: `RULE${i}` })),
       },
     });
+    // An earlier plan is listed and filtered in the same words: of a decision
+    // that it was decided, and of none that it was only accepted.
+    const thenIn = async (state) =>
+      (
+        await ok(
+          `architecture/plan-list?view=all&revision=${then}&state=${state}`,
+        )
+      ).items.flatMap((row) => (/^plan:RULE/.test(row.id) ? row : []));
+    assert.deepEqual(
+      (await thenIn("decided")).map(({ id, status }) => [id, status]),
+      [["plan:RULE1", "decided"]],
+    );
+    assert.deepEqual(await thenIn("accepted"), []);
     await ok("questions/answer", {
       by: "Sam",
       question: rule.question,
@@ -3880,13 +3946,21 @@ test("a planning record shows its requirement links to code and their state afte
       const { items: listed } = await ok(
         "architecture/plan-list?view=all&limit=1000",
       );
-      const shown = new Map(listed.map((r) => [r.id, r.status]));
+      const shown = new Map(listed.map((r) => [r.id, r]));
+      // The list tells besides what is decided, and what no version has.
       for (const query of ["", "planned"]) {
         const { items } = await agent({ section: "records", query, limit: 50 });
         const read = items.filter((e) => shown.has(e.id));
         assert.ok(read.some((e) => e.status === "planned"));
-        for (const { id, status } of read)
-          assert.equal(status, shown.get(id), id);
+        for (const { id, status } of read) {
+          const row = shown.get(id);
+          assert.ok(
+            [false, true].some(
+              (isOpen) => studioState(status, row.kind, isOpen) === row.status,
+            ),
+            `${id}: ${status}, ${row.status}`,
+          );
+        }
       }
       const { entity } = await agent({ section: "record", id: "plan:N1" });
       assert.equal(entity.status, "planned");

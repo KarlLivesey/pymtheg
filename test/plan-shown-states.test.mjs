@@ -31,15 +31,24 @@ import {
   planCodeStatuses,
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
 import { removePlanRecord } from "../dist/architecture/plan-remove.js";
 import { editPlanned } from "../dist/studio/code-graph-planning.js";
 import * as studio from "../dist/studio/service.js";
 import { architectureHead } from "../dist/architecture/access.js";
 import { planShownStates } from "../dist/architecture/plan-shown-state.js";
-import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
+import {
+  answerPlan,
+  askPlan,
+  closePlan,
+  standsSoon,
+} from "../dist/studio/plan-reader.js";
 import { codeAttentionHooks } from "../dist/studio/code-attention.js";
 import { executeGraph } from "../dist/graph/commands.js";
-import { withdrawQuestion } from "../dist/architecture/questions-change.js";
+import {
+  askQuestion,
+  withdrawQuestion,
+} from "../dist/architecture/questions-change.js";
 import { readQuestion } from "../dist/architecture/questions-read.js";
 import { versionEntry } from "../dist/architecture/plan-versions-table.js";
 import {
@@ -47,9 +56,49 @@ import {
   openArchitectureStore,
 } from "../dist/architecture/store.js";
 import { planRecord } from "../dist/architecture/plan-rows.js";
+import { howItStands, studioState } from "../dist/shared/stands.js";
 
 import { loadDesignText } from "../dist/architecture/design-load.js";
 import { writer, tsSource, project } from "./code-links-fixture.ts";
+
+test("one rule says how a record stands, from what is known of it", () => {
+  const mine = (question) => question === "Q4";
+  const held = { waitsForAnswers: ["Q9", "Q4"] },
+    others = { waitsForAnswers: ["Q9"] },
+    drift = { drift: true };
+  // Who waits for me comes first, then what its code says, then its own state.
+  for (const [facts, mark, word] of [
+    [{ state: "planned" }, "planned", "to build"],
+    [{ state: "planned", ...held }, "waits", "waits for you"],
+    [{ state: "planned", ...others }, "planned", "to build"],
+    // A choice is decided, and work is done. What is proposed is not decided,
+    // or not built yet, by what it is; of one not known neither is said.
+    [{ state: "proposed", kind: "decision" }, "proposed", "to decide"],
+    [{ state: "accepted", kind: "risk" }, "accepted", "decided"],
+    [{ state: "proposed", kind: "component" }, "planned", "to build"],
+    [{ state: "unplanned", kind: "component" }, "planned", "not planned yet"],
+    [{ state: "proposed" }, "proposed", "proposed"],
+    [{ state: "accepted", kind: "requirement" }, "accepted", "accepted"],
+    [{ state: "built" }, "built", "done"],
+    [{ state: "built", ...drift }, "drifted", "drifted"],
+    [{ state: "built", ...drift, ...held }, "waits", "waits for you"],
+    // What is not done cannot have come apart.
+    [{ state: "planned", ...drift }, "planned", "to build"],
+    [{ state: "dropped", ...drift }, "dropped", "left out"],
+    [{ state: "superseded", kind: "decision" }, "dropped", "replaced"],
+    [{ state: "planned", kind: "question" }, "proposed", "to decide"],
+    [{ state: "built", kind: "question" }, "accepted", "answered"],
+  ]) {
+    const shown = howItStands(facts, mine);
+    assert.deepEqual(
+      [shown.mark, shown.word],
+      [mark, word],
+      JSON.stringify(facts),
+    );
+  }
+  // Without anybody who looks nothing waits for them.
+  assert.equal(howItStands({ state: "planned", ...held }).word, "to build");
+});
 
 test("each state says what it comes from, and what to do next", async () => {
   // Each state says what it comes from, from where it was judged.
@@ -210,10 +259,11 @@ test("each state says what it comes from, and what to do next", async () => {
       assert.deepEqual(await next("OWN"), {
         OWN: { do: "change-code", owner: undefined, version: "v2" },
       });
-      await changePlanVersion({ ...at, action: "drop", item: "OWN" });
+      const reason = "Another shop has it";
+      await changePlanVersion({ ...at, action: "drop", item: "OWN", reason });
       // Dropped, it asks for no work, whatever its link says.
       assert.deepEqual(await next("OWN"), {
-        OWN: { do: "nothing", why: "dropped", version: "v2" },
+        OWN: { do: "nothing", why: "dropped", version: "v2", reason },
       });
       // Moved with the same text, its code is not said to have changed.
       await changePlanVersion({ ...at, action: "replan", item: "F" });
@@ -556,6 +606,96 @@ test("the states are kept between calls while nothing they read changes", async 
   } finally {
     await rm(fresh, { recursive: true, force: true });
   }
+  // Where nothing is left to build but a question of somebody else, whom it
+  // waits for is told of that one, and not of another outside the version.
+  const small = await project();
+  try {
+    const by = { name: "Robin", is: "person" },
+      at = { root: small, writer },
+      app = studio.createStudioService(small),
+      askOf = (title, to, ...held) =>
+        askQuestion({
+          root: small,
+          source: "Test",
+          by,
+          ask: {
+            title,
+            situation: "",
+            for: to,
+            about: held.map((id) => ({ of: "record", id })),
+            meanwhile: "waits",
+          },
+        });
+    let revision = "";
+    for (const id of ["OUT1", "OUT2"])
+      ({ id: revision } = await studio.savePlanItem(
+        app,
+        revision,
+        { ...newPlanItem(id), title: id },
+        "Add",
+        new AbortController().signal,
+        undefined,
+        "Studio",
+      ));
+    // Asked before there is a version it is in none; else it goes into that.
+    await askOf("Which wall is it?", "Lee", "OUT1", "OUT2");
+    await changePlanVersion({ ...at, action: "start", id: "v1" });
+    await askOf("Which port is free?", "agent", "OUT1");
+    const held = {},
+      ask = { view: "next", offset: 0, limit: 9, yours: [] },
+      { total, othersQuestions } = await answerPlan(
+        app,
+        held,
+        { what: "list", ask },
+        new AbortController().signal,
+      );
+    await closePlan(held);
+    await studio.close(app);
+    assert.deepEqual(
+      [total, othersQuestions],
+      [0, { count: 1, waitsFor: "agent" }],
+    );
+  } finally {
+    await rm(small, { recursive: true, force: true });
+  }
+  // Nobody waits for how records of a large plan stand: it is told at once
+  // where the reader has the plan as it is now and is at no other work.
+  const large = await project(),
+    service = studio.createStudioService(large);
+  try {
+    const save = (items) =>
+      changePlanVersion({ root: large, writer, action: "plan", items });
+    const many = Array.from({ length: 1_600 }, (_, i) => ({
+      item: `L${i}`,
+      title: `Record ${i}`,
+      kind: "requirement",
+    }));
+    await changePlanVersion({
+      root: large,
+      writer,
+      action: "start",
+      id: "v1",
+      items: many,
+    });
+    const { signal } = new AbortController(),
+      asked = { what: "stands", ids: ["plan:L1"] },
+      soon = () => standsSoon(service, asked.ids, signal),
+      stands = { "plan:L1": { state: "planned", kind: "requirement" } };
+    assert.equal(await soon(), undefined);
+    assert.deepEqual(await askPlan(service, asked, signal), stands);
+    assert.deepEqual(await soon(), stands);
+    await save([{ item: "L2", note: "Changed since" }]);
+    assert.equal(await soon(), undefined);
+    assert.deepEqual(await askPlan(service, asked, signal), stands);
+    assert.deepEqual(await soon(), stands);
+    const atWork = askPlan(service, { what: "map" }, signal);
+    assert.equal(await soon(), undefined);
+    await atWork;
+    assert.deepEqual(await soon(), stands);
+  } finally {
+    await studio.close(service);
+    await rm(large, { recursive: true, force: true });
+  }
 });
 
 test("a record has one state for whoever finished, pulled or cloned its version", async () => {
@@ -604,14 +744,23 @@ test("a record has one state for whoever finished, pulled or cloned its version"
         { what: "list", ask: { view: "all", offset: 0, limit: 100 } },
         signal,
       );
-      const inList = new Map(listed.items.map((r) => [r.id, r.status]));
+      const { version } = await answerPlan(
+        app,
+        reader,
+        { what: "list", ask: { view: "next", offset: 0, limit: 1 } },
+        signal,
+      );
+      const inList = new Map(listed.items.map((r) => [r.id, r]));
       const { states } = await planShownStates({ root });
       const seen = {};
       for (const item of items) {
         const { status } = await planItemDetail({ root, item });
-        assert.deepEqual(
-          [inList.get("plan:" + item), states.get(item).state],
-          [status, status],
+        // The list tells besides what is decided, and what no version has.
+        const row = inList.get("plan:" + item);
+        assert.equal(states.get(item).state, status, item);
+        assert.equal(
+          row.status,
+          studioState(status, row.kind, !!version?.open),
           item,
         );
         seen[item] = status;

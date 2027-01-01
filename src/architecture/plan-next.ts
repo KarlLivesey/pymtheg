@@ -15,6 +15,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import type { PlanCode } from "./plan-code.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { progressContext, statusSettled } from "./plan-progress.js";
+import { stateInVersion } from "./plan-shown-state.js";
 import { batchedReads } from "./plan-status.js";
 import {
   planVersionsSchema,
@@ -92,6 +93,8 @@ export interface NextItem {
   work: WorkKind;
   group: string;
   state: EntryProgressState;
+  /** How the record is shown everywhere, where that is another word. */
+  status?: string;
   /** No outstanding prerequisites. */
   ready: boolean;
   waitsFor: {
@@ -590,13 +593,15 @@ function workPage(
     const cycle = cycleOf.get(item);
     const askedThere = there && record ? askedAbout(there.have, record) : [];
     const state = order[position.get(item)!]!.state,
-      answered = answersTo(item);
+      answered = answersTo(item),
+      status = record ? stateInVersion(record, state) : state;
     const row: NextItem = {
       item,
       title: record?.title ?? "",
       kind: record?.kind ?? "",
       group: order[position.get(item)!]!.group,
       state,
+      ...(status === state ? {} : { status }),
       owner: record?.owner ?? "",
       work: workFor(record?.kind, state),
       ready: canStart(item),

@@ -309,7 +309,7 @@ try {
     });
   await page.getByRole("button", { name: "List", exact: true }).click();
   const row = page.locator(".plan-row").filter({ hasText: "R1" });
-  await expect(row).toContainText(/planned.*waits for you/);
+  await expect(row).toContainText(/to build.*waits for you/);
   await row.click();
   const saidHere = page.getByRole("region", { name: "Said about it" });
   await expect(saidHere.getByRole("link")).toHaveText([

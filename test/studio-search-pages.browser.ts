@@ -481,8 +481,11 @@ try {
   const hashOf = async (item: string) =>
     (await planItemDetail({ root, item })).contentHash;
   const step = (n: number) => ({ item: `N${n}`, title: `Step ${n}` });
+  // By what it is called: one that waits for it has its name too.
   const line = (text: string) =>
-    rows.filter({ hasText: text }).getByRole("button");
+    page.locator(".plan-row", {
+      has: page.locator(".plan-row-name", { hasText: text }),
+    });
   await changePlanVersion({
     root,
     source: "Test",
@@ -496,13 +499,15 @@ try {
   const next = planQuestion(page, "Next to build");
   await next.click();
   await expect(next).toHaveAttribute("aria-current", "true");
-  await expect(rows).toHaveCount(8);
+  // All of it can begin, and that stands above them.
+  const begin = page.locator(".plan-row");
+  await expect(begin).toHaveCount(8);
   await line("Step 6").focus();
   await changePlanVersion({ root, source: "Test", action: "drop", item: "N2" });
-  await expect(rows).toHaveCount(7);
+  await expect(begin).toHaveCount(7);
   await expect(line("Step 6")).toBeFocused();
   await changePlanVersion({ root, source: "Test", action: "drop", item: "N6" });
-  await expect(rows).toHaveCount(6);
+  await expect(begin).toHaveCount(6);
   await expect(line("Step 7")).toBeFocused();
   // Only filters that do something here are offered.
   await filters.click();
@@ -813,7 +818,7 @@ try {
   const lists = "**/api/architecture/plan-list?*";
   const notRead = await switchedRoute(page, lists, (route) => route.abort());
   notRead.on();
-  await planQuestion(page, "Built").click();
+  await planQuestion(page, "Done").click();
   await expect(alert).toBeInViewport({ ratio: 1 });
   await expect(rows).toHaveCount(0);
   await tryAgain(page, [notRead], () =>

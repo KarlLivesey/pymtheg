@@ -3,7 +3,7 @@
 // itself: nobody opens the menu to see why a record is not there.
 import type { MouseEvent } from "react";
 import { Slot } from "../Slots";
-import { shownState } from "../ui/state";
+import { shownListed } from "../ui/state";
 import { kindName } from "./kind-name";
 import type { PlanFilters } from "./usePlanList";
 import "./filter-names.css";
@@ -24,7 +24,7 @@ export function FilterNames({
   const names: [name: string, off: Partial<PlanFilters>][] = [];
   if (hasText && query) names.push([`“${query}”`, { query: "" }]);
   if (kind) names.push([kindName(kind), { kind: "" }]);
-  if (state) names.push([shownState(state).word, { state: "" }]);
+  if (state) names.push([shownListed(state).word, { state: "" }]);
   if (group) names.push([group, { group: "" }]);
   if (owner) names.push([owner, { owner: "" }]);
   if (conflicts) names.push(["ID used more than once", { conflicts: false }]);

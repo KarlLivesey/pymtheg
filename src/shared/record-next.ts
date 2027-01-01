@@ -16,8 +16,9 @@ export type RecordNext =
   | {
       do: "nothing";
       why: "done" | "superseded" | "dropped" | "carried" | "left-out";
-      /** The version that says so. */
+      /** The version that says so, and the reason somebody gave there. */
       version?: string | undefined;
+      reason?: string | undefined;
     }
   /** Others come first: `waitsFor`. */
   | { do: "wait" }

@@ -91,7 +91,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.map-slate[data-look="open"] {
+.map-slate[data-look="undecided"] {
+  border-style: dashed;
+}
+.map-slate:is(
+  [data-look="open"],
+  [data-look="undecided"],
+  [data-look="unplanned"],
+  [data-look="out"]
+) {
   border-color: light-dark(#b3bacb, #525b78);
   background: none;
 }

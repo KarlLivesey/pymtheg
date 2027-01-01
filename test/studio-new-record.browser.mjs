@@ -72,7 +72,7 @@ try {
   await expect(added).toHaveCount(0);
   await calledIt.press("Enter");
   await expect(added).toHaveCount(1);
-  await expect(added).toContainText("planned");
+  await expect(added).toContainText("to build");
   await expect(calledIt).toHaveValue("");
   await expect(calledIt).toBeFocused();
   await page.getByRole("button", { name: /^Undo/ }).click();

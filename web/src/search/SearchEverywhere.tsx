@@ -21,6 +21,7 @@ import {
 } from "../address";
 import { searchedKinds } from "../../../src/shared/search-found";
 import { isComposing, pageStep } from "../search-keys";
+import type { IsYours } from "../plan/slates";
 import { Segmented } from "../ui/Segmented";
 import { studioCommands, type CommandActions } from "./commands";
 import { commandRow, type FoundRow, type RowKind } from "./found-rows";
@@ -87,6 +88,8 @@ interface Shared {
   onNewRecord: (title: string) => void;
   /** Counts what changed in the code index. */
   codeChanges: number;
+  /** Whether a question is one that whoever looks is to answer. */
+  isYours: IsYours;
 }
 
 export function SearchEverywhere({
@@ -198,6 +201,7 @@ function SearchPanel({
   act,
   onNewRecord,
   codeChanges,
+  isYours,
   onClose,
   onLeave,
   onFollow,
@@ -230,7 +234,7 @@ function SearchPanel({
    * answer to the last stands in place of the list. */
   const [asks, setAsks] = useState<AskedWhy[]>([]);
   const asked = asks.at(-1);
-  const { typed, list, failed, slow, index, type, again, move, choose, enter } =
+  const { typed, list, failed, slow, standsSaid, index, ...finds } =
     useFoundList({
       here,
       own: [...designs, ...commands.all],
@@ -271,6 +275,7 @@ function SearchPanel({
               ? again()
               : onDone(row),
     });
+  const { type, again, move, choose, enter } = finds;
   const { query, only } = typed;
   const { rows, chosen, waiting, words } = list;
   const at = rows.findIndex(({ key }) => key === chosen);
@@ -352,6 +357,7 @@ function SearchPanel({
       id={`${id}-${rows.indexOf(row)}`}
       row={row}
       words={words}
+      isYours={isYours}
       chosen={row.key === chosen}
       line={row.key === chosen ? chosenRow : undefined}
       onPoint={() => {
@@ -484,9 +490,9 @@ function SearchPanel({
               )}
         </div>
       )}
-      {!asked && (aboutCode || asking) && (
+      {!asked && (aboutCode || asking || standsSaid) && (
         <p className="search-note">
-          {asking} {aboutCode}
+          {asking} {aboutCode} {standsSaid}
         </p>
       )}
       <p className="search-hints" id={`${id}-keys`}>
@@ -518,7 +524,8 @@ function SearchPanel({
               ? nothing || isSimilar
                 ? said
                 : `${matches} found`
-              : ""}
+              : ""}{" "}
+        {!asked && standsSaid}
       </p>
     </div>
   );

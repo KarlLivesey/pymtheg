@@ -247,6 +247,28 @@ try {
   assert.deepEqual(await chosen.boundingBox(), place);
   await expect(line("Stale record")).toHaveCount(0);
   await page.unroute("**/api/search?in=documents*");
+  // The records of a large plan are found before it is known how they stand:
+  // the lines say nothing of it then, and say it where they are once it is.
+  let tell;
+  const isKnown = new Promise((r) => (tell = r));
+  await page.route("**/api/search?in=records*", async (route) => {
+    const isNamed = new URL(route.request().url()).searchParams.has("id");
+    if (isNamed) await isKnown;
+    const response = await route.fetch(),
+      json = await response.json();
+    if (!isNamed) {
+      json.isStateToCome = true;
+      for (const one of json.items) one.status = "";
+    }
+    await route.fulfill({ response, json }).catch(() => {});
+  });
+  await everything.fill("second recor");
+  const stands = line(/Second record/).locator(".search-where");
+  await expect(stands).toHaveText("");
+  tell();
+  await expect(stands).toHaveText("to build");
+  assert.match(await chosen.textContent(), /Second record/);
+  await page.unroute("**/api/search?in=records*");
   // A title comes before a record that only says so, though that is earlier.
   await everything.fill("second record");
   await expect(line("First record")).toBeVisible();
@@ -538,13 +560,34 @@ try {
   await expect(page).toHaveURL(/#view=plan&record=plan:R2$/);
   await row("First record").click();
   await expect(opened("First record")).toBeVisible();
-  // Back drops a record that waits for an open form to close.
   await changePlanVersion({
     root,
     action: "start",
     id: "v1",
     items: [{ item: "R2" }],
   });
+  // The open version does not have it: a component too is offered what one
+  // gets, and what was done says no other word than the record.
+  const kindOf = page.getByLabel("Kind", { exact: true }),
+    status = page.getByRole("button", { name: "Change status" }),
+    offered = (name) => page.getByRole("menuitemradio", { name, exact: true });
+  await row("Added beside a row").click();
+  await expect(opened("Added beside a row")).toBeVisible();
+  await kindOf.selectOption("component");
+  await expect(page.getByText(/^Changed the kind of /)).toBeVisible();
+  await status.click();
+  await offered("accepted").click();
+  const changed = page.getByText(/^Changed the status of /);
+  await expect(changed).toBeVisible();
+  await expect(page.locator(".record-state")).toContainText("accepted");
+  await status.click();
+  await expect(offered("to build")).toHaveCount(0);
+  await offered("not planned yet").click();
+  await expect(page.locator(".record-state")).toContainText("not planned yet");
+  await expect(changed.last()).not.toContainText("to build");
+  // Back drops a record that waits for an open form to close.
+  await row("First record").click();
+  await expect(opened("First record")).toBeVisible();
   await draftInForm(page, app.service, "R1");
   await expect(form).toHaveValue("First record");
   await expect(page).toHaveURL(/#view=plan&record=plan:R1&edit=1$/);

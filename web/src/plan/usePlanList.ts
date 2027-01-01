@@ -88,6 +88,8 @@ export function usePlanList(
   filters: PlanFilters,
   /** All that the list says with the word of the state that was chosen. */
   states: readonly string[],
+  /** What is next begins with the questions that whoever looks is to answer. */
+  yours: readonly string[] | undefined,
   /** Changes with the plan or its code: the rows are read again. */
   changes: string,
   /** The line the list begins at. */
@@ -101,7 +103,11 @@ export function usePlanList(
   const [failed, setFailed] = useState<{ key: string; reason: string }>();
   const [attempt, setAttempt] = useState(0);
   const [again, setAgain] = useState(0);
-  const filter = JSON.stringify([filters, states]);
+  const filter = JSON.stringify([
+    filters,
+    states,
+    filters.view === "next" && yours,
+  ]);
   const key = `${changes} ${again} ${past} ${filter}`;
   const firstPage = Math.floor(start / pageSize);
   // The pages in view: another filter begins at its top.
@@ -125,6 +131,11 @@ export function usePlanList(
   // Letters follow each other: the first is read at once, the next when the
   // typing rests a moment.
   const typed = useRef(filters.query);
+  // Another list of them is another `filter`, and so another reading.
+  const asked = useRef<object>(undefined);
+  useEffect(() => {
+    asked.current = filters.view === "next" && yours ? { yours } : undefined;
+  });
   useEffect(() => {
     if (!path || missing === undefined) return;
     const request = new AbortController();
@@ -132,7 +143,7 @@ export function usePlanList(
     typed.current = filters.query;
     const page = missing;
     const timer = setTimeout(() => {
-      readUntilAnswered(path, request.signal)
+      readUntilAnswered(path, request.signal, asked.current)
         .then((raw) => {
           if (request.signal.aborted) return;
           const read = raw as PlanList | null;

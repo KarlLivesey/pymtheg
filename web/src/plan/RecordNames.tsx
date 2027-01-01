@@ -4,7 +4,7 @@
 import type { PlanSlate } from "../../../src/shared/plan-list";
 import { RecordLink } from "../home/RecordLink";
 import { StateMark } from "../ui/StateMark";
-import { drifted, shownItemState, waitsForYou } from "../ui/state";
+import { howItStands } from "../ui/state";
 import type { IsYours } from "./slates";
 
 export const recordNames = (
@@ -12,13 +12,9 @@ export const recordNames = (
   isYours: IsYours,
   onOpen: (record: string) => void,
 ) =>
-  slates.map(({ id, title, state, kind, drift, waitsForAnswers }) => {
-    const own = shownItemState(state, kind),
-      shown = waitsForAnswers?.some(isYours)
-        ? waitsForYou
-        : drift
-          ? drifted(own)
-          : own;
+  slates.map((slate) => {
+    const { id, title } = slate,
+      shown = howItStands(slate, isYours);
     return (
       <li key={id}>
         <StateMark state={shown}>

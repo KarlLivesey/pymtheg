@@ -334,10 +334,6 @@
   background: none;
   color: var(--ink-2);
 }
-.next-step > .button {
-  display: inline-flex;
-  align-items: center;
-}
 .architecture-detail .next-step:is(.wrong, .waits) {
   background: var(--lichen-bg);
 }
@@ -348,6 +344,11 @@
 }
 .next-step.waits > span:not(.state-mark) {
   flex: 1;
+}
+.next-step.asked small {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--ink-2);
 }
 .next-step.waits strong {
   display: block;

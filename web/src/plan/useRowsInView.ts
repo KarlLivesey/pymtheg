@@ -130,7 +130,7 @@ export function useRowsInView(
     const { top } = element.getBoundingClientRect(),
       seen = windowOf(element);
     const starts = top + lines.startOf(index),
-      ends = top + lines.topOf(index) + lines.height;
+      ends = top + lines.topOf(index) + lines.heightOf(index);
     const by =
       starts < seen.top
         ? starts - seen.top - 4

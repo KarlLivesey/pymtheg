@@ -20,17 +20,11 @@ import type {
   PlanMap as Plan,
   TieKind,
 } from "../../../src/shared/plan-map";
-import type { SlateKind } from "../../../src/shared/plan-list";
 import { writeAddress } from "../address";
 import { lookOf, type IsYours } from "../plan/slates";
 import { follow } from "../Rail";
 import { StateMark } from "../ui/StateMark";
-import {
-  drifted,
-  shownItemState,
-  waitsForYou,
-  type ShownState,
-} from "../ui/state";
+import { howItStands } from "../ui/state";
 import { MapLines } from "./MapLines";
 import { rowOf, rowsOf } from "./map-lines";
 import { namesInLine, namesOn } from "./map-names";
@@ -158,7 +152,7 @@ export function PlanMap({
         {isNamed && (
           <>
             {!isFile && (
-              <StateMark state={stateOf(one, isYours)}>{""}</StateMark>
+              <StateMark state={howItStands(one, isYours)}>{""}</StateMark>
             )}
             <span>{one.title}</span>
             {isFile && <small>{one.kind}</small>}
@@ -375,13 +369,6 @@ function withTies(
     );
     return more.length ? { ...one, slates: [...one.slates, ...more] } : one;
   });
-}
-
-/** How a record stands, as the list says it. */
-export function stateOf(one: SlateKind, isYours: IsYours): ShownState {
-  if (lookOf(one, isYours).look === "waits") return waitsForYou;
-  const own = shownItemState(one.state, one.kind);
-  return one.drift ? drifted(own) : own;
 }
 
 /** The arrow keys go along the records, and up and down to what lies

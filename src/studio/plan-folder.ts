@@ -13,6 +13,7 @@ import {
   type PlanOfFolder,
   type RecordsAt,
 } from "../shared/code-folder.js";
+import { driftColumn, joinDrift } from "./plan-drifted.js";
 import { counting, kindOf, namedAtMost } from "./plan-roof.js";
 import { pageRows, read, type PlanStanding } from "./plan-standing.js";
 
@@ -75,9 +76,9 @@ export const unknownPlaces: PlanOfFolder = {
  * order are up to date. */
 const standingOf = (these: string) => `FROM (${these}) AS h
   JOIN temp.standing AS s ON s.id = h.id
-  LEFT JOIN temp.trouble AS t ON t.id = 'plan:' || h.id AND t.drift = 1
+  ${joinDrift("'plan:' || h.id")}
   LEFT JOIN temp.ordered AS o ON o.id = 'plan:' || h.id`;
-const kinds = "s.state, s.kind, t.id IS NOT NULL AS drift, o.asks";
+const kinds = `s.state, s.kind, ${driftColumn}, o.asks`;
 
 type Values = Record<string, string | number>;
 /** The records of `these` by their `child`. */
