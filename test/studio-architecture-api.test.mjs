@@ -3441,6 +3441,25 @@ test("a planning record shows its requirement links to code and their state afte
       every.items.find(({ id }) => id === "plan:N4").waitsForAnswers,
       [clock],
     );
+    // So does what needs attention, read first after the plan was changed.
+    await changePlanVersion({
+      root,
+      action: "plan",
+      items: [
+        {
+          item: "DN",
+          title: "Who winds it?",
+          kind: "decision",
+          connections: [{ kind: "depends-on", to: "N3" }],
+        },
+      ],
+    });
+    const wrong = await ok("architecture/plan-list?view=attention&limit=1000");
+    assert.deepEqual(
+      wrong.items.find(({ id }) => id === "plan:DN").waitsForAnswers,
+      [clock],
+    );
+    await changePlanVersion({ root, action: "drop", item: "DN" });
     const asked = await ok("questions?limit=1&first=1");
     assert.deepEqual(asked.yours.map((one) => one.question).toSorted(), [
       "Q8",

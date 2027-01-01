@@ -193,6 +193,8 @@ export async function planList(
     };
   } else listed = await recordList(source, reading, signal);
   const { failed, found } = standing.checked ?? {};
+  // Which questions come before each of them is read from the build order.
+  if (current) await orderStanding(standing, signal);
   const before = current
     ? questionsBefore(store, view, listed.items)
     : new Map<string, string[]>();
