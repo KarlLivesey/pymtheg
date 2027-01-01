@@ -154,17 +154,18 @@ export function mapReportPaths(
       locations("candidates", ["precondition"]);
     return result;
   }
+  /** What is said of a declaration: its ID and its place. */
+  const placed = <T extends { of?: string; span?: Span }>(one: T): T => ({
+    ...one,
+    ...(one.of !== undefined && { of: reference(one.of) }),
+    ...(one.span && { span: span(one.span) }),
+  });
   const analysis = (value: AnalysisResult) => ({
     ...value,
     propertyId: reference(value.propertyId),
     assumptions: value.assumptions.map(assumption),
-    ...(value.takes && {
-      takes: value.takes.map((one) => ({
-        ...one,
-        ...(one.of !== undefined && { of: reference(one.of) }),
-        ...(one.span && { span: span(one.span) }),
-      })),
-    }),
+    ...(value.takes && { takes: value.takes.map(placed) }),
+    ...(value.open && { open: value.open.map(placed) }),
     diagnostics: value.diagnostics.map(finding),
     witnessOrDerivation: witness(value),
   });

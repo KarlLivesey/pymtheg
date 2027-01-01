@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** The CLI's text view. The JSON report keeps every finding and scope. */
+import { relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { Snapshot } from "../language/project.js";
 import type { Finding } from "../shared/finding.js";
@@ -14,6 +15,7 @@ import {
   takenLines,
   takesForGranted,
 } from "./taken-sentence.js";
+import { notKnown, openLines } from "./open-sentence.js";
 import { findingKey } from "./finding-traces.js";
 import { isBehaviourSearch } from "./status.js";
 
@@ -146,6 +148,33 @@ function searchReasons(results: AnalysisResult[]) {
   return groups;
 }
 
+/** What is not known, and what to do; not what a finding above has said. */
+function openText(
+  { open = [], propertyId }: AnalysisResult,
+  snapshot: Snapshot,
+  root: string,
+  said?: ReadonlySet<string>,
+) {
+  const lines = openLines(
+    {
+      propertyId,
+      open: open.filter(({ what }) => !what || !said?.has(what)),
+    },
+    (span) => ({
+      file: relative(root, span.file).replaceAll("\\", "/"),
+      line: Number(location(snapshot, span).split(":").at(-2)),
+    }),
+  );
+  return lines.length
+    ? [
+        `  ${notKnown}`,
+        ...lines.map(
+          ({ says, nextStep }) =>
+            `    ${says}${nextStep ? ` ${nextStep}` : ""}`,
+        ),
+      ]
+    : [];
+}
 /** With the line that says it: one can look there, and change it. */
 function takesText(x: AnalysisResult, snapshot: Snapshot) {
   if (!isSaidToHold(x)) return [];
@@ -193,7 +222,12 @@ function sameScope(a: AnalysisResult, b: AnalysisResult) {
 const sameTaken = (a: AnalysisResult, b: AnalysisResult) =>
   isDeepStrictEqual([a.takes, a.limits], [b.takes, b.limits]);
 
-export function renderText(r: Report, snapshot: Snapshot): string {
+export function renderText(
+  r: Report,
+  snapshot: Snapshot,
+  /** The project's folder, from which another file is named. */
+  root = process.cwd(),
+): string {
   const lines: string[] = [];
   const reasons = searchReasons(r.results);
   const printed = new Set<string>();
@@ -252,10 +286,7 @@ export function renderText(r: Report, snapshot: Snapshot): string {
       if (detail) lines.push("  " + detail);
       if (!holds || !sameTaken(holds, x)) lines.push(...takesText(x, snapshot));
       if (!shared) lines.push(...scope);
-      const pending = x.outstandingObligations.filter(
-        (reason) => !explained.get(x)?.has(reason),
-      );
-      if (pending.length) lines.push("  pending: " + pending.join("; "));
+      lines.push(...openText(x, snapshot, root, explained.get(x)));
     }
     start = end;
   }

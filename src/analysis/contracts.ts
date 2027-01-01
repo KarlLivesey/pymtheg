@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { openCauses } from "../reporting/open-causes.js";
+import { orNoted, type Open } from "../shared/open.js";
 import type { Callable } from "../language/ast.js";
 import {
   askedAgain,
@@ -22,6 +24,7 @@ export function analyseContracts(
   const results: AnalysisResult[] = [],
     blocked = blockedSymbols(ir),
     invalidSource = blockedSymbols(ir, false),
+    causes = openCauses(ir),
     confirm = contractWitnessSearch(ir, invalidSource);
   for (const owner of ir.declarations)
     if (callable(owner)) {
@@ -29,7 +32,7 @@ export function analyseContracts(
         own: AnalysisResult[] = [],
         scope = { ...shared, ...startOf(own), confirm };
       analyseCallable(scope);
-      nameNeeded(shared, own, scope.steps, budget);
+      nameNeeded(shared, own, scope.steps, budget, causes);
       results.push(...own);
     }
   return results;
@@ -61,6 +64,7 @@ function nameNeeded(
   /** What it took to ask once. */
   steps: number,
   budget: AskedAgain,
+  causes: (id: string) => Open[],
 ): void {
   const { ir, owner } = shared,
     holds = [...standing(own)];
@@ -87,6 +91,11 @@ function nameNeeded(
     : undefined;
   for (const one of own) {
     const { takes, isAll } = needed?.get(one.propertyId) ?? { takes: [] };
+    // Several for one property have been put together since.
+    one.open = orNoted(
+      shared.blocked.has(owner.id) ? causes(owner.id) : [],
+      one.outstandingObligations,
+    );
     one.takes = takes;
     if (isAll) one.takesAll = true;
   }

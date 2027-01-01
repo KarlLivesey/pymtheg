@@ -12,6 +12,8 @@ export interface CliRun {
   signal: AbortSignal;
   snapshot: Snapshot;
   report: Report;
+  /** The project's folder, or that of the file, from which others are named. */
+  root?: string;
 }
 export const startRun = (args: string[], signal: AbortSignal): CliRun => ({
   args,
@@ -26,9 +28,9 @@ export const startRun = (args: string[], signal: AbortSignal): CliRun => ({
   report: emptyReport(args[0] ?? "invalid"),
 });
 export function writeReport(run: CliRun): void {
-  const { report, snapshot } = run;
+  const { report, snapshot, root } = run;
   if (run.wantsJson) process.stdout.write(json(report));
   else if (snapshot.sources.length === 0 && report.session.state === "Failed")
     process.stderr.write(renderInvocationFailure(report));
-  else process.stdout.write(renderText(report, snapshot));
+  else process.stdout.write(renderText(report, snapshot, root));
 }

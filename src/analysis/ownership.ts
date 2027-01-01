@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { openCauses } from "../reporting/open-causes.js";
+import { noted, type Open } from "../shared/open.js";
 import {
   nodeKey,
   isBorrow,
@@ -185,6 +187,7 @@ export function analyseOwnership(
 ): AnalysisResult[] {
   const results: AnalysisResult[] = [],
     blocked = blockedSymbols(ir),
+    causes = openCauses(ir),
     verified = new Map<string, boolean>(),
     inheritedAssumptions = new Map<string, string[]>(),
     rests = new Map<string, Rest[]>(),
@@ -197,7 +200,8 @@ export function analyseOwnership(
     const ds: Finding[] = [],
       obligations = new Set<string>(),
       assumptions = new Set<string>(),
-      takes: Rest[] = [];
+      takes: Rest[] = [],
+      undecided: Open[] = [];
     let used = false,
       quiet = 0;
     const aliases = new Map<string, string>();
@@ -946,6 +950,12 @@ export function analyseOwnership(
           }
           case "unknown":
             obligations.add(s.reason);
+            undecided.push({
+              kind: "undecided",
+              of: d.id,
+              span: s.span,
+              what: s.reason,
+            });
             break;
         }
       }
@@ -1003,6 +1013,14 @@ export function analyseOwnership(
           assumptions: [...assumptions],
           takes: [],
           outstandingObligations: [...obligations],
+          open: [
+            ...(blocked.has(d.id) ? causes(d.id) : undecided),
+            ...noted(
+              [...obligations].filter(
+                (text) => !undecided.some(({ what }) => what === text),
+              ),
+            ),
+          ],
           witnessOrDerivation: {
             subset:
               "single owner; lexical read and mutable borrows; branch state unions; every explicit exit; loop fixpoint over lifecycle states",

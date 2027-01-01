@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { openCauses } from "../reporting/open-causes.js";
+import { noted } from "../shared/open.js";
 import type { PropertyVerdict } from "../behaviour/explore.js";
 import { searchSettingsDigest } from "./search-settings.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
@@ -223,6 +225,7 @@ export async function runBackend(
     completion: AnalysisResult["completion"] = "failed",
     about?: AboutFor<C>,
     related: Span[] = [],
+    open = noted([message]),
   ): AnalysisResult[] => [
     result(ir, id + "/backend", "behaviour", {
       outcome: "inconclusive",
@@ -231,6 +234,7 @@ export async function runBackend(
       method: options.method === "sample" ? "simulation" : "finite_model_check",
       exhaustive: false,
       outstandingObligations: [message],
+      open,
       diagnostics: [
         finding(
           category,
@@ -278,6 +282,9 @@ export async function runBackend(
         ? { kind: "not-tried", name: d.name, because: plan.why }
         : undefined,
       plan.why && "operation" in plan.why ? declaredAs(plan.why.operation) : [],
+      d && plan.why && "isUnsettled" in plan.why
+        ? openCauses(ir)(d.id)
+        : undefined,
     );
   const model = plan.model;
   if (!sourceMappingValid(model, ir))

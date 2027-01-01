@@ -925,6 +925,29 @@
         "assumptions": {
           "$ref": "#/definitions/strings"
         },
+        "open": {
+          "type": "array",
+          "description": "Why something is not known, with the line it is about: what outstandingObligations says, as data. Missing where a run did not record it. A later version can have further kinds.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "of": {
+                "type": "string"
+              },
+              "span": {
+                "$ref": "#/definitions/span"
+              },
+              "what": {
+                "type": "string"
+              }
+            }
+          }
+        },
         "takes": {
           "type": "array",
           "description": "What the result takes for granted and did not check, with the line that says it. Missing where a run did not record it, which is not the same as nothing. A later version can have further kinds.",

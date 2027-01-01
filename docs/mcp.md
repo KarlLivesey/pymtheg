@@ -294,6 +294,10 @@ check does not look at. Tell a person that, and not "established" alone. With
 `takesAll` the list can be more than the result needs, as it was not tried one by
 one. `read_run` with `section: "takes"` lists each one with the line that says it.
 
+Of a result that is not known, `says` has why, and what to do about it;
+`section: "open"` lists the nearest causes with their lines; `more` says how many
+there are beside them.
+
 Use `read_run` with `section: "assumptions"` or `"obligations"` to page through
 individual entries in report order, even when a whole property is too large.
 Each item has a `propertyId`, a zero-based `index` within that property's list

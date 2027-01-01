@@ -23,6 +23,8 @@ import { identity, hash } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
 import { sourceDigest } from "./source-digest.js";
 import type { Limit, Taken } from "../shared/taken.js";
+import { orNoted, type Open } from "../shared/open.js";
+import { openCauses } from "./open-causes.js";
 import { promisesOf } from "./promises.js";
 
 export const analysisMethods = [
@@ -76,6 +78,8 @@ export interface AnalysisResult {
   /** What the check does not look at. */
   limits?: Limit[];
   outstandingObligations: string[];
+  /** The same as data, for the words a person reads. It decides nothing. */
+  open?: Open[];
   witnessOrDerivation: unknown;
   witnessValidation:
     | "source_replayed"
@@ -144,6 +148,7 @@ export function result(
     measurements: {},
     ...rest,
   };
+  r.open = orNoted(r.open ?? [], r.outstandingObligations);
   if (r.outcome === "established" && !mayReportEstablished(r))
     r.outcome = "inconclusive";
   return r;
@@ -155,7 +160,8 @@ export function localReport(
   const blocked = blockedSymbols(ir),
     bySymbol = diagnosticsBySymbol(ir);
   const results: AnalysisResult[] = [];
-  const promises = promisesOf(ir);
+  const promises = promisesOf(ir),
+    causes = openCauses(ir);
   // Share the call graph and expand each reached protocol once per report.
   const protocols: ProtocolChecks = { expansions: new Map() };
   for (const d of ir.declarations)
@@ -176,13 +182,22 @@ export function localReport(
           outstandingObligations: blocked.has(d.id)
             ? [`Resolve holes/errors in dependency closure of ${d.name}`]
             : [],
+          open: blocked.has(d.id) ? causes(d.id) : [],
           takes: callable(d) ? promises(d) : [],
           diagnostics: ds,
         }),
       );
       if (callable(d))
         results.push(
-          ...feasibility(ir, d, blocked.has(d.id), guaranteesPossible),
+          ...feasibility(ir, d, blocked.has(d.id), guaranteesPossible).map(
+            (one) =>
+              blocked.has(d.id)
+                ? {
+                    ...one,
+                    open: orNoted(causes(d.id), one.outstandingObligations),
+                  }
+                : one,
+          ),
         );
     }
   const diagnostics = [

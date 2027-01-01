@@ -3,9 +3,9 @@ import "./isolated-config.ts";
 // What a result takes for granted: each promise of a design is taken away
 // once. Whatever result then changes rested on it, and must have said so.
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { analyseContracts } from "../dist/analysis/contracts.js";
 import { analyseFile } from "../dist/analysis/index.js";
@@ -680,6 +680,216 @@ flow f(a: Nat) -> Unit requires a <= 9 requires a <= 5 {
       takenSentence({ kind: "weather", of: "a.pym#rain", what: "dry" }),
       "rain: weather, dry.",
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("what is not known says why, and doing what it says closes it", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-open-"));
+  const check = async (files) => {
+    for (const [name, text] of Object.entries(files)) {
+      await mkdir(dirname(join(root, name)), { recursive: true });
+      await writeFile(join(root, name), text);
+    }
+    const { ir, report } = analyseFile(join(root, "main.pym"));
+    return { report, text: renderText(report, ir.snapshot, root) };
+  };
+  const notKnown = (text, name) =>
+    new RegExp(
+      `^${name}: .*\\n(?:  (?!Not known).*\\n)*  Not known:\\n    (.*)$`,
+      "m",
+    ).exec(text)?.[1];
+  const flow = (calls) =>
+    `flow all(n: Nat) -> Unit {\n${calls.map((one) => `  ${one}\n`).join("")}}\n`;
+  const price = "op price() -> Nat;\n",
+    wrong = "flow price() -> Nat { return nothing; }\n",
+    open = 'flow price() -> Nat { unknown "which price counts"; return 1; }\n';
+  try {
+    for (const [files, name, says, then] of [
+      // A fault of its own; in what it uses; in another file.
+      [
+        { "main.pym": price + flow(["call price() as p;", "call pric();"]) },
+        "all",
+        "all could not be checked to the end: line 4 has a fault. Put that right first.",
+        { "main.pym": price + flow(["call price() as p;", "call price();"]) },
+      ],
+      [
+        { "main.pym": wrong + flow(["call price() as p;"]) },
+        "all",
+        "all could not be checked to the end: it uses price, and line 1 has a fault. Put that right first.",
+        { "main.pym": price + flow(["call price() as p;"]) },
+      ],
+      [
+        {
+          "main.pym": 'import "./prices.pym";\n' + flow(["call price() as p;"]),
+          "prices.pym": `// Prices.\n${wrong}`,
+        },
+        "all",
+        "all could not be checked to the end: it uses price, and line 2 of prices.pym has a fault. Put that right first.",
+        { "prices.pym": price },
+      ],
+      // A file that stops in the middle: there, and not where its name is used.
+      [
+        {
+          "main.pym": 'import "./prices.pym";\n' + flow(["assert fits(n);"]),
+          "prices.pym": "// Prices.\nrule fits(n: Nat) -> Bool = n <=",
+        },
+        "all",
+        "all could not be checked to the end: line 2 of prices.pym cannot be read. Put that right first.",
+        { "prices.pym": "// Prices.\nrule fits(n: Nat) -> Bool = n <= 9;\n" },
+      ],
+      // An import that leads nowhere, or round: nothing is wrong with what
+      // stands below it.
+      [
+        {
+          "main.pym":
+            '// A word.\nimport "price.pym";\nop tell() -> Unit;\n' +
+            flow(["call price() as p;"]),
+          "prices.pym": price,
+        },
+        "tell",
+        "tell could not be checked to the end: line 2 has a fault. Put that right first.",
+        {
+          "main.pym":
+            'import "prices.pym";\nop tell() -> Unit;\n' +
+            flow(["call price() as p;"]),
+        },
+      ],
+      [
+        {
+          "main.pym": 'import "mid.pym";\n' + flow(["call price() as p;"]),
+          "mid.pym": 'import "price.pym";\nop mid() -> Unit;\n',
+          "prices.pym": price,
+        },
+        "all",
+        "all could not be checked to the end: line 1 of mid.pym has a fault. Put that right first.",
+        { "mid.pym": 'import "prices.pym";\nop mid() -> Unit;\n' },
+      ],
+      [
+        {
+          "main.pym": '// A word.\nimport "b.pym";\nop tell() -> Unit;\n',
+          "b.pym": 'import "main.pym";\nflow back() -> Unit { call tell(); }\n',
+        },
+        "back",
+        "back could not be checked to the end: it uses tell, and line 2 of main.pym has a fault. Put that right first.",
+        { "main.pym": "op tell() -> Unit;\n" },
+      ],
+      // Two files with one name; and what is wrong in an implementation stops
+      // the count of who goes through its interface.
+      [
+        {
+          "main.pym":
+            'import "a/types.pym";\nimport "b/types.pym";\nflow all(x: A) -> Unit { call use(); }\n',
+          "a/types.pym": "type A = { n: Nat };\n",
+          "b/types.pym": "\nflow use() -> Unit { return nothing; }\n",
+        },
+        "all",
+        "all could not be checked to the end: it uses use, and line 2 of b/types.pym has a fault. Put that right first.",
+        { "b/types.pym": "flow use() -> Unit { return unit; }\n" },
+      ],
+      [
+        {
+          "main.pym":
+            "interface Store { op load() -> Unit; }\ntype Disk = { id: Nat };\nimpl Store for Disk {\n  op load() -> Unit effects(read.Disk) cost calls exact 1; }\nflow all(s: Store) -> Unit budget calls <= 3 { call s.load(); }\n",
+        },
+        "all/cost/calls",
+        "all could not be checked to the end: it uses Disk.load, and line 4 has a fault. Put that right first.",
+        {
+          "main.pym":
+            "interface Store { op load() -> Unit; }\ntype Disk = { id: Nat };\nimpl Store for Disk {\n  op load() -> Unit cost calls exact 1; }\nflow all(s: Store) -> Unit budget calls <= 3 { call s.load(); }\n",
+        },
+      ],
+      [
+        {
+          "main.pym":
+            'flow all() -> Unit {\n  unknown "one";\n  unknown "two"; }\n',
+        },
+        "all",
+        'all could not be checked to the end: "one" in line 2 is still to be decided. Decide it, and write there what happens. There is one more after that.',
+        { "main.pym": "flow all() -> Unit { }\n" },
+      ],
+      // A fault in an interface is none of who implements it.
+      [
+        {
+          "main.pym":
+            "interface Store {\n  op load(n: Natt) -> Nat; }\ntype Disk = { id: Nat };\nimpl Store for Disk { op load(n: Nat) -> Nat cost calls exact 1; }\nflow all(d: Disk) -> Unit { call d.load(3) as n; }\n",
+        },
+        "all",
+        "all could not be checked to the end: it uses Store.load, and line 2 has a fault. Put that right first. There is one more after that.",
+        {
+          "main.pym":
+            "interface Store {\n  op load(n: Nat) -> Nat; }\ntype Disk = { id: Nat };\nimpl Store for Disk { op load(n: Nat) -> Nat cost calls exact 1; }\nflow all(d: Disk) -> Unit { call d.load(3) as n; }\n",
+        },
+      ],
+      // A name much like one that is there is mistyped, whatever is not found
+      // further up.
+      [
+        {
+          "main.pym": 'import "mid.pym";\n' + flow(["call mib();"]),
+          "mid.pym": 'import "gone.pym";\nop mid() -> Unit;\n',
+        },
+        "all",
+        "all could not be checked to the end: line 3 has a fault. Put that right first.",
+        {
+          "main.pym": "op mid() -> Unit;\n" + flow(["call mid();"]),
+          "mid.pym": "op mid() -> Unit;\n",
+        },
+      ],
+      // The nearest are kept, and how many there are beside them.
+      [
+        {
+          "main.pym":
+            Array.from(
+              { length: 9 },
+              (_, i) => `flow f${i}() -> Unit { return nothing; }\n`,
+            ).join("") +
+            flow(Array.from({ length: 9 }, (_, i) => `call f${i}();`)),
+        },
+        "all",
+        "all could not be checked to the end: it uses f0, and line 1 has a fault. Put that right first. There are 8 more after that.",
+        { "main.pym": flow([]) },
+      ],
+      // Still to be decided; and more than one, the nearest first.
+      [
+        { "main.pym": open + flow(["call price() as p;"]) },
+        "all",
+        'all could not be checked to the end: it uses price, and "which price counts" in line 1 is still to be decided. Decide it, and write there what happens.',
+        { "main.pym": price + flow(["call price() as p;"]) },
+      ],
+      [
+        {
+          "main.pym":
+            open + flow(['unknown "what to do";', "call price() as p;"]),
+        },
+        "all",
+        'all could not be checked to the end: "what to do" in line 3 is still to be decided. Decide it, and write there what happens. There is one more after that.',
+        { "main.pym": price + flow(["call price() as p;"]) },
+      ],
+    ]) {
+      const { report, text } = await check(files);
+      assert.equal(
+        notKnown(
+          text,
+          name.includes("/") ? name : `${name}/types-effects-outcomes`,
+        ),
+        says,
+      );
+      // Each result says why: nothing that is open is without a reason.
+      for (const one of report.results)
+        assert.equal(
+          one.open.length > 0,
+          one.completion === "incomplete" ||
+            one.outstandingObligations.length > 0,
+          one.propertyId,
+        );
+      const after = await check({ ...files, ...then });
+      assert.deepEqual(
+        after.report.results.flatMap(({ open }) => open),
+        [],
+        says,
+      );
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

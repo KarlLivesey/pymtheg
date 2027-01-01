@@ -141,6 +141,7 @@ export function propertyOutput(root: string, result: AnalysisResult) {
     ...(result.takes && {
       takes: result.takes.map((one) => named(root, one)),
     }),
+    ...(result.open && { open: result.open.map((one) => named(root, one)) }),
     diagnostics: diagnostics.map((d) => interfaceOutput(root, { ...d })),
     witnessOrDerivation: translated,
   };

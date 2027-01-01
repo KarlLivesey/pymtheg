@@ -26,6 +26,8 @@ import { agentLimits } from "./limits.js";
 import { runCounts } from "./run-counts.js";
 import { eventLocation } from "./run-source.js";
 import type { AgentRun } from "./workspace.js";
+import type { Open } from "../shared/open.js";
+import { notKnown, openLines } from "../reporting/open-sentence.js";
 import type { Taken } from "../shared/taken.js";
 
 export const evidenceSections = [
@@ -33,6 +35,7 @@ export const evidenceSections = [
   "assumptions",
   "takes",
   "obligations",
+  "open",
   "budget_checks",
   "event_coverage",
   "event_path",
@@ -209,7 +212,11 @@ function eventOutput(
   return event;
 }
 
-function propertySummary(root: string, r: AnalysisResult) {
+function propertySummary(
+  root: string,
+  r: AnalysisResult,
+  locate: ReturnType<typeof eventLocation>,
+) {
   const work = r.witnessOrDerivation;
   const events = recordedEvents(r, "eventCoverage");
   return {
@@ -228,8 +235,9 @@ function propertySummary(root: string, r: AnalysisResult) {
       ? r.diagnostics.reduce((n, d) => n + Number(d.code === "B019"), 0)
       : undefined,
     assumptionCount: r.assumptions.length,
-    // What an agent tells a person: no "established" without it.
-    says: saidOf(r),
+    // What an agent tells a person: no "established" without it, and why
+    // something is not known.
+    says: saidOf(r) ?? openOf(r, locate),
     obligationCount: r.outstandingObligations.length,
     ...(r.analysisKind === "cost"
       ? {
@@ -258,6 +266,21 @@ const takenOutput = (
   ...(taken.what !== undefined && { what: taken.what }),
   ...(taken.span && { span: locate(taken.span) }),
 });
+
+function openOf(
+  r: AnalysisResult,
+  locate: ReturnType<typeof eventLocation>,
+): string | undefined {
+  const lines = openLines(r, locate);
+  return lines.length
+    ? [
+        notKnown,
+        ...lines.flatMap(({ says, nextStep }) =>
+          nextStep ? [says, nextStep] : [says],
+        ),
+      ].join(" ")
+    : undefined;
+}
 
 /** So many lines are said with a property; the section "takes" has each thing. */
 const mostLines = 6;
@@ -304,6 +327,8 @@ function recordedEntries(
       return result.assumptions;
     case "takes":
       return result.takes ?? [];
+    case "open":
+      return result.open ?? [];
     case "obligations":
       return result.outstandingObligations;
   }
@@ -361,6 +386,7 @@ function* entriesFrom(
     position: number;
   },
 ) {
+  const locate = eventLocation(root, run);
   if (section === "property_index" && filter) {
     const last = filter.position;
     const start =
@@ -372,7 +398,7 @@ function* entriesFrom(
       if (matched >= offset) {
         // A byte-limited page can stop before accepting this very row.
         filter.position = { index, offset: matched };
-        yield propertySummary(root, result);
+        yield propertySummary(root, result, locate);
       }
       matched++;
     }
@@ -380,12 +406,11 @@ function* entriesFrom(
   }
   if (section === "property_index") {
     for (let i = offset; i < results.length; i++)
-      yield propertySummary(root, results[i]!);
+      yield propertySummary(root, results[i]!, locate);
     return;
   }
   let skip = offset;
   let position = offset;
-  const locate = eventLocation(root, run);
   for (const result of results) {
     const { entries, spanAt } = entriesFor(result, section);
     if (skip >= entries.length) {
@@ -427,7 +452,16 @@ function* entriesFrom(
           witnessValidation: result.witnessValidation,
           check: entry,
         };
-      else if (section === "takes")
+      else if (section === "open") {
+        const { span, of, ...one } = entry as Open;
+        yield {
+          propertyId,
+          index,
+          ...one,
+          ...(of !== undefined && { of: agentSource(root, of) }),
+          ...(span && { span: locate(span) }),
+        };
+      } else if (section === "takes")
         yield {
           propertyId,
           index,

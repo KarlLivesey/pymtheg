@@ -26,6 +26,10 @@ import { implementationsOf } from "../semantic/core-interfaces.js";
 import { samePlace, type Place } from "../semantic/core-types.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/finding.js";
+import {
+  openCauses,
+  throughImplementations,
+} from "../reporting/open-causes.js";
 import type { Taken } from "../shared/taken.js";
 import type { Span } from "../shared/identity.js";
 import { compareBudget, budgetLimits } from "./budget.js";
@@ -40,6 +44,7 @@ import {
   show,
   shownSize,
   sizesIn,
+  unknownsIn,
   zero,
   type Cost,
 } from "./cost-terms.js";
@@ -175,6 +180,12 @@ export function analyseCosts(
       ),
     ),
     blocked = blockedSymbols(ir, false),
+    causes = openCauses(ir, throughImplementations(ir)),
+    undecided = new Set(
+      ir.diagnostics.flatMap(({ about }) =>
+        about?.kind === "undecided" ? [about.what] : [],
+      ),
+    ),
     memo = new Map<string, Summary>(),
     active = new Set<string>(),
     results: AnalysisResult[] = [];
@@ -1048,8 +1059,22 @@ export function analyseCosts(
           const over = statedOverTimeout(ir, d);
           if (over) diagnostics.push(over);
         }
+        // What is wrong or undecided is the reason, and no name of a term.
+        const stopped = unknown ? causes(d.id) : [],
+          isStop = ({ reason, isWrong }: { reason: string; isWrong?: true }) =>
+            isWrong || undecided.has(reason),
+          isStopped = unknownsIn(s.cost).some(isStop);
         const unvalidatedBudget =
           s.upper && diagnostics.some((d) => d.code === "K002");
+        const outstandingObligations = [
+          ...(unknown ? [display(s.cost)] : []),
+          ...pendingBudgets,
+          ...(unvalidatedBudget
+            ? [
+                "The upper work bound exceeds a budget, but source-path feasibility has not been validated. This is not a confirmed executable counterexample.",
+              ]
+            : []),
+        ];
         results.push(
           result(ir, d.id + "/cost/" + metric, "cost", {
             outcome:
@@ -1080,15 +1105,9 @@ export function analyseCosts(
                 [...sizes.values()].map(({ of }) => of.name),
               ),
             ],
-            outstandingObligations: [
-              ...(unknown ? [display(s.cost)] : []),
-              ...pendingBudgets,
-              ...(unvalidatedBudget
-                ? [
-                    "The upper work bound exceeds a budget, but source-path feasibility has not been validated. This is not a confirmed executable counterexample.",
-                  ]
-                : []),
-            ],
+            outstandingObligations,
+            // One is enough to stop it: the rest of the sum says nothing yet.
+            open: isStopped ? stopped : [],
             diagnostics,
             witnessOrDerivation: {
               metric,

@@ -133,6 +133,14 @@ export function maximum(...values: Cost[]): Cost {
     );
   return terms.length === 1 ? terms[0]! : { kind: "maximum", terms };
 }
+/** Each reason why it is not known. */
+export function unknownsIn(c: Cost): Extract<Cost, { kind: "unknown" }>[] {
+  return c.kind === "unknown"
+    ? [c]
+    : "terms" in c
+      ? c.terms.flatMap(unknownsIn)
+      : [];
+}
 export function evaluate(c: Cost, bounds: Bounds = new Map()): bigint | null {
   switch (c.kind) {
     case "constant":
