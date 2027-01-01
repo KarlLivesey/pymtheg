@@ -18,6 +18,9 @@ const instructions: Record<WorkKind, string> = {
     "Implement the ready work and link its code with plan or requirement_links.",
 };
 
+export const answeredGuidance =
+  "answered says what was answered about a decision that nobody has accepted yet: ask the person whether it holds, and never accept it yourself.";
+
 function guidance(order: PlanNext, work?: WorkKind) {
   if (!order.version) return "No version is open. Start one with its items.";
   if (!(order.all ?? order).total)
@@ -35,11 +38,17 @@ function guidance(order: PlanNext, work?: WorkKind) {
     order.elsewhere?.count || order.items.some(({ askedThere }) => askedThere)
       ? " A row with elsewhere looks built in another worktree of this machine: look at that branch first. If it has what is needed, merge it or say so to the person. Build it here only if it is not what is needed. askedThere names questions that were asked about it in another worktree and wait: read them before you decide the same thing yourself."
       : "";
+  const answered = order.items.some(
+    (row) => row.answered ?? row.waitsFor.some((wait) => wait.answered),
+  )
+    ? ` ${answeredGuidance}${order.items.some((row) => row.waitsFor.some((wait) => wait.answered)) ? " Of a record that is waited for, item says what was answered." : ""}`
+    : "";
   return order.cyclesTotal
     ? hint +
+        answered +
         there +
         " Check cycles across the version and change a connection or complete one member to break a cycle."
-    : hint + there;
+    : hint + answered + there;
 }
 
 export function nextView(

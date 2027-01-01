@@ -725,6 +725,74 @@ test("a question is asked, answered, talked about and taken back", async () => {
       together({ for: "person" }, known, [...apart([first]), lost]),
       known,
     );
+    // Where something waits for a decision that is open, what was answered about
+    // it is told, and decides nothing.
+    await changePlanVersion({
+      ...at,
+      action: "plan",
+      items: [
+        { item: "D5", title: "How far do we ride?", kind: "decision" },
+        {
+          item: "D6",
+          title: "Draw the map",
+          connections: [{ kind: "depends-on", to: "D5" }],
+        },
+      ],
+    });
+    const ride = {
+      title: "How far?",
+      about: [{ of: "record", id: "D5" }],
+      for: "person",
+    };
+    const { question: far } = await ask(claude, ride);
+    const nextOf = async () => {
+      const { items } = await planBuildOrder({ ...at, withAnswers: true }),
+        [d5, d6] = ["D5", "D6"].map((id) => items.find((i) => i.item === id));
+      return [d5?.answered, d6.ready, d6.waitsFor[0]?.answered];
+    };
+    assert.deepEqual(await nextOf(), [undefined, false, undefined]);
+    await answer(far, sam, { words: "Three kilometres" });
+    const three = [
+      { question: far, title: "How far?", answer: "Three kilometres", by: sam },
+    ];
+    assert.deepEqual(await nextOf(), [three, false, true]);
+    assert.match(
+      (await pym(twice, "plan", "next")).stdout,
+      /\n +Sam answered “How far\?”: Three kilometres \(Q\d+\)\. A person has to accept D5\.\n[^]*waits for D5 How far do we ride\? \(depends-on; answered, not accepted yet: see D5\)\n/,
+    );
+    const { status, answered } = await planItemDetail({ ...at, item: "D5" });
+    assert.deepEqual([status, answered], ["proposed", three]);
+    const client = await connect(twice);
+    try {
+      const shown = { action: "item", item: "D5" },
+        { next } = await client.call("plan_versions", shown);
+      assert.match(
+        next,
+        /ask the person whether it holds, and never accept it/,
+      );
+    } finally {
+      await client.close();
+    }
+    // It is what the question itself says by now, and nothing where that waits
+    // or is set aside.
+    const plan = (...items) =>
+        changePlanVersion({ ...at, action: "plan", items }),
+      decided = `${far}-answer`;
+    await plan({ item: decided, title: "Ten kilometres", status: "accepted" });
+    await plan({ item: decided, status: "accepted" });
+    const ten = { question: far, title: "How far?", answer: "Ten kilometres" };
+    assert.deepEqual(await nextOf(), [[ten], false, true]);
+    await plan({ item: far });
+    for (const item of [decided, far]) {
+      await changePlanVersion({ ...at, action: "drop", item });
+      assert.deepEqual(await nextOf(), [undefined, false, undefined], item);
+      await changePlanVersion({ ...at, action: "replan", item });
+      assert.deepEqual(await nextOf(), [[ten], false, true], item);
+    }
+    await plan({ item: decided, status: "superseded" });
+    assert.deepEqual(await nextOf(), [undefined, false, undefined]);
+    await plan({ item: "D5", status: "accepted" });
+    assert.deepEqual(await nextOf(), [undefined, true, undefined]);
   } finally {
     await p.clean();
   }

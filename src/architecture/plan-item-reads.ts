@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Item detail and the status and answer maps shown alongside planning records. */
+import { answersAbout, type AnswerAbout } from "./answers-about.js";
+import { readingOf } from "./questions-read.js";
 import * as graphStore from "../graph/store.js";
 import { functionDesignOf, type FunctionDesign } from "./function-design.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
@@ -40,6 +42,8 @@ export interface PlanItemDetail {
   kind: string;
   owner: string;
   status: string;
+  /** Of a decision or a risk that is open: what was answered about it. */
+  answered?: AnswerAbout[];
   /** What the item is for (the record's detail text). */
   note: string;
   acceptance: string;
@@ -177,7 +181,7 @@ function recordChangesPage(store: ArchitectureStore, id: string) {
 export async function planItemDetail(
   input: PlanItemDetailInput,
 ): Promise<PlanItemDetail> {
-  return withPlan(input, false, (store, current, code) => {
+  return withPlan(input, false, (store, current, code, root) => {
     const asked = bare(input.item);
     const shaped = input.version
       ? versionShape(store, current, input.version)
@@ -230,6 +234,9 @@ export async function planItemDetail(
       Math.max(1, pageArgument(input.limit, 100, 1000)),
     );
     const entry = versionId ? entryOf(id) : undefined;
+    const answered = versionId
+      ? []
+      : answersAbout(readingOf(root, snapshot, { store, code }), id);
     const functionDesign = functionDesignOf(record),
       tickets = ticketsOf(record);
     return {
@@ -261,6 +268,7 @@ export async function planItemDetail(
             },
           }
         : {}),
+      ...(!versionId && answered.length ? { answered } : {}),
       note: record.detail,
       acceptance: record.acceptance,
       ...(tickets.length ? { tickets } : {}),

@@ -4,6 +4,7 @@
 import { designWaits, graphWaits } from "./waiting.js";
 import { nextUsage, planNext } from "./plan-next.js";
 import { printPlanStatus, statusText } from "./plan-status.js";
+import { answeredWords } from "../shared/answered-words.js";
 import { identity } from "../shared/identity.js";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
@@ -357,6 +358,7 @@ export async function planCommand(
             ]
           : []),
         `  owner: ${d.owner} · status: ${d.status}`,
+        ...(d.answered ? [`  ${answeredWords(d.item, d.answered)}`] : []),
         ...(d.tickets
           ? await ticketLines(await projectRoot(common.root), d.tickets)
           : []),
