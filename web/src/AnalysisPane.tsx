@@ -807,6 +807,7 @@ export function AnalysisPane({
         )}
         {tab === "history" && (
           <HistoryView
+            trouble={project?.recovery.error}
             exporting={exporting}
             key={current?.id}
             runs={runs}

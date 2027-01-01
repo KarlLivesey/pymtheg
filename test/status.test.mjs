@@ -284,6 +284,11 @@ test("what is said of a run is never stronger than what it did", () => {
     spoken(standingWords(standing(stopped)).found),
     stoppedAt + "Until then it found one thing to put right.",
   );
+  // An edit since is said of it as of any other.
+  assert.equal(
+    spoken(standingWords(standing(stopped), "before-edit").found),
+    "Before your last edit the check stopped before its end. Until then it found one thing to put right.",
+  );
   // The first is said, and so is the only thing worth a look; of several there
   // is the number. What cannot be tried out is a sentence of its own.
   const of = (faults, looks, by = "derivation") => ({

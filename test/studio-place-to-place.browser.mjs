@@ -68,6 +68,14 @@ try {
     Code: "c",
   };
   const names = Object.keys(content);
+  // Without a design there is no list of them to go to.
+  await link("Designs").click();
+  await expect(
+    page.getByRole("heading", { name: "No designs yet" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Design files" }),
+  ).toHaveCount(0);
   await link("Home").click();
   await expect(content.Home).toBeVisible();
   // What the browser's history holds from here, and where in it one is.

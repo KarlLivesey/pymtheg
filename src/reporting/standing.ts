@@ -322,7 +322,7 @@ export function standingWords(
   if (by === "stopped")
     found.push([
       {
-        text: `${when === "in-short" ? "the" : "The"} check stopped before its end`,
+        text: `${when === "in-short" ? "the" : when === "before-edit" ? "Before your last edit the" : "The"} check stopped before its end`,
         look: "stopped",
       },
     ]);
