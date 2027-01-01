@@ -717,6 +717,15 @@ export async function* later() {\n  let value: A | B = new A();\n  ${later}\n  y
 export const stop = () => {\n  ${stop}\n};
 export class Inner {\n  #stop(): never {\n    throw 0;\n  }\n  give = () => {\n    ${inner}\n  };\n}
 export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};\nexport { log };\n`;
+  // A variable of the module, which one function writes to and one gives.
+  const state = (line) =>
+    `import { make } from "./made";\nconst held = make();\nconst one = { run() {} };\nconst two = { run() {} };\nlet now: any = one;\nexport const get = () => now;\nexport function write(): void {\n  now.go = () => held;\n}\nlet count = 0;\nexport function set(): void {\n  count++;\n  void [two, count];\n  ${line}\n}\n`;
+  const writes = (name, line, compared) => ({
+    name,
+    edit: { "src/state.ts": state(line) },
+    scoped: true,
+    compared,
+  });
   // Whether an edit is known to be unseen without a description of the file.
   let steps = 0;
   const shape = (name, body, unseen = false) => ({
@@ -763,6 +772,11 @@ export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};
       "src/apart.ts":
         "function made() {}\nconst tools = { run: made };\ntools.run();\n",
       "src/inner.ts": inner("return make();", ""),
+      "src/state.ts": state(""),
+      "src/made.ts": "export const make = () => ({ go() {} });\n",
+      "src/makes.ts":
+        'import { make } from "./made";\nconst other = { go: () => 2 };\nconst one = Math.random() ? make() : other;\none.go();\n',
+      "src/given.ts": 'import { get } from "./state";\nget().run();\n',
       // What `gate` is rests on whether an inner function's end is reached,
       // which its written type does not say, and `left` on one whose type does.
       "src/gates.ts":
@@ -805,6 +819,11 @@ export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};
         scoped: true,
         compared: false,
       },
+      writes("a write to the module's variable that is given", "now = two;"),
+      writes("of something else", "now = one;", false),
+      writes("another file's object, whose member is written", "now = held;"),
+      writes("one that nobody asks for", "count++;"),
+      writes("once more", "count++;\n  count++;", false),
       {
         name: "a local in a method that gives nothing",
         edit: edit(

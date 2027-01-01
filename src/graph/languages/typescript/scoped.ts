@@ -23,6 +23,7 @@
  */
 import { writeKind } from "./written-to.js";
 import { bodiesWithin } from "./function-bodies.js";
+import { inModule } from "./scoped-contained.js";
 import ts from "typescript";
 import { parseWithinLimit, parsedWithinLimit } from "./nesting-limit.js";
 import { NODE_NAMES } from "./extract-context.js";
@@ -239,8 +240,8 @@ export function sameOutsideBodies(
 }
 
 /** The parts of a file's writes that receiver walks and object-producer
- * lookups scan every file for. Not those to a name that its own function
- * declares: only who came into that function can ask for it, and notes that. */
+ * lookups scan every file for. Not those to a name that its own function or
+ * its module declares: who asks for it comes there first, and notes that. */
 const SCANNED_WRITES = new Set<SurfacePart>([
   "write",
   "assign",
@@ -352,8 +353,9 @@ function surfaceParts(
     declared.set(node, values);
     return values;
   };
-  /** Whether a function declares the name, so that nothing outside writes it.
-   * In a `with` it can be a member of any object. */
+  /** Whether a function or this module declares the name: whoever asks what is
+   * written to it notes that place. In a `with` it can be a member of any
+   * object, and a script shares its names. */
   const isOwn = (name: ts.Identifier): boolean => {
     const scope = ts.findAncestor(
       name.parent,
@@ -362,8 +364,10 @@ function surfaceParts(
         ts.isWithStatement(at) ||
         valuesOf(at).has(name.text),
     );
-    if (scope && ts.isWithStatement(scope)) return false;
-    return !!ts.findAncestor(scope, (at) => ts.isFunctionLike(at));
+    if (!scope || ts.isWithStatement(scope)) return false;
+    return ts.isSourceFile(scope)
+      ? inModule(source) && valuesOf(scope).has(name.text)
+      : !!ts.findAncestor(scope, (at) => ts.isFunctionLike(at));
   };
   /** Whether all that is written in what stands left of `=` is such a name. */
   const writesOwn = (node: ts.Node): boolean =>
