@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The coding agents a project can be worked on with, as Studio is told of them.
 
+export type AgentAsks = "asks" | "decides" | "allows";
+
 /** One that Pymtheg knows how to connect. */
 export interface AgentOffer {
   id: string;
@@ -14,6 +16,11 @@ export interface AgentOffer {
   starts: string | null;
   /** Takes Pymtheg, and the leave to use it, out of its settings again. */
   remove: string;
+  /** Brings that up to date, and changes nothing of what it may do. */
+  refresh: string;
+  /** What it does before it uses Pymtheg, where no rule of ours is written:
+   * it asks, goes by its own settings or judgement, or just uses it. */
+  asks: AgentAsks | null;
   /** Adds Pymtheg to it; none where only the entry by hand has all. */
   command: string | null;
   /** The file that this changes. */
@@ -34,6 +41,11 @@ export interface AgentOffers {
   isSetUp: boolean;
 }
 
+export interface AgentsHere {
+  /** The time where the servers are: they say theirs by the same clock. */
+  now: string;
+  agents: AgentHere[];
+}
 /** One whose server was started in this checkout, by the name it gave itself. */
 export interface AgentHere {
   name: string;

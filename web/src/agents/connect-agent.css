@@ -115,3 +115,10 @@
   border-color: var(--built);
   background: var(--built);
 }
+.connect-agent:focus {
+  outline: none;
+}
+/* Nobody is awaited: its line is there and empty. */
+.connect-agent > section:not(.agent-awaited):has(> [role="status"]:empty) {
+  position: absolute;
+}

@@ -2,15 +2,15 @@
 // Which agents are connected to this checkout now, or were: looked at again and
 // again while somebody waits for one.
 import { useEffect, useState } from "react";
-import type { AgentHere } from "../../../src/shared/agents";
+import type { AgentHere, AgentsHere } from "../../../src/shared/agents";
 import { moment } from "../home/moment";
 import { usePanelRead } from "../usePanelRead";
 
 const againMs = 2_000;
 
-export function useAgentsHere(): readonly AgentHere[] | undefined {
+export function useAgentsHere(): AgentsHere | undefined {
   const [round, setRound] = useState(0);
-  const { data, error, last } = usePanelRead<AgentHere[]>("agents/here", round);
+  const { data, error, last } = usePanelRead<AgentsHere>("agents/here", round);
   // A while after each answer, however long that took.
   const isAnswered = !!(data ?? error);
   useEffect(() => {

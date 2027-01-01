@@ -2,38 +2,46 @@
 // How one's coding agent comes to work with the plan: which one, the command
 // that adds Pymtheg to it, and what to say to it first. Studio changes nothing
 // outside the project: what is written there the person's own command writes.
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   AgentHere,
   AgentOffer,
   AgentOffers,
 } from "../../../src/shared/agents";
 import { CopyText } from "../CopyId";
+import { isFocusFree } from "../free-focus";
 import { NotRead } from "../home/NotRead";
 import { usePhone } from "../useCompactArchitecture";
 import { usePanelRead } from "../usePanelRead";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { hereWords, useAgentsHere, whenHere } from "./useAgentsHere";
+import { useAgentsHere, whenHere } from "./useAgentsHere";
 import "./connect-agent.css";
 
 const firstWords =
   "Use Pymtheg to look at this project. Tell me in a few lines what its plan says and what waits for me. If there is no plan yet, ask me what I want to build. Change nothing for now.";
 
+const letters = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** Whether one that is here can be the one of the list: by the name it gave
+ * itself, which can have more to it than ours. */
+const canBe = ({ id }: AgentOffer, { name }: AgentHere) =>
+  letters(name).startsWith(letters(id));
+
 export function ConnectAgent({ onClose }: { onClose: () => void }) {
-  const { last, error, retry } = usePanelRead<AgentOffers>("agents", 0);
+  const [round, setRound] = useState(0);
+  const { last, error, retry } = usePanelRead<AgentOffers>("agents", round);
   /** Null once one went back to all of them. */
   const [picked, setPicked] = useState<string | null>();
   /** The command was taken along: there is only one thing to do now. */
   const [isUnderWay, setUnderWay] = useState(false);
-  const here = useAgentsHere();
-  // Which agent is which nobody knows for sure: one has come if it started
-  // after all that were there when this one was chosen.
-  const [before, setBefore] = useState<readonly AgentHere[]>();
+  const read = useAgentsHere(),
+    here = read?.agents;
+  // Which agent is which nobody knows for sure: one has come if it began after
+  // this one was chosen, by the clock that both times are of.
+  const [chosenAt, setChosenAt] = useState<string>();
   const [came, setCame] = useState<string>();
   const newest = here?.find(
-    ({ since }) =>
-      since && before?.every((one) => !one.since || one.since < since),
+    ({ since }) => since && chosenAt && since > chosenAt,
   );
   const agents = last?.agents ?? [],
     found = agents.filter(({ isFound }) => isFound);
@@ -42,16 +50,40 @@ export function ConnectAgent({ onClose }: { onClose: () => void }) {
   if (picked === undefined && isFirst && found.length === 1)
     setPicked(found[0]!.id);
   const agent = agents.find((one) => one.id === picked);
-  if (agent && here && !before) setBefore(here);
+  if (agent && read && !chosenAt) setChosenAt(read.now);
   if (agent && newest && newest.name !== came) setCame(newest.name);
-  const guest = here?.find(({ name }) => name === came);
-  const older = agents.filter(({ starts }) => starts !== null);
+  const older = agents.filter(({ starts }) => starts !== null),
+    isOlder = older.length > 0;
+  // Once its command was run it goes by itself.
+  useEffect(() => {
+    if (!isOlder) return;
+    const timer = setTimeout(() => setRound((n) => n + 1), 2_000);
+    return () => clearTimeout(timer);
+  }, [isOlder, round]);
   function choose(next: string | null) {
     setPicked(next);
     setUnderWay(false);
-    setBefore(here);
+    setChosenAt(read?.now);
     setCame(undefined);
   }
+  // What had the focus can go with a press, or because an agent has come.
+  const page = useRef<HTMLDivElement>(null);
+  const shows = [picked, isUnderWay, came, isOlder].join();
+  const shown = useRef(shows);
+  useLayoutEffect(() => {
+    if (shown.current === shows) return;
+    shown.current = shows;
+    if (page.current && isFocusFree(page.current))
+      page.current.focus({ preventScroll: true });
+  });
+  /** The chosen one is here already, as far as names tell. */
+  const present = agent && here?.find((one) => one.isOn && canBe(agent, one));
+  const isAwaited =
+    !!agent &&
+    !came &&
+    !!last?.isSetUp &&
+    !present &&
+    (isUnderWay || agent.isAdded);
   return (
     <Dialog
       title="Connect your agent"
@@ -59,56 +91,64 @@ export function ConnectAgent({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       actions={
         <>
-          {(isUnderWay || guest) && (
+          {(isUnderWay || came) && (
             <Button onClick={() => choose(null)}>All agents</Button>
           )}
           <Button onClick={onClose}>Close</Button>
         </>
       }
     >
-      <div className="connect-agent">
-        {isFirst && !guest && !isUnderWay && (
+      <div
+        className="connect-agent"
+        ref={page}
+        tabIndex={-1}
+        role="group"
+        aria-label="Agents"
+      >
+        {isFirst && !came && !isUnderWay && (
           <p>
             It can then read the plan before it works, ask you what is yours to
             decide, and mark what it has built.
           </p>
         )}
         {!last && error && <NotRead error={error} rows={0} onRetry={retry} />}
-        {last && guest ? (
-          <Came agent={guest} />
-        ) : (
-          last && (
-            <>
-              {!!here?.length && !agent && <Here agents={here} />}
-              {!agent &&
-                older.map((one) => (
-                  <Older key={one.id} agent={one} version={last.version} />
-                ))}
-              {!isUnderWay && (
-                <Choices
-                  title={isFirst ? "Connect one" : "Connect another"}
-                  agents={
-                    agent
-                      ? agents
-                      : agents.filter((one) => !older.includes(one))
-                  }
-                  id={agent?.id}
-                  onChoose={choose}
-                />
-              )}
-              {agent && (
-                <Add
-                  key={agent.id}
-                  agent={agent}
-                  folder={last.folder}
-                  isSetUp={last.isSetUp}
-                  isUnderWay={isUnderWay || agent.isAdded}
-                  onUnderWay={() => setUnderWay(true)}
-                />
-              )}
-            </>
-          )
+        {/* Whoever is connected stays in sight, whatever one does here. */}
+        {!!here?.length && <Here agents={here} />}
+        {last && !came && (
+          <>
+            {older
+              .filter((one) => !agent || one === agent)
+              .map((one) => (
+                <Older key={one.id} agent={one} version={last.version} />
+              ))}
+            {!isUnderWay && (
+              <Choices
+                title={isFirst ? "Connect one" : "Connect another"}
+                agents={
+                  agent ? agents : agents.filter((one) => !older.includes(one))
+                }
+                id={agent?.id}
+                onChoose={choose}
+              />
+            )}
+            {agent && (
+              <Add
+                key={agent.id}
+                agent={agent}
+                present={present}
+                folder={last.folder}
+                isSetUp={last.isSetUp}
+                isUnderWay={isUnderWay}
+                onUnderWay={() => setUnderWay(true)}
+              />
+            )}
+          </>
         )}
+        <Awaited
+          name={isAwaited ? agent.name : undefined}
+          came={came}
+          isAnyOn={!!here?.some(({ isOn }) => isOn)}
+        />
       </div>
     </Dialog>
   );
@@ -117,7 +157,7 @@ export function ConnectAgent({ onClose }: { onClose: () => void }) {
 const Here = ({ agents }: { agents: readonly AgentHere[] }) => (
   <section>
     <h3>Who has been here</h3>
-    <ul className="agents-here" role="status">
+    <ul className="agents-here">
       {agents.map((agent) => (
         <li key={agent.name} className={agent.isOn ? "on" : undefined}>
           <strong>{agent.name}</strong> {whenHere(agent)}
@@ -132,19 +172,20 @@ const Here = ({ agents }: { agents: readonly AgentHere[] }) => (
 
 /** Its settings start an older Pymtheg: that is all that is known. */
 const Older = ({
-  agent: { name, starts, command },
+  agent: { name, starts, refresh, allows },
   version,
 }: {
   agent: AgentOffer;
   version: string;
 }) => (
-  <section>
+  <section aria-label={`${name} starts an older Pymtheg`}>
     <h3>{name}</h3>
     <p>
-      Its settings start Pymtheg {starts}. This is {version}. The same command
-      brings it up to date.
+      Its settings start Pymtheg {starts}. This is {version}. This command
+      brings that up to date
+      {allows && ", and leaves what it may do without asking as it is"}.
     </p>
-    <Copied text={command!} what={`the command for ${name}`} isNext />
+    <Copied text={refresh} what={`the update for ${name}`} isNext />
   </section>
 );
 
@@ -198,21 +239,35 @@ function Choices({
   );
 }
 
+/** What an agent does before it uses Pymtheg, where nothing of ours says it. */
+const asking = {
+  asks: (name: string) =>
+    `${name} asks you before it uses Pymtheg, unless you told it otherwise.`,
+  decides: (name: string) => `${name} decides itself when it asks you.`,
+  allows: (name: string) =>
+    `${name} uses Pymtheg without asking you, unless you told it otherwise.`,
+};
+const covers =
+  "Pymtheg reads the project and writes its plan and documents, never your source files. In a project you trust it also runs the build tools.";
+
 function Add({
   agent,
+  present,
   folder,
   isSetUp,
   isUnderWay,
   onUnderWay,
 }: {
   agent: AgentOffer;
+  /** One that is connected and can be this one. */
+  present: AgentHere | undefined;
   folder: string;
   isSetUp: boolean;
-  /** The command was taken along, or was run some time before. */
+  /** The command was taken along. */
   isUnderWay: boolean;
   onUnderWay: () => void;
 }) {
-  const { name, command, file, allows, isAdded, isFound, entry } = agent;
+  const { name, command, file, allows, asks, isAdded, isFound, entry } = agent;
   const isPhone = usePhone();
   const [isLet, setLet] = useState(true);
   const written = command && command + (isLet ? "" : " --no-permissions");
@@ -232,7 +287,7 @@ function Add({
         {!isFound &&
           ` ${name} was not found on this computer; its settings are prepared all the same.`}
       </p>
-      {allows && (
+      {allows ? (
         <label className="may-use">
           <input
             type="checkbox"
@@ -243,16 +298,22 @@ function Add({
             <strong>
               {name} may use Pymtheg without asking you each time.
             </strong>{" "}
-            It reads this project and writes its plan and documents, never your
-            source files. In a project you trust it also runs the build tools.
+            {covers}
             {isAdded &&
               !isLet &&
               " If it was let before, that stays until it is taken out."}
           </span>
         </label>
+      ) : (
+        asks && (
+          <p>
+            {asking[asks](name)} {asks === "allows" && covers}
+          </p>
+        )
       )}
       <p>
-        <code>{agent.remove}</code> takes {allows ? "both" : "it"} out again.
+        <code>{agent.remove}</code> takes {allows && isLet ? "both" : "it"} out
+        again.
       </p>
     </>
   );
@@ -260,7 +321,7 @@ function Add({
     <Copied
       text={written}
       what="the command"
-      isNext={!isUnderWay}
+      isNext={!isUnderWay && !isAdded && !present}
       onCopied={onUnderWay}
     />
   );
@@ -280,100 +341,144 @@ function Add({
       {!isPhone && byHand}
     </details>
   );
+  const anew = (title: string) => (
+    <details>
+      <summary>{title}</summary>
+      {command && <p>Run this in a terminal.</p>}
+      {command && lines}
+      {theCommand ?? byHand}
+    </details>
+  );
+  const start = (
+    <>
+      <p>Start {name} in this project’s folder:</p>
+      <Copied text={folder} what="the folder" />
+    </>
+  );
   return (
     <>
       <section className="add-agent">
         <h3>
-          {isAdded ? `${name} has Pymtheg already` : `Add Pymtheg to ${name}`}
+          {present
+            ? letters(present.name) === letters(name)
+              ? `${name} is connected now`
+              : `“${present.name}” is connected now`
+            : isAdded
+              ? `${name} has Pymtheg already`
+              : `Add Pymtheg to ${name}`}
         </h3>
         {isPhone && (
           <p>
             This is for the computer that Studio runs on, not for this phone.
           </p>
         )}
-        {!isUnderWay && (
+        {present ? (
+          <>
+            <p>
+              {letters(present.name) !== letters(name) &&
+                `If that is your ${name}, `}
+              {letters(present.name) === letters(name) ? "There" : "there"} is
+              nothing more to do.
+              {isUnderWay &&
+                " What the command changed counts once it is started anew."}
+            </p>
+            {anew("To add it anew")}
+          </>
+        ) : isAdded ? (
+          <>
+            {start}
+            {anew("It does not find Pymtheg?")}
+          </>
+        ) : isUnderWay ? (
+          <ol className="in-order">
+            <li>
+              {command && <p>Run this in a terminal:</p>}
+              {theCommand ?? byHand}
+            </li>
+            <li>{start}</li>
+          </ol>
+        ) : (
           <>
             {command && <p>This command does it. Run it in a terminal.</p>}
             {command && lines}
+            {theCommand ?? byHand}
+            {files}
           </>
         )}
-        <ol className={isUnderWay && !isAdded ? "in-order" : undefined}>
-          {!isAdded && (
-            <li>
-              {isUnderWay && command && <p>Run this in a terminal:</p>}
-              {theCommand ?? byHand}
-            </li>
-          )}
-          {isUnderWay && (
-            <li>
-              <p>Start {name} in this project’s folder:</p>
-              <Copied text={folder} what="the folder" />
-            </li>
-          )}
-        </ol>
-        {!isUnderWay && files}
-        {isAdded && (
-          <details>
-            <summary>It does not find Pymtheg?</summary>
-            {command && <p>Run this once more in a terminal.</p>}
-            {command && lines}
-            {theCommand ?? byHand}
-          </details>
-        )}
       </section>
-      {isUnderWay &&
-        (isSetUp ? (
-          <Waiting name={name} />
-        ) : (
-          <p>
-            Set up this project too, on Home. Studio can only tell that an agent
-            has come where there is a project.
-          </p>
-        ))}
+      {!isSetUp && (isUnderWay || isAdded) && (
+        <p>
+          Set up this project too, on Home. Studio can only tell that an agent
+          has come where there is a project.
+        </p>
+      )}
     </>
   );
 }
 
 /** After this it is worth saying what helps. */
 const patientMs = 60_000;
-function Waiting({ name }: { name: string }) {
+/** Says that one is awaited, and that one has come. Its line is there from the
+ * start and only its words change, so that they are read out. */
+function Awaited({
+  name,
+  came,
+  isAnyOn,
+}: {
+  /** Undefined while none is awaited. */
+  name: string | undefined;
+  /** What the one that came calls itself. */
+  came: string | undefined;
+  isAnyOn: boolean;
+}) {
   const [isLong, setLong] = useState(false);
+  const waits = name !== undefined;
   useEffect(() => {
+    if (name === undefined) return;
     const timer = setTimeout(() => setLong(true), patientMs);
-    return () => clearTimeout(timer);
-  }, []);
+    return () => {
+      clearTimeout(timer);
+      setLong(false);
+    };
+  }, [name]);
+  const other = isAnyOn ? "other " : "";
   return (
-    <section className="agent-awaited">
+    <section
+      className={
+        came ? "agent-awaited has-come" : waits ? "agent-awaited" : undefined
+      }
+    >
       <p role="status">
-        {isLong ? (
-          <>
-            <strong>No agent has come yet.</strong> Still waiting.
-          </>
+        {came ? (
+          <strong>{came} has come.</strong>
         ) : (
-          <strong>Waiting for {name}.</strong>
+          waits &&
+          (isLong ? (
+            <>
+              <strong>No {other}agent has come yet.</strong> Still waiting.
+            </>
+          ) : (
+            <strong>Waiting for {name}.</strong>
+          ))
         )}
       </p>
-      <p>
-        {isLong
-          ? `What usually helps: close ${name} and start it anew in this folder. If it asks whether it may use Pymtheg, say yes there.`
-          : "This changes by itself once an agent has come."}
-      </p>
+      {came ? (
+        <>
+          <p>Say this to it first:</p>
+          <Copied text={firstWords} what="the words" isProse isNext />
+        </>
+      ) : (
+        waits && (
+          <p>
+            {!isLong
+              ? "This changes by itself once an agent has come."
+              : `What usually helps: close ${name} and start it anew in this folder. If it asks whether it may use Pymtheg, say yes there.${isAnyOn ? " If it is one of those above, under the name it gave itself, it is here already." : ""}`}
+          </p>
+        )
+      )}
     </section>
   );
 }
-
-const Came = ({ agent }: { agent: AgentHere }) => (
-  <>
-    <section className="agent-awaited has-come">
-      <p role="status">
-        <strong>{hereWords(agent)}.</strong>
-      </p>
-      <p>Say this to it first:</p>
-      <Copied text={firstWords} what="the words" isProse isNext />
-    </section>
-    <p className="muted">That is the name it gave itself. Nobody checks it.</p>
-  </>
-);
 
 /** Something to take along, with its button. */
 function Copied({

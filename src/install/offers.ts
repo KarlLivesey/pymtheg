@@ -31,6 +31,8 @@ export function agentOffers(
       ),
       starts: own.length ? null : olderVersion(target, env),
       remove: `${thisPymtheg()} uninstall --target ${target.id}`,
+      refresh: `${thisPymtheg()} install --refresh --target ${target.id} --location global`,
+      asks: target.asks ?? null,
       command: own.length
         ? null
         : `${thisPymtheg()} install --target ${target.id} --location global`,

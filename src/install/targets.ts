@@ -7,6 +7,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { AgentAsks } from "../shared/agents.js";
 import { onPath } from "./on-path.js";
 
 export type Location = "global" | "local";
@@ -32,6 +33,9 @@ export interface Target {
   format: ConfigFormat;
   /** Signals that the agent is on this machine: a folder or a program. */
   detect: (env: InstallEnv) => boolean;
+  /** What it does by itself before it uses a server's tools, by its own
+   * documentation; none where `permissions` has the rule. */
+  asks?: AgentAsks;
   /** Claude Code only: its settings file, for the auto-allow rule. */
   permissions?: (location: Location, env: InstallEnv) => string;
   /** Arguments the agent expands for the opened project, if it needs them. */
@@ -98,6 +102,7 @@ export const targets: readonly Target[] = [
   {
     id: "codex",
     name: "Codex CLI",
+    asks: "decides",
     file: (location, env) =>
       join(
         location === "global" ? env.home : env.project,
@@ -110,6 +115,7 @@ export const targets: readonly Target[] = [
   {
     id: "cursor",
     name: "Cursor",
+    asks: "decides",
     file: (location, env) =>
       join(location === "global" ? env.home : env.project, ".cursor/mcp.json"),
     format: mcpServers,
@@ -121,6 +127,7 @@ export const targets: readonly Target[] = [
   {
     id: "gemini",
     name: "Gemini CLI",
+    asks: "asks",
     file: (location, env) =>
       join(
         location === "global" ? env.home : env.project,
@@ -133,6 +140,7 @@ export const targets: readonly Target[] = [
   {
     id: "vscode",
     name: "VS Code (GitHub Copilot)",
+    asks: "asks",
     file: (location, env) =>
       location === "global"
         ? join(vscodeUser(env), "mcp.json")
@@ -147,6 +155,7 @@ export const targets: readonly Target[] = [
   {
     id: "opencode",
     name: "opencode",
+    asks: "allows",
     // opencode reads opencode.jsonc too; an existing one is the file to edit.
     file: (location, env) => {
       const base =

@@ -91,6 +91,27 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
     assert.doesNotMatch(again, /✓/);
     assert.match(again, /= Claude Code: already present/);
 
+    // The command that Studio offers for an older one brings it up to date,
+    // and changes nothing of what the agent may do without asking.
+    const update = ["install", "--refresh", "--target", "claude"];
+    const may = () =>
+      existsSync(join(home, ".claude/settings.json"))
+        ? read(".claude/settings.json")
+        : null;
+    for (const isLet of [false, true]) {
+      rmSync(join(home, ".claude/settings.json"), { force: true });
+      run(
+        ...["install", "--target", "claude", "--location", "global"],
+        ...(isLet ? [] : ["--no-permissions"]),
+      );
+      const now = read(".claude.json"),
+        then = now.replace(/pymtheg@[\d.]+/, "pymtheg@0.0.1"),
+        rule = may();
+      assert.equal(!!rule && /mcp__pymtheg/.test(rule), isLet);
+      writeFileSync(join(home, ".claude.json"), then);
+      run(...update, "--location", "global");
+      assert.deepEqual([read(".claude.json"), may()], [now, rule]);
+    }
     // Settings that start an older one are known by the version they name.
     const at = { home, project: home, platform: "linux", onPath: () => false },
       olderIn = () =>

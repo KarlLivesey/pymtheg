@@ -22,7 +22,7 @@ export function FirstSteps({
 }) {
   const look = (now: boolean | undefined) => (now ? "primary" : "secondary");
   // Connected once, one knows how: that is what the step is for.
-  const agent = useAgentsHere()?.[0];
+  const agent = useAgentsHere()?.agents[0];
   return (
     <section className="first-steps" aria-label="First steps">
       <h2>Three steps to a first plan</h2>
