@@ -370,7 +370,7 @@ try {
   await write("Change owner", "owner", "Fifth");
   await page.getByRole("button", { name: "Change status" }).click();
   await page
-    .getByRole("menuitemradio", { name: "accepted", exact: true })
+    .getByRole("menuitemradio", { name: "decided", exact: true })
     .click();
   pressed.release();
   await expect(
@@ -390,7 +390,7 @@ try {
   await write("Change title", "title", "Words that are refused");
   await page.getByRole("button", { name: "Change status" }).click();
   await page
-    .getByRole("menuitemradio", { name: "accepted", exact: true })
+    .getByRole("menuitemradio", { name: "decided", exact: true })
     .click();
   accepted.release();
   await expect(
@@ -538,7 +538,7 @@ try {
   await twice.getByRole("button", { name: "Add nothing" }).click();
   await page.getByRole("button", { name: "Change status" }).click();
   await page
-    .getByRole("menuitemradio", { name: "accepted", exact: true })
+    .getByRole("menuitemradio", { name: "decided", exact: true })
     .click();
   await told(/^Changed the status of /);
   // One that came back as a draft says what it settles before it is saved. Save is
@@ -598,7 +598,7 @@ try {
       .filter({ hasText: "Track requirement" }),
     source = evidence.getByRole("button");
   await expect(evidence).toContainText("supports this requirement");
-  await expect(evidence).toContainText("accepted");
+  await expect(evidence).toContainText("decided");
   await page.getByRole("button", { name: "Change title" }).click();
   await page.getByLabel("title", { exact: true }).fill("Keep all orders");
   await page.keyboard.press("Enter");

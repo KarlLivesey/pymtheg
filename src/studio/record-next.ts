@@ -51,6 +51,7 @@ export interface RecordFacts {
 export const doneStates: ReadonlySet<string> = new Set([
   "built",
   "answered",
+  "decided",
   ...settledStatuses,
 ]);
 const told = 3;

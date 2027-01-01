@@ -26,7 +26,12 @@ export interface VersionItem {
     links: { identity: string; path: string }[];
   }[];
   /** Not built yet: the parts (clauses) it still waits on. */
-  missingParts?: { item: string; title: string; state: string }[];
+  missingParts?: {
+    item: string;
+    kind: string;
+    title: string;
+    state: string;
+  }[];
   missingPartsTotal?: number;
   /** Only all its live parts build it. */
   requires?: "parts";

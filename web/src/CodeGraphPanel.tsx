@@ -274,7 +274,7 @@ export function CodeGraphPanel({
           {item?.title || selected.item}
         </h2>
         <p className="muted">
-          {item ? stateWord(item.state) : "planned"}
+          {item ? stateWord(item) : "to build"}
           {item?.links.length ? "" : "; no code links to it yet."}
         </p>
         <PlannedNotes

@@ -5,8 +5,9 @@
 import type { PlanSection } from "../../../src/shared/plan-list";
 
 export interface ListLines {
-  /** Of a row. */
+  /** Of the lowest row. */
   height: number;
+  heightOf: (row: number) => number;
   /** All of it. */
   whole: number;
   /** Where a row begins, from the top of the list. */
@@ -22,26 +23,32 @@ export interface NamedGroup {
   group: PlanSection;
   top: number;
   height: number;
-  /** Its first row. */
+  /** Its first row, and the height of each of them. */
   first: number;
+  each: number;
 }
 
 export function listLines(
   total: number,
   height: number,
   groups: readonly PlanSection[] | undefined,
+  /** Of the rows of a group, where they are not all alike. */
+  heightIn: (group: PlanSection) => number = () => height,
 ): ListLines {
   const nameHeight = Math.max(54, height);
   const names: NamedGroup[] = [];
-  let first = 0;
+  let first = 0,
+    top = 0;
   for (const group of groups ?? []) {
     names.push({
       group,
       first,
+      each: heightIn(group),
       height: nameHeight,
-      top: first * height + names.length * nameHeight,
+      top,
     });
     first += group.rows;
+    top += nameHeight + group.rows * heightIn(group);
   }
   /** How many names stand above a row. */
   const above = (row: number) => {
@@ -54,10 +61,17 @@ export function listLines(
     }
     return low;
   };
-  const topOf = (row: number) => row * height + above(row) * nameHeight;
+  const heightOf = (row: number) => names[above(row) - 1]?.each ?? height;
+  const topOf = (row: number) => {
+    const name = names[above(row) - 1];
+    return name
+      ? name.top + nameHeight + (row - name.first) * name.each
+      : row * height;
+  };
   return {
-    height,
-    whole: total * height + names.length * nameHeight,
+    height: Math.min(height, ...names.map(({ each }) => each)),
+    heightOf,
+    whole: names.length ? top + (total - first) * height : total * height,
     topOf,
     startOf: (row) =>
       names[above(row) - 1]?.first === row
@@ -75,7 +89,7 @@ export function listLines(
       return last
         ? Math.max(
             last.first,
-            last.first + Math.floor((top - last.top - nameHeight) / height),
+            last.first + Math.floor((top - last.top - nameHeight) / last.each),
           )
         : Math.floor(top / height);
     },

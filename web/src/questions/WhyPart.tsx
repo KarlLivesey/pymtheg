@@ -12,7 +12,7 @@ import { writeAddress } from "../address";
 import { dayName } from "../home/moment";
 import { NotRead } from "../home/NotRead";
 import { useRead, type Read } from "../home/useRead";
-import { shownState } from "../ui/state";
+import { shownItemState } from "../ui/state";
 import type { AskedAbout } from "./asked-about";
 import { toAdd } from "../plan/to-add";
 import { AskWhy, useIsWhyBegun, type Asked } from "./AskWhy";
@@ -230,11 +230,13 @@ function Told({
         <div>
           <p className="why-title">Said of it, and not decided</p>
           <ul>
-            {fallen.map(({ id, title: name, state, note }) => (
+            {fallen.map(({ id, kind, title: name, state, note }) => (
               <li key={id}>
                 <ToRecord id={id}>{name}</ToRecord>{" "}
                 <span className="why-quiet">
-                  {[shownState(state).word, note].filter(Boolean).join(" · ")}
+                  {[shownItemState(state, kind).word, note]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </li>
             ))}

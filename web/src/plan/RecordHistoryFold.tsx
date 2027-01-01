@@ -11,12 +11,14 @@ import { shownItemState } from "../ui/state";
 
 export function RecordHistoryFold({
   item,
+  kind,
   changes,
   version,
   past,
   you,
 }: {
   item: string;
+  kind: string;
   /** Changes with the plan. */
   changes: number;
   /** The version of the plan that is shown. */
@@ -44,7 +46,7 @@ export function RecordHistoryFold({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>History</summary>
-      {!past && <InVersions read={versions} />}
+      {!past && <InVersions read={versions} kind={kind} />}
       {history.error ? (
         <p role="alert">Its changes could not be read. {history.error}</p>
       ) : !found ? (
@@ -70,8 +72,10 @@ export function RecordHistoryFold({
 }
 
 function InVersions({
+  kind,
   read: { value, error },
 }: {
+  kind: string;
   read: { value: PlanItemDetail | null; error: string };
 }) {
   if (error) return <p role="alert">Its versions could not be read. {error}</p>;
@@ -86,7 +90,7 @@ function InVersions({
           <li key={version}>
             {title ?? version}{" "}
             <span>
-              {shownItemState(state).word}
+              {shownItemState(state, kind).word}
               {reason && `: “${reason}”`}
             </span>
           </li>

@@ -166,7 +166,7 @@ try {
     const names = all.flat();
     assert.equal(names.filter((name) => /^More\b/.test(name)).length, 1, said);
     for (const name of width > 700
-      ? ["All records", "Next to build", "Needs attention", "Built"]
+      ? ["All records", "Next to build", "Needs attention", "Done"]
       : ["Which records: All records"])
       assert.ok(names.includes(name), said);
     assert.ok(names.includes("New record"), said);
@@ -191,9 +191,15 @@ try {
   const asks = page.getByRole("button", { name: /^Which records: / });
   await asks.click();
   const next = page.getByRole("menuitemradio", { name: /^Next to build/ });
-  await expect(next).toContainText("What can start");
+  await expect(next).toContainText("what you can begin with");
   await next.click();
   await expect(asks).toHaveAccessibleName("Which records: Next to build");
+  // Nothing of a row sticks out of the page.
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  );
   await expect(page).toHaveURL(/show=next/);
   await page.screenshot({
     path: browserEvidence("product-audit/header-" + engine + ".png"),

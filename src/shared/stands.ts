@@ -4,6 +4,10 @@
 // record is put together by one rule (`howItStands`). It reads nothing: who asks
 // has the facts.
 
+import {
+  settledStatuses,
+  statusSettled,
+} from "../architecture/plan-progress.js";
 import type { SlateKind } from "./plan-list.js";
 
 export type Mark =
@@ -33,16 +37,27 @@ const shown = (
 const fromDesign = shown("unchecked", "from a design");
 const notChecked = shown("unchecked", "not checked");
 
-const states: Record<string, ShownState> = {
+const toBuild = shown("planned", "to build"),
+  done = shown("built", "done", "good"),
+  /** A choice that nobody took yet. */
+  toDecide = shown("proposed", "to decide"),
+  leftOut = shown("dropped", "left out");
+
+const states = {
   // A record's own status, or the one its linked code gives it.
   proposed: shown("proposed", "proposed"),
   "in-progress": shown("planned", "in progress"),
-  planned: shown("planned", "planned"),
-  built: shown("built", "built", "good"),
-  implemented: shown("built", "implemented", "good"),
+  planned: toBuild,
+  built: done,
+  implemented: done,
+  // Of work it does not say that it is done.
   accepted: shown("accepted", "accepted", "good"),
   reviewed: shown("accepted", "reviewed", "good"),
-  superseded: shown("dropped", "superseded"),
+  superseded: shown("dropped", "replaced"),
+  // What Studio tells apart besides (`studioState`).
+  undecided: toDecide,
+  decided: shown("accepted", "decided", "good"),
+  unplanned: shown("planned", "not planned yet"),
   unverified: shown("unchecked", "not checked", "look"),
   // A section of an imported document: its text is kept, nothing is claimed.
   "retained-unverified": notChecked,
@@ -51,11 +66,11 @@ const states: Record<string, ShownState> = {
   "imported-contract": fromDesign,
   "imported-unverified": fromDesign,
   // A record in a version.
-  dropped: shown("dropped", "dropped"),
-  carried: shown("dropped", "carried to next"),
-  disabled: shown("proposed", "optional, left out"),
+  dropped: leftOut,
+  carried: shown("dropped", "moved to the next version"),
+  disabled: leftOut,
   // A question, by its answer.
-  open: shown("planned", "open"),
+  open: toDecide,
   answered: shown("accepted", "answered", "good"),
   // A link from a record to code.
   ok: shown("built", "unchanged", "good"),
@@ -64,33 +79,39 @@ const states: Record<string, ShownState> = {
   missing: shown("drifted", "not found", "look"),
   ambiguous: shown("unchecked", "found in several places", "look"),
   unverifiable: shown("unchecked", "cannot be checked", "look"),
-};
+} satisfies Record<string, ShownState>;
+/** Said by its name in the code. What is read has more to it: a record its
+ * kind (`shownItemState`), and a link is none (`shownLinkState`). */
+export const shownState = (name: keyof typeof states): ShownState =>
+  states[name];
 
 /** A state as Studio shows it. One this Studio does not know is shown by its
  * own name as not checked, never as something it may not be. */
-export function shownState(state: string): ShownState {
+function sayState(state: string): ShownState {
   const name = state.replaceAll(/[_ ]/g, "-");
   return (
-    (Object.hasOwn(states, name) && states[name]) ||
+    (Object.hasOwn(states, name) && states[name as keyof typeof states]) ||
     shown("unchecked", name.replaceAll("-", " "))
   );
 }
 
+/** A link from a record to code. */
+export const shownLinkState = sayState;
+
 /** It says where the record is from, and nothing of how it stands. */
-export const saysOnlyWhence = (state: string) =>
-  shownState(state) === fromDesign;
+export const saysOnlyWhence = (state: string) => sayState(state) === fromDesign;
 
 const isSaidAs = (state: string) => {
-  const { word } = shownState(state);
-  return (other: string) => shownState(other).word === word;
+  const { word } = shownListed(state);
+  return (other: string) => shownListed(other).word === word;
 };
 /** How a design's record stands. A state that it gives itself is its own word:
  * nobody has said or checked it here. */
 export function shownDesignState(state: string): ShownState {
-  const own = shownState(state);
+  const own = sayState(state);
   return own === fromDesign || own === notChecked
     ? own
-    : shown("unchecked", `${own.word}, it says`);
+    : shown("unchecked", `${state.replaceAll(/[-_]/g, " ")}, it says`);
 }
 /** How any record stands: one of the plan, or one of a design. */
 export const shownRecordState = (
@@ -103,8 +124,10 @@ export const shownRecordState = (
     : shownDesignState(facts.state);
 
 /** What is known of a record when it is asked how it stands. */
-export type StandFacts = Pick<SlateKind, "state"> & {
-  [Fact in Exclude<keyof SlateKind, "state">]?: SlateKind[Fact] | undefined;
+export type StandFacts = Pick<SlateKind, "state" | "kind"> & {
+  [Fact in Exclude<keyof SlateKind, "state" | "kind">]?:
+    | SlateKind[Fact]
+    | undefined;
 };
 const nobodys = () => false;
 /** How a record of the plan stands, wherever that is shown. The first that is so
@@ -129,7 +152,7 @@ export const alikeStates = (state: string, there: readonly string[]) =>
 
 /** One state for each word, in the order of the words. */
 export const oneForEachWord = (names: readonly string[]): string[] =>
-  [...new Map(names.map((name) => [shownState(name).word, name]))]
+  [...new Map(names.map((name) => [shownListed(name).word, name]))]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([, name]) => name);
 
@@ -144,14 +167,41 @@ const drifted = (state: ShownState): ShownState =>
 /** It cannot be built before an answer of whoever looks. */
 export const waitsForYou: ShownState = shown("waits", "waits for you", "look");
 
-/** A record's state in a version: a question is open until it is answered. */
-export const shownItemState = (state: string, kind?: string): ShownState =>
-  shownState(
-    kind !== "question"
-      ? state
-      : state === "planned"
-        ? "open"
-        : state === "built" || state === "accepted"
-          ? "answered"
-          : state,
-  );
+/** The state the plan is written in, told apart by what the record is: nobody
+ * builds a decision, and a question is answered. What Studio has told apart
+ * stays so. */
+export function studioState(
+  state: string,
+  kind: string,
+  /** What no version has is not planned yet, where one is open. */
+  isVersionOpen = false,
+): string {
+  if (kind === "question")
+    return state === "planned" || state === "proposed"
+      ? "open"
+      : state === "built" || state === "accepted" || state === "reviewed"
+        ? "answered"
+        : state;
+  if (statusSettled.has(kind))
+    return ["proposed", "planned", "in-progress"].includes(state)
+      ? "undecided"
+      : state === "built" || settledStatuses.has(state)
+        ? "decided"
+        : state;
+  return state === "proposed" && isVersionOpen ? "unplanned" : state;
+}
+/** A record's state as it is shown: what it is says whether it is built or
+ * decided. Where that did not come along it is "", and the plan's own word
+ * stands. */
+export function shownItemState(
+  state: string,
+  kind: string,
+  isVersionOpen?: boolean,
+): ShownState {
+  if (!kind) return sayState(state);
+  const own = studioState(state, kind, isVersionOpen);
+  return own === "proposed" ? toBuild : sayState(own);
+}
+/** A state as a list of today has it, which tells choices apart from work. */
+export const shownListed = (state: string) =>
+  shownItemState(state, "requirement");

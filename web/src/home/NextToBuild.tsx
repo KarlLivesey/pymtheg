@@ -27,7 +27,7 @@ import type { Read } from "./useRead";
 /** Settled by a person's answer, not by code. */
 const toAnswer: Record<string, string> = {
   decision: "to decide",
-  risk: "to settle",
+  risk: "to decide",
 };
 
 export function NextToBuild({
@@ -310,7 +310,7 @@ function nextStep(
     ];
   if (version.total)
     return [
-      "Everything in this version is built",
+      "Everything in this version is done",
       "Finish it, and start the next with what is still to come.",
       "Finish the version",
     ];

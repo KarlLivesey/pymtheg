@@ -10,7 +10,7 @@ import type {
   PlanLevelRequest,
 } from "../../src/studio/code-graph-plan";
 import type { Level, LevelData } from "./code-graph-draw";
-import { shownState } from "./ui/state";
+import { shownItemState } from "./ui/state";
 
 /** The plan answer for the level being shown. */
 export type PlanStatus = PlanLevel;
@@ -129,5 +129,7 @@ export function planOverlay(
 }
 
 /** A planned item's state, in the words used everywhere. */
-export const stateWord = (state: PlanVersionItem["state"]) =>
-  shownState(state).word;
+export const stateWord = ({
+  state,
+  kind,
+}: Pick<PlanVersionItem, "state" | "kind">) => shownItemState(state, kind).word;

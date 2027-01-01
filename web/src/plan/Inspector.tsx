@@ -3,10 +3,7 @@
 // when it is done, its code, why it is so, what it needs and what needs it.
 // A part with nothing in it is offered in one line at the end, not shown.
 import { useEffect, useRef, useState } from "react";
-import {
-  codeKinds,
-  keptCodeStatuses,
-} from "../../../src/architecture/plan-status";
+import { codeKinds } from "../../../src/architecture/plan-status";
 import {
   planItemSchema,
   planKinds,
@@ -41,7 +38,7 @@ import { Menu } from "../ui/Menu";
 import {
   howItStands,
   shownItemState,
-  shownState,
+  studioState,
   waitsForYou,
   type ShownState,
 } from "../ui/state";
@@ -81,6 +78,7 @@ import {
   type ChosenField,
   type EditedField,
 } from "./useRecordEdit";
+import { statusChoices } from "./status-choices";
 import { setInVain, whyShown } from "./why-shown";
 import { StateMark } from "../ui/StateMark";
 import { besideLink, Connections } from "./Connections";
@@ -343,14 +341,16 @@ export function Inspector({
     parent = valueOf("parent", own.parent),
     requiresParts = valueOf("requires", own.requires) === "parts";
   // What was kept a moment ago shows in the state too, where that was it.
-  const state = shownItemState(
-    status === entity.status ? ownStatus : status,
-    entity.kind,
+  const wasOwn = [false, true].some(
+    (isOpen) => studioState(entity.status, entity.kind, isOpen) === status,
   );
+  const stateNow = wasOwn && ownStatus !== entity.status ? ownStatus : status;
+  const state = shownItemState(stateNow, entity.kind);
+
   // The list has a row of it only where it shows one: what the record itself was
   // read with counts first.
   const seen = howItStands({
-    state: status === entity.status ? ownStatus : status,
+    state: stateNow,
     kind: entity.kind,
     drift: (stands ? stands.drift : drift) || undefined,
   });
@@ -358,14 +358,18 @@ export function Inspector({
   const whyThisState =
     seen !== state
       ? `${state.word}, but it and its code differ`
-      : whyShown(
-          status === entity.status ? ownStatus : status,
-          entity.kind,
-          shown,
-          next?.do === "read-code",
-        );
+      : whyShown(stateNow, entity.kind, shown, next?.do === "read-code");
   const shownWord = seen.word;
-  const setWord = shownState(ownStatus).word;
+  // What one sets it to is shown by that: the open version does not have it.
+  // One that an earlier version finished stands as that left it, and code says
+  // of itself how it stands.
+  const isOutside =
+    stateNow === "unplanned" ||
+    (!!stands?.version &&
+      !stands.place &&
+      !shown?.endedIn &&
+      !codeKinds.has(entity.kind));
+  const setWord = shownItemState(ownStatus, entity.kind, isOutside).word;
   type Added =
     | "detail"
     | "owner"
@@ -504,7 +508,7 @@ export function Inspector({
       {!past && around?.[target] && (
         <Marked
           state={howItStands(
-            { ...around[target], kind: byId.get(target)?.kind },
+            { ...around[target], kind: byId.get(target)?.kind ?? "" },
             isYours,
           )}
         />
@@ -524,7 +528,7 @@ export function Inspector({
   // Of what was chosen and refused.
   const inVain = refused && (
     <span role="alert" className="in-place-refused">
-      {!refused.isUnknown && notKept(refused)} {refused.reason}
+      {!refused.isUnknown && notKept(refused, entity.kind)} {refused.reason}
     </span>
   );
   // What waits for one's own answer is said once, on top.
@@ -631,29 +635,23 @@ export function Inspector({
                     label="Change"
                     ariaLabel="Change status"
                     title={
-                      savingWaits ??
-                      notNow ??
-                      `Its own status: ${shownState(ownStatus).word}`
+                      savingWaits ?? notNow ?? `Its own status: ${setWord}`
                     }
                     disabled={!!(savingWaits ?? notNow)}
                     intro={
                       setWord === shownWord
                         ? undefined
-                        : `Set to ${setWord}. Shown as ${shownWord}${whyThisState && `: ${whyThisState}`}.`
+                        : `Set to “${setWord}”. Shown as “${shownWord}”${whyThisState && `: ${whyThisState}`}.`
                     }
-                    items={planItemSchema.shape.status.options
-                      .filter(
-                        (word) =>
-                          !codeKinds.has(entity.kind) ||
-                          keptCodeStatuses.has(word),
-                      )
-                      .map((word) => ({
-                        id: word,
-                        label: shownState(word).word,
-                        isChosen: word === ownStatus,
+                    items={statusChoices(entity.kind, ownStatus, isOutside)
+                      .filter(({ isKept }) => isKept)
+                      .map(({ status, word }) => ({
+                        id: status,
+                        label: word,
+                        isChosen: status === ownStatus,
                         onSelect: () => {
-                          if (word !== ownStatus)
-                            keep("status", word, ownStatus);
+                          if (status !== ownStatus)
+                            keep("status", status, ownStatus);
                         },
                       }))}
                   />
@@ -672,8 +670,8 @@ export function Inspector({
           </div>
         )}
       </dl>
-      {!past && setInVain(entity.status, shown) && (
-        <p className="muted">{setInVain(entity.status, shown)}</p>
+      {!past && setInVain(entity, shown) && (
+        <p className="muted">{setInVain(entity, shown)}</p>
       )}
       {unsure && (
         <p role="alert" className="message error-message not-known">
@@ -1125,6 +1123,7 @@ export function Inspector({
         <RecordHistoryFold
           key={`history ${entity.id} ${past ? revision : ""}`}
           item={id}
+          kind={entity.kind}
           changes={changes}
           version={revision}
           past={past}
@@ -1257,9 +1256,12 @@ const textOf = (data: Record<string, unknown>, field: string) =>
   typeof data[field] === "string" ? data[field] : "";
 
 /** Said of what was chosen and refused. */
-const notKept = ({ field, value }: { field: ChosenField; value: string }) =>
+const notKept = (
+  { field, value }: { field: ChosenField; value: string },
+  kind: string,
+) =>
   field === "status"
-    ? `“${shownState(value).word}” was not kept.`
+    ? `“${shownItemState(value, kind).word}” was not kept.`
     : field === "kind"
       ? `“${value.replaceAll("-", " ")}” was not kept.`
       : field === "parent"

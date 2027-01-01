@@ -100,8 +100,8 @@ export function DrawingMenu({
                 onChange={() => onShow({ showPlan: !showPlan })}
               />{" "}
               Plan {plan.version.title || plan.version.id}:{" "}
-              {plan.version.progress.built}/
-              {howFar(plan.version.progress).total} built
+              {howFar(plan.version.progress).done} of{" "}
+              {howFar(plan.version.progress).total} done
             </label>
             <label>
               <input

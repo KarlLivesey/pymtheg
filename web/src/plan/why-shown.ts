@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { ShownState } from "../../../src/architecture/plan-shown-state";
-import { shownState } from "../ui/state";
+import { shownItemState } from "../ui/state";
 
 /** Where a state comes from, in a few words: from what judged it. */
 export function whyShown(
@@ -34,7 +34,7 @@ export function whyShown(
       return ["planned", "open"].includes(state)
         ? "what is to satisfy it is not done"
         : kind === "question"
-          ? "something accepted or built answers it"
+          ? "something decided or done answers it"
           : "what satisfies it is done";
     case "parts":
       return state === "planned"
@@ -52,7 +52,10 @@ export function whyShown(
 
 /** What to tell someone who gave it a status that did not change what it
  * shows. */
-export const setInVain = (status: string, shown: ShownState | undefined) =>
+export const setInVain = (
+  { status, kind }: { status: string; kind: string },
+  shown: ShownState | undefined,
+) =>
   shown?.setSince && shown.endedIn
-    ? `Its own status, “${shownState(status).word}”, is saved: it had the same when ${shown.endedIn} finished it. To work on it again, plan it in a new version.`
+    ? `Its own status, “${shownItemState(status, kind).word}”, is saved: it had the same when ${shown.endedIn} finished it. To work on it again, plan it in a new version.`
     : "";

@@ -59,6 +59,7 @@ export function PlanList({
   owned,
   isYours,
   saidWaits,
+  questionsOn,
   past,
   isFormOpen,
   version,
@@ -89,6 +90,8 @@ export function PlanList({
   /** Whether a question is one that whoever is here answers. */
   isYours: IsYours;
   saidWaits: SaidWaits;
+  /** How many questions about it are for whoever looks. */
+  questionsOn: (record: string) => number;
   /** An earlier version of the plan is shown. */
   past: boolean;
   /** One writes above the list. */
@@ -103,8 +106,16 @@ export function PlanList({
   const row = (index: number) => rowAt(shown, index);
   const total = shown?.head.total ?? 0,
     sections = shown?.head.sections;
-  const places = listLines(total, useRowHeight(), sections),
-    { height } = places;
+  const rowHeight = useRowHeight();
+  // What one can begin with has one line, on a phone too.
+  const isOneLine = (name: string | null) =>
+    filters.view === "next" &&
+    ["You can begin", "To decide", "Not checked"].includes(name ?? "");
+  const places = listLines(total, rowHeight, sections, ({ name }) =>
+    isPhone() && isOneLine(name)
+      ? Math.round((rowHeight * 44) / 60)
+      : rowHeight,
+  );
   /** The line of the open record. */
   const opened = useRef<Spot | null>(null);
   const lineFor = ({ index, id }: Spot) => {
@@ -284,8 +295,11 @@ export function PlanList({
     ...(read.some(({ trouble, conflictOf }) => trouble || conflictOf)
       ? []
       : ["trouble"]),
-    // The name above them says it.
-    ...(!sections && read.some(({ group }) => group) ? [] : ["group"]),
+    // The name above them says it, where they stand by their groups.
+    ...((!sections || filters.view === "next") &&
+    read.some(({ group }) => group)
+      ? []
+      : ["group"]),
   ].join(" ");
   const lines: React.ReactNode[] = [];
   const names = new Map(
@@ -316,7 +330,8 @@ export function PlanList({
         key={record?.id ?? index}
         aria-posinset={index + 1}
         aria-setsize={total}
-        style={{ top: places.topOf(index), height }}
+        style={{ top: places.topOf(index), height: places.heightOf(index) }}
+        data-lines={places.heightOf(index) < rowHeight ? "1" : undefined}
       >
         {record ? (
           <button
@@ -345,8 +360,10 @@ export function PlanList({
               owned={owned}
               isYours={isYours}
               saidWaits={saidWaits}
+              questionsOn={questionsOn}
               past={past}
               isByReason={filters.view === "attention"}
+              isNext={filters.view === "next"}
             />
           </button>
         ) : (
@@ -455,8 +472,10 @@ function Line({
   owned,
   isYours,
   saidWaits,
+  questionsOn,
   past,
   isByReason,
+  isNext,
 }: {
   record: PlanListRow;
   /** An earlier version of the plan is shown. */
@@ -465,9 +484,13 @@ function Line({
   owned: boolean;
   isYours: IsYours;
   saidWaits: SaidWaits;
+  /** How many questions about it are for whoever looks. */
+  questionsOn: (record: string) => number;
   /** They stand under what is wrong with them: beside it a row has what is
    * only its own, or else its note. */
   isByReason: boolean;
+  /** They stand under what is next of them. */
+  isNext: boolean;
 }) {
   const {
     id,
@@ -493,6 +516,11 @@ function Line({
   const called = id.startsWith("plan:") ? short : key;
   // What is asked about it holds it up: that is its state already.
   const isSaidToYou = state !== waitsForYou && saidWaits(recordId(id));
+  // One that holds it up is its state, and stands above.
+  const asked =
+    isNext && state !== waitsForYou && kind !== "question" && !trouble?.waits
+      ? questionsOn(recordId(id))
+      : 0;
   const wrong = conflictOf ? "this ID is there more than once" : trouble?.brief;
   const note = gist && (
     <small className="plan-row-gist">
@@ -524,7 +552,16 @@ function Line({
         {isSaidToYou && (
           <span className="plan-row-said">
             <QuestionSign look="yours" isFeedback />
-            {waitsForYou.word}
+            {isNext ? "a remark for you" : waitsForYou.word}
+          </span>
+        )}{" "}
+        {asked > 0 && (
+          <span className="plan-row-said">
+            <QuestionSign look="yours" />
+            <span>
+              {asked === 1 ? "1 question" : `${asked} questions`}
+              <span className="plan-row-whose"> for you</span>
+            </span>
           </span>
         )}{" "}
         {wrong ?? (code && <code title={code}>{code}</code>)}

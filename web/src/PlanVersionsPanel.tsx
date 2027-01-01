@@ -89,23 +89,22 @@ const nothingStored: Status = {
   graph: null,
 };
 
-/** "5 of 26 built, 21 to build; 8 dropped": what is in it no longer is told
+/** "5 of 26 done, 21 to do; 8 left out": what is in it no longer is told
  * apart from what is, and what is left is not counted where the roof below
  * says it. */
 function progressText(c: ProgressCounts, isLeftBelow: boolean) {
-  const { total } = howFar(c),
-    toBuild = isLeftBelow ? 0 : c.planned + c.unverified;
+  const { total, done } = howFar(c),
+    toDo = isLeftBelow ? 0 : c.planned + c.unverified;
   const named = (...counts: [number, string][]) =>
     counts.flatMap(([n, word]) => (n ? `${n} ${word}` : []));
   return [
     [
-      total ? `${c.built} of ${total} built` : "No record is left in it",
-      ...named([c.accepted, "accepted"], [toBuild, "to build"]),
+      total ? `${done} of ${total} done` : "No record is left in it",
+      ...named([toDo, "to do"]),
     ],
     named(
-      [c.dropped, "dropped"],
-      [c.carried, "carried"],
-      [c.disabled, "optional disabled"],
+      [c.dropped + c.disabled, "left out"],
+      [c.carried, "moved to the next version"],
     ),
   ]
     .flatMap((part) => part.join(", ") || [])

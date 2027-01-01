@@ -5,14 +5,16 @@
  * however much is wrong with it. How each record stands is read from what was
  * judged of all of them once (plan-standing.ts). */
 import type { DatabaseSync as Database } from "node:sqlite";
-import type {
-  PlanList,
-  PlanListRow,
-  PlanListView,
-  PlanSection,
-  RowTrouble,
-  RecordInVersion,
+import {
+  nextSections,
+  type PlanList,
+  type PlanListRow,
+  type PlanListView,
+  type PlanSection,
+  type RowTrouble,
+  type RecordInVersion,
 } from "../shared/plan-list.js";
+import { statusSettled } from "../architecture/plan-progress.js";
 import { hash } from "../shared/identity.js";
 import { designIssues } from "./design-issues.js";
 import { designsMark, type DesignsRead } from "./service-source-attention.js";
@@ -23,7 +25,8 @@ import {
   versionEntry,
 } from "../architecture/plan-versions-table.js";
 import { entryDigest } from "../architecture/plan-versions.js";
-import { capital } from "../shared/project-sentence.js";
+import { capital, many } from "../shared/project-sentence.js";
+import { studioState } from "../shared/stands.js";
 import { howFar } from "../shared/version-progress.js";
 import { planningRecordsFor } from "../architecture/plan-entities.js";
 import { inGroup } from "../architecture/plan-search-rows.js";
@@ -41,6 +44,7 @@ import {
 import { listCodeLinks } from "../architecture/code-links-list.js";
 import { planItemDetail } from "../architecture/plan-item-reads.js";
 import { withPlan } from "../architecture/plan-snapshot.js";
+import { questionFrom, readingOf } from "../architecture/questions-read.js";
 import { planShownStates } from "../architecture/plan-shown-state.js";
 import { StudioError } from "./errors.js";
 import { driftAmong } from "./plan-drifted.js";
@@ -50,6 +54,7 @@ import {
   codeIssuesOf,
   orderStanding,
   pagedWrites,
+  read,
   standingOf,
   type PlanStanding,
 } from "./plan-standing.js";
@@ -77,6 +82,9 @@ export interface PlanListAsk {
   withoutCheck?: boolean;
   /** Next and Attention: they have a place of their own. */
   withoutQuestions?: boolean;
+  /** Next: the questions that whoever looks is to answer. They come first, in
+   * the version or not, and those of others are left out. */
+  yours?: readonly string[] | undefined;
   /** Next: with the whole version by its groups. */
   withRoof?: boolean;
   /** Attention: with what it comes from, one line for each. */
@@ -96,6 +104,7 @@ export interface PlanListSource {
 /** The statuses that say a record is done, as it is shown. */
 export const doneStatuses = [
   "built",
+  "decided",
   "implemented",
   "accepted",
   "reviewed",
@@ -175,9 +184,20 @@ export async function planList(
     attention: string | undefined;
   if (ask.view === "next") {
     await orderStanding(standing, signal);
-    const roof = ask.withRoof ? planRoof(standing) : undefined;
+    const roof = ask.withRoof ? planRoof(standing) : undefined,
+      found = nextList(standing, reading);
     listed = {
-      ...nextList(reading),
+      ...found,
+      ...(ask.yours
+        ? {
+            othersQuestions: await questionsOfOthers(
+              standing,
+              ask.yours,
+              found.total === 0,
+              signal,
+            ),
+          }
+        : {}),
       ...versionOf(standing),
       ...(roof ? { roof } : {}),
     };
@@ -251,7 +271,9 @@ async function recordList(
       sections: false,
       // Built is what the plan has done. That a design calls itself so is not.
       ofPlan: ask.view === "built",
-      ...(current ? { kept: { table: "temp.standing", of: stateOf } } : {}),
+      ...(current
+        ? { kept: { table: "temp.standing", of: stateOf } }
+        : { told: studioState }),
       ...(states ? { states } : {}),
     },
   ))!;
@@ -500,12 +522,14 @@ function kept(
   {
     states,
     bySection,
+    nameOf = reasonAt,
   }: {
     /** Only those that stand so. */
     states?: readonly string[] | undefined;
     /** How many there are in each `grp` of the table, in its order, or of each
      * `rank`. */
     bySection?: "grp" | "rank";
+    nameOf?: (rank: number) => string;
   } = {},
 ): {
   total: number;
@@ -567,21 +591,30 @@ function kept(
       bySection === "rank" &&
       db
         .prepare(
-          `SELECT w.rank, COUNT(*) AS n ${rows} GROUP BY w.rank ORDER BY w.rank`,
+          `SELECT w.rank, COUNT(*) AS n, SUM(${ready}) AS ready ${rows} GROUP BY w.rank ORDER BY w.rank`,
         )
         .all(...args)
-        .map(({ rank, n }) => ({
-          name: reasonAt(Number(rank)),
-          rows: Number(n),
-          total: Number(n),
+        .map((row) => ({
+          name: nameOf(Number(row.rank)),
+          rows: Number(row.n),
+          ready: Number(row.ready),
         }));
-    const count = db
-      .prepare(`SELECT COUNT(*) AS n, SUM(${ready}) AS ready ${rows}`)
-      .get(...args)!;
+    // The parts have all that is counted: it is not gone through again.
+    const count = (of: "rows" | "ready") =>
+      reasons ? reasons.reduce((n, one) => n + one[of], 0) : undefined;
+    const counted =
+      !reasons &&
+      db
+        .prepare(`SELECT COUNT(*) AS rows, SUM(${ready}) AS ready ${rows}`)
+        .get(...args)!;
+    const parts =
+      sections ||
+      (reasons &&
+        reasons.map(({ name, rows: n }) => ({ name, rows: n, total: n })));
     return {
-      total: Number(count.n),
-      ready: Number(count.ready ?? 0),
-      ...(sections || reasons ? { sections: sections || reasons || [] } : {}),
+      total: count("rows") ?? Number((counted || {}).rows),
+      ready: count("ready") ?? Number((counted || {}).ready ?? 0),
+      ...(parts ? { sections: parts } : {}),
       ...(ask.withoutQuestions
         ? {
             questions: Number(
@@ -670,31 +703,103 @@ function rowsOf(
   };
 }
 
-/** Which of these records of the plan are questions. */
-function questionsAmong({ store, view }: Reading, ids: readonly string[]) {
+/** These records of the plan, by their IDs in it. */
+function planningOf({ store, view }: Reading, ids: readonly string[]) {
   const records = planningRecordsFor(store, view).getMany(
     ids.map((id) => "plan:" + id),
   );
-  return new Set(
-    ids.filter((id) => records.get("plan:" + id)?.kind === "question"),
-  );
+  return new Map(ids.map((id) => [id, records.get("plan:" + id)]));
 }
 
-/** The open version's work: what can start first, then the rest, each after
- * what it waits for. One whose code cannot be found is no start. */
-function nextList(reading: Reading): Listed {
+/** The version's open questions that are not for whoever looks, and whom the one
+ * that is all there is left waits for: both of the same questions. */
+async function questionsOfOthers(
+  standing: PlanStanding,
+  yours: readonly string[],
+  isLeft: boolean,
+  signal: AbortSignal,
+): Promise<NonNullable<PlanList["othersQuestions"]>> {
+  const others = standing.store.db
+    .prepare(
+      "SELECT s.id FROM temp.ordered AS o JOIN temp.standing AS s ON s.id = substr(o.id, 6) WHERE o.work = 'answer' AND s.state = 'open' AND s.id NOT IN (SELECT value FROM json_each(?))",
+    )
+    .all(JSON.stringify(yours))
+    .map(({ id }) => String(id));
+  const [one] = others;
+  const waitsFor =
+    isLeft && others.length === 1
+      ? await read(standing, signal, (plan, code) => {
+          const record = plan.records.record(one!),
+            now = readingOf(standing.root, plan, {
+              store: standing.store,
+              code,
+            });
+          return record && questionFrom(now, record).waitsFor;
+        })
+      : undefined;
+  return { count: others.length, ...(waitsFor ? { waitsFor } : {}) };
+}
+const sectionOf = (name: (typeof nextSections)[number]) =>
+  nextSections.indexOf(name);
+/** The open version's work by what it asks of whoever looks (`nextSections`),
+ * in each part in the order it can be built: nobody begins with a choice, nor
+ * with what waits or cannot be checked. Of the questions for whoever looks
+ * those that hold up most come first. It is laid once, for as long as the order
+ * and those questions are the same. */
+function layNext(standing: PlanStanding, yours: readonly string[] | undefined) {
+  const { db } = standing.store,
+    from = JSON.stringify([standing.ordered, yours]);
+  if (standing.next === from) return;
+  // Whatever ends this before its end leaves nothing to go on from.
+  standing.next = undefined;
+  const choices = [...statusSettled, "question"]
+    .map((kind) => `'${kind}'`)
+    .join(", ");
+  db.exec("DELETE FROM temp.next");
+  if (yours?.length)
+    db.prepare(
+      `INSERT INTO temp.next (id, rank, holds)
+       SELECT 'plan:' || s.id, ${sectionOf("Waits for you")}, IFNULL(h.records, 0) AS holds
+       FROM temp.standing AS s LEFT JOIN (
+         SELECT a.value AS question, COUNT(*) AS records
+         FROM temp.ordered AS o, json_each(o.asks) AS a
+         WHERE o.asks <> '[]' AND o.id <> 'plan:' || a.value GROUP BY a.value
+       ) AS h ON h.question = s.id
+       WHERE s.id IN (SELECT value FROM json_each(?)) AND s.kind = 'question' AND s.state = 'open'
+       ORDER BY holds DESC, s.id`,
+    ).run(JSON.stringify(yours));
+  db.exec(
+    `INSERT INTO temp.next (id, rank, holds)
+     SELECT o.id,
+       CASE WHEN o.waits > 0 THEN ${sectionOf("After others")}
+         WHEN s.state = 'unverified' THEN ${sectionOf("Not checked")}
+         WHEN s.kind IN (${choices}) THEN ${sectionOf("To decide")}
+         ELSE ${sectionOf("You can begin")} END AS rank, 0
+     FROM temp.ordered AS o LEFT JOIN temp.standing AS s ON s.id = substr(o.id, 6)
+     ${yours ? "WHERE s.kind IS NOT 'question'" : ""}
+     ORDER BY rank, o.place`,
+  );
+  standing.next = from;
+}
+function nextList(standing: PlanStanding, reading: Reading): Listed {
   const { db } = reading.store;
-  const free = "(w.waits = 0 AND s.state IS NOT 'unverified')";
-  const found = kept(reading, "temp.ordered", `${free} DESC, w.place`, free);
+  layNext(standing, reading.ask.yours);
+  const found = kept(
+    reading,
+    "temp.next",
+    "w.place",
+    `w.rank = ${sectionOf("You can begin")}`,
+    { bySection: "rank", nameOf: (rank) => nextSections[rank]! },
+  );
   const listed = rowsOf(reading, found);
   const wrong = troublesOf(db, listed.items);
   const waits = db.prepare(
-    "SELECT waits_for ->> 0 AS waits_for, waits, awaited FROM temp.ordered WHERE id = ?",
+    "SELECT o.waits_for ->> 0 AS waits_for, IFNULL(o.waits, 0) AS waits, n.holds FROM temp.next AS n LEFT JOIN temp.ordered AS o ON o.id = n.id WHERE n.id = ?",
   );
   const first = new Map(
     listed.items.map(({ id }) => [id, waits.get(id)!] as const),
   );
-  const isQuestion = questionsAmong(
+  const waitedFor = planningOf(
     reading,
     [...first.values()].flatMap(({ waits: n, waits_for }) =>
       n ? [String(waits_for)] : [],
@@ -702,23 +807,24 @@ function nextList(reading: Reading): Listed {
   );
   return {
     ...listed,
+    ...(found.sections ? { sections: found.sections } : {}),
     ready: found.ready,
     items: listed.items.map((row) => {
-      const { waits_for, waits: n, awaited } = first.get(row.id)!;
+      const { waits_for, waits: n, holds } = first.get(row.id)!;
       const trouble: RowTrouble | undefined =
         wrong.get(row.id) ??
         (n
           ? {
-              brief: `waits for ${String(waits_for)}`,
+              brief: `waits for ${waitedFor.get(String(waits_for))?.name || String(waits_for)}`,
               more: Number(n) - 1,
               waits: true,
-              ...(isQuestion.has(String(waits_for))
+              ...(waitedFor.get(String(waits_for))?.kind === "question"
                 ? { waitsForAnswer: String(waits_for) }
                 : {}),
             }
-          : awaited
+          : holds
             ? {
-                brief: `${Number(awaited)} ${awaited === 1 ? "waits" : "wait"} for it`,
+                brief: `holds up ${many(Number(holds), "record", "records")}`,
                 more: 0,
                 waits: true,
               }
@@ -1128,7 +1234,10 @@ export async function recordInVersion(
     ...(drift.has(id) ? { drift: true as const } : {}),
     ...(shown
       ? {
-          shown,
+          shown: {
+            ...shown,
+            state: studioState(shown.state, record.kind, version !== undefined),
+          },
           next: recordNext({
             kind: record.kind,
             status: record.status,

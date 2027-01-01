@@ -130,7 +130,7 @@ export async function changeOf(steps: Locator, name: string) {
 /** What one asks of the plan's list, over it: a phone has it in a menu. */
 export const planQuestion = (
   page: Page,
-  name: "All records" | "Next to build" | "Needs attention" | "Built",
+  name: "All records" | "Next to build" | "Needs attention" | "Done",
 ) =>
   page
     .getByRole("group", { name: "Which records" })

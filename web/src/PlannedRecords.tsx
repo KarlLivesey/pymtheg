@@ -10,7 +10,7 @@ import {
 } from "./useVersionItems";
 import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
-import { howItStands, shownState } from "./ui/state";
+import { howItStands, shownItemState, shownLinkState } from "./ui/state";
 import { tellDone } from "./ui/undo";
 import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
 
@@ -274,6 +274,30 @@ export function PlannedRecords({
           </button>
         </p>
       )}
+      {/* Its line stays once all is known: nothing below it moves. */}
+      {page?.isStateToCome && (
+        <p role="status" className="muted stands-to-come">
+          {records.standsError ? (
+            <>
+              How they stand could not be read.{" "}
+              <button
+                type="button"
+                className="text-link"
+                title={records.standsError}
+                onClick={() => {
+                  // The button goes with the press.
+                  table.current?.focus();
+                  records.readStands();
+                }}
+              >
+                Try again
+              </button>
+            </>
+          ) : (
+            records.isToCome && "How they stand is still being read."
+          )}
+        </p>
+      )}
       <table
         ref={table}
         tabIndex={-1}
@@ -283,23 +307,7 @@ export function PlannedRecords({
         <thead>
           <tr>
             <th>Record</th>
-            <th>
-              State{" "}
-              <small role="status">
-                {records.standsError ? (
-                  <button
-                    type="button"
-                    className="text-link"
-                    title={records.standsError}
-                    onClick={records.readStands}
-                  >
-                    could not all be read: try again
-                  </button>
-                ) : (
-                  records.isToCome && "still being read"
-                )}
-              </small>
-            </th>
+            <th>State</th>
             <th>Code</th>
             {open ? <th>Actions</th> : null}
           </tr>
@@ -348,7 +356,7 @@ export function PlannedRecords({
                     {i.missingParts
                       .map(
                         (p) =>
-                          `${shownRecordId(p.item)} ${p.title} (${shownState(p.state).word})`,
+                          `${shownRecordId(p.item)} ${p.title} (${shownItemState(p.state, p.kind).word})`,
                       )
                       .join(", ")}
                     {(i.missingPartsTotal ?? 0) > i.missingParts.length
@@ -366,7 +374,7 @@ export function PlannedRecords({
                   ? i.links.map((l) => (
                       <div key={l.id}>
                         <code>{l.identity}</code> in {l.path}{" "}
-                        <StateMark state={shownState(l.state)} />
+                        <StateMark state={shownLinkState(l.state)} />
                       </div>
                     ))
                   : i.builtThrough?.length

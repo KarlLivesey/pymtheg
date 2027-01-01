@@ -262,7 +262,7 @@ try {
     "requirement (1)",
   );
   await kinds.selectOption("requirement");
-  await page.getByLabel("Record status").selectOption("proposed");
+  await page.getByLabel("Record status").selectOption("to build");
   await page.keyboard.press("Escape");
   // The records are a list, each record one item of it.
   await page
@@ -375,9 +375,9 @@ try {
   await expect(page.getByText(/^Changed the kind of /)).toBeVisible();
   const statuses = onPage.getByRole("menuitemradio");
   await onPage.getByRole("button", { name: "Change status" }).click();
-  await expect(statuses).toHaveText(["proposed", "accepted", "superseded"]);
+  await expect(statuses).toHaveText(["to build", "accepted", "replaced"]);
   await expect(statuses.and(page.locator("[aria-checked=true]"))).toHaveText([
-    "proposed",
+    "to build",
   ]);
   await page.keyboard.press("Escape");
   await kindOf.selectOption("data-store");
@@ -408,7 +408,7 @@ try {
   await page.route(lists, async (route) => {
     const response = await route.fetch(),
       json = await response.json();
-    for (const row of json.items) row.status = "planned";
+    for (const row of json.items) row.status = "built";
     await listed.promise;
     await route.fulfill({ response, json });
   });
@@ -416,7 +416,7 @@ try {
   await onPage.getByRole("button", { name: "Change status" }).click();
   await expect(statuses.first()).toBeVisible();
   listed.resolve();
-  await expect(onPage.getByRole("menu")).toContainText("Shown as planned");
+  await expect(onPage.getByRole("menu")).toContainText("Shown as “done”");
   assert.deepEqual(await cutOff(), [], "cut off once it is wider");
   await page.unroute(lists);
   await page.keyboard.press("Escape");

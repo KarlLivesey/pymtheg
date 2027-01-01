@@ -10,8 +10,7 @@ import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { usePanelRead } from "./usePanelRead";
 import { QuestionAnswer } from "./QuestionAnswer";
 import { PlannedEdit } from "./CodeGraphPlanForms";
-import { stateWord } from "./code-graph-plan";
-import { howItStands } from "./ui/state";
+import { howItStands, shownItemState } from "./ui/state";
 import { StateMark } from "./ui/StateMark";
 
 export interface NoteVersion {
@@ -146,8 +145,7 @@ function PlannedNote({
         </StateMark>
       )}
       <p className="muted">
-        {d.kind}, {state.word}
-        {outside(d, version)}{" "}
+        {d.kind}, {standsIn(d, state.word, version)}{" "}
         {onOpen && (
           <button className="text-link" onClick={() => onOpen(d.item)}>
             Open record {d.item}
@@ -204,11 +202,15 @@ function goesWith({
   return direction === "out" ? `${how} ${other}` : `${other} ${how} it`;
 }
 
-/** Where an item outside the viewed version was last planned, e.g. ", built in v1". */
-function outside(detail: PlanItemDetail, version: NoteVersion | undefined) {
-  if (!version || detail.inVersion) return "";
+/** How it stands, and how an item outside the viewed version stood in the last
+ * that had it: "done in v1", or "not planned yet, left out in v1". */
+function standsIn(
+  detail: PlanItemDetail,
+  word: string,
+  version: NoteVersion | undefined,
+) {
   const last = detail.versions.at(-1);
-  return last
-    ? `, ${stateWord(last.state)} in ${version.titles[last.version] || last.version}`
-    : "";
+  if (!version || detail.inVersion || !last) return word;
+  const then = shownItemState(last.state, detail.kind).word;
+  return `${then === word ? "" : `${word}, `}${then} in ${version.titles[last.version] || last.version}`;
 }

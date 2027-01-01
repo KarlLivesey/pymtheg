@@ -7,18 +7,30 @@ import type {
   SlateCount,
   SlateKind,
 } from "../../../src/shared/plan-list";
-import { howItStands } from "../ui/state";
+import { howItStands, shownState } from "../ui/state";
 
 /** In the order they stand in what explains them. */
-export const looks = ["laid", "slipped", "half", "waits", "open"] as const;
+export const looks = [
+  "laid",
+  "slipped",
+  "half",
+  "waits",
+  "undecided",
+  "open",
+  "unplanned",
+  "out",
+] as const;
 export type Look = (typeof looks)[number];
 /** What each says of several records. */
 export const legend: Record<Look, string> = {
-  laid: "done",
+  laid: shownState("built").word,
   slipped: "drifted",
-  half: "not checked",
+  half: shownState("unverified").word,
   waits: "wait for you",
-  open: "to build",
+  undecided: shownState("undecided").word,
+  open: shownState("planned").word,
+  unplanned: shownState("unplanned").word,
+  out: "left out or replaced",
 };
 /** Whether whoever looks is the one to answer it. */
 export type IsYours = (question: string) => boolean;
@@ -36,15 +48,19 @@ export function lookOf(slate: SlateKind, isYours: IsYours) {
           ? "laid"
           : mark === "unchecked"
             ? "half"
-            : "open";
+            : mark === "proposed"
+              ? "undecided"
+              : mark === "dropped"
+                ? "out"
+                : slate.state === "unplanned"
+                  ? "unplanned"
+                  : "open";
   return {
     look,
     word:
-      look === "slipped"
-        ? "drifted"
-        : look === "open" && slate.waitsForAnswers
-          ? "waits for an answer"
-          : word,
+      look === "open" && slate.waitsForAnswers
+        ? `${word}, waits for an answer`
+        : word,
   };
 }
 
@@ -53,7 +69,7 @@ export function countLooks(
   counts: readonly SlateCount[],
   isYours: IsYours,
 ): LookCounts {
-  const sums: LookCounts = { laid: 0, slipped: 0, half: 0, waits: 0, open: 0 };
+  const sums = Object.fromEntries(looks.map((look) => [look, 0])) as LookCounts;
   for (const one of counts) sums[lookOf(one, isYours).look] += one.count;
   return sums;
 }

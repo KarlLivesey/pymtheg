@@ -5,7 +5,7 @@ import { placeNames, signs } from "./Rail";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { StateMark } from "./ui/StateMark";
-import { shownState, waitsForYou } from "./ui/state";
+import { shownState, waitsForYou, type ShownState } from "./ui/state";
 import { usePhone } from "./useCompactArchitecture";
 import "./guide-dialog.css";
 
@@ -17,11 +17,12 @@ const isFor: Record<Place, string> = {
   code: "What the code does today, and which record it was built for.",
 };
 const slates = [
-  [shownState("planned"), "to build"],
-  [shownState("built"), "done"],
-  [waitsForYou, "waits for you"],
+  [shownState("planned")],
+  [shownState("undecided"), "to decide: a choice that nobody took yet"],
+  [shownState("built")],
+  [waitsForYou],
   [shownState("changed"), "drifted: its code changed since"],
-] as const;
+] satisfies [ShownState, string?][];
 
 export function GuideDialog({
   onKeys,
@@ -55,7 +56,7 @@ export function GuideDialog({
       </dl>
       <h3>A slate says how far a record is</h3>
       <ul className="guide-slates">
-        {slates.map(([state, words]) => (
+        {slates.map(([state, words = state.word]) => (
           <li key={words}>
             <StateMark state={state}>{words}</StateMark>
           </li>

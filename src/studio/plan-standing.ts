@@ -45,6 +45,7 @@ import {
 import type { PlanReading } from "../architecture/plan-version-shape.js";
 import {
   hasPlanVersionTables,
+  openVersion,
   toEntry,
 } from "../architecture/plan-versions-table.js";
 import {
@@ -57,6 +58,7 @@ import {
 } from "../architecture/store.js";
 import type { WorkIssue } from "../architecture/work.js";
 import { sqlitePrimaryCode } from "../storage/sqlite-errors.js";
+import { studioState } from "../shared/stands.js";
 import { StudioError } from "./errors.js";
 import {
   besideThePlan,
@@ -102,6 +104,8 @@ export interface PlanStanding {
   basis: string;
   /** The basis the build order was made on. */
   ordered: string | undefined;
+  /** What `temp.next` was laid from: that order, and whose questions. */
+  next: string | undefined;
   /** And the order by groups (plan-list-groups.ts). */
   grouped: string | undefined;
   /** What the map was laid from (plan-map.ts). */
@@ -161,7 +165,8 @@ export function createPlanStanding(
      CREATE TEMP TABLE progressed (item TEXT PRIMARY KEY, state TEXT NOT NULL) WITHOUT ROWID;
      CREATE TEMP TABLE code_at (path TEXT NOT NULL, id TEXT NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY (path, id, symbol)) WITHOUT ROWID;
      CREATE INDEX temp.code_at_id ON code_at (id);
-     CREATE TEMP TABLE ordered (place INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, waits_for TEXT NOT NULL, waits INTEGER NOT NULL, awaited INTEGER NOT NULL, work TEXT NOT NULL, asks TEXT NOT NULL);`,
+     CREATE TEMP TABLE ordered (place INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, waits_for TEXT NOT NULL, waits INTEGER NOT NULL, awaited INTEGER NOT NULL, work TEXT NOT NULL, asks TEXT NOT NULL);
+     CREATE TEMP TABLE next (place INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, rank INTEGER NOT NULL, holds INTEGER NOT NULL);`,
   );
   return {
     root,
@@ -174,6 +179,7 @@ export function createPlanStanding(
     basis: "",
     codeRead: false,
     ordered: undefined,
+    next: undefined,
     grouped: undefined,
     laid: undefined,
     unplaced: null,
@@ -312,6 +318,7 @@ async function judge(standing: PlanStanding, signal: AbortSignal) {
     const keep = db.prepare(
       "INSERT INTO temp.standing VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, state = excluded.state",
     );
+    const isOpen = hasPlanVersionTables(db) && !!openVersion(db);
     for (const [{ id, kind }, { state }] of shownStates(
       db,
       plan,
@@ -319,7 +326,7 @@ async function judge(standing: PlanStanding, signal: AbortSignal) {
       records,
       pause,
     ))
-      keep.run(id, kind, state);
+      keep.run(id, kind, studioState(state, kind, isOpen));
     if (!touched) db.exec("DELETE FROM temp.facts");
     if (
       !touched ||

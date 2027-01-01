@@ -54,6 +54,15 @@ export interface PlanListVersion {
   leftOut: number;
 }
 
+/** What is next, by what it asks of whoever looks: these follow each other. */
+export const nextSections = [
+  "Waits for you",
+  "You can begin",
+  "To decide",
+  "Not checked",
+  "After others",
+] as const;
+
 /** How a record stands, all of it from one reading. */
 export interface RecordInVersion {
   /** The open version; none is open without it. */
@@ -303,7 +312,10 @@ export interface PlanList {
   sectionsOf?: { id: string; title: string };
   /** The rows by groups, in this order; none where they are not. */
   sections?: PlanSection[];
-  /** Next: how many of them wait for nothing. */
+  /** Next: the open questions of the version that wait for somebody else, and
+   * are not among them. Where one is all that is left, whom it waits for. */
+  othersQuestions?: { count: number; waitsFor?: string };
+  /** Next: how many of them one can begin with. */
   ready?: number;
   /** Next: the version they are of; none before the first. */
   version?: PlanListVersion;

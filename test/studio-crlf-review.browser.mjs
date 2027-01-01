@@ -67,7 +67,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await planFilter(page).click();
   await page.getByLabel("Record type").selectOption("decision");
-  await page.getByLabel("Record status").selectOption("accepted");
+  await page.getByLabel("Record status").selectOption("decided");
   await page.keyboard.press("Escape");
   await page.locator(".plan-row").filter({ hasText: "Keep backups" }).click();
   // Other line endings are no change of what it is connected with: nothing is
@@ -109,7 +109,7 @@ try {
   await page.reload();
   await planFilter(page).click();
   await page.getByLabel("Record type").selectOption("decision");
-  await page.getByLabel("Record status").selectOption("accepted");
+  await page.getByLabel("Record status").selectOption("decided");
   await page.keyboard.press("Escape");
   await page.locator(".plan-row").filter({ hasText: "Keep backups" }).click();
   await look.click();

@@ -158,9 +158,13 @@ export function ArchitectureView({
   const isYours = (one: string) =>
     !!questions.list.value?.yours?.some(({ question }) => question === one);
   const saidWaits = (record: string) =>
-    !!questions.list.value?.yours?.some(({ records }) =>
-      records?.includes(record),
+    !!questions.list.value?.yours?.some(
+      ({ isFeedback, records }) => isFeedback && records?.includes(record),
     );
+  const questionsOn = (record: string) =>
+    (questions.list.value?.yours ?? []).filter(
+      ({ isFeedback, records }) => !isFeedback && records?.includes(record),
+    ).length;
   const draft = useArchitectureDraft();
   const [naming, setNaming] = useState(false),
     [versionName, setVersionName] = useState("");
@@ -1602,7 +1606,15 @@ export function ArchitectureView({
                   },
                   onReturnToMap: fromMap ? onReturnToDesign : undefined,
                   isYours,
+                  yours: questions.list.value
+                    ? questions.list.value.yours?.flatMap((one) =>
+                        one.isFeedback ? [] : one.question,
+                      )
+                    : questions.list.error
+                      ? undefined
+                      : null,
                   saidWaits,
+                  questionsOn,
                   above: newLine,
                   offers: offers && { ...offers, onClick: () => begin() },
                 }

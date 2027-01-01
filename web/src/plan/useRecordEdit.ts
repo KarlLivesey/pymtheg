@@ -17,7 +17,6 @@ import { planEdit, readRecord, type Detail } from "../ArchitectureViewData";
 import { readAddress, writeAddress } from "../address";
 import { tellDone } from "../ui/undo";
 import { shortened, shownRecordId } from "../display";
-import { shownState } from "../ui/state";
 import { placeFields, type PlaceField } from "./PlannedPlace";
 import { functionDesignOf } from "../../../src/architecture/function-design";
 import { designFields, type DesignField } from "./HowItWorks";
@@ -92,7 +91,8 @@ const words: Record<EditedField, string> = {
   recovery: "“then”",
 };
 /** The value, or how it begins: two changes of one field one after the other
- * are told apart by it. */
+ * are told apart by it. What a status is called then the record says: that
+ * depends on the version as well. */
 function toValue(field: EditedField, whole: string) {
   if (!whole) return "";
   const value = shortened(whole, 40);
@@ -100,8 +100,6 @@ function toValue(field: EditedField, whole: string) {
     case "title":
     case "group":
       return ` to “${value}”`;
-    case "status":
-      return ` to ${shownState(whole).word}`;
     case "kind":
       return ` to ${value.replaceAll("-", " ")}`;
     case "parent":
