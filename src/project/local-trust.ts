@@ -396,20 +396,50 @@ async function setAside(): Promise<string> {
   }
 }
 
-/** Records the user's answer for the checkout at `root`. */
+/**
+ * Whether `trust` is the answer that is there already. Another one is refused:
+ * an answer is only ever removed, never replaced.
+ */
+export function alreadyAnswered(
+  there: ProjectTrust | undefined,
+  trust: ProjectTrust,
+): boolean {
+  if (there && there !== trust)
+    throw Error(
+      `This checkout's trust answer is already "${there}". Init does not change it; run pymtheg trust --revoke to answer again.`,
+    );
+  return there === trust;
+}
+
+/** Refuses a configuration folder inside the checkout: no answer is kept there. */
+export function needConfigOutside(root: string): void {
+  if (insideFolder(userConfigDirectory(), root))
+    throw Error(
+      `The Pymtheg configuration folder ${userConfigDirectory()} lies inside this checkout, so no trust answer is kept there. Set PYMTHEG_CONFIG_HOME to a folder outside it.`,
+    );
+}
+
+/**
+ * Records the user's answer for the checkout at `root`, where there is none.
+ * That is looked at under the lock, so of two answers given at once the
+ * second finds the first. False when the same answer was there.
+ */
 export async function writeLocalTrust(
   root: string,
   trust: ProjectTrust,
   by?: TrustGivenBy,
-): Promise<void> {
+): Promise<boolean> {
   const real = await realpath(root);
   const project = await projectId(real);
   if (!project) throw Error("The trust answer needs an initialised project");
-  if (insideFolder(userConfigDirectory(), real))
-    throw Error(
-      `The Pymtheg configuration folder ${userConfigDirectory()} lies inside this checkout, so no trust answer is kept there. Set PYMTHEG_CONFIG_HOME to a folder outside it.`,
-    );
+  needConfigOutside(real);
+  let recorded = false;
   await update((entries) => {
+    const there = entries[real];
+    // An entry of another project at this path answers nothing here.
+    if (there?.project === project && alreadyAnswered(there.trust, trust))
+      return;
+    recorded = true;
     entries[real] = {
       project,
       trust,
@@ -417,6 +447,7 @@ export async function writeLocalTrust(
       ...(by ? { by } : {}),
     };
   });
+  return recorded;
 }
 
 /**

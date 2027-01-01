@@ -26,6 +26,11 @@ export type TrustState = ProjectTrust | "unanswered";
 export type TrustGivenBy =
   | { kind: "command line" | "Studio" }
   | { kind: "agent"; name: string };
+/** An answer to be recorded, with who gives it. */
+export interface TrustAnswer {
+  trust: ProjectTrust;
+  by?: TrustGivenBy;
+}
 export type TrustAnswered = TrustGivenBy & {
   /** ISO 8601, UTC. */
   at: string;

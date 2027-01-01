@@ -418,8 +418,10 @@ export function registerLinkTools(
         // D22: the question when a never-initialised project has no answer;
         // otherwise the job initialises it only once its write proceeds.
         if (a.action === "requirement" || a.action === "add")
-          if (await agentWorkspace.trustForFirstWrite(workspace, a.trust))
-            input.trust = a.trust;
+          input.trust = await agentWorkspace.trustForFirstWrite(
+            workspace,
+            a.trust,
+          );
         if (a.action === "requirement")
           input.source = savedOver(workspace, "requirement_links");
         if (readActions.has(a.action))

@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { connect } from "./fixtures/mcp-graph/client.mjs";
+import { readLocalTrust } from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 
 const cli = (root, ...args) =>
@@ -184,6 +185,11 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
           trust: "source-only",
         });
         assert.equal(created.summary.status, "created");
+        const { answered } = await readLocalTrust(root);
+        assert.deepEqual(
+          [answered.kind, answered.name],
+          ["agent", "r1c-agent"],
+        );
         const after = await s.call("project_info", {});
         assert.equal(after.initialised, true);
         assert.equal(after.initialisation, undefined);

@@ -24,12 +24,14 @@ import {
 import {
   trustFile,
   readLocalTrust,
+  revokeTrust,
   trustLockHooks,
   writeLocalTrust,
 } from "../dist/project/local-trust.js";
 import { insideCheckout } from "../dist/project/repository-programs.js";
 import { askTrust, TrustCancelled } from "../dist/project/trust.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
+import { knowAgent } from "../dist/mcp/saved-by.js";
 import * as architectureAccess from "../dist/architecture/access.js";
 
 const cli = resolve("dist/cli/main.js");
@@ -229,6 +231,7 @@ test("concurrent writers keep each other's answers", async () => {
       reader.exec("BEGIN");
       reader.prepare("SELECT count(*) FROM sqlite_master").get();
     };
+    await revokeTrust(projects[0]);
     try {
       await writeLocalTrust(projects[0], "trusted");
     } finally {
@@ -237,6 +240,21 @@ test("concurrent writers keep each other's answers", async () => {
       reader?.close();
     }
     assert.equal(await checkoutTrust(projects[0]), "trusted");
+    // Another answer that comes in after this one has looked is not replaced.
+    const file = JSON.parse(await readFile(trustFile(), "utf8"));
+    file.checkouts[realpathSync(projects[0])].trust = "source-only";
+    await revokeTrust(projects[0]);
+    trustLockHooks.afterLock = () =>
+      writeFile(trustFile(), JSON.stringify(file));
+    try {
+      await assert.rejects(
+        initializeWorkspace(projects[0], undefined, trusted),
+        /already "source-only"/,
+      );
+    } finally {
+      trustLockHooks.afterLock = undefined;
+    }
+    assert.equal(await checkoutTrust(projects[0]), "source-only");
   });
 });
 
@@ -279,6 +297,15 @@ test("a committed source-only binds: init cannot trust it and nothing runs whate
     );
     await writeLocalTrust(root, "trusted");
     assert.equal(await checkoutTrust(root), "source-only");
+    // Refused, a project that was never set up is as it was.
+    const other = join(root, "other");
+    await mkdir(join(other, ".pymtheg"), { recursive: true });
+    await writeSettings(other, { trust: "source-only" });
+    await assert.rejects(
+      initializeWorkspace(other, undefined, { ...trusted, own: true }),
+      /says graph.trust "source-only"/,
+    );
+    assert.deepEqual(readdirSync(join(other, ".pymtheg")), ["settings.json"]);
   });
 });
 
@@ -436,8 +463,12 @@ test("over MCP, the trust parameter answers a checkout (initialising one never s
   await scratch(async (root) => {
     await initializeWorkspace(root);
     const workspace = await agentWorkspace.openAgentWorkspace(root);
+    // One character as one sees it, and a name that is kept short all the same.
+    knowAgent(workspace, () => "e" + "\u0301".repeat(200_000));
     await agentWorkspace.answerTrust(workspace, "source-only");
     assert.equal(await checkoutTrust(root), "source-only");
+    const { name } = (await readLocalTrust(root)).answered;
+    assert.ok(name.length > 0 && name.length <= 241, String(name.length));
     await assert.rejects(
       agentWorkspace.answerTrust(workspace, "trusted"),
       /already "source-only"/,
@@ -451,6 +482,7 @@ test("over MCP, the trust parameter answers a checkout (initialising one never s
     // Who answered is kept with it; an answer from before says nothing of it.
     const { answered } = await readLocalTrust(root);
     assert.deepEqual([answered.kind, answered.name], ["agent", ""]);
+    await revokeTrust(root);
     await writeLocalTrust(root, "trusted");
     assert.equal((await readLocalTrust(root)).answered, undefined);
     const listed = () =>
@@ -458,6 +490,7 @@ test("over MCP, the trust parameter answers a checkout (initialising one never s
         .stdout.split("\n")
         .find((line) => line.includes(basename(root)));
     assert.doesNotMatch(listed(), /answered/);
+    await revokeTrust(root);
     await writeLocalTrust(root, "trusted", { kind: "agent", name: "Kiln" });
     assert.match(
       listed(),

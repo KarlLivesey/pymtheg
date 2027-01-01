@@ -27,15 +27,18 @@ export function savedOver(
   return `${did}${name ? ` by ${name}` : ""} over MCP (${tool})`;
 }
 const longest = 60;
+/** One character as one sees it can be any number of signs. */
+const mostSigns = 4 * longest;
 /** One short line, without what the sentence around it is read by; cut between
  * two characters as one sees them. */
 function plain(name: string) {
-  const line = name.replace(/[\p{C}\p{Z}()]+/gu, " ").trim(),
+  const whole = name.replace(/[\p{C}\p{Z}()]+/gu, " ").trim(),
+    line = whole.slice(0, mostSigns).replace(/\p{Cs}$/u, ""),
     letters = Array.from(
       new Intl.Segmenter().segment(line),
       (one) => one.segment,
     );
-  return letters.length > longest
+  return letters.length > longest || whole.length > mostSigns
     ? `${letters
         .slice(0, longest - 1)
         .join("")

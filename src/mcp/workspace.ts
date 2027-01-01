@@ -34,7 +34,11 @@ import {
   trustNextStep,
   trustQuestion,
 } from "../project/trust.js";
-import type { ProjectConfig, ProjectTrust } from "../shared/config.js";
+import type {
+  ProjectConfig,
+  ProjectTrust,
+  TrustAnswer,
+} from "../shared/config.js";
 import { loadConfig } from "../project/config.js";
 import { entryDeclaration, requireMachineEntry } from "../behaviour/model.js";
 import { deadlockCheck, requiredEvent } from "./run-evidence.js";
@@ -183,9 +187,12 @@ export function createAgentWorkspace(
   };
 }
 /** An answer with who gives it: the program that is connected. */
-const answer = (workspace: AgentWorkspace, trust: ProjectTrust) => ({
+const answer = (
+  workspace: AgentWorkspace,
+  trust: ProjectTrust,
+): TrustAnswer => ({
   trust,
-  by: { kind: "agent" as const, name: agentNameOf(workspace) },
+  by: { kind: "agent", name: agentNameOf(workspace) },
 });
 /**
  * D22: before the first planning write initialises the project, its owner
@@ -306,7 +313,7 @@ export async function writeWithTrust<T>(
     return await write();
   }
   if (!trust) await initialiseForWrite(workspace, undefined); // throws the question
-  workspace.access.firstWriteTrust = trust;
+  workspace.access.firstWriteTrust = trust && answer(workspace, trust);
   try {
     return await write();
   } finally {
@@ -318,12 +325,12 @@ export async function writeWithTrust<T>(
  * D22 for writes that initialise the project themselves once they proceed
  * (requirement_links): an initialised checkout records a given answer
  * now; a never-initialised one without an answer gets the question; with
- * one, true: pass it to the write.
+ * one, what comes back is for the write to record.
  */
 export async function trustForFirstWrite(
   workspace: AgentWorkspace,
   trust: ProjectTrust | undefined,
-): Promise<boolean> {
+): Promise<TrustAnswer | undefined> {
   if (await readWorkspace(workspace.root)) {
     if (trust)
       await initializeWorkspace(
@@ -331,10 +338,13 @@ export async function trustForFirstWrite(
         undefined,
         answer(workspace, trust),
       );
-    return false;
+    return undefined;
   }
-  if (!trust) await initialiseForWrite(workspace, undefined); // throws the question
-  return true;
+  if (!trust) {
+    await initialiseForWrite(workspace, undefined); // throws the question
+    return undefined;
+  }
+  return answer(workspace, trust);
 }
 
 /** Whether the project has been initialised (has its project.json). */
