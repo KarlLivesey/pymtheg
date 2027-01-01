@@ -194,7 +194,10 @@ try {
   leaveClaude();
   // So is one that calls itself otherwise than the list does.
   const leaveCode = agentWorksHere(root, "Visual Studio Code - Insiders");
-  await expect(connect).toContainText("Insiders connected now");
+  await expect(connect.getByRole("status")).toHaveText(
+    "Visual Studio Code - Insiders has come.",
+  );
+  await connect.getByRole("button", { name: "All agents" }).click();
   await connect
     .getByRole("button", { name: "VS Code (GitHub Copilot)", exact: true })
     .click();
