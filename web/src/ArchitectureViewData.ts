@@ -207,6 +207,10 @@ export function useArchitectureOverview({
   /** The overview being read to take the place of the one shown: what someone
    * chooses in the old one meanwhile is opened in this one. */
   const newer = useRef<Promise<Overview> | null>(null);
+  /** The version whose place a newer one took, and that one: until it is drawn
+   * the old one is still on the page, and what is pressed there is meant as it
+   * is now. */
+  const replaced = useRef<{ was: string; by: ArchitectureIndex } | null>(null);
   /** The last overview that could not be read: why, and what asks again for
    * the same. */
   const unread = useRef<OverviewUnread | null>(null);
@@ -262,6 +266,7 @@ export function useArchitectureOverview({
   function startLoad(keepSelection = false) {
     loading.current?.abort();
     if (!keepSelection || carrying.current) cancelSelection();
+    if (!keepSelection) replaced.current = null;
     const request = new AbortController();
     loading.current = request;
     return request;
@@ -395,6 +400,8 @@ export function useArchitectureOverview({
       const began = nextMoment(),
         data = await fetchOverview(request, again, undefined, loadFolder);
       if (request.signal.aborted) return null;
+      if (index && data.index && data.index.id !== index.id)
+        replaced.current = { was: index.id, by: data.index };
       const target = underWay.current;
       // It is to be opened from here on, by whoever asked for this. That one
       // could not be opened stays said.
@@ -484,6 +491,10 @@ export function useArchitectureOverview({
     const request = new AbortController();
     selection.current = request;
     const { signal } = request;
+    if (replaced.current && at?.id === replaced.current.was) {
+      at = replaced.current.by;
+      target = { ...target, revision: at.id };
+    }
     underWay.current = target;
     setError("");
     // The message stands at the foot of the page, but not over what has the

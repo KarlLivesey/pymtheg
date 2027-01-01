@@ -4,7 +4,7 @@
  * revision, in batches of up to 200. */
 import { useCallback, useRef, useState } from "react";
 import type { ArchitectureEntity } from "../../src/architecture/schema";
-import { api } from "./api";
+import { api, readUntilAnswered } from "./api";
 
 export interface EntityLookup {
   /** The records looked up so far, and those that claim their identities. */
@@ -18,13 +18,13 @@ export interface EntityLookup {
 const none = new Map<string, ArchitectureEntity>();
 
 /** The record with this ID, or those that were all given it. */
-async function askEntities(revision: string, id: string, signal?: AbortSignal) {
+async function askEntities(
+  revision: string,
+  id: string,
+  read = (path: string) => api(path),
+) {
   const query = new URLSearchParams({ revision, id });
-  const answer = (await api(
-    "architecture/entities?" + query.toString(),
-    undefined,
-    signal,
-  )) as {
+  const answer = (await read("architecture/entities?" + query.toString())) as {
     entities: ArchitectureEntity[];
   };
   return answer.entities;
@@ -36,15 +36,21 @@ export const lookupEntity = async (
   id: string,
   signal?: AbortSignal,
 ) =>
-  (await askEntities(revision, id, signal)).find((entity) => entity.id === id);
+  (
+    await askEntities(revision, id, (path) => api(path, undefined, signal))
+  ).find((entity) => entity.id === id);
 
 /** Whether one has this ID, none, or several that were given it, so that none
- * of them has it alone. */
+ * of them has it alone. Where that cannot be read it is taken for one: reading
+ * the record itself says what is so, or that it cannot be read. */
 export async function whoHas(
   revision: string,
   id: string,
 ): Promise<"one" | "several" | "none"> {
-  const found = await askEntities(revision, id);
+  const found = await askEntities(revision, id, (path) =>
+    readUntilAnswered(path, new AbortController().signal),
+  ).catch(() => null);
+  if (!found) return "one";
   return found.some((entity) => entity.id === id)
     ? "one"
     : found.some((entity) => entity.conflictOf === id)
