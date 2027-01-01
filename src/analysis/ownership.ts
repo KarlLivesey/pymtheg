@@ -72,6 +72,11 @@ interface Owned {
   collection?: boolean;
   /** Set on a collection while a `for` loop over it runs. */
   iterating?: boolean;
+  /** Set on a collection that the flow had handed on, or may have, when it was
+   * cancelled. Its handler can go through it, and passes over what is gone, as
+   * a `transition` there does; what the handler goes through itself is its own
+   * still, and is not to be gone through twice. */
+  goneBefore?: boolean;
   /** For a loop element: the collection it came from. */
   element?: string;
 }
@@ -335,7 +340,10 @@ export function analyseOwnership(
       const cancelled = clone(s);
       // The handler takes over an interrupted loop's collection: its live
       // element joins the elements a loop over the collection still settles.
-      for (const r of cancelled.values()) delete r.iterating;
+      for (const r of cancelled.values()) {
+        delete r.iterating;
+        if (r.collection && r.moved !== "no") r.goneBefore = true;
+      }
       for (const [key, r] of cancelled)
         if (r.guard) {
           const alias = aliases.get(r.guard.result);
@@ -356,7 +364,12 @@ export function analyseOwnership(
         onPlace?.(body, place, current, inCancel);
         const state: State = current;
         if (!inCancel) cancel(state, s.span);
-        for (const e of expressions(s)) checkExpr(e, state);
+        const isOverGone =
+          inCancel &&
+          s.kind === "for" &&
+          s.count.kind === "name" &&
+          state.get(s.count.name)?.goneBefore;
+        if (!isOverGone) for (const e of expressions(s)) checkExpr(e, state);
         if ("binding" in s) rebound(state, s.binding);
         else if ("name" in s) rebound(state, s.name);
         switch (s.kind) {
@@ -762,7 +775,7 @@ export function analyseOwnership(
               element = {
                 resource: list.resource,
                 states: new Set([list.resource.initial]),
-                moved: "no",
+                moved: list.goneBefore ? list.moved : "no",
                 borrow: list.borrow,
                 ...(list.mutable ? { mutable: true } : {}),
                 origin: s.span,
@@ -891,6 +904,7 @@ export function analyseOwnership(
             const consumed = listed && element ? current?.get(listed) : null;
             if (consumed) {
               delete consumed.iterating;
+              if (element!.moved !== "yes") delete consumed.goneBefore;
               if (!consumed.borrow) consumed.moved = "yes";
             }
             break;

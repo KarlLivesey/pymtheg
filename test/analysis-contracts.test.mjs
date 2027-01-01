@@ -234,6 +234,8 @@ for (const [path, flow, expected] of [
   [fixture("take-then-cancel.pym"), "main", "safe"],
   [fixture("borrow-then-cancel.pym"), "main", "safe"],
   [fixture("mixed-cancel.pym"), "main", "safe"],
+  [fixture("list-then-cancel.pym"), "main", "safe"],
+  [fixture("list-twice-in-cancel.pym"), "main", "violated"],
   [fixture("owned-cleanup-violation.pym"), "main", "violated"],
 ])
   test(`ownership check and flow exploration agree: ${flow} in ${path.split("/").at(-1)}`, () => {

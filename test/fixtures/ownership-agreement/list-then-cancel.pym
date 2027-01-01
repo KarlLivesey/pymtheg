@@ -1,0 +1,23 @@
+// A list is handed back while another resource is still owned: the handler goes
+// through it, and passes over what is gone.
+resource Lease {
+  states Held, Returned;
+  initial Held;
+  terminal Returned;
+  Held -> Returned;
+  Returned -> Returned;
+}
+op acquire() -> Lease effects(state.Lease) creates result;
+op acquire_all() -> List<Lease> effects(state.Lease)
+  creates result bound result <= 2;
+op hand_back(take lease: Lease) -> Unit effects(state.Lease)
+  settles lease on (Unit, Cancelled);
+flow main() -> Unit effects(state.Lease) {
+  call acquire_all() as all;
+  for one in all { call hand_back(take one); }
+  call acquire() as last;
+  transition last -> Returned;
+} on cancel {
+  for one in all { transition one -> Returned; }
+  transition last -> Returned;
+}
