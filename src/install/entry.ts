@@ -46,20 +46,38 @@ export const configSnippet = (
 export const checked = (file: string, location: Location, env: InstallEnv) =>
   editablePath(file, location === "local" ? env.project : undefined);
 
+/** The agent's entry for Pymtheg there; undefined where none can be read. */
+function entryAt(target: Target, location: Location, env: InstallEnv): unknown {
+  const file = target.file(location, env);
+  if (!file) return undefined;
+  try {
+    const path = checked(file, location, env);
+    return target.format.kind === "toml"
+      ? tomlEntry(path)
+      : jsonEntry(path, target.format.key);
+  } catch {
+    return undefined;
+  }
+}
 /** Whether the agent has an entry for Pymtheg there. Only reads. */
-export function configured(
+export const configured = (
   target: Target,
   location: Location,
   env: InstallEnv,
-) {
-  let file = target.file(location, env);
-  if (!file) return false;
-  try {
-    file = checked(file, location, env);
-    return target.format.kind === "toml"
-      ? tomlEntry(file) !== undefined
-      : jsonEntry(file, target.format.key) !== undefined;
-  } catch {
-    return false;
-  }
+) => entryAt(target, location, env) !== undefined;
+
+const parts = (version: string) =>
+  /^(\d+)\.(\d+)\.(\d+)$/.exec(version)?.slice(1).map(Number);
+/** The version that the agent's own settings start, where they name an older
+ * one than this. */
+export function olderVersion(target: Target, env: InstallEnv): string | null {
+  const entry = JSON.stringify(entryAt(target, "global", env) ?? null),
+    named = new RegExp(
+      `\\b${identity.cli}@(\\d+\\.\\d+\\.\\d+)(?![\\w.+-])`,
+    ).exec(entry)?.[1],
+    then = named && parts(named),
+    now = parts(packageVersion);
+  if (!then || !now) return null;
+  const at = then.findIndex((part, i) => part !== now[i]);
+  return at >= 0 && then[at]! < now[at]! ? named : null;
 }

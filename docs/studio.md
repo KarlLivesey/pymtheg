@@ -15,11 +15,14 @@ browser's Back and Forward go through everything you open, and a reload comes
 back to it. The address names what is shown; opened in a browser tab with no
 Studio session, it needs the private session URL first.
 
-**Connect agent** lists the coding agents Pymtheg knows, those on this computer
-first. Choose yours: it gives the command that adds Pymtheg to it, the folder to
-start it in, and what to say to it first. Studio changes none of the agent's
+**Connect agent** says which coding agents have been here, by the names they gave
+themselves, and lists those Pymtheg knows, the ones on this computer first.
+Choose yours: it gives the command that adds Pymtheg to it, says what that does
+and how to undo it, and then waits. Studio changes none of the agent's
 files; the command does, when you run it. Once the agent has started Pymtheg in
-this folder, Studio says that it is connected, and later when it was here.
+this folder, Studio says that it is connected and gives you what to say to it
+first; later it says when it was here. Where an agent's settings start an older
+Pymtheg, the command that brings it up to date stands there.
 
 Press G and then H, P, D, E or C for a place, / for the filter, and ? for the
 list of keys. **Guide** says what each place is for and what a record's mark
@@ -69,7 +72,8 @@ shows the others.
    With existing source, choose a file in the explorer. A file argument opens it
    first; project configuration can also set `defaultFile`.
    If the open file matches your filters but is on a later page, its path
-   appears above the list under **Current file**.
+   appears above the list under **Current file**. **Find design files** is there
+   where the list is longer than the window.
    A sign beside a file says what its last check found: a disc for a fault, a
    diamond for what is worth a look, a ring if the text changed since. It is of
    the saved file. Without a sign it has no faults, or was not checked yet: rest
@@ -91,7 +95,7 @@ shows the others.
 3. The findings are rows, faults first: what it is, its line and the words
    there. The same finding at several places is said once. Press a row, or move
    to it with the arrow keys and press Enter, to open why it is so, what to do
-   and, for a single recorded counterexample, **Open trace**.
+   and, for a single recorded counterexample, **How it comes to that**.
    With a row open the arrow keys open the next one, and the text goes along.
    Escape closes it. The row stays open when another check finds the same again.
    From ten findings on there is a filter: search, **Faults** or **Worth a
@@ -101,12 +105,11 @@ shows the others.
    Findings in files that use this one are in the last line.
    Drag the line between the text and the results, or move it with the arrow
    keys, to give either more room.
-   In a narrow window the two take turns: choose **Results**, **Text** or
-   **Steps**. **Go to line** in an open row leads to the text, and the browser's
+   In a narrow window the two take turns: **Text** or **Steps** brings back the
+   design. **Go to line** in an open row leads to the text, and the browser's
    Back to where you were. On a phone, press the name of the design for the list
-   of files; those with something to look at are first. **More**, the last sign
-   of the first line, holds the rest there: the flow or machine and what you can ask of it, what one does with
-   the text, and the file. While you type with the keyboard on the screen,
+   of files; those with something to look at are first. **More** holds the rest: the flow or machine and what
+   you can ask of it, what one does with the text, the results, and the file. While you type with the keyboard on the screen,
    **Undo**, the next finding, **Check** and **Done** are in the last line, and
    the tools come back with **Done**.
    The line above the findings says how the last check stands: its faults, what
@@ -115,7 +118,7 @@ shows the others.
    derived; it does not say that these are all there is. Each number leads
    to what it counts. While a check runs, the result before it stays. After an edit the line says that it is from before, with
    **Check again** beside it.
-   In Text mode, **Edit** holds what one does with the text, and its keys.
+   In Text mode, **More** holds what one does with the text, and its keys.
    **Find in source** searches the open file, including a read-only snapshot;
    with the editor focused, Ctrl/⌘ F opens the same search.
    Choose **Go to line**, enter a line number and press Enter to jump there.
@@ -130,18 +133,20 @@ shows the others.
    continue from it in the editor. **Check as I edit** is kept for the next time.
    This works while the text matches the checked snapshot and the file
    has findings. If the selected finding identifies a single recorded
-   counterexample, choose **Open trace** beside its message in the editor.
+   counterexample, choose **How it comes to that** beside its message in the editor.
    Definition/F12 and
    References/Shift-F12 use resolved symbols from the current checked snapshot.
    Search references by file or line (for example, `orders.pym:42`) or page
    through the list.
    Completion is Ctrl/⌘ Space; Format normalises indentation and excess blank
    lines while retaining tokens and comments. Save is Ctrl/⌘ S in either editor.
-4. Structure, Start the code, History and Compare are under **All results** at the end
-   of the views.
-   Look at Work for multiplied calls and assumptions; Structure for declarations,
-   lifecycle transitions and reverse dependencies; Evidence for each property's
-   completion, method and remaining obligations. Searching Evidence opens
+4. **How much work** and **What was checked** open beside the text and stay until
+   you close them. **More** has the other views: Findings, How it comes to that
+   where a check found such steps, Structure, Start the code, History and Compare.
+   Look at Structure for
+   declarations, lifecycle transitions and reverse dependencies; What was
+   checked for each property's
+   completion, method and remaining obligations. Searching it opens
    matching assumptions and shows the first matching page of assumptions
    or obligations in each check. Expand **Replayed inputs** to see the entry
    and exact input values recorded for each failing example. For a call or
@@ -155,37 +160,38 @@ shows the others.
    or your copy and choose **Create scenario from trial** to reuse its inputs.
    **Discard copy** returns to the recorded example. Moving to another
    example or closing the panel also discards your changes.
-   Choose **With a trace** to show only checks with an **Open trace** button.
-   Open the trace to inspect the property's recorded steps. Returning to Evidence in the
+   Choose **With a trace** to show only checks with a **How it comes to that** button.
+   Open the trace to inspect the property's recorded steps. Returning to What was checked in the
    same run keeps your search, filters and page. When a run uses multiple
    methods, use **All methods** to narrow the list by method alongside status.
    **Pending checks** clears the search and method filter and shows unresolved
-   checks. Search Work by file,
-   component or metric. Work keeps its search and page in the same run.
-   Select **Work estimates** to see all estimates
-   from the first page. **Open declaration** highlights the component behind
-   an estimate when the run recorded its source and location. Expand
-   **Derivation & assumptions** in Work or Compare to see recorded budget checks,
-   reasons and any example inputs. A symbolic budget can hold even without a
-   numeric maximum. Costs count declared metrics, not elapsed time.
-5. Choose a flow or machine. The button beside it asks the likeliest question:
-   **Try inputs** for a flow, **Verify** for a machine. Its menu has the others,
-   **Simulate** among them. If there are saved scenarios, choose one there as
-   the scope first; **Scope: custom** returns to your own settings. Open
-   **Scenario…** in the same menu to edit finite inputs,
-   results, seed, steps and sample count. Simulate uses the built-in
-   seeded sampler. Verify uses the built-in exhaustive search on the same
-   source-derived model. **Trace** shows how it comes to a broken rule: a
+   checks.
+   How much work says for each flow what it comes to at most, in the units that
+   the design names, and what its budget allows; a flow over its budget is first.
+   Below stands what the count takes the design's word for:
+   an operation that states a cost in other units alone counts as none, and with
+   one that states none at all the most is not known. Where an earlier
+   check counted something else, that is said too; **Compare** has every earlier one. Costs
+   count declared units, not elapsed time.
+5. Where a design has a flow or a machine, **Try it** stands beside **Check**: a
+   flow is tried with inputs, a machine goes through every state. With several,
+   choose which one first. **More** has the other questions, **Try it at
+   random** among them. If there are saved scenarios, choose one there as
+   the scope first; **Custom** returns to your own settings. Open
+   **Scenario…** there to edit finite inputs,
+   results, seed, steps and sample count. At random is what `pymtheg simulate`
+   does, every state what `pymtheg verify` does, on the same source-derived
+   model. **How it comes to that** shows how it comes to a broken rule: a
    row for each step, a column for each value that changes or that the rule
    speaks of, and below it what the rule says. Press a step to go to it in the
    text. Where several rules can be broken, choose one above the steps.
    Of more than 15 steps it shows the start and the last ten; the others are
    one press away, and you can follow one value or search the steps.
-   For a machine, choose **Check for deadlocks** in that menu to verify that every
-   reachable state enables an event. In Evidence, open the **Deadlock freedom**
+   For a machine, choose **Look for a state with no way on** under **More** to
+   verify that every reachable state enables an event. In What was checked, open the **Deadlock freedom**
    trace: its last step is where the machine got stuck.
-   Use ordinary **Verify** when stopping is intentional.
-   For an `eventually` rule, Evidence shows which events Verify assumes will
+   Use **Go through every state** when stopping is intentional.
+   For an `eventually` rule, What was checked shows which events are assumed to
    run if they stay enabled. Simulation leaves the rule unresolved.
    For a failed `eventually` rule, the trace says from which step on it goes
    round for ever, or that nothing can happen any more. A sampled no-counterexample result does not become an exhaustive one.
@@ -542,7 +548,7 @@ combines field values and explores all outcomes. Use whole records to keep
 fields together or whole outcomes to select which tags to explore.
 Choose **Duplicate** to copy an example directly below it and edit the copy
 without changing the original.
-In **Try inputs**, open **Choose operation outcomes** to set a result for
+In **Try it with inputs**, open **Choose operation outcomes** to set a result for
 each call to an operation in this trial. You can do this without a scenario.
 To use an applied scenario's results instead, select **Use scenario outcomes**.
 Choose one outcome per operation on the path for a deterministic trial.
@@ -603,7 +609,7 @@ If an import fails, **Choose another report** retries from the alert.
 Use **Cancel import** or choose another report to stop a pending import.
 For reports of 1 MiB or more, Studio parses and validates the report in the
 background. You can keep browsing while it works. Only a complete import
-appears in History. History and the run pickers in Compare and Work show
+appears in History. History and the run picker in Compare show
 the file name you opened. Studio leaves this label out of exports.
 Imported reports are labelled historical/imported. This workspace has not
 rerun or authenticated them. Invalid report schemas are rejected.
@@ -709,15 +715,15 @@ counted individually.
 Search new and no longer reported findings by file, code or message.
 When both groups have findings, use **Show findings** to see just one
 group. Switching groups keeps your other filters.
-**Open trace** shows the recorded counterexample from the run that reported
+**How it comes to that** shows the recorded counterexample from the run that reported
 the finding. **Back to comparison** returns to the same pair and filters.
-Select **With a trace** to keep only findings with **Open trace** on either side.
+Select **With a trace** to keep only findings with **How it comes to that** on either side.
 Use **Faults** or **Worth a look** to filter both lists by
 severity. **All** keeps the group, file, search and trace filters.
 **Browse changed files** shows how many findings are new or no longer reported
 for each changed file when findings differ. Use **Finding changes** to limit
 the file list to either group or both. Choose **With a trace** to show files
-with a new or no longer reported finding that has **Open trace**.
+with a new or no longer reported finding that has **How it comes to that**.
 **Findings with a trace** opens just those findings for the file.
 If you choose **New findings** or **No longer reported**, opening a file’s
 findings keeps that group. The counts still include all finding changes.

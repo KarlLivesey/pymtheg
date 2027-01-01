@@ -5,6 +5,7 @@ import type { StudioRun } from "../../src/studio/protocol";
 import {
   chosenRun,
   isUnfinished,
+  leftNothing,
   runToShow,
   type RunChoice,
 } from "../../src/studio/state";
@@ -53,11 +54,12 @@ export function useShownRun(
   const [held, setHeld] = useState<{ run: string; newer: string }>();
   const isGoing =
     isUnfinished(chosen) && !(isInspected && chosen?.status === "superseded");
-  const current = isGoing ? runToShow(chosen, last) : chosen;
+  const isNone = isGoing || leftNothing(chosen);
+  const current = isNone ? runToShow(chosen, last) : chosen;
   const isBefore = current !== chosen;
   const waitsFor = isBefore ? chosen?.id : undefined;
   if (waitsFor !== awaited) setAwaited(waitsFor);
-  if (chosen && !isGoing && chosen !== last) {
+  if (chosen && !isNone && chosen !== last) {
     setLast(chosen);
     if (last && isInspected && awaited === chosen.id) {
       setHeld({ run: last.id, newer: chosen.id });

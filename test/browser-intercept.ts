@@ -76,7 +76,12 @@ export async function tryAgain(
     );
   for (const way of ways) way.offOnce(hasPressed);
   // A key can be too late for a button that goes as it comes.
-  do await press();
-  while (!(await hasPressed()));
+  let presses = 0;
+  do {
+    await press();
+    presses++;
+  } while (!(await hasPressed()));
+  if (presses > 1)
+    console.log(`"Try again" was lost ${presses - 1} times before it landed.`);
   for (const way of ways) way.off();
 }

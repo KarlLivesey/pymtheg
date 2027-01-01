@@ -50,13 +50,12 @@ export interface DesignPlace {
   form: Form;
 }
 
-/** What is seen of a design. Where there is room for both, the results stand
- * beside the text; the steps have all of it until one asks for the results. */
+/** What is seen of a design: the text or its steps have all the room until one
+ * asks for the results. Where there is room these stand beside it then. */
 export const sideSeen = (
-  { side, form }: DesignPlace,
+  { side }: DesignPlace,
   { sides }: DesignsLayout,
-): Side | "both" =>
-  sides === "one" || (form === "blocks" && side === "text") ? side : "both";
+): Side | "both" => (sides === "one" || side === "text" ? side : "both");
 
 /** What lies over a design, one at a time: on a phone its actions or the list
  * of all, anywhere the blocks one can add to the text or what goes in and comes
@@ -72,9 +71,11 @@ export function openOver(
   { side, form }: DesignPlace,
 ): Over | null {
   const isThere =
-    over === "actions" || over === "list"
-      ? list === "behind"
-      : form === "text" && (sides === "both" || side === "text");
+    over === "actions"
+      ? true
+      : over === "list"
+        ? list === "behind"
+        : form === "text" && (sides === "both" || side === "text");
   return isThere ? over : null;
 }
 
@@ -86,11 +87,13 @@ export type PlaceAsked =
   /** A view of them: also how a design stands, which is its findings. */
   | { view: string }
   /** A line of the text: Go to line, a definition, a source link, a declaration
-   * from the plan, the map or the search. Beside the results the blocks show it
-   * too. */
+   * from the plan, the map or the search. The steps show it too, where there is
+   * room for the results beside them. */
   | "line"
   | "text"
   | "blocks"
+  /** The results are closed. */
+  | "alone"
   /** A new design, which is to be written. */
   | "new-design"
   /** What is seen once one goes there: the side stays. A check that ends, a
@@ -114,29 +117,27 @@ export function placeAfter(
     case "line":
       return {
         ...now,
-        // Who has the results open beside the steps goes on with them.
-        side: sides === "both" && now.form === "blocks" ? now.side : "text",
+        // Who has the results open beside it goes on with them.
+        side: sides === "both" ? now.side : "text",
         form: sides === "one" ? "text" : now.form,
       };
     case "text":
     case "blocks":
-      return { ...now, side: "text", form: asked };
+      return {
+        ...now,
+        side: sides === "both" ? now.side : "text",
+        form: asked,
+      };
+    case "alone":
+      return { ...now, side: "text" };
     case "new-design":
       return { ...now, side: "text", view: "findings" };
   }
   if ("view" in asked) return { ...now, side: "results", view: asked.view };
-  if ("behind" in asked || "was" in asked) {
-    const next = { ...now, ...("was" in asked ? asked.was : asked.behind) };
-    // The steps begin alone, however one comes to them; where the two take
-    // turns, the one that is seen stays.
-    const isNew = next.form === "blocks" && now.form !== "blocks";
-    const isSaid = "was" in asked && asked.was.side !== undefined;
-    return isNew && !isSaid && sides === "both"
-      ? { ...next, side: "text" }
-      : next;
-  }
-  // Who was at the steps alone stays there: no results were to be seen.
-  if (now.form === "blocks" && now.side === "text") return now;
+  if ("behind" in asked || "was" in asked)
+    return { ...now, ...("was" in asked ? asked.was : asked.behind) };
+  // Who was at the text alone stays there: no results were to be seen.
+  if (now.side === "text") return now;
   const { isFindingOpen, hadFocus } = asked.narrowed;
   // Who reads a finding goes on with it, wherever the focus was.
   return { ...now, side: isFindingOpen ? "results" : (hadFocus ?? "results") };

@@ -5,7 +5,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { beginWith } from "./studio-places.ts";
+import { openView, beginWith, openFindings } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-recipe-outcomes-"));
 let app, browser;
@@ -42,7 +42,8 @@ try {
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();
-  await page.getByRole("button", { name: "Trace", exact: true }).click();
+  await openFindings(page);
+  await openView(page, "How it comes to that");
   await expect(page.locator(".trace-way .is-end .broken")).toHaveText("2");
   await page.getByRole("button", { name: "New design file" }).click();
   await beginWith(page, "What goes in");

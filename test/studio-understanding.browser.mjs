@@ -13,6 +13,7 @@ import {
   openMap,
   openView,
   stepsOf,
+  openFindings,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-understanding-"));
@@ -31,6 +32,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   await page.goto(app.url + "&view=editor");
+  await openFindings(page);
   const wrong = finding(page, "T002");
   await expect(wrong).toContainText("Here a Nat is needed, and this is a Bool");
   await wrong.click();
@@ -56,7 +58,7 @@ try {
   // The same from the steps: the other file, and not that place in this one.
   await editAs(page, "Steps");
   const steps = stepsOf(page);
-  await finding(page, "T002").click();
+  await steps.locator('[data-code="T002"]').first().click();
   await steps.locator(".finding-details > summary").click();
   await steps
     .locator(".finding-details")
@@ -113,14 +115,23 @@ try {
   const choose = (name) => connect.getByRole("button", { name }).click();
   await choose("Claude Code");
   await expect(connect).toContainText("install --target claude --location");
+  // Leave to use it is a choice, and the command follows it.
+  await connect
+    .getByRole("checkbox", { name: /^Claude Code may use/ })
+    .uncheck();
+  await expect(connect).toContainText("--location global --no-permissions");
+  await connect.getByRole("checkbox").check();
+  await connect.getByText("Which files it changes").click();
   await expect(connect).toContainText("~/.claude/settings.json");
-  await connect.getByText("Do it by hand").click();
   await expect(connect).toContainText('"mcpServers"');
   await choose("Codex CLI");
   await expect(connect).toContainText("install --target codex --location");
-  await connect.getByText("Do it by hand").click();
+  await expect(connect.getByRole("checkbox")).toHaveCount(0);
+  await connect.getByText("Which files it changes").click();
   await expect(connect).toContainText("[mcp_servers.pymtheg]");
   await expect(connect).not.toContainText("mcpServers");
+  await connect.getByRole("button", { name: "Copy the command" }).click();
+  await expect(connect.locator(".in-order > li")).toHaveCount(2);
   await expect(connect).toContainText(root);
   // No project yet, so none can say there that it came.
   await expect(connect).toContainText("Set up this project too, on Home.");

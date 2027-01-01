@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
 import {
+  openView,
   askBehaviour,
   editAs,
   finding,
@@ -15,6 +16,7 @@ import {
   showResults,
   stepsAreRead,
   stepsOf,
+  openFindings,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-domain-ui-"));
@@ -80,7 +82,8 @@ try {
     .click();
   await expect(dialog).toHaveCount(0);
   await page.getByLabel("Behaviour entry point").selectOption("Counter");
-  await askBehaviour(page, "Simulate");
+  await askBehaviour(page, "Try it at random");
+  await openFindings(page);
   await expect(finding(page, "B011")).toContainText(
     "An event leaves a state's declared range",
   );
@@ -89,7 +92,7 @@ try {
     page.getByText(/Backend witness failed source replay/),
   ).toHaveCount(0);
   await showResults(blocks);
-  await page.getByRole("button", { name: "Trace", exact: true }).click();
+  await openView(page, "How it comes to that");
   // Each step stands beside the others, with what the value is after it.
   await expect(page.locator(".trace-way").getByRole("cell")).toHaveText([
     "0",
@@ -107,8 +110,8 @@ try {
   await guard.fill("count < 2");
   await guard.press("Enter");
   await stepsAreRead(blocks);
-  await askBehaviour(page, "Simulate");
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await askBehaviour(page, "Try it at random");
+  await openView(page, "What was checked");
   await expect(
     page
       .locator("article.evidence-card")

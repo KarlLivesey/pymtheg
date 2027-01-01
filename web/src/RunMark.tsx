@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The run, small at the top right: one mark with the file and how it stands,
-// and a menu of what can be done with it. In Designs it shows only a run
-// other than the one on the screen; the toolbar there tells of its own. On a
+// and a menu of what can be done with it. In Designs it shows only one that has
+// ended and is not on the screen; the sentence there tells of what runs. On a
 // phone the bar of places has its sign, on Designs, and there the rest is.
 import { type RefObject, useMemo, useState } from "react";
 import { reportStatus } from "../../src/reporting/status";
@@ -63,8 +63,6 @@ export function useRunSaid({
   editor:
     | {
         selectedId: string | undefined;
-        /** The run at work is not the one the editor shows. */
-        other: boolean;
       }
     | undefined;
   cancellation: ReturnType<typeof useRunCancellation>;
@@ -75,8 +73,9 @@ export function useRunSaid({
   if (at !== place || (active && active.id !== seen)) setSeen(active?.id);
   if (!active && seen && seen === editor?.selectedId) setSeen(undefined);
   const run = active
-    ? editor && !editor.other
-      ? undefined
+    ? editor
+      ? // The sentence over the design tells of it.
+        undefined
       : active
     : runs.find((item) => item.id === seen && item.id !== editor?.selectedId);
   const report = run?.status === "completed" ? run.report : null;

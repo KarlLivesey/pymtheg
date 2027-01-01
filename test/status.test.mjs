@@ -299,7 +299,17 @@ test("what is said of a run is never stronger than what it did", () => {
     [
       { ...of(3, 4), ...cannot },
       "now",
-      "Three things to put right. The first: f may still be Open. Four more are worth a look. quote cannot be tried out yet.",
+      "Three things to put right. The first: f may still be Open. Four more are worth a look.",
+    ],
+    [
+      { ...of(1, 0), places: 10 },
+      "now",
+      "One thing to put right, in ten places: f may still be Open.",
+    ],
+    [
+      { ...of(0, 4), ...cannot },
+      "now",
+      plain + " Four things are worth a look. quote cannot be tried out yet.",
     ],
     [of(0, 1), "now", plain + " One thing is worth a look: a is b."],
     [
@@ -310,6 +320,25 @@ test("what is said of a run is never stronger than what it did", () => {
     [of(1, 1), "in-short", "one thing to put right. One more is worth a look."],
   ])
     assert.equal(spoken(standingWords(stands, when, told).found), said);
+  // What is not in the file itself is said, and where it is.
+  for (const [stands, others, said] of [
+    [
+      { ...of(2, 0), places: 3 },
+      { places: 1, files: ["lib.pym"] },
+      "Two things to put right, in three places, one of them in lib.pym.",
+    ],
+    [
+      of(1, 0),
+      { places: 1, files: ["lib.pym"] },
+      "One thing to put right, in lib.pym.",
+    ],
+    [
+      { ...of(1, 0), places: 2 },
+      { places: 2, files: ["a.pym", "b.pym"] },
+      "One thing to put right, in two places, all in two other files.",
+    ],
+  ])
+    assert.equal(spoken(standingWords(stands, "now", { others }).found), said);
   assert.equal(
     spoken(
       standingWords(of(0, 1), "now", {
@@ -384,6 +413,7 @@ test("what is said of a run is never stronger than what it did", () => {
     },
     {
       faults: 1,
+      places: 1,
       looks: 1,
       notTried: [],
       unproven: 0,

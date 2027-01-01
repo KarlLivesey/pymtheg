@@ -120,11 +120,25 @@ try {
     .getByRole("button", { name: "Connect agent", exact: true })
     .press("Enter");
   const connect = page.getByRole("dialog", { name: "Connect your agent" });
-  await connect.getByRole("button", { name: "Codex CLI" }).click();
+  const choose = async (name) => {
+    await connect.getByRole("button", { name, exact: true }).click();
+    await connect.getByRole("button", { name: "Copy the command" }).click();
+  };
+  await expect(connect).toContainText("It can then read the plan");
+  await choose("Codex CLI");
   await expect(connect).toContainText("Waiting for Codex CLI.");
   const leave = agentWorksHere(root, "A coding agent");
-  await expect(connect).toContainText("A coding agent is connected");
+  await expect(connect.getByRole("status")).toHaveText(
+    "A coding agent has come.",
+  );
   await expect(connect).not.toContainText("Waiting for");
+  // What had the focus went: it stays with the agents, also on the way back.
+  const inside = connect.getByRole("group", { name: "Agents" });
+  await expect(inside).toBeFocused();
+  await connect.getByRole("button", { name: "All agents" }).press("Enter");
+  await expect(inside).toBeFocused();
+  await expect(connect).toContainText("A coding agent connected now");
+  await expect(connect).not.toContainText("It can then read the plan");
   // Another is waited for all the same, though that one is there; also when
   // the second of its two servers ends, as nobody came by that.
   const second = spawn(
@@ -145,22 +159,100 @@ try {
       await page.waitForResponse("**/api/agents/here");
   };
   await looksAgain();
-  await connect.getByRole("button", { name: "Gemini CLI" }).click();
-  await expect(connect).toContainText("Gemini CLI is not there yet?");
+  await choose("Gemini CLI");
+  await expect(connect).toContainText("Waiting for Gemini CLI.");
+  // Who is connected stays in sight meanwhile.
+  await expect(connect).toContainText("A coding agent connected now");
   second.kill();
   await once(second, "exit");
   await looksAgain();
-  await expect(connect).toContainText("A coding agent is connected");
-  await expect(connect).toContainText("Gemini CLI is not there yet?");
-  const leaveToo = agentWorksHere(root, "Another agent");
-  await expect(connect).toContainText("Another agent is connected");
-  await expect(connect).toContainText("A coding agent is connected");
-  await expect(connect).not.toContainText("not there yet");
+  await expect(connect).toContainText("Waiting for Gemini CLI.");
+  // Of two that come at once, the one that fits the choice is meant.
+  const leaveGemini = agentWorksHere(root, "gemini-cli-mcp-client"),
+    leaveToo = agentWorksHere(root, "Another agent");
+  await expect(connect.getByRole("status")).toHaveText(
+    "gemini-cli-mcp-client has come.",
+  );
+  await expect(connect).not.toContainText("Waiting for");
+  leaveGemini();
   leaveToo();
   leave();
+  await expect(connect).toContainText(/Another agent was here, today, \d/);
+  await connect.getByRole("button", { name: "All agents" }).click();
   await expect(connect).toContainText(/A coding agent was here, today, \d/);
-  await connect.getByRole("button", { name: "Codex CLI" }).click();
-  await expect(connect).toContainText("Waiting for");
+  // One that is connected is not waited for, nor is its user told to end it.
+  const leaveClaude = agentWorksHere(root, "claude-code");
+  await expect(connect).toContainText("claude-code connected now");
+  await connect
+    .getByRole("button", { name: "Claude Code", exact: true })
+    .click();
+  await expect(
+    connect.getByRole("heading", { name: "Claude Code is connected now" }),
+  ).toBeVisible();
+  await expect(connect.getByRole("status")).toBeEmpty();
+  await expect(connect).toContainText("claude-code connected now");
+  leaveClaude();
+  // So is one that calls itself otherwise than the list does.
+  const leaveCode = agentWorksHere(root, "Visual Studio Code - Insiders");
+  await expect(connect.getByRole("status")).toHaveText(
+    "Visual Studio Code - Insiders has come.",
+  );
+  await connect.getByRole("button", { name: "All agents" }).click();
+  await connect
+    .getByRole("button", { name: "VS Code (GitHub Copilot)", exact: true })
+    .click();
+  await expect(
+    connect.getByRole("heading", { name: /^“Visual Studio Code.* connected/ }),
+  ).toBeVisible();
+  leaveCode();
+  await page.keyboard.press("Escape");
+  // An older Pymtheg in its settings is named until its command was run. One
+  // that was here before and only was silent, as after a sleep, is not the one
+  // that comes.
+  let starts = "0.0.1",
+    isSilent = true;
+  const offers = "**/api/agents",
+    whoIsHere = "**/api/agents/here";
+  await page.route(offers, async (route) => {
+    const response = await route.fetch(),
+      json = await response.json();
+    json.agents[0].starts = starts;
+    await route.fulfill({ response, json });
+  });
+  await page.route(whoIsHere, (route) =>
+    route.fulfill({
+      json: {
+        now: new Date().toISOString(),
+        agents: [
+          {
+            ...{ name: "One from before", at: "2026-01-05T09:00:00.000Z" },
+            isOn: !isSilent,
+            ...(!isSilent && { since: "2026-01-05T08:00:00.000Z" }),
+          },
+        ],
+      },
+    }),
+  );
+  await page
+    .getByRole("button", { name: "Connect agent", exact: true })
+    .press("Enter");
+  const update = connect.getByRole("region", { name: /older Pymtheg$/ });
+  await expect(update).toContainText("Its settings start Pymtheg 0.0.1.");
+  await expect(update).toContainText("install --refresh --target");
+  starts = null;
+  await expect(update).toHaveCount(0);
+  await choose("Codex CLI");
+  await expect(connect.getByRole("status")).toHaveText(
+    "Waiting for Codex CLI.",
+  );
+  isSilent = false;
+  await expect(connect).toContainText("One from before connected now");
+  await looksAgain();
+  await expect(connect.getByRole("status")).toHaveText(
+    "Waiting for Codex CLI.",
+  );
+  await page.unroute(offers);
+  await page.unroute(whoIsHere);
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await page.getByRole("button", { name: /README.md/ }).click();

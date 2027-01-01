@@ -86,6 +86,8 @@ export interface DesignKnown {
   /** How many of them are faults, the others being worth a look; null where a
    * check kept by an earlier version does not say it. */
   faults: number | null;
+  /** The other files whose check found them, where it has none of its own. */
+  by?: string[];
   /** What running a flow or machine of it found in other files. */
   elsewhere: {
     check: "simulate" | "verify";

@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { stepWithArrows } from "./arrow-keys";
 import { Tick } from "./Tick";
 import "./menu.css";
 
@@ -35,7 +36,7 @@ export interface MenuAction {
 }
 
 /** "⌘ F" as the attribute has it: "Meta+F". */
-const ariaKeys = (keys: string | undefined) =>
+export const ariaKeys = (keys: string | undefined) =>
   keys?.replace("⌘", "Meta").replace("Ctrl", "Control").replaceAll(" ", "+");
 
 /** Between a menu and what would cut it off. */
@@ -154,12 +155,8 @@ export function Menu({
         "[role^=menuitem]",
       ) ?? []),
     ];
-    const at = all.indexOf(document.activeElement as HTMLButtonElement);
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : all.length - 1;
-      all[(at + step) % all.length]?.focus();
-    } else if (event.key === "Escape") {
+    stepWithArrows(event, all);
+    if (event.key === "Escape") {
       event.preventDefault();
       setOpen(false);
       button.current?.focus();

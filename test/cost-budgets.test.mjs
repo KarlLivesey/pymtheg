@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { analyseFile } from "../dist/analysis/index.js";
+import { allWork, workBefore } from "../dist/reporting/work-said.js";
 function check(source) {
   const root = mkdtempSync(join(tmpdir(), "pym-budget-proof-"));
   try {
@@ -360,4 +361,162 @@ test("a stated result size bounds loops over it, and unnamed metrics of a costed
       (d) => d.code === "T005" && /ensures match result/.test(d.message),
     ),
   );
+});
+
+test("the work of a design is said by what is known of it, and by no more", () => {
+  const ops =
+    "op price() -> Unit cost calls exact 1; op stock() -> Unit cost calls upper 2; ";
+  const quote = (rest, body = "for i in N { call price(); call stock(); }") =>
+    `${ops}flow quote(N: Nat) -> Unit ${rest} { ${body} }`;
+  const said = (source) => allWork(check(source).results);
+  const spoken = ({ name, unit, sum, allowed, how }) =>
+    [`${name}, ${unit}:`, sum, allowed, ...how].filter(Boolean).join(" ");
+  for (const [source, words, scale] of [
+    [
+      quote("bound N <= 200 budget calls <= 1500"),
+      "quote, calls: at most 600. You allow 1,500. 3 × N, and N is at most 200.",
+      { most: 600, allowed: 1500 },
+    ],
+    [
+      quote("bound N <= 200 budget calls <= 500"),
+      "quote, calls: at most 600. You allow 500. 3 × N, and N is at most 200. With N = 200 it is more than is allowed. Whether a run ever does that much is not known: it was reckoned, not tried.",
+      { most: 600, allowed: 500 },
+    ],
+    [
+      quote(""),
+      "quote, calls: 3 × N. It grows with N, and the count has no limit for N to go by.",
+      null,
+    ],
+    [
+      quote("", 'call price(); unknown "ask again";'),
+      "quote, calls: at most 1, not counting the part that is still open. Still open: ask again.",
+      null,
+    ],
+    [quote("", "call price();"), "quote, calls: exactly 1.", null],
+    [
+      quote("budget calls <= 4 * N"),
+      "quote, calls: 3 × N. You allow 4 × N. It grows with N, and the count has no limit for N to go by. It never comes to more than is allowed.",
+      null,
+    ],
+  ]) {
+    const [one, ...others] = said(source);
+    assert.deepEqual([spoken(one), one.scale], [words, scale]);
+    // What an operation says of itself is told where it counts.
+    assert.ok(others.every(({ name }) => name !== "price"));
+  }
+  const [first] = said(quote("bound N <= 9"));
+  assert.deepEqual(
+    first.parts.map(({ name, words }) => `${name} ${words}`),
+    ["price makes exactly 1 each time", "stock makes at most 2 each time"],
+  );
+  // How it is counted is not the design's word, and its word is said in words.
+  const [rests] = said(
+    "op read(N: Nat) -> Unit requires N > 0 cost calls exact 1; op close() -> Unit cost calls exact 1; " +
+      "flow main() -> Unit { call read(1); } on cancel { call close(); }",
+  );
+  assert.deepEqual(
+    [rests.sum, rests.how, rests.taken.map((x) => `${x.name} ${x.words}`)],
+    [
+      "at most 2.",
+      [
+        "It can be cancelled at any step, so what is done then is counted on top of all the rest.",
+      ],
+      ["read is only called where what it requires holds"],
+    ],
+  );
+  // A cancel is told of the flow that has it, and a time limit is no end; a
+  // unit of which there is none is not told of.
+  const around = said(
+    "op read() -> Unit cost calls exact 1; op close() -> Unit cost calls exact 1 cost mails exact 1; " +
+      "flow inner() -> Unit { call read(); } on cancel { call close(); } flow outer() -> Unit { call inner(); } flow plain() -> Unit { call read(); }",
+  );
+  assert.deepEqual(
+    around
+      .filter(({ unit }) => unit === "calls")
+      .map(({ name, how }) => `${name}: ${how.join(" ").slice(0, 32)}`),
+    [
+      "inner: It can be cancelled at any step,",
+      "outer: inner can be cancelled at any st",
+      "plain: ",
+    ],
+  );
+  assert.ok(
+    around.every(({ name, unit }) => name !== "plain" || unit !== "mails"),
+  );
+  const [late] = said(
+    "type Err = Timeout; op a() -> Result<Unit, Err> cost time exact 1s timeout 5s; flow f() -> Result<Unit, Err> { call a() as r; propagate r; }",
+  );
+  assert.deepEqual(
+    [late.sum.slice(-3), ...late.taken.map((one) => one.words)],
+    ["1s.", "is given up after 5s at the latest"],
+  );
+  // One that states a cost in other units alone counts as none, and that is
+  // said; of one that states none at all nothing is counted, nor a most known.
+  const beside = (note) =>
+    said(
+      `op price() -> Unit cost calls exact 1; op note() -> Unit${note}; flow quote(N: Nat) -> Unit bound N <= 200 budget calls <= 500 { for i in N { call price(); call note(); } }`,
+    ).find(({ name, property }) => name === "quote" && /calls$/.test(property));
+  assert.deepEqual(
+    said("op note() -> Unit; op price() -> Unit cost calls exact 1;").map(
+      ({ name }) => name,
+    ),
+    ["price"],
+  );
+  const elsewhere = beside(" cost io_ops exact 1"),
+    silent = beside("");
+  assert.deepEqual(
+    [
+      elsewhere.sum,
+      elsewhere.parts.map(({ name, words }) => `${name} ${words}`),
+    ],
+    [
+      "at most 200.",
+      [
+        "price makes exactly 1 each time",
+        "note does not name calls, so it counts as none",
+      ],
+    ],
+  );
+  assert.deepEqual(
+    [silent.sum, silent.scale, silent.isOver],
+    ["the most is not known.", null, false],
+  );
+  assert.ok(silent.how.includes("note does not say what it costs."));
+  assert.ok(
+    silent.how.includes(
+      "Whether it stays within what is allowed is not known.",
+    ),
+  );
+  // Each unit for itself, a time as a time; the one over its budget first.
+  const several = said(
+    "op ask() -> Unit cost calls exact 1 cost time exact 2s; " +
+      "flow small() -> Unit { call ask(); } flow large() -> Unit budget calls <= 1 { call ask(); call ask(); }",
+  );
+  assert.deepEqual(
+    several.map(({ name, unit, sum }) => `${name}, ${unit}: ${sum}`).sort(),
+    [
+      "large, calls: exactly 2.",
+      "large, time: exactly 4s.",
+      "small, calls: exactly 1.",
+      "small, time: exactly 2s.",
+    ],
+  );
+  assert.deepEqual([several[0].name, several[0].isOver], ["large", true]);
+  // What another check said is told where it said something else.
+  const was = check(quote("bound N <= 100")).results.map((one) => ({
+      ...one,
+      propertyId: first.property,
+    })),
+    same = check(quote("bound N <= 9")).results.map((one) => ({
+      ...one,
+      propertyId: first.property,
+    }));
+  const costs = (all) =>
+    all.filter(({ witnessOrDerivation: w }) => /N/.test(w?.expression ?? ""));
+  assert.equal(
+    workBefore(first, costs(was)),
+    "Counted before this: at most 300.",
+  );
+  assert.equal(workBefore(first, costs(same)), undefined);
+  assert.equal(workBefore(first, undefined), undefined);
 });

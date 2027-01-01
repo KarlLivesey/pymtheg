@@ -9,7 +9,13 @@ import { join } from "node:path";
 import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
 import { mkdir, readFile } from "node:fs/promises";
-import { finding, askBehaviour } from "./studio-places.ts";
+import {
+  actionOf,
+  openFindings,
+  openView,
+  finding,
+  askBehaviour,
+} from "./studio-places.ts";
 // Wait for observed UI state; the outer helper owns the resource budget.
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-gui-"));
@@ -30,9 +36,7 @@ try {
     errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(app.url + "&view=editor");
-  await expect(
-    page.getByRole("heading", { name: "Findings", exact: true }),
-  ).toBeVisible();
+  await openFindings(page);
   const quoteBudget = finding(page, "K002");
   await expect(quoteBudget).toHaveCount(1);
   await quoteBudget.click();
@@ -50,28 +54,34 @@ try {
   ).toBeVisible();
   await page.getByRole("button", { name: /Check design/ }).click();
   await expect(quoteBudget).toHaveCount(0);
-  // A check that is asked for shows its first fault at the line, whichever
-  // view is open; later the message opens for no one but who asks for it.
+  // A check that is asked for shows its first fault at the line, and the view
+  // that is open stays; later the message opens for no one but who asks for it.
   const editor = page.locator(".cm-content"),
     message = page.locator(".fault-message"),
     fault = page.locator(".fault-mark.fault", { hasText: "nothing" });
-  await page.getByRole("button", { name: "Work", exact: true }).click();
+  await openView(page, "How much work");
   await editor.press("ControlOrMeta+Home");
   await page.keyboard.insertText("nothing ");
   await editor.press("ControlOrMeta+Enter");
   await expect(message).toContainText("Unknown declaration");
   await expect(fault).toHaveAttribute("aria-description", /^Fault: Unknown/);
   await expect(
-    page.getByRole("heading", { name: "Findings", exact: true }),
+    page.getByRole("heading", { name: "How much work", exact: true }),
   ).toBeVisible();
   await expect(editor).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(message).toHaveCount(0);
   await page.keyboard.press("z");
   await expect(fault).toHaveCount(0);
-  // The bottom line keeps what was found while one types, and leads to it.
-  const count = page.locator(".line-found");
-  await expect(count).toContainText(/faults.*before your last edit/);
+  // The sentence above keeps what was found while one types, and the signs
+  // beside the lines lead to it.
+  const count = page
+    .locator(".cm-editor .fault-sign:not(.old)")
+    .filter({ visible: true })
+    .first();
+  await expect(page.locator(".results-head")).toContainText(
+    /before your last edit/i,
+  );
   // In a line that was not touched it is still where it was.
   await count.click();
   await expect(message).toBeVisible();
@@ -88,7 +98,7 @@ try {
   await expect(message).toContainText("Unknown declaration");
   // The message holds on to its own fault: it stays under that line, and is
   // struck through once it is mended, though another line has the same one.
-  const above = page.locator(".cm-line:has(+ .fault-room)");
+  const above = page.locator(".cm-line:has(+ .fault-room .fault-message)");
   await editor.press("ControlOrMeta+a");
   await page.keyboard.insertText(
     ["one", "two"]
@@ -122,39 +132,29 @@ try {
     original
   )
     throw Error("Unsaved edit changed disk");
-  await page.getByRole("button", { name: "Work", exact: true }).click();
-  const workSearch = page.getByLabel(
-    "Search work by file, component or metric",
-  );
-  await workSearch.fill("quote");
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
-  await page.getByRole("button", { name: "Work", exact: true }).click();
-  await expect(workSearch).toHaveValue("quote");
-  await workSearch.fill("checkout.pym#quote");
-  await expect(
-    page.locator(".formula").filter({ hasText: "3 * N" }),
-  ).toBeVisible();
-  await page.locator(".cost-card summary").press("Enter");
-  await expect(page.locator(".cost-card")).toContainText(
-    "Budget ≤ 600 · Covered",
-  );
-  await page
-    .getByRole("button", { name: /Open declaration: .*checkout\.pym#quote\// })
-    .press("Enter");
+  await openView(page, "How much work");
+  // What it comes to, what is allowed, and what it takes the design's word for.
+  const work = page.getByRole("region", { name: "quote", exact: true });
+  await expect(work).toContainText("remote_calls: at most 600. You allow 600.");
+  await expect(work).toContainText("3 × N, and N is at most 200.");
+  await expect(work).toContainText("takes your word for this");
+  await work.getByRole("button", { name: "quote", exact: true }).press("Enter");
   await expect(
     page.locator(".source-finding").filter({ hasText: "quote" }),
   ).toBeVisible();
+  // After an edit it says that it is of the text before, and its lines too.
+  await editor.press("ControlOrMeta+Home");
+  await page.keyboard.insertText("\n");
+  const panel = page.getByRole("region", { name: "How much work" });
+  await expect(panel).toContainText("Counted before your last edit.");
+  await expect(work).toContainText(/\(then line \d/);
+  await editor.press("ControlOrMeta+z");
   await page.getByRole("button", { name: /task-buggy.pym/ }).click();
-  await expect(page.getByLabel("Behaviour entry point")).toHaveValue(
-    "TaskRunner",
-  );
   // Its scopes are asked for before the first run, by the question itself.
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await page
-    .getByRole("menuitemradio", { name: "Scope: task retry", exact: true })
-    .click();
-  await askBehaviour(page, "Simulate");
-  await page.getByRole("button", { name: "Findings", exact: true }).click();
+  await page.getByRole("button", { name: "Try it", exact: true }).click();
+  await actionOf(page, "task retry").click();
+  await actionOf(page, "Try it at random").click();
+  await openFindings(page);
   await expect
     .poll(() =>
       app.service.runs.some(
@@ -179,7 +179,9 @@ try {
   await page.locator(".finding-rows [data-row*=singleDelivery]").click();
   await page
     .locator(".finding-detail")
-    .getByRole("button", { name: /Open trace for TaskRunner · singleDelivery/ })
+    .getByRole("button", {
+      name: /^How it comes to that: TaskRunner · singleDelivery/,
+    })
     .press("Enter");
   // The way there is a table: a row for each step, a column for what changes.
   const way = page.locator(".trace-way"),
@@ -204,14 +206,13 @@ try {
   await page
     .getByRole("button", { name: "Apply scenario", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "More to ask of its behaviour", exact: true })
-    .click();
-  await expect(
-    page.getByRole("menuitemradio", { name: "Scope: custom", exact: true }),
-  ).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await expect(actionOf(page, "Custom")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await page.keyboard.press("Escape");
-  await askBehaviour(page, "Simulate");
+  await askBehaviour(page, "Try it at random");
   await expect(way.getByRole("row", { name: "at the start" })).toBeVisible();
   await askBehaviour(page, "Scenario…");
   await expect(page.getByLabel("Seed", { exact: true })).toHaveValue("73");
@@ -272,13 +273,13 @@ try {
     .first()
     .click();
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("quote");
-  await page.getByRole("button", { name: "Findings", exact: true }).click();
+  await openFindings(page);
   await page.screenshot({
     path: browserEvidence("studio/workspace.png"),
     fullPage: true,
   });
-  // With findings the line under the code is at its longest.
-  await expect(page.locator(".statusbar")).toContainText("worth a look");
+  // With findings the line above the code is at its longest.
+  await expect(page.locator(".results-head")).toContainText("worth a look");
   for (const width of [980, 701]) {
     await page.setViewportSize({ width, height: 850 });
     if (

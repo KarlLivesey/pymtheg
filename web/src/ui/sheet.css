@@ -80,3 +80,59 @@
     border-top: 1px solid CanvasText;
   }
 }
+.sheet-keyed {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.sheet-keyed kbd {
+  color: var(--ink-2);
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .sheet-keyed kbd {
+    display: none;
+  }
+}
+/* On a wide page, under its button: what is tried out beside what is done with
+   the text. */
+.sheet.is-under {
+  inset: var(--from) var(--beside) auto auto;
+  width: min(36rem, 100vw - 16px);
+  max-height: calc(100dvh - var(--from) - 8px);
+  padding: var(--space-2) 0;
+  border-radius: var(--corner-panel);
+  outline: 1px solid var(--line);
+}
+.sheet.is-under[open] {
+  animation: none;
+}
+.sheet.is-under::backdrop {
+  background: none;
+}
+.sheet.is-under > div {
+  columns: 2;
+  column-gap: 0;
+}
+.sheet.is-under > div > div {
+  break-inside: avoid;
+}
+.sheet.is-under > .sheet-close {
+  display: none;
+}
+.sheet.is-under section {
+  margin: 0 var(--space-2) var(--space-3);
+  border-top: 0;
+}
+.sheet.is-under h2 {
+  margin-bottom: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-caption);
+  font-weight: 600;
+}
+.sheet.is-under section > button {
+  min-height: var(--control-bar);
+  padding-block: 2px;
+  padding-inline: var(--space-4) var(--space-2);
+  border-radius: var(--corner);
+}

@@ -10,7 +10,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, readFile, rm, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { askBehaviour, openView } from "./studio-places.ts";
+import { askBehaviour, openView, openFindings } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-scenario-ui-"));
 let app, browser, context;
@@ -29,8 +29,10 @@ try {
   });
   const page = await context.newPage();
   await page.goto(app.url + "&view=editor");
-  await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
-  const trial = page.getByRole("button", { name: "Try inputs", exact: true });
+  await expect(
+    page.getByRole("button", { name: "Try it", exact: true }),
+  ).toBeVisible();
+  const trial = page.getByRole("button", { name: "Try it", exact: true });
   await trial.click();
   await page
     .getByRole("group", { name: "Try input books", exact: true })
@@ -176,7 +178,7 @@ try {
     (r) =>
       r.url().endsWith("/api/run") && r.postDataJSON()?.kind === "simulate",
   );
-  await askBehaviour(page, "Simulate");
+  await askBehaviour(page, "Try it at random");
   const request = (await sent).postDataJSON();
   if (request.seed !== "9223372036854775807")
     throw Error("The scenario lost the simulation seed");
@@ -193,13 +195,14 @@ try {
   if ("timeoutMs" in request)
     throw Error("A run with default settings set a time budget");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await expect(page.locator(".analysis-pane .run-scope")).toContainText(
+  await openFindings(page);
+  await expect(page.locator(".results-head .run-scope")).toContainText(
     /1 feasible input combination · [0-9]+ distinct states/,
   );
   await expect(page.locator(".results-head")).toContainText(
     /Nothing wrong found in [0-9,]+ samples?/,
   );
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await openView(page, "What was checked");
   await expect(
     page
       .locator("article.evidence-card")

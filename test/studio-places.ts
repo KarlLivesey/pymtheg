@@ -56,28 +56,31 @@ export async function callFile(page: Page, path: string) {
   await page.getByLabel("Design file name").fill(path);
 }
 /** One of the actions on the text of a design. */
-export async function editText(page: Page, action: string) {
-  await press(page, "button", "Edit");
-  await press(page, "menuitem", action);
-}
+export const editText = (page: Page, action: string) => act(page, action);
 /** How the open design is edited. */
 export async function editAs(page: Page, mode: "Text" | "Steps") {
   await press(page, "button", mode);
 }
+/** Opens the list of all that a check found, beside the text or in its place: it
+ * stays until one closes it. The text alone has each fault at its line. */
+export const openFindings = (page: Page) => openView(page, "Findings");
 /** What is seen of the open design, where the window has room for one side. */
 export async function showSide(page: Page, side: "Results" | "Text" | "Steps") {
+  if (side === "Results") return openFindings(page);
   await page
     .getByRole("group", { name: "What is seen of the design" })
     .getByRole("button", { name: side, exact: true })
     .click();
 }
-/** One of the actions of a phone's sheet. */
+/** It, in the open sheet. */
+export const actionOf = (page: Page, action: string | RegExp) =>
+  page
+    .getByRole("dialog", { name: "More" })
+    .getByRole("button", { name: action, exact: true });
+/** One of the actions of the open design. */
 export async function act(page: Page, action: string) {
   await press(page, "button", "More");
-  await page
-    .getByRole("dialog", { name: "More" })
-    .getByRole("button", { name: action, exact: true })
-    .press("Enter");
+  await actionOf(page, action).press("Enter");
 }
 /** The list of the designs, where it is behind the name of the open one. */
 export async function openDesignList(page: Page) {
@@ -86,14 +89,16 @@ export async function openDesignList(page: Page) {
     .getByRole("button")
     .press("Enter");
 }
-/** What the behaviour of the chosen entry is asked, beside the likeliest. */
-export async function askBehaviour(
+/** What the behaviour of the chosen entry is asked. */
+export const askBehaviour = (
   page: Page,
-  question: "Simulate" | "Scenario…" | "Verify" | "Check for deadlocks",
-) {
-  await press(page, "button", "More to ask of its behaviour");
-  await press(page, "menuitem", question);
-}
+  question:
+    | "Try it with inputs"
+    | "Go through every state"
+    | "Look for a state with no way on"
+    | "Try it at random"
+    | "Scenario…",
+) => act(page, question);
 /** The rows of the findings of one rule: its code is said only in an open one. */
 export function finding(page: Page, code: string) {
   return page
@@ -113,14 +118,7 @@ export async function openStep(steps: Locator, words: string | RegExp) {
   if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
 }
 /** The results stand beside the steps only when asked for. */
-export async function showResults(steps: Locator) {
-  const show = steps.getByRole("button", { name: "Show the results" });
-  const results = steps
-    .page()
-    .getByRole("button", { name: "Close the results" });
-  await expect(show.or(results)).toBeVisible();
-  if (await show.isVisible()) await show.click();
-}
+export const showResults = (steps: Locator) => openFindings(steps.page());
 /** What of a flow, an operation or a rule stands folded under its line. */
 export async function changeOf(steps: Locator, name: string) {
   const one = steps.getByRole("article", { name, exact: true });
@@ -129,13 +127,33 @@ export async function changeOf(steps: Locator, name: string) {
   await one.getByText("Change its inputs, output and rules").click();
   return one;
 }
-/** One of the views of a run by the menu of them all. */
+/** One of the views of what a check found. */
 export async function openView(
   page: Page,
-  view: "Structure" | "Start the code" | "History" | "Compare",
+  view:
+    | "Findings"
+    | "How it comes to that"
+    | "How much work"
+    | "What was checked"
+    | "Structure"
+    | "Start the code"
+    | "History"
+    | "Compare",
 ) {
-  await page.getByRole("button", { name: /^All results/ }).click();
-  await press(page, "menuitemradio", view);
+  // Two open from the sentence, on a phone behind one word; with a panel in the
+  // place of the text they are with the others.
+  const isOfText =
+    (view === "How much work" || view === "What was checked") &&
+    !(await page.locator('.work-area[data-side="results"]').isVisible());
+  if (!isOfText) return act(page, view);
+  const more = page.getByRole("button", { name: /^More about it/ }),
+    itself = page.getByRole("button", { name: view, exact: true });
+  await expect(more.or(itself).first()).toBeVisible();
+  if (await more.isVisible()) {
+    await more.click();
+    await press(page, "menuitem", view);
+  } else if ((await itself.getAttribute("aria-pressed")) !== "true")
+    await itself.click();
 }
 export async function openSetup(page: Page) {
   await press(page, "button", "Settings");

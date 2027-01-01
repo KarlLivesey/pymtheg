@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { waitForRecovery } from "./recovery-ack.ts";
 import { browserEvidence } from "./browser-evidence.ts";
-import { editAs, openStep, stepsOf } from "./studio-places.ts";
+import { act, editAs, openStep, stepsOf } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-save-basics-"));
 let app, browser;
@@ -48,10 +48,7 @@ try {
   await expect(page.locator(".statusbar")).toContainText("No unsaved draft");
   await waitForRecovery(app, (r) => r?.drafts?.length, 0);
   await blocks.getByLabel("Result", { exact: true }).fill("3");
-  await page.getByRole("button", { name: "More", exact: true }).click();
-  await page
-    .getByRole("menuitem", { name: "Revert to saved…", exact: true })
-    .click();
+  await act(page, "Revert to saved…");
   const revert = page.getByRole("dialog", {
     name: "Discard unsaved changes?",
     exact: true,
@@ -71,10 +68,7 @@ try {
     .getByRole("button", { name: "Keep my buffer", exact: true })
     .click();
   await expect(blocks.getByLabel("Result", { exact: true })).toHaveValue("3");
-  await page.getByRole("button", { name: "More", exact: true }).click();
-  await page
-    .getByRole("menuitem", { name: "Revert to saved…", exact: true })
-    .click();
+  await act(page, "Revert to saved…");
   await revert
     .getByRole("button", {
       name: "Discard edits and use saved version",
@@ -93,10 +87,7 @@ try {
   const editor = page.locator(".cm-content");
   await editor.press("ControlOrMeta+a");
   await page.keyboard.insertText("flow calc() -> Nat { return 7; }\n");
-  await page.getByRole("button", { name: "More", exact: true }).click();
-  await page
-    .getByRole("menuitem", { name: "Revert to saved…", exact: true })
-    .click();
+  await act(page, "Revert to saved…");
   await revert
     .getByRole("button", {
       name: "Discard edits and use saved version",

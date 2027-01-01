@@ -264,8 +264,15 @@ export function useAnalysisSelection(
   const revealAnalysis = useRef(false);
   const returnSource = useRef<string | undefined>(undefined);
   function focusAnalysis() {
-    contentRef.current?.focus({ preventScroll: true });
-    contentRef.current?.scrollIntoView({ block: "start" });
+    const content = contentRef.current,
+      pane = content?.closest<HTMLElement>(".analysis-pane");
+    content?.focus({ preventScroll: true });
+    if (!content || !pane) return;
+    // Its name stays above it, and the tools of the page above that.
+    pane.scrollIntoView({ block: "nearest" });
+    pane.scrollTop =
+      content.offsetTop -
+      (pane.querySelector<HTMLElement>(".panel-head")?.offsetHeight ?? 0);
   }
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all"),

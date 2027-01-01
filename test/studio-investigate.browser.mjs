@@ -11,7 +11,7 @@ import { mkdtemp, cp, readFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as studio from "../dist/studio/service.js";
-import { openView } from "./studio-places.ts";
+import { openView, openFindings } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-investigate-"));
 let app, browser, context;
@@ -48,7 +48,8 @@ try {
     return data.id;
   }
   console.log("stage: evidence");
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await openFindings(page);
+  await openView(page, "What was checked");
   await page.getByLabel("Search evidence").fill("#quote/cost/");
   await expect(page.locator(".evidence-card")).toHaveCount(1);
   await expect(page.locator(".evidence-card")).toContainText(
@@ -83,9 +84,9 @@ try {
   );
   console.log("stage: files");
   const opened = page.waitForResponse((r) => r.url().endsWith("/api/run"));
-  await page.getByLabel("Find design files").fill("quote");
-  await expect(page.locator(".file-list .file-row")).toHaveCount(1);
-  await page.locator(".file-list .file-row").click();
+  // So few of them are chosen, and not looked for.
+  await expect(page.getByLabel("Find design files")).toHaveCount(0);
+  await page.locator(".file-list .file-row", { hasText: "quote" }).click();
   await expect(page.locator(".cm-content")).toContainText("flow quote");
   const baseline = await completed(opened);
   await openView(page, "Compare");

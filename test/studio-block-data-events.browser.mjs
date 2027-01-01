@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
 import {
+  openView,
   askBehaviour,
   editAs,
   finding,
@@ -17,6 +18,7 @@ import {
   showResults,
   stepsAreRead,
   stepsOf,
+  openFindings,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-data-events-ui-"));
@@ -62,6 +64,7 @@ try {
     .getByRole("article", { name: "amount", exact: true });
   await amount.getByLabel("Field type", { exact: true }).fill("String");
   await amount.getByLabel("Field type", { exact: true }).press("Enter");
+  await openFindings(page);
   await expect(finding(page, "T002")).toBeVisible();
   console.log("Changing a data field exposes the affected caller");
   await blocks.getByRole("button", { name: "Undo", exact: true }).click();
@@ -77,11 +80,7 @@ try {
     const places = (globalThis.places = new Set());
     const note = () =>
       places.add(
-        [
-          ...controls.querySelectorAll(
-            "button:not(.stop, [role^=menuitem]), select",
-          ),
-        ]
+        [...controls.querySelectorAll("button, select")]
           .map((e) => `${e.offsetLeft},${e.offsetTop} ${e.disabled}`)
           .join("; "),
       );
@@ -93,9 +92,9 @@ try {
     });
     note();
   });
-  await askBehaviour(page, "Simulate");
+  await askBehaviour(page, "Try it at random");
   await showResults(blocks);
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await openView(page, "What was checked");
   await expect(
     page.getByText("Counterexample found", { exact: true }),
   ).toBeVisible();
@@ -109,7 +108,7 @@ try {
   ).toContainText("when count < 1");
   await guard.press("Enter");
   await stepsAreRead(blocks);
-  await askBehaviour(page, "Simulate");
+  await askBehaviour(page, "Try it at random");
   await expect(
     page
       .locator("article.evidence-card")
@@ -218,8 +217,8 @@ try {
   await add("count").click();
   await expect(blocks.getByLabel("Set count", { exact: true })).toBeFocused();
   // What is not decided yet is worth a look, and no fault.
-  await expect(page.locator(".statusbar")).toContainText("worth a look");
-  await expect(page.locator(".statusbar")).not.toContainText("fault");
+  await expect(page.locator(".results-head")).toContainText("worth a look");
+  await expect(page.locator(".results-head")).not.toContainText("to put right");
   for (const left of ["reset", null]) {
     await stepsAreRead(blocks);
     await add("Undo").click();

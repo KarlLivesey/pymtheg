@@ -6,7 +6,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { beginWith, finding } from "./studio-places.ts";
+import { act, beginWith, finding, openFindings } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-edit-safety-"));
 let app, browser;
@@ -28,17 +28,19 @@ try {
   await expect(coach).toContainText("600 external calls");
   await page.locator(".cm-content").press("ControlOrMeta+End");
   await page.keyboard.press("Enter");
-  const add = page.getByRole("button", { name: "Add a block" });
-  await add.click();
+  // The focus comes back to where its action is.
+  const add = page.getByRole("button", { name: "More", exact: true });
+  await act(page, "Add a block…");
   await expect(
     page.getByRole("button", { name: /Leave a visible question/ }),
   ).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
   await expect(add).toBeFocused();
-  await add.click();
+  await act(page, "Add a block…");
   await page.getByRole("button", { name: /Name a reusable decision/ }).click();
   await expect(page.locator(".cm-content")).toContainText(">= 0;");
   await page.getByRole("button", { name: /Check design/ }).click();
+  await openFindings(page);
   await expect(finding(page, "P002")).toHaveCount(0);
   await page.getByLabel("Check as I edit").uncheck();
   await page.locator(".cm-content").press("ControlOrMeta+End");

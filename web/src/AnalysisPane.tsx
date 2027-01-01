@@ -10,8 +10,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { standing, type Standing } from "../../src/reporting/standing";
-import type { Report } from "../../src/reporting/report";
+import { standing, standingWords } from "../../src/reporting/standing";
+import { Sentences } from "./Sentences";
 import { foundOf, titlesOf } from "../../src/reporting/finding-list";
 import type { Finding } from "../../src/shared/finding";
 import type { Span } from "../../src/shared/identity";
@@ -20,14 +20,14 @@ import type {
   StudioRun,
   SymbolView,
 } from "../../src/studio/protocol";
+import { leftNothing } from "../../src/studio/state";
+import { isFocusFree } from "./free-focus";
 import { api } from "./api";
 import {
   absolutePath,
   analysisViews,
-  counted,
   object,
   relativePath,
-  reportCounts,
   type RunCheck,
 } from "./app-helpers";
 import { CompareView } from "./CompareView";
@@ -58,16 +58,35 @@ import {
 } from "./useAnalysisSelection";
 import type { Scaffold } from "./useScaffold";
 import { canCopyScenario } from "./useScenarioSettings";
+import type { useRunCancellation } from "./WorkspaceToolbar";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 import { Button } from "./ui/Button";
 import { Menu } from "./ui/Menu";
-import { Tabs, type TabCount } from "./ui/Tabs";
+import { ActionGroup } from "./ui/Sheet";
+
+/** What else a check answers, by the views that have it. */
+const answers = analysisViews.filter(
+  ([id]) => id === "costs" || id === "evidence",
+);
+/** The views that tell of the open file what its check found. */
+const ofTheFile: ReadonlySet<string> = new Set(["trace", "costs", "evidence"]);
+const ownTitles: Partial<Record<string, string>> = {
+  try: "Try it",
+  next: "Your next step",
+};
+const titleOfView = (view: string) =>
+  ownTitles[view] ??
+  analysisViews.find(([id]) => id === view)?.[1] ??
+  "Findings";
 
 export function AnalysisPane({
   isAlone,
   headAt,
+  isPanelOpen,
+  isOfText,
   onOpen,
   onClose,
+  onDone,
   project,
   file,
   value,
@@ -78,8 +97,12 @@ export function AnalysisPane({
   chosen,
   isBefore,
   isUnstarted,
+  isStarting,
+  byOthers,
   onNewer,
   active,
+  otherRun,
+  cancellation,
   evidence,
   symbols,
   selectedEntry,
@@ -111,9 +134,15 @@ export function AnalysisPane({
   isAlone: boolean;
   /** Where the steps say how the design stands while this is shut. */
   headAt: HTMLElement | null;
+  /** Its views are seen, beside the text or in its place. */
+  isPanelOpen: boolean;
+  /** The text is seen and not its steps: a finding is told at its line. */
+  isOfText: boolean;
   onOpen: () => void;
   /** Shuts it beside the steps. */
   onClose: (() => void) | undefined;
+  /** Closes the sheet of actions. */
+  onDone: () => void;
   project: ProjectView | null;
   file: string;
   value: string;
@@ -128,9 +157,15 @@ export function AnalysisPane({
   isBefore: boolean;
   /** The check asked for last could not start. */
   isUnstarted: boolean;
+  /** One was asked for that is not under way yet. */
+  isStarting: boolean;
+  byOthers: { words: string; onShow: () => void } | undefined;
   /** Shows the result that came while the text of this one was read. */
   onNewer: (() => void) | undefined;
   active: StudioRun | undefined;
+  /** One of another file, or of another window. */
+  otherRun: StudioRun | undefined;
+  cancellation: ReturnType<typeof useRunCancellation>;
   evidence: RunContext;
   symbols: SymbolView[];
   selectedEntry: SymbolView | undefined;
@@ -165,7 +200,7 @@ export function AnalysisPane({
 }) {
   const {
     contentRef,
-    tab,
+    tab: asked,
     showView,
     filter,
     setFilter,
@@ -180,6 +215,9 @@ export function AnalysisPane({
     includeSource,
     setIncludeSource,
   } = selection;
+  // It goes with the design that was begun with a recipe.
+  const isGuided = recipeDraft?.path === file && !frozen,
+    tab = asked === "next" && !isGuided ? "findings" : asked;
   const cancelExport = useRef<HTMLButtonElement>(null);
   const exporting = useReportExport(
     current,
@@ -259,6 +297,12 @@ export function AnalysisPane({
     );
   }
   const isPhone = usePhone();
+  // Where the design says nothing of cost there is no work to lead to.
+  const answered = answers.filter(
+    ([id]) =>
+      id !== "costs" ||
+      shown?.results.some(({ analysisKind }) => analysisKind === "cost"),
+  );
   const ownActive = active?.request.file === file ? active : undefined;
   const isOlder = isBefore || !!ownActive || !!evidence?.warning;
   const titleOf = useMemo(() => shown && titlesOf(shown), [shown]);
@@ -315,8 +359,18 @@ export function AnalysisPane({
       : undefined;
   const theFault = firstOf("error"),
     theLook = firstOf("other");
-  // Beside the list its first row would stand there twice.
-  const said = tab === "findings" ? null : titleOf;
+  /** What is to put right in other files than the one that was checked. */
+  const ownPath = absolutePath(project?.root, ended?.request.file ?? file),
+    isOfIt = shown && foundOf(shown),
+    apart = (shown?.diagnostics ?? []).filter(
+      (one) =>
+        one.severity === "error" && one.span.file !== ownPath && isOfIt?.(one),
+    );
+  // Beside the list, or in the text itself, it would stand there twice.
+  const said = tab === "findings" || isOfText ? null : titleOf;
+  const openWords = stands
+    ? standingWords(stands, isOlder ? "before-edit" : "now").open
+    : [];
   const told = {
     fault: theFault && said?.(theFault),
     look:
@@ -332,12 +386,19 @@ export function AnalysisPane({
       stands?.unread && stands.unread.file !== absolutePath(project?.root, file)
         ? relativePath(project?.root, stands.unread.file)
         : undefined,
+    others: {
+      places: apart.length,
+      files: [
+        ...new Set(
+          apart.map(({ span }) => relativePath(project?.root, span.file)),
+        ),
+      ],
+    },
   };
-  function goTo(what: "error" | "other") {
-    const first = what === "error" ? theFault : theLook;
+  function goTo(first: Finding | undefined) {
     // A broken property that no finding tells of: its steps do.
     if (!first) return selection.selectTab("trace", true);
-    if (headAt) onOpen();
+    if (headAt && !isOfText && !isPanelOpen) onOpen();
     // Its row opens here; to a text that is not beside it one goes from there.
     if (isAlone && tab !== "findings") {
       selection.resetFindingFilters();
@@ -345,21 +406,55 @@ export function AnalysisPane({
     }
     onJump(first.span, isAlone);
   }
+  // Its button goes with the panel. Closed by a key, the focus goes back to what
+  // opened it, where that is beside the text, or else to the text; by a press to
+  // the text, as one types on there. On a phone the keyboard would come up with
+  // that.
+  const closedBy = useRef<"key" | "press">(undefined);
+  useEffect(() => {
+    if (!closedBy.current || isPanelOpen || !headAt) return;
+    const byKey = closedBy.current === "key";
+    closedBy.current = undefined;
+    const answers = [
+      ...headAt.querySelectorAll<HTMLElement>(".stands-answers button"),
+    ];
+    const next = [
+      answers.find((one) => isPhone || (byKey && one.dataset.view === tab)),
+      isPhone ? undefined : document.querySelector<HTMLElement>(".cm-content"),
+      headAt.querySelector<HTMLElement>(".results-head"),
+    ].find((one) => one?.getClientRects().length);
+    if (next && isFocusFree(next)) next.focus({ preventScroll: true });
+  });
   const head = (
     <ResultsHead
-      title={analysisViews.find(([id]) => id === tab)?.[1] ?? "Findings"}
       file={file}
       stands={stands}
       told={told}
       run={current}
       active={ownActive}
+      going={ownActive ?? active ?? otherRun}
+      cancellation={cancellation}
       context={evidence}
       isBefore={isBefore}
       isUnstarted={isUnstarted && !ownActive}
+      isStopped={
+        leftNothing(chosen) &&
+        chosen?.request.file === file &&
+        !ownActive &&
+        !isUnstarted &&
+        !isStarting
+      }
+      isStarting={isStarting}
+      byOthers={byOthers}
       onNewer={onNewer}
+      users={{
+        found: shown?.consumers?.diagnostics.length ?? 0,
+        onShow: () => selection.selectTab("findings", true),
+      }}
       isOlder={isOlder}
-      onFaults={() => goTo("error")}
-      onLooks={() => goTo("other")}
+      onFaults={() => goTo(theFault)}
+      onOthers={() => goTo(apart[0])}
+      onLooks={() => goTo(theLook)}
       onUnproven={() => showEvidence("unresolved")}
       onProven={() => showEvidence()}
       verify={
@@ -369,35 +464,78 @@ export function AnalysisPane({
           ? { name: selectedEntry.name, onVerify }
           : undefined
       }
-      onTry={
-        isPhone &&
-        selectedEntry?.kind === "flow" &&
-        checkedCurrent &&
-        !tryOpen &&
-        !cannotTry &&
-        !isOlder
-          ? onTryOpen
-          : undefined
-      }
       onCheck={onRecheck}
     />
   );
   return (
     <section className="analysis-pane" ref={pane}>
-      <AnalysisTabs
-        selection={selection}
-        report={shown}
-        stands={stands}
-        backToComparison={backToComparison}
-        onClose={onClose}
+      <PanelHead
+        title={titleOfView(tab)}
+        onClose={
+          onClose &&
+          ((byKey) => {
+            closedBy.current = byKey ? "key" : "press";
+            onClose();
+          })
+        }
+      />
+      <ActionGroup
+        title="The results"
+        order={4}
+        onDone={onDone}
+        items={[
+          ...(isGuided ? [["next", "Your next step"] as const] : []),
+          ...analysisViews,
+        ]
+          .filter(
+            ([id]) =>
+              // Those of the sentence are there only where the text is not.
+              (!headAt || !answered.some(([answer]) => answer === id)) &&
+              (id !== "trace" || traceTargets(shown?.results).size > 0),
+          )
+          .map(([id, label]) => ({
+            label,
+            onSelect: () =>
+              id === "compare" && backToComparison
+                ? backToComparison()
+                : selection.selectTab(id, true),
+          }))}
       />
       {headAt
         ? createPortal(
             <>
               {head}
-              <button type="button" className="text-link" onClick={onOpen}>
-                Show the results
-              </button>
+              {shown && (
+                <span className="stands-answers">
+                  {isPhone && answered.length > 1 ? (
+                    <Menu
+                      label="More about it"
+                      className="text-link"
+                      items={answered.map(([id, label]) => ({
+                        label,
+                        onSelect: () => selection.selectTab(id, true),
+                      }))}
+                    />
+                  ) : (
+                    answered.map(([id, words]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className="text-link"
+                        data-view={id}
+                        aria-pressed={isPanelOpen && tab === id}
+                        onClick={() =>
+                          isPanelOpen && tab === id
+                            ? onClose?.()
+                            : selection.selectTab(id, true)
+                        }
+                      >
+                        {words}
+                      </button>
+                    ))
+                  )}
+                </span>
+              )}
             </>,
             headAt,
           )
@@ -437,7 +575,7 @@ export function AnalysisPane({
           Run failed: {current.error}
         </div>
       )}
-      {recipeDraft?.path === file && !frozen && (
+      {isGuided && recipeDraft && (
         <RecipeCoach
           draft={recipeDraft}
           report={report}
@@ -466,38 +604,46 @@ export function AnalysisPane({
           }}
         />
       )}
-      {tryOpen && cannotTry && shown && (
-        <CannotTry
-          finding={findingPresenter(shown)(cannotTry)}
-          onShow={() => onJump(cannotTry.span)}
-        />
-      )}
-      {tryOpen && !cannotTry && selectedEntry?.kind === "flow" && chosen && (
-        <TryInputs
-          entry={selectedEntry}
-          runId={chosen.id}
-          current={checkedCurrent && current === chosen}
-          scenarioScope={scenarioScope}
-          onDraftScenario={trialRunId ? onDraftScenario : undefined}
-          sourceLink={(span, action, preview) =>
-            sourceLink(span, action, preview, locateTried)
-          }
-          operations={scenarioOperations}
-        />
-      )}
-
       <div
         className="analysis-content"
         id="analysis-content"
         ref={contentRef}
         tabIndex={-1}
         role="region"
-        aria-label={`${analysisViews.find(([id]) => id === tab)?.[1] ?? tab} analysis`}
+        aria-label={titleOfView(tab)}
       >
         {backToComparison && (
           <button className="text-link" onClick={backToComparison}>
             Back to comparison
           </button>
+        )}
+        {/* What was typed there stays while one looks at another view. */}
+        {(tryOpen || tab === "try") && (
+          <div hidden={tab !== "try"}>
+            {cannotTry && shown ? (
+              <CannotTry
+                finding={findingPresenter(shown)(cannotTry)}
+                onShow={() => onJump(cannotTry.span)}
+              />
+            ) : selectedEntry?.kind === "flow" && chosen ? (
+              <TryInputs
+                entry={selectedEntry}
+                runId={chosen.id}
+                current={checkedCurrent && current === chosen}
+                scenarioScope={scenarioScope}
+                onDraftScenario={trialRunId ? onDraftScenario : undefined}
+                sourceLink={(span, action, preview) =>
+                  sourceLink(span, action, preview, locateTried)
+                }
+                operations={scenarioOperations}
+              />
+            ) : (
+              <p>There is no flow here to try with inputs.</p>
+            )}
+          </div>
+        )}
+        {!current && ofTheFile.has(tab) && (
+          <p>Nothing here is about {file} yet.</p>
         )}
         {tab === "findings" && (
           <FindingsView
@@ -510,7 +656,7 @@ export function AnalysisPane({
             onLeave={() => contentRef.current?.focus()}
             root={project?.root}
             report={shown}
-            isChecking={current?.status === "running"}
+            isChecking={isStarting || current?.status === "running"}
             file={file}
             filter={filter}
             onFilter={setFilter}
@@ -535,7 +681,7 @@ export function AnalysisPane({
             onCheck={() => void runCheck()}
           />
         )}
-        {tab === "costs" && (
+        {tab === "costs" && current && (
           <CostsView
             key={summaryVisit}
             settings={workSettings}
@@ -543,11 +689,19 @@ export function AnalysisPane({
             root={project?.root}
             current={ended}
             runs={runs}
-            baseline={baseline}
-            onBaseline={setBaseline}
+            older={
+              evidence?.warning && !isBefore && !ownActive
+                ? [
+                    evidence.isEdited && "Counted before your last edit.",
+                    evidence.detail,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")
+                : undefined
+            }
           />
         )}
-        {tab === "trace" && (
+        {tab === "trace" && current && (
           <TraceView
             key={ended?.id}
             report={shown}
@@ -561,9 +715,45 @@ export function AnalysisPane({
           />
         )}
         {tab === "structure" && (
-          <Structure symbols={symbols} report={shown} onJump={onJump} />
+          <Structure
+            symbols={symbols}
+            report={shown}
+            onJump={onJump}
+            whyEmpty={
+              isStarting || current?.status === "running"
+                ? "The check is under way."
+                : !current
+                  ? "No result of this file is here."
+                  : current.status === "cancelled" ||
+                      current.status === "superseded"
+                    ? "This check was stopped, so there is nothing to show."
+                    : current.status === "failed"
+                      ? "This check did not finish, so there is nothing to show."
+                      : stands?.faults
+                        ? "What is declared here could not be read. Put right first what the check found."
+                        : "Nothing is declared here yet."
+            }
+            onCheck={onRecheck}
+          />
         )}
-        {tab === "evidence" && (
+        {tab === "evidence" &&
+          stands &&
+          !!stands.faults &&
+          !!openWords.length && (
+            <p className="results-open">
+              <Sentences
+                of={openWords}
+                goals={{
+                  fault: () => goTo(theFault),
+                  others: () => goTo(apart[0]),
+                  look: () => goTo(theLook),
+                  unproven: () => showEvidence("unresolved"),
+                  proven: () => showEvidence(),
+                }}
+              />
+            </p>
+          )}
+        {tab === "evidence" && current && (
           <EvidenceView
             pathSource={{ locate, onOpen: onJump }}
             settings={evidenceSettings}
@@ -636,81 +826,26 @@ export function AnalysisPane({
   );
 }
 
-export function AnalysisTabs({
-  selection,
-  report,
-  stands,
-  backToComparison,
+/** What the panel is called. */
+function PanelHead({
+  title,
   onClose,
 }: {
-  selection: AnalysisSelection;
-  report: Report | null;
-  stands: Standing | null;
-  backToComparison: (() => void) | undefined;
-  onClose: (() => void) | undefined;
+  title: string;
+  onClose: ((byKey: boolean) => void) | undefined;
 }) {
-  const { tab, selectTab } = selection;
-  const counts = useMemo<Partial<Record<string, TabCount>>>(() => {
-    const { estimates } = reportCounts(report);
-    const { faults = 0, unproven = 0 } = stands ?? {};
-    const traces = traceTargets(report?.results).size;
-    return {
-      findings: {
-        n: faults,
-        said: counted(faults, "fault", "faults"),
-        look: "danger",
-      },
-      trace: {
-        n: traces,
-        said: counted(traces, "counterexample", "counterexamples"),
-        look: "danger",
-      },
-      costs: {
-        n: estimates,
-        said: counted(estimates, "estimate", "estimates"),
-      },
-      evidence: { n: unproven, said: `${unproven} not proven`, look: "look" },
-    };
-  }, [report, stands]);
-  const inMore = analysisViews.slice(4).find(([id]) => id === tab);
   return (
-    <div className="analysis-views">
-      <Tabs
-        label="Analysis views"
-        tabs={analysisViews
-          .slice(0, 4)
-          .map(([id, title]) => [id, title, counts[id]] as const)}
-        current={tab}
-        controls="analysis-content"
-        onChoose={(id) => selectTab(id)}
-      />
-      <Menu
-        label={
-          inMore?.[1] ?? (
-            <>
-              All<span className="views-word"> results</span>
-            </>
-          )
-        }
-        ariaLabel={inMore ? `All results, now ${inMore[1]}` : "All results"}
-        className={`tab ${inMore ? "chosen" : ""}`}
-        items={analysisViews.map(([id, title]) => ({
-          label: title,
-          isChosen: id === tab,
-          onSelect: () =>
-            id === "compare" && backToComparison
-              ? backToComparison()
-              : selectTab(id, true),
-        }))}
-      />
+    <div className="panel-head">
+      <h2>{title}</h2>
       {onClose && (
         <button
           type="button"
-          className="tab"
+          className="icon-button"
           aria-label="Close the results"
-          onClick={onClose}
+          title="Close"
+          onClick={({ detail }) => onClose(detail === 0)}
         >
-          Close
+          ×
         </button>
       )}
     </div>

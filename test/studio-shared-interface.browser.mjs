@@ -9,7 +9,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
-import { editText } from "./studio-places.ts";
+import { editText, openFindings } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-interface-edit-ui-"));
 const source =
@@ -99,6 +99,7 @@ try {
         ?.text.includes("OutcomeUnknown"),
     true,
   );
+  await openFindings(page);
   await page
     .locator(".finding-rows [data-row*=OutcomeUnknown]")
     .first()

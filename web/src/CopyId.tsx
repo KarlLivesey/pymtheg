@@ -18,7 +18,16 @@ export function CopyText({
   accessibleName,
   manualLabel = "Copy manually",
   multiline = false,
-}: CopyLabels & { text: string; multiline?: boolean }) {
+  className = "text-link",
+  onCopied,
+}: CopyLabels & {
+  text: string;
+  multiline?: boolean;
+  /** The look of its button. */
+  className?: string;
+  /** It was taken along, or stands there to be. */
+  onCopied?: (() => void) | undefined;
+}) {
   const button = useRef<HTMLButtonElement>(null);
   const manual = useRef<HTMLInputElement>(null);
   const excerpt = useRef<HTMLTextAreaElement>(null);
@@ -47,13 +56,14 @@ export function CopyText({
     } catch {
       if (attempt === latest.current) setResult({ text, mode: "manual" });
     }
+    onCopied?.();
   }
   return (
     <>
       <button
         ref={button}
         type="button"
-        className="text-link"
+        className={className}
         title={multiline ? undefined : text}
         aria-label={accessibleName ?? label}
         onClick={() => void copy()}

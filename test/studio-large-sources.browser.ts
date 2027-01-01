@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { act } from "./studio-places.ts";
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -115,8 +116,7 @@ try {
   );
   // The list does not tell its text: asked for by name, it is read.
   await writeFile(join(root, lazy.path), "flow outside() -> Unit {}");
-  await page.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^Read again/ }).click();
+  await act(page, "Read again from disk");
   await expect(page.locator(".cm-content")).toContainText("flow outside");
   console.log(
     "271-file workspace opens connected, isolates unrelated failures, pages its files, and loads a deferred source without an empty overlay.",

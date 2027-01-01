@@ -85,10 +85,10 @@ export function TraceLink({
     <button
       className="text-link"
       data-comparison-source={comparisonSource}
-      aria-label={`Open trace for ${propertyLabel(result)}`}
+      aria-label={`How it comes to that: ${propertyLabel(result)}`}
       onClick={() => onTrace(result.propertyId)}
     >
-      Open trace
+      How it comes to that
     </button>
   );
 }

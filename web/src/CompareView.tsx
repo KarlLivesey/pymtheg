@@ -216,9 +216,6 @@ export function CompareView({
   return (
     <>
       <div className="view-intro">
-        <h2 title="A finding that disappears does not prove what it found is fixed.">
-          Compare runs
-        </h2>
         {current?.report && (
           <p className="comparison-current" role="status">
             <strong>Current run</strong> · {comparisonLabel(runs, current)}
