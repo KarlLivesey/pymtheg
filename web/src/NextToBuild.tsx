@@ -5,7 +5,7 @@ import { askedThereWords, looksBuiltBriefly } from "../../src/shared/elsewhere";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
 import { Button } from "./ui/Button";
-import { shownItemState, waitsForYou, type ShownState } from "./ui/state";
+import { howItStands, waitsForYou, type ShownState } from "./ui/state";
 import type { IsYours } from "./plan/slates";
 import { StateMark } from "./ui/StateMark";
 import { useElsewhere } from "./plan/useElsewhere";
@@ -209,7 +209,7 @@ export function NextToBuild({
                       state={
                         isHeld(n.item) || isYours(n.item)
                           ? waitsForYou
-                          : shownItemState(n.state, n.kind)
+                          : howItStands({ ...n, state: n.status ?? n.state })
                       }
                     />
                     {recordLink(n.item, n.title)} <code>{n.item}</code>

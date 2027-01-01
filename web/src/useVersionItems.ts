@@ -10,6 +10,8 @@ export interface VersionItem {
   state: string;
   /** The word it is shown with, where that is another. */
   status?: string;
+  /** In the open version: its code and the plan have come apart since. */
+  drift?: true;
   reason?: string;
   /** The stored entry as shown; sent back with a drop, carry or replan. */
   entry?: string;

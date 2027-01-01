@@ -9,7 +9,7 @@ import {
 } from "./useVersionItems";
 import { Button } from "./ui/Button";
 import { StateMark } from "./ui/StateMark";
-import { shownItemState, shownState } from "./ui/state";
+import { howItStands, shownState } from "./ui/state";
 import { tellDone } from "./ui/undo";
 import { menuReason, SaveButton, useSavingWaits } from "./SaveButton";
 
@@ -311,7 +311,11 @@ export function PlannedRecords({
               </td>
               <td>
                 <StateMark
-                  state={shownItemState(i.status ?? i.state, i.kind)}
+                  state={howItStands({
+                    state: i.status ?? i.state,
+                    kind: i.kind,
+                    drift: i.drift,
+                  })}
                 />
                 {i.reason ? ` (${i.reason})` : ""}
                 {i.unchangedSincePlanned && (

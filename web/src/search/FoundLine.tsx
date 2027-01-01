@@ -6,7 +6,9 @@ import { Fragment, type RefObject } from "react";
 import { matchedLetters, matchPassage } from "../../../src/shared/search-match";
 import { QuestionSign } from "../questions/QuestionSign";
 import { signs } from "../Rail";
+import type { IsYours } from "../plan/slates";
 import { StateMark } from "../ui/StateMark";
+import { howItStands } from "../ui/state";
 import type { FoundRow } from "./found-rows";
 
 const doing = (
@@ -20,6 +22,7 @@ export function FoundLine({
   id,
   row,
   words,
+  isYours,
   chosen,
   line,
   onPoint,
@@ -28,12 +31,15 @@ export function FoundLine({
   id: string;
   row: FoundRow;
   words: readonly string[];
+  /** Whether a question is one that whoever looks is to answer. */
+  isYours?: IsYours | undefined;
   chosen: boolean;
   line: RefObject<HTMLDivElement | null> | undefined;
   onPoint: () => void;
   onPick: () => void;
 }) {
-  const { kind, state, text, keys, word } = row,
+  const { kind, stands, text, keys, word } = row,
+    state = stands ? howItStands(stands, isYours) : row.state,
     path = row.where ?? row.path ?? "";
   // Of a long name the part that matches is shown.
   const name =

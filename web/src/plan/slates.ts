@@ -7,7 +7,7 @@ import type {
   SlateCount,
   SlateKind,
 } from "../../../src/shared/plan-list";
-import { drifted, shownItemState, waitsForYou } from "../ui/state";
+import { howItStands } from "../ui/state";
 
 /** In the order they stand in what explains them. */
 export const looks = ["laid", "slipped", "half", "waits", "open"] as const;
@@ -26,25 +26,23 @@ export type IsYours = (question: string) => boolean;
 export type SaidWaits = (record: string) => boolean;
 
 export function lookOf(slate: SlateKind, isYours: IsYours) {
-  const { state, kind, drift, waitsForAnswers } = slate;
-  if (waitsForAnswers?.some(isYours))
-    return { look: "waits" as const, word: waitsForYou.word };
-  const own = shownItemState(state, kind),
-    { mark, word } = drift ? drifted(own) : own;
+  const { mark, word } = howItStands(slate, isYours);
   const look: Look =
-    mark === "drifted"
-      ? "slipped"
-      : mark === "built" || mark === "accepted"
-        ? "laid"
-        : mark === "unchecked"
-          ? "half"
-          : "open";
+    mark === "waits"
+      ? "waits"
+      : mark === "drifted"
+        ? "slipped"
+        : mark === "built" || mark === "accepted"
+          ? "laid"
+          : mark === "unchecked"
+            ? "half"
+            : "open";
   return {
     look,
     word:
       look === "slipped"
         ? "drifted"
-        : look === "open" && waitsForAnswers
+        : look === "open" && slate.waitsForAnswers
           ? "waits for an answer"
           : word,
   };

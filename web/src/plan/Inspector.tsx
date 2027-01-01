@@ -39,7 +39,7 @@ import { RemovePlanRecord } from "../RemovePlanRecord";
 import { SaveButton, useSavingWaits } from "../SaveButton";
 import { Menu } from "../ui/Menu";
 import {
-  drifted,
+  howItStands,
   shownItemState,
   shownState,
   waitsForYou,
@@ -347,7 +347,13 @@ export function Inspector({
     status === entity.status ? ownStatus : status,
     entity.kind,
   );
-  const seen = drift ? drifted(state) : state;
+  // The list has a row of it only where it shows one: what the record itself was
+  // read with counts first.
+  const seen = howItStands({
+    state: status === entity.status ? ownStatus : status,
+    kind: entity.kind,
+    drift: (stands ? stands.drift : drift) || undefined,
+  });
   // What it is besides was not taken back: only the two have come apart.
   const whyThisState =
     seen !== state
@@ -497,11 +503,10 @@ export function Inspector({
     <>
       {!past && around?.[target] && (
         <Marked
-          state={
-            around[target].waitsForAnswers?.some(isYours)
-              ? waitsForYou
-              : shownItemState(around[target].state, byId.get(target)?.kind)
-          }
+          state={howItStands(
+            { ...around[target], kind: byId.get(target)?.kind },
+            isYours,
+          )}
         />
       )}
       <button

@@ -11,7 +11,7 @@ import { usePanelRead } from "./usePanelRead";
 import { QuestionAnswer } from "./QuestionAnswer";
 import { PlannedEdit } from "./CodeGraphPlanForms";
 import { stateWord } from "./code-graph-plan";
-import { shownItemState } from "./ui/state";
+import { howItStands } from "./ui/state";
 import { StateMark } from "./ui/StateMark";
 
 export interface NoteVersion {
@@ -130,7 +130,10 @@ function PlannedNote({
     );
   // How it stands in the version one looks at, as the list beside it says;
   // its own status is of the plan.
-  const state = shownItemState(d.inVersion?.state ?? d.status, d.kind);
+  const state = howItStands({
+    state: d.inVersion?.state ?? d.status,
+    kind: d.kind,
+  });
   return (
     <article
       ref={leaving}

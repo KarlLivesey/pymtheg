@@ -1096,6 +1096,7 @@ function App() {
                 guide: () => setHelp(true),
               }}
               codeChanges={codeChanges}
+              isYours={isYours}
               onAddress={places.open}
               onDeclaration={(path, start) => void openDeclaration(path, start)}
               onNewRecord={(title) =>

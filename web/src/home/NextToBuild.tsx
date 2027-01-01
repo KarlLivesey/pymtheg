@@ -18,7 +18,7 @@ import { shownRecordId } from "../display";
 import { remarkOf } from "../plan/useElsewhere";
 import { Button } from "../ui/Button";
 import { StateMark } from "../ui/StateMark";
-import { shownItemState } from "../ui/state";
+import { howItStands } from "../ui/state";
 import { NotRead } from "./NotRead";
 import { RecordLink } from "./RecordLink";
 import type { Read } from "./useRead";
@@ -161,11 +161,14 @@ function whyOf(
 }
 
 /** The mark says how it stands, its name what it is. */
-const Mark = ({ row }: { row: PlanListRow }) => (
-  <StateMark state={shownItemState(row.status, row.kind)}>
-    <span className="sr-only">{shownItemState(row.status, row.kind).word}</span>
-  </StateMark>
-);
+function Mark({ row }: { row: PlanListRow }) {
+  const shown = howItStands({ state: row.status, kind: row.kind });
+  return (
+    <StateMark state={shown}>
+      <span className="sr-only">{shown.word}</span>
+    </StateMark>
+  );
+}
 
 function First({
   row,

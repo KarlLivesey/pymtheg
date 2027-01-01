@@ -16,7 +16,7 @@ import { recordId } from "../display";
 import { isPlainKey, pageStep } from "../search-keys";
 import { toFilter } from "./to-filter";
 import { QuestionSign } from "../questions/QuestionSign";
-import { drifted, shownRecordState, waitsForYou } from "../ui/state";
+import { shownRecordState, waitsForYou } from "../ui/state";
 import { listLines, type NamedGroup } from "./list-lines";
 import type { IsYours, SaidWaits } from "./slates";
 import { StateMark } from "../ui/StateMark";
@@ -484,12 +484,11 @@ function Line({
     waitsForAnswers,
   } = record;
   const isKnown = !past || isStateKept(status, kind);
-  const plain = shownRecordState(id, status, kind);
-  const state = waitsForAnswers?.some(isYours)
-    ? waitsForYou
-    : trouble?.drift
-      ? drifted(plain)
-      : plain;
+  const state = shownRecordState(
+    id,
+    { state: status, kind, waitsForAnswers, drift: trouble?.drift },
+    isYours,
+  );
   const short = (conflictOf ?? id).replace(/^plan:/, "");
   const called = id.startsWith("plan:") ? short : key;
   // What is asked about it holds it up: that is its state already.

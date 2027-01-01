@@ -13,8 +13,7 @@ import { maxSearchLength } from "../shared/search-match.js";
 import type { SearchHit } from "./code-graph-detail.js";
 import { readCodeGraph, type CodeGraphJobs } from "./code-graph-jobs.js";
 import { StudioError } from "./errors.js";
-import { askPlan } from "./plan-reader.js";
-import { planShownStates } from "../architecture/plan-shown-state.js";
+import { askPlan, standsSoon } from "./plan-reader.js";
 import { abortOnClose, type StudioRoute } from "./server-http.js";
 import type { StudioService } from "./service.js";
 import {
@@ -116,7 +115,7 @@ export function searchRoutes(
         signal.throwIfAborted();
         return send({
           ...found,
-          items: await withShownStatus(service, found.items, signal),
+          ...(await withStands(service, found.items, !!ids.length, signal)),
         });
       }
       case "documents":
@@ -135,20 +134,40 @@ export function searchRoutes(
   };
 }
 
-/** Each record's state as the plan's list shows it. */
-async function withShownStatus(
+/** Each record as the plan's list shows how it stands. What was typed is
+ * answered without that where it would take seconds (`isStateToCome`); who
+ * names the records waits for it. */
+async function withStands(
   service: StudioService,
   records: FoundRecord[],
+  isNamed: boolean,
   signal: AbortSignal,
-) {
-  if (!records.length) return records;
-  const bare = (id: string) => id.replace(/^plan:/, "");
-  const { states } = await planShownStates(
-    { root: service.root, storedGraph: true, signal },
-    records.map(({ id }) => bare(id)),
-  );
-  return records.map((record) => ({
-    ...record,
-    status: states.get(bare(record.id))?.state ?? record.status,
-  }));
+): Promise<{ items: FoundRecord[]; isStateToCome?: true }> {
+  if (!records.length) return { items: records };
+  const ids = records.map(({ id }) => id);
+  const stand = await (isNamed
+    ? askPlan(service, { what: "stands", ids }, signal)
+    : standsSoon(service, ids, signal));
+  if (!stand)
+    return {
+      items: records.map((record) =>
+        record.id.startsWith("plan:") ? { ...record, status: "" } : record,
+      ),
+      isStateToCome: true,
+    };
+  return {
+    items: records.map((record) => {
+      const {
+        state = record.status,
+        drift,
+        waitsForAnswers,
+      } = stand[record.id] ?? {};
+      return {
+        ...record,
+        status: state,
+        ...(drift ? { drift } : {}),
+        ...(waitsForAnswers ? { waitsForAnswers } : {}),
+      };
+    }),
+  };
 }

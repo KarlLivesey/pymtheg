@@ -2915,6 +2915,24 @@ test("a planning record shows its requirement links to code and their state afte
       assert.equal(lines.length, 1);
       assert.match(lines[0].trouble.brief, /^its code \w+ changed$/);
     }
+    // And so does whoever else tells how it stands: its own page, the search,
+    // and the page of a record that is connected with it.
+    const standsOn = (id) => ok("architecture/record-in-version?id=plan:" + id);
+    const own = await standsOn("R1");
+    const { items: met } = await ok("search?in=records&id=plan:R1");
+    assert.deepEqual([own.drift, met[0].drift], [true, true]);
+    await ok("architecture/plan", {
+      revision: (await ok("architecture")).index.id,
+      label: "Beside it",
+      item: {
+        ...newPlanItem("BESIDE"),
+        kind: "component",
+        title: "Beside it",
+        links: [{ kind: "depends-on", target: "plan:R1" }],
+      },
+    });
+    const { around } = await standsOn("BESIDE");
+    assert.deepEqual(around["plan:R1"], { state: "accepted", drift: true });
     // Several states are asked for as one: the rows and their count are of all.
     const standing = (...some) =>
       ok(

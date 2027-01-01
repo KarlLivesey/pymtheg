@@ -210,6 +210,7 @@ export function useFoundList({
           if (found.more) more.add(kind);
           if ("index" in found) setIndex(found.index);
           place(answered(now.current, kind, rows));
+          if ("isStateToCome" in found) void fillIn(rows, signal);
         })
         .catch(() => {
           if (signal.aborted) return;
@@ -217,6 +218,28 @@ export function useFoundList({
           setFailed([...silent]);
           place(answered(now.current, kind, null));
         });
+  }
+
+  /** Says how the records stand, once that is known: the lines stay. */
+  async function fillIn(rows: readonly FoundRow[], signal: AbortSignal) {
+    const asks = rows
+      .slice(0, 20)
+      .map(({ key }): [string, string] => ["id", key.replace("record ", "")]);
+    const answer = await api(address("records", asks), undefined, signal).catch(
+      () => undefined,
+    );
+    if (signal.aborted || !answer) return;
+    const stand = new Map(
+      (answer as FoundOf["records"]).items
+        .map((one) => recordRow(one))
+        .map(({ key, stands }) => [key, stands]),
+    );
+    const filled = <Row extends FoundRow>(row: Row) => {
+      const stands = stand.get(row.key);
+      return stands ? { ...row, stands } : row;
+    };
+    known.current.set("records", rows.map(filled));
+    show({ ...now.current, rows: now.current.rows.map(filled) });
   }
 
   /** The same lines, called what they are called now. */

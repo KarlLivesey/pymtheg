@@ -47,9 +47,42 @@ import {
   openArchitectureStore,
 } from "../dist/architecture/store.js";
 import { planRecord } from "../dist/architecture/plan-rows.js";
+import { howItStands } from "../dist/shared/stands.js";
 
 import { loadDesignText } from "../dist/architecture/design-load.js";
 import { writer, tsSource, project } from "./code-links-fixture.ts";
+
+test("one rule says how a record stands, from what is known of it", () => {
+  const mine = (question) => question === "Q4";
+  const held = { waitsForAnswers: ["Q9", "Q4"] },
+    others = { waitsForAnswers: ["Q9"] },
+    drift = { drift: true };
+  // Who waits for me comes first, then what its code says, then its own state.
+  for (const [facts, mark, word] of [
+    [{ state: "planned" }, "planned", "planned"],
+    [{ state: "planned", ...held }, "waits", "waits for you"],
+    [{ state: "planned", ...others }, "planned", "planned"],
+    [{ state: "proposed", kind: "decision" }, "proposed", "proposed"],
+    [{ state: "accepted", kind: "decision" }, "accepted", "accepted"],
+    [{ state: "built" }, "built", "built"],
+    [{ state: "built", ...drift }, "drifted", "drifted"],
+    [{ state: "built", ...drift, ...held }, "waits", "waits for you"],
+    // What is not done cannot have come apart.
+    [{ state: "planned", ...drift }, "planned", "planned"],
+    [{ state: "dropped", ...drift }, "dropped", "dropped"],
+    [{ state: "planned", kind: "question" }, "planned", "open"],
+    [{ state: "built", kind: "question" }, "accepted", "answered"],
+  ]) {
+    const shown = howItStands(facts, mine);
+    assert.deepEqual(
+      [shown.mark, shown.word],
+      [mark, word],
+      JSON.stringify(facts),
+    );
+  }
+  // Without anybody who looks nothing waits for them.
+  assert.equal(howItStands({ state: "planned", ...held }).word, "planned");
+});
 
 test("each state says what it comes from, and what to do next", async () => {
   // Each state says what it comes from, from where it was judged.

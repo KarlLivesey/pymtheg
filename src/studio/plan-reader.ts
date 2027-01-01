@@ -44,7 +44,7 @@ import {
   versionAt,
 } from "../architecture/plan-compared.js";
 import type { PlanCompared } from "../shared/plan-compared.js";
-import type { RecordInVersion } from "../shared/plan-list.js";
+import type { RecordInVersion, SlateKind } from "../shared/plan-list.js";
 import type { FoundOutside } from "../shared/search-found.js";
 import { recordsOutside } from "./outside-version.js";
 import type { MapTies, PlanMap } from "../shared/plan-map.js";
@@ -98,6 +98,7 @@ import {
   planCauses,
   type CausesAsk,
 } from "./service-plan-causes.js";
+import { recordsStand } from "./records-stand.js";
 import type { StudioService } from "./service.js";
 
 export interface PlanAnswers {
@@ -106,6 +107,7 @@ export interface PlanAnswers {
   causeRecords: Awaited<ReturnType<typeof causeRecords>>;
   issues: WorkIssue[];
   version: RecordInVersion;
+  stands: Record<string, SlateKind>;
   /** None until the last of them was looked at. */
   elsewhere:
     | ({ remarks: Remarks } & Pick<OthersHave, "unread" | "rests">)
@@ -146,6 +148,8 @@ export type PlanAsk =
       /** Also how those stand that rest on it by way of others. */
       withFurther?: boolean;
     }
+  /** How these stand, by the facts of the list. */
+  | { what: "stands"; ids: readonly string[] }
   /** Begins a look at these worktrees; without them it goes on to the next. */
   | { what: "elsewhere"; others?: readonly OtherCheckout[] }
   /** All records by what they belong to, and what goes with one of them. */
@@ -295,6 +299,12 @@ export function answerPlan(
           ? recordsOfDocument(architecture, standing, revision, asked)
           : recordsOfDocuments(architecture, standing, revision);
       }
+      if (asked.what === "stands") {
+        if (!storeActiveRevisionId(standing.store)) return {};
+        await checkStanding(standing, false);
+        await orderStanding(standing, signal);
+        return recordsStand(architecture, standing, asked.ids);
+      }
       if (asked.what === "changedUnder")
         return changedUnderRecords(source, asked.designs, signal);
       if (asked.what === "recordsAt") {
@@ -366,6 +376,8 @@ interface Reader extends PlanHeld {
   asked: number;
 }
 interface Child {
+  /** It has the plan read and judged: what is asked next takes moments. */
+  hasAnswered?: boolean;
   worker: ChildWorker;
   ready: Promise<void>;
   waiting: ((reply: ChildReply | undefined) => void) | undefined;
@@ -416,6 +428,24 @@ export async function askPlan<W extends PlanAsk["what"]>(
   return answer as Promise<PlanAnswers[W]>;
 }
 
+/** How these stand, where that is known in a moment. A large plan that nobody
+ * has looked at yet is read and judged first, for seconds: none then, and the
+ * reading begins. */
+export async function standsSoon(
+  service: StudioService,
+  ids: readonly string[],
+  signal: AbortSignal,
+): Promise<PlanAnswers["stands"] | undefined> {
+  const asked = { what: "stands", ids } as const;
+  const store = await openArchitecture(service.architecture),
+    child = readers.get(service)?.child;
+  if (!store || !isLarge(store) || child?.hasAnswered)
+    return askPlan(service, asked, signal);
+  if (!child)
+    void askPlan(service, asked, new AbortController().signal).catch(() => {});
+  return undefined;
+}
+
 /** Of a small plan compared with a large branch the branch decides. */
 const isOfLarge = (store: ArchitectureStore, asked: PlanAsk) =>
   asked.what === "compared" &&
@@ -464,7 +494,10 @@ async function askChild(
     child.worker.send({ id, asked, notices } satisfies ChildAsk);
   });
   child.waiting = undefined;
-  if (reply && "value" in reply) return reply.value;
+  if (reply && "value" in reply) {
+    child.hasAnswered = true;
+    return reply.value;
+  }
   if (reply && "error" in reply)
     throw reply.error.status
       ? new StudioError(reply.error.status, reply.error.message)

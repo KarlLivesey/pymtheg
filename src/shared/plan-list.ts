@@ -70,7 +70,9 @@ export interface RecordInVersion {
   /** The open questions it waits for, also through others. */
   asks: NamedRecord[];
   /** How the records round it stand, by their IDs. */
-  around: Record<string, { state: string; waitsForAnswers?: string[] }>;
+  around: Record<string, Omit<SlateKind, "kind">>;
+  /** Its own code and the plan have come apart. */
+  drift?: true;
   /** Its state and where that comes from; not of an earlier plan. */
   shown?: ShownState;
   /** What to do with it next; not of an earlier plan. */

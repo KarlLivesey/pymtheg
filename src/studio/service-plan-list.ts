@@ -43,6 +43,7 @@ import { planItemDetail } from "../architecture/plan-item-reads.js";
 import { withPlan } from "../architecture/plan-snapshot.js";
 import { planShownStates } from "../architecture/plan-shown-state.js";
 import { StudioError } from "./errors.js";
+import { driftAmong } from "./plan-drifted.js";
 import { doneStates, recordNext } from "./record-next.js";
 import {
   checkStanding,
@@ -328,7 +329,7 @@ const codePlaces = (
       code.linksNear(rows.map(({ id }) => id.replace(/^plan:/, ""))),
   );
 
-function questionsBefore(
+export function questionsBefore(
   { db }: ArchitectureStore,
   view: ArchitectureView,
   rows: readonly { id: string; kind: string; status: string }[],
@@ -1091,6 +1092,7 @@ export async function recordInVersion(
     ...around,
     { id, kind: record.kind, status: shown?.state ?? record.status },
   ]);
+  const drift = driftAmong(db, [id, ...around.map((other) => other.id)]);
   const reworded =
     record.kind === "decision" &&
     !!(await planItemDetail({ ...at, item: id })).previousDecision;
@@ -1113,12 +1115,17 @@ export async function recordInVersion(
         const waitsForAnswers = before.get(other)!;
         return [
           other,
-          { state, ...(waitsForAnswers.length ? { waitsForAnswers } : {}) },
+          {
+            state,
+            ...(drift.has(other) ? { drift: true as const } : {}),
+            ...(waitsForAnswers.length ? { waitsForAnswers } : {}),
+          },
         ];
       }),
     ),
     waits,
     issues,
+    ...(drift.has(id) ? { drift: true as const } : {}),
     ...(shown
       ? {
           shown,
