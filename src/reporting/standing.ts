@@ -55,8 +55,10 @@ export const isStated = ({ analysisKind, method }: AnalysisResult) =>
   statedKinds.has(analysisKind) ||
   (analysisKind === "cost" && method === "abstract_interpretation");
 
-/** Advice is no property: it is never proven, and nothing is missing. */
-export const isAdvice = ({ method }: AnalysisResult) => method === "heuristic";
+/** Advice is no property: it is never proven, and nothing is missing. That two
+ * rules say the same is a warning, and told as one. */
+export const isAdvice = ({ method, analysisKind }: AnalysisResult) =>
+  method === "heuristic" || analysisKind === "rule-copies";
 /** What an operation outside promises is taken as given, not left open. */
 export const isTrusted = ({
   completion,

@@ -145,9 +145,10 @@ shows the others.
    where a check found such steps, Structure, Start the code, History and Compare.
    Look at Structure for
    declarations, lifecycle transitions and reverse dependencies.
-   What was checked says first what is not known. One fault, or one thing still
-   to decide, stands once with all that waits for it, and a press leads to its
-   line. Then come what does not hold, what holds, and what that takes for
+   What was checked says first what does not hold, then what is not known. One
+   fault, or one thing still to decide, stands once with all that waits for it,
+   and a press leads to its line; where one line in the design would settle it,
+   that line can be copied. Then come what holds, and what that takes for
    granted and did not check, each promise with its line: if one of them is
    wrong, so is what holds. Below stands how far it was tried, and what the
    check does not look at. Samples are no proof, and stand apart. A run that did not record what it took for granted

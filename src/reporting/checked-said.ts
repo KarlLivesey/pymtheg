@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // What a run settled and what it did not, for somebody who asks whether they
-// can rely on it: what is not known first, then what is broken, what holds, what
+// can rely on it: what is broken first, then what is not known, what holds, what
 // that takes for granted, and how far it was tried.
 import type { Span } from "../shared/identity.js";
 import { orNoted, type Open } from "../shared/open.js";
 import type { Taken } from "../shared/taken.js";
-import { openLines, type OpenSaid } from "./open-sentence.js";
+import { isStop, openLines, type OpenSaid } from "./open-sentence.js";
 import type { AnalysisResult } from "./report.js";
 import {
   isAdvice,
@@ -57,6 +57,16 @@ export interface StillOpen {
     /** That there is more after that, as a sentence; "" with nothing. */
     more: string;
   };
+  /** Of a sentence that stops nothing else: where it is so, how to close it,
+   * and what one would write there, as far as that can be said for everybody.
+   * Code in it stands in backticks. */
+  close?: {
+    at: Span | undefined;
+    nextStep: string | undefined;
+    write: string | undefined;
+    /** Those that wait for it and are not named in the sentence. */
+    unnamed: Of[];
+  };
   /** Those that wait for it; not the first where that is named already. */
   of: Of[];
 }
@@ -98,6 +108,7 @@ export interface CheckedSaid {
 }
 
 export const notRecorded = "This run did not record what it took for granted.";
+const noReason = "No reason was recorded.";
 export const noProof = "That is no proof.";
 export const ofTheDesign = "It reads the design, not the program.";
 
@@ -220,39 +231,51 @@ function openBy(
 ): StillOpen[] {
   const reasons = new Map<
     string,
-    { lines: [OpenSaid, AnalysisResult][]; isStop: boolean }
+    { lines: [OpenSaid, AnalysisResult][]; stops: boolean }
   >();
   for (const result of results) {
     const { propertyId, outstandingObligations } = result,
       // A run of an earlier version has the sentences alone.
-      open = orNoted(result.open ?? [], outstandingObligations);
+      open = orNoted(
+        result.open ?? [],
+        // Whatever the head counts is named here, also without a reason.
+        outstandingObligations.length ? outstandingObligations : [noReason],
+      );
     for (const line of openLines({ propertyId, open }, placeOf)) {
-      const isStop = line.nextStep !== undefined,
-        [{ kind, span, what }] = line.open as [Open],
-        key = isStop
-          ? JSON.stringify([kind, span?.file, span?.start, what])
-          : line.says,
-        one = reasons.get(key) ?? { lines: [], isStop };
+      const [first] = line.open as [Open],
+        { kind, span, what } = first,
+        stops = isStop(first),
+        key = JSON.stringify([
+          ...(stops ? [kind, what] : [line.says]),
+          ...[span?.file, span?.start],
+        ]),
+        one = reasons.get(key) ?? { lines: [], stops };
       one.lines.push([line, result]);
       reasons.set(key, one);
     }
   }
-  return [...reasons.values()].map(({ lines, isStop }) => {
+  return [...reasons.values()].map(({ lines, stops }) => {
     // Where it stands itself comes before those that use it.
     const [line, result] =
       lines.find(
         ([{ open }, result]) => open[0]!.of === ownerOf(result.propertyId),
       ) ?? lines[0]!;
     const of = byOwner(lines.map(([, one]) => one));
-    if (!isStop) return { says: line.says, of };
-    const first = askedBy(result),
-      [{ kind, span: at, what }] = line.open as [Open],
-      { nextStep = "", more = "" } = line;
+    const { says, nextStep, more = "" } = line,
+      [{ kind, span: at, what, write }] = line.open as [Open];
+    if (!stops) {
+      const inIt = new Set(says.split(/\W+/)),
+        unnamed = of.filter(({ name }) => !inIt.has(name));
+      return at || nextStep
+        ? { says, close: { at, nextStep, write, unnamed }, of }
+        : { says, of };
+    }
+    const first = askedBy(result);
     return {
-      says: line.says,
+      says,
       stop: {
         ...{ at, first, kind, what, more },
-        nextStep: nextStep.slice(0, nextStep.length - more.length),
+        nextStep: nextStep!.slice(0, nextStep!.length - more.length),
       },
       of: of.filter(({ id }) => id !== first.id),
     };

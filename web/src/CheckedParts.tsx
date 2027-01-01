@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 // What the parts of "What was checked" are made of: a heading with its rows, and
 // names and places within a sentence. Of much only the first stands there.
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useAnalysisPage } from "./AnalysisList";
 
 /** So many stand there before one asks for the rest. */
@@ -45,21 +51,35 @@ export function Part<T>({
 export function Names({ all }: { all: readonly ReactNode[] }) {
   const [most, setMost] = useState(fewRows);
   const rest = all.length - most;
+  // The button goes with its press: on to the first that it brought.
+  const names = useRef<HTMLSpanElement>(null),
+    came = useRef<number>(undefined);
+  useLayoutEffect(() => {
+    if (came.current === undefined) return;
+    const first = names.current?.children[came.current];
+    came.current = undefined;
+    (first?.querySelector("button") ?? names.current)?.focus();
+  }, [most]);
   return (
     <>
-      {all.slice(0, most).map((one, i) => (
-        <Fragment key={i}>
-          {i > 0 && ", "}
-          {one}
-        </Fragment>
-      ))}
+      <span ref={names} tabIndex={-1}>
+        {all.slice(0, most).map((one, i) => (
+          <span key={i}>
+            {i > 0 && ", "}
+            {one}
+          </span>
+        ))}
+      </span>
       {rest > 0 && (
         <>
           {" and "}
           <button
             type="button"
             className="text-link"
-            onClick={() => setMost(most + 100)}
+            onClick={() => {
+              came.current = most;
+              setMost(most + 100);
+            }}
           >
             {rest.toLocaleString("en")} more
           </button>
@@ -89,6 +109,12 @@ export function Bracketed({
     </Fragment>
   ));
 }
+
+/** A sentence with code in backticks: there it looks like code. */
+export const WithCode = ({ text }: { text: string }) =>
+  text
+    .split("`")
+    .map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 
 /** The first of them, so that what comes after stays in sight; all once asked
  * for, by pages. */

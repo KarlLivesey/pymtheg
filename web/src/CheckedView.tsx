@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // What a run settled, for somebody who asks whether they can rely on it: first
-// what is not known, then what is broken, what holds, what that takes for
+// what is broken, then what is not known, what holds, what that takes for
 // granted, and how far it was tried. What stands in which of them, and its
 // words, is decided in checked-said.ts.
 import { Fragment, useCallback, useMemo, type ReactNode } from "react";
@@ -9,33 +9,32 @@ import {
   checkedSaid,
   isOfName,
   noProof,
-  notRecorded,
   ofTheDesign,
   type Broken,
   openBySame,
   type Of,
   type StillOpen,
 } from "../../src/reporting/checked-said";
-import {
-  looksNotAt,
-  takesAllInReach,
-  takesForGranted,
-} from "../../src/reporting/taken-sentence";
-import type { AnalysisResult, Report } from "../../src/reporting/report";
+import { looksNotAt } from "../../src/reporting/taken-sentence";
+import type { Report } from "../../src/reporting/report";
 import { displayProjectPaths } from "../../src/shared/display-paths";
 import type { Finding } from "../../src/shared/finding";
 import type { Span } from "../../src/shared/identity";
 import type { SymbolView } from "../../src/studio/protocol";
-import { useAnalysisPage } from "./AnalysisList";
 import { EventCoverage, type PathSource } from "./EventCoverage";
-import {
-  isEventuallyRule,
-  ProgressAssumptions,
-  recordedFairEvents,
-} from "./ProgressAssumptions";
+import { isEventuallyRule, recordedFairEvents } from "./ProgressAssumptions";
 import { ReplayInputs, type ReplayRun } from "./ReplayInputs";
 import { TraceLink, traceTargets } from "./TraceLink";
-import { Bracketed, fewRows, Names, Part, Rows } from "./CheckedParts";
+import { Details, Taken } from "./CheckedNotes";
+import {
+  Bracketed,
+  fewRows,
+  Names,
+  Part,
+  Rows,
+  WithCode,
+} from "./CheckedParts";
+import { CopyText } from "./CopyId";
 import { Empty } from "./ui/Empty";
 import type { useEvidenceSettings } from "./useAnalysisSelection";
 import type { SourceLink } from "./useSnapshotLocation";
@@ -46,8 +45,6 @@ import "./what-was-checked.css";
 const manyOwners = 10;
 /** So many of those that are open for one reason stand there first. */
 const fewOwners = 3;
-/** So many lines stand behind one sentence; the others can be found by it. */
-const mostPlaces = 12;
 
 export function CheckedView({
   settings,
@@ -193,47 +190,67 @@ export function CheckedView({
   ]).size;
   const workOpen = openWork.length > 0 && (
     <p>
+      {names(openWork)}:{" "}
       <button type="button" className="text-link" onClick={onWork}>
-        How much work
+        how much work
       </button>{" "}
-      {openWork.length === 1 ? (
-        <>{names(openWork)} takes</>
-      ) : (
-        <>these take: {names(openWork)}</>
-      )}
+      {openWork.length === 1 ? "it takes" : "they take"}
     </p>
   );
-  const openAlone = ({ says, stop, of }: StillOpen) => (
+  const openAlone = ({ says, stop, close, of }: StillOpen) =>
+    close ? (
+      toClose(says, close)
+    ) : (
+      <>
+        <p className="checker-says">
+          {stop ? (
+            <>
+              {named(stop.first)}
+              {says.slice(stop.first.name.length)}{" "}
+              {stop.at && locate(stop.at).available ? (
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => pathSource.onOpen(stop.at!)}
+                >
+                  {stop.nextStep}
+                </button>
+              ) : (
+                stop.nextStep
+              )}
+              {stop.more}
+            </>
+          ) : (
+            displayProjectPaths(says, projectRoot)
+          )}
+        </p>
+        {stop ? (
+          of.length > 0 && <p>Waiting for that too: {names(of)}</p>
+        ) : (
+          <Rows rows={of} most={fewOwners} label="Not known of these: pages">
+            {held}
+          </Rows>
+        )}
+      </>
+    );
+  /** What would close it can be written there as it stands. */
+  const toClose = (
+    says: string,
+    { at, nextStep, write, unnamed }: NonNullable<StillOpen["close"]>,
+  ) => (
     <>
       <p className="checker-says">
-        {stop ? (
-          <>
-            {named(stop.first)}
-            {says.slice(stop.first.name.length)}{" "}
-            {stop.at && locate(stop.at).available ? (
-              <button
-                type="button"
-                className="text-link"
-                onClick={() => pathSource.onOpen(stop.at!)}
-              >
-                {stop.nextStep}
-              </button>
-            ) : (
-              stop.nextStep
-            )}
-            {stop.more}
-          </>
-        ) : (
-          displayProjectPaths(says, projectRoot)
+        <WithCode text={says} /> <Bracketed all={[place(at)].filter(Boolean)} />{" "}
+        {nextStep && <WithCode text={nextStep} />}{" "}
+        {write && (
+          <CopyText
+            text={write}
+            label="Copy"
+            accessibleName={`Copy ${write}`}
+          />
         )}
       </p>
-      {stop ? (
-        of.length > 0 && <p>Waiting for that too: {names(of)}</p>
-      ) : (
-        <Rows rows={of} most={fewOwners} label="Not known of these: pages">
-          {held}
-        </Rows>
-      )}
+      {unnamed.length > 0 && <p>Waiting for that: {names(unnamed)}</p>}
     </>
   );
   /** Under the sentence that is so of all of them. */
@@ -292,25 +309,6 @@ export function CheckedView({
         ![open, openWork, broken, holds, notBroken].some(
           (one) => one.length,
         ) && <p role="status">None of that name.</p>}
-      <Part
-        title="Not known"
-        rows={openBySame(open)}
-        foot={workOpen}
-        isFootAlone
-      >
-        {({ says, all }) =>
-          says ? (
-            <>
-              <p className="checker-says">{says}</p>
-              <Rows rows={all} most={fewRows} label={`${says} pages`}>
-                {openShort}
-              </Rows>
-            </>
-          ) : (
-            openAlone(all[0]!)
-          )
-        }
-      </Part>
       <Part title="What does not hold" rows={broken}>
         {(one) => (
           <>
@@ -331,6 +329,25 @@ export function CheckedView({
             />
           </>
         )}
+      </Part>
+      <Part
+        title="Not known"
+        rows={openBySame(open)}
+        foot={workOpen}
+        isFootAlone
+      >
+        {({ says, all }) =>
+          says ? (
+            <>
+              <p className="checker-says">{says}</p>
+              <Rows rows={all} most={fewRows} label={`${says} pages`}>
+                {openShort}
+              </Rows>
+            </>
+          ) : (
+            openAlone(all[0]!)
+          )
+        }
       </Part>
       <Part title="What holds" rows={bySame(holds)}>
         {heldBySame}
@@ -397,112 +414,5 @@ export function CheckedView({
       <p className="muted">{ofTheDesign}</p>
       <Details results={results} notes={said.notes} projectRoot={projectRoot} />
     </div>
-  );
-}
-
-/** Never folded away: if one of these is wrong, so is what holds. */
-function Taken({
-  said: { takes, isAllInReach, isUnrecorded },
-  place,
-  rules,
-}: {
-  said: ReturnType<typeof checkedSaid>;
-  place: (span: Span | undefined) => ReactNode;
-  rules: readonly AnalysisResult[];
-}) {
-  const { page, pager, start } = useAnalysisPage({
-    label: "What it takes for granted: pages",
-    rows: takes,
-    pageSize: 30,
-  });
-  if (!takes.length && !isUnrecorded && !rules.length) return null;
-  return (
-    <section className="your-word" aria-label={takesForGranted}>
-      {takes.length > 0 && (
-        <>
-          <h3>{takesForGranted}</h3>
-          {pager}
-          <ul>
-            {page.map(({ says, taken }, i) => {
-              const places = taken
-                .slice(0, mostPlaces)
-                .map(({ span }) => place(span))
-                .filter(Boolean);
-              return (
-                <li key={start + i}>
-                  {says}
-                  {places.length > 0 && (
-                    <>
-                      {" "}
-                      <Bracketed
-                        all={places}
-                        more={taken.length > mostPlaces && ", …"}
-                      />
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          {isAllInReach && <p>{takesAllInReach}</p>}
-        </>
-      )}
-      {rules.map((result) => (
-        <ProgressAssumptions key={result.propertyId} result={result} />
-      ))}
-      {isUnrecorded && <p>{notRecorded}</p>}
-    </section>
-  );
-}
-
-/** What nobody needs who reads the panel, and somebody who compares two runs. */
-function Details({
-  results,
-  notes,
-  projectRoot,
-}: {
-  results: readonly AnalysisResult[];
-  notes: readonly string[];
-  projectRoot: string;
-}) {
-  const [{ scope, toolVersions }] = results as [AnalysisResult],
-    seeds = new Set(results.flatMap((one) => one.scope.seed ?? [])),
-    limits = new Set(
-      results.flatMap((one) =>
-        Object.entries(one.scope.bounds ?? {}).map(
-          ([name, value]) => `${name} ${value}`,
-        ),
-      ),
-    );
-  const { page, pager } = useAnalysisPage({
-    label: "Notes of the checker: pages",
-    rows: notes,
-    pageSize: 30,
-  });
-  return (
-    <details className="checked-details">
-      <summary>Details</summary>
-      <p>
-        Snapshot <code>{scope.snapshotHash.slice(0, 12)}</code>
-      </p>
-      <p>
-        {Object.entries(toolVersions)
-          .map(([name, version]) => `${name} ${version}`)
-          .join(" · ")}
-      </p>
-      {seeds.size > 0 && <p>Seed: {[...seeds].join(", ")}</p>}
-      {limits.size > 0 && <p>{[...limits].join(" · ")}</p>}
-      {notes.length > 0 && (
-        <>
-          <h4>What the checker notes</h4>
-          {pager}
-          <ul>
-            {page.map((note) => (
-              <li key={note}>{displayProjectPaths(note, projectRoot)}</li>
-            ))}
-          </ul>
-        </>
-      )}
-    </details>
   );
 }

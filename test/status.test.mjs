@@ -450,7 +450,7 @@ test("what is said of a run is never stronger than what it did", () => {
   );
 });
 
-test("what was checked: first what is not known, and nothing holds more than it was tried", () => {
+test("what was checked: what is not known has its reason, and nothing holds more than it was tried", () => {
   const one = (property, outcome, more = {}) => ({
     propertyId: `m.pym#${property}`,
     analysisKind: property.split("/")[1],
@@ -516,6 +516,45 @@ test("what was checked: first what is not known, and nothing holds more than it 
     [stopped.stop.first.name, ...stopped.of.map(({ name }) => name)],
     ["quote", "pay", "refund"],
   );
+  // What stops nothing else has its place, and what one would write there;
+  // whoever waits is named once.
+  const cleanup = (name, kind, of, write) =>
+      one(`${name}/ownership`, "inconclusive", {
+        ...why,
+        open: [
+          {
+            ...{ kind, of: `m.pym#${of}`, what: "held", write },
+            span: { file: "m.pym", start: 4 },
+          },
+        ],
+      }),
+    warned = { ...one("rules/x", "established"), analysisKind: "rule-copies" },
+    bare = [one("pay/ownership", "inconclusive", { completion: "incomplete" })],
+    toClose = checkedSaid([
+      cleanup("pay", "cancel", "pay", "settles held"),
+      cleanup("pay", "handed-over", "close"),
+      cleanup("send", "handed-over", "close"),
+    ]).open;
+  assert.deepEqual(
+    toClose.map(({ stop, close }) => [
+      ...[stop, close.write, close.at.start],
+      close.unnamed.map(({ name }) => name),
+    ]),
+    [
+      [undefined, "settles held", 4, []],
+      [undefined, undefined, 4, ["pay", "send"]],
+    ],
+  );
+  // What the head counts is named, also without a reason; a warning holds
+  // nothing.
+  assert.deepEqual(
+    checkedSaid([warned, ...bare]).open.map(({ says, of }) => [
+      says,
+      ...of.map(({ name }) => name),
+    ]),
+    [["No reason was recorded.", "pay"]],
+  );
+  assert.deepEqual(checkedSaid([warned]).holds, []);
   // Several that are stopped in the same way stand under one sentence.
   const undecided = (name, start) => ({
     ...one(`${name}/contracts`, "inconclusive", {
