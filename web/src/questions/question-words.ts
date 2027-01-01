@@ -22,6 +22,10 @@ export const forWhom = (target: string) =>
         ? "anyone"
         : target;
 
+/** What whoever gave an answer did with it. */
+export const answerVerb = ({ isTold }: { isTold?: true | undefined }) =>
+  isTold ? "says" : "decided";
+
 /** Who asked whom, as whoever looks would say it. */
 export function whoAsks(
   asker: string | undefined,

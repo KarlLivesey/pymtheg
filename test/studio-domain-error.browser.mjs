@@ -17,6 +17,7 @@ import {
   stepsAreRead,
   stepsOf,
   openFindings,
+  checkedPart,
 } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-domain-ui-"));
@@ -112,17 +113,9 @@ try {
   await stepsAreRead(blocks);
   await askBehaviour(page, "Try it at random");
   await openView(page, "What was checked");
-  await expect(
-    page
-      .locator("article.evidence-card")
-      .filter({
-        has: page.getByRole("heading", {
-          name: "Counter · state-domains",
-          exact: true,
-        }),
-      })
-      .getByText("No violation in sampled runs", { exact: true }),
-  ).toBeVisible();
+  await expect(checkedPart(page, /^Not broken in /)).toContainText(
+    /Counter: .*the limits it was given/,
+  );
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
   console.log(
     "A range made in Steps: overflow is a located design finding with a three-event trace; adding the guard fixes the bounded simulation without writing source.",

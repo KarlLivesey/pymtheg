@@ -80,6 +80,7 @@ export function Shell({
   const [where, setWhere] = useState<HTMLElement | null>(null);
   const [views, setViews] = useState<HTMLElement | null>(null);
   const [filter, setFilter] = useState<HTMLElement | null>(null);
+  const [names, setNames] = useState<HTMLElement | null>(null);
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const [last, setLast] = useState<HTMLElement | null>(null);
   const [more, setMore] = useState<HTMLElement | null>(null);
@@ -93,6 +94,7 @@ export function Shell({
       where,
       views,
       filter,
+      names,
       actions,
       end: last,
       more,
@@ -100,7 +102,7 @@ export function Shell({
       notices,
       lower: reads,
     }),
-    [where, views, filter, actions, last, more, group, notices, reads],
+    [where, views, filter, names, actions, last, more, group, notices, reads],
   );
   // What lies over the view begins where the view does: the tools above it take
   // as many lines as they need, and the view gives up the room for them.
@@ -196,6 +198,7 @@ export function Shell({
         >
           <div className="tools-views" ref={setViews} />
           <div className="tools-filter" ref={setFilter} />
+          <div className="tools-names" ref={setNames} />
           <div className="tools-actions" ref={setActions} />
           <div className="tools-end" ref={setLast} />
           {sheet?.isUnder && (

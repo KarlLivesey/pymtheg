@@ -154,7 +154,7 @@
     flex: none;
     flex-wrap: nowrap;
   }
-  .tools[data-in-two] {
+  .tools:is([data-in-two], [data-names-below]) {
     padding-block: var(--space-1);
   }
   .tools[data-in-two] > .tools-filter:not(:empty) {
@@ -163,6 +163,79 @@
     padding-left: 0;
     border-left: 0;
   }
+  /* A button never gives way: how much room there is would be measured wrong. */
+  .tools:has(.plan-which) > :is(.tools-actions, .tools-end) {
+    flex-shrink: 0;
+  }
+  /* What the list is filtered by stands right beside the filter: the field
+     gives way, and then the count is taken out (tools-room.ts). */
+  .tools-filter:has(+ .tools-names:not(:empty)) {
+    flex: 0 1 auto;
+  }
+  .tools-filter:has(+ .tools-names:not(:empty)) > .search {
+    width: clamp(9rem, 14vw, 12.5rem);
+    min-width: 9rem;
+  }
+  .tools-filter:has(+ .tools-names:not(:empty)) > .count {
+    flex: none;
+    contain: none;
+  }
+  .tools[data-short]:not([data-names-below], [data-in-two])
+    > .tools-filter:has(+ .tools-names:not(:empty))
+    > .count {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .tools[data-names-below] {
+    flex-wrap: wrap;
+  }
+  .tools[data-names-below] > .tools-filter {
+    flex: 1 1 0;
+  }
+  .tools[data-names-below] > .tools-names {
+    flex: 1 0 100%;
+    order: 1;
+  }
+  /* The filter and its names share the second line. */
+  .tools[data-in-two]:has(> .tools-names:not(:empty))::after {
+    content: "";
+    flex: 1 0 100%;
+    order: 1;
+  }
+  .tools[data-in-two]
+    > .tools-filter:has(+ .tools-names:not(:empty)):not(:empty) {
+    flex: 0 1 auto;
+    order: 2;
+  }
+  .tools[data-in-two] > .tools-names {
+    flex: 1 1 0;
+    order: 2;
+  }
+  /* Where one is in the plan stands beside its name; the search gives way. */
+  .where:has(> .where-slot > .segmented) {
+    flex-wrap: nowrap;
+  }
+  .where-slot:has(> .segmented) {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+  .where-slot > .segmented {
+    flex-wrap: nowrap;
+  }
+  .where:has(> .where-slot > .segmented) > .where-search {
+    flex: 0 1000 320px;
+    min-width: 120px;
+  }
+}
+@media (min-width: 701px) and (max-width: 900px) {
+  .where:has(> .where-slot > .segmented) > .where-end {
+    --run-mark: 116px;
+  }
+}
+/* As wide as all of it where there is room; else it goes on in the next line. */
+.tools > .tools-names {
+  flex: none;
+  flex-wrap: wrap;
 }
 .tools .design-search {
   flex: 0 1 15rem;

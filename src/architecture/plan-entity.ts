@@ -71,6 +71,10 @@ const saidHash = (item: PlanItem, isAnswer?: (field: string) => boolean) =>
       item.status === "superseded",
     ]),
   );
+/** What a record says to those that are connected with it: they are asked
+ * whether they still fit once that is another. */
+export const saidToOthers = (item: PlanItem) =>
+  linkHash(item) ?? saidHash(item);
 /** For a question, its hash without its answers: somebody answered, and that is
  * no change of what is linked to it. Evidence reads the whole: what was tried
  * can have been tried for another answer. */

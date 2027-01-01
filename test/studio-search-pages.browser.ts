@@ -18,7 +18,12 @@ import {
   switchedRoute,
   tryAgain,
 } from "./browser-intercept.ts";
-import { openList } from "./studio-places.ts";
+import {
+  findHere,
+  openList,
+  planFilter,
+  planQuestion,
+} from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-search-ui-"));
 const expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -87,11 +92,8 @@ try {
     },
   );
   await page.goto(app.url + "&view=editor");
-  const search = page.getByRole("textbox", {
-    name: "Search architecture",
-    exact: true,
-  });
-  const filters = page.getByRole("button", { name: /^Filter/ }),
+  const search = findHere(page);
+  const filters = planFilter(page),
     count = page.locator(".tools .count");
   const showSections = async () => {
     await filters.click();
@@ -190,6 +192,18 @@ try {
   await filters.press("Enter");
   await expect(filters).toHaveAccessibleName("Filter, 3 chosen");
   await expect(rows.first()).toHaveAttribute("aria-setsize", "125");
+  // Each stands below by its name, in one line, and goes by itself.
+  const names = page
+    .getByRole("group", { name: "What it is filtered by" })
+    .getByRole("button");
+  await expect(names).toHaveText([
+    /^“Design”/,
+    /^Document sections/,
+    /^documents/,
+  ]);
+  await names.last().press("Enter");
+  await expect(filters).toHaveAccessibleName("Filter, 2 chosen");
+  await expect(names.last()).toBeFocused();
   const clear = page.getByRole("button", { name: "Clear filters" });
   await filters.press("Enter");
   await clear.click();
@@ -218,7 +232,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   // The same menu at any width, with what was typed in it.
   const desktopOwner = page
-    .getByRole("group", { name: "Filters", exact: true })
+    .getByRole("group", { name: "Filter", exact: true })
     .getByRole("searchbox", { name: "Find an owner" });
   await expect(desktopOwner).toHaveValue("TEAM 14");
   await desktopOwner.fill("team 7");
@@ -469,10 +483,6 @@ try {
   const step = (n: number) => ({ item: `N${n}`, title: `Step ${n}` });
   const line = (text: string) =>
     rows.filter({ hasText: text }).getByRole("button");
-  const which = (name: string) =>
-    page
-      .getByRole("group", { name: "Which records" })
-      .getByRole("button", { name, exact: true });
   await changePlanVersion({
     root,
     source: "Test",
@@ -483,7 +493,9 @@ try {
   await openList(page);
   await back.click();
   await clear.click();
-  await which("Next").click();
+  const next = planQuestion(page, "Next to build");
+  await next.click();
+  await expect(next).toHaveAttribute("aria-current", "true");
   await expect(rows).toHaveCount(8);
   await line("Step 6").focus();
   await changePlanVersion({ root, source: "Test", action: "drop", item: "N2" });
@@ -499,7 +511,7 @@ try {
   await expect(page.getByLabel("Record status")).toHaveCount(0);
   await page.keyboard.press("Escape");
   // Far down, the rows stay until the new ones are there.
-  await which("All").click();
+  await planQuestion(page, "All records").click();
   await showSections();
   await expect(count).toHaveText("125 records");
   await rows.first().getByRole("button").focus();
@@ -561,7 +573,7 @@ try {
   await expect(line("Design 93")).toBeFocused();
   // What waits says for what, and leads there.
   await clear.click();
-  await which("Next").click();
+  await planQuestion(page, "Next to build").click();
   await line("Step 9").click();
   await expect(detail).toContainText("Waits for");
   await expect(detail).toContainText("Step 1 N1");
@@ -729,7 +741,7 @@ try {
   await expect(heading).toContainText("Step 1 mine and more");
   await expect(detail.locator('[data-field="owner"]')).toContainText("Ann");
   await back.click();
-  await which("All").click();
+  await planQuestion(page, "All records").click();
   await showSections();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => scrollTo(0, 0));
@@ -801,7 +813,7 @@ try {
   const lists = "**/api/architecture/plan-list?*";
   const notRead = await switchedRoute(page, lists, (route) => route.abort());
   notRead.on();
-  await which("Built").click();
+  await planQuestion(page, "Built").click();
   await expect(alert).toBeInViewport({ ratio: 1 });
   await expect(rows).toHaveCount(0);
   await tryAgain(page, [notRead], () =>
@@ -813,7 +825,7 @@ try {
   // One that the network broke off is asked again by itself.
   await page.route(lists, (route) => route.abort(), { times: 1 });
   const broken = page.waitForEvent("requestfailed");
-  await which("All").click();
+  await planQuestion(page, "All records").click();
   await broken;
   await expect(rows.first()).toBeVisible();
   await expect(alert).toHaveCount(0);
@@ -822,7 +834,7 @@ try {
     await page.setViewportSize({ width, height: 844 });
     await filters.click();
     const panel = await page
-      .getByRole("group", { name: "Filters", exact: true })
+      .getByRole("group", { name: "Filter", exact: true })
       .boundingBox();
     assert.ok(
       panel && panel.x >= 0 && panel.x + panel.width <= width,

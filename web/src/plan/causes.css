@@ -1,0 +1,148 @@
+/* SPDX-License-Identifier: MIT */
+/* As in Talk: the list, and the one that is open beside it. */
+.causes {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(260px, 420px) minmax(0, 1fr);
+  min-height: 100%;
+}
+.causes[data-beside] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.causes-list {
+  border-right: 1px solid var(--line);
+  padding-bottom: var(--space-6);
+}
+.causes-list :is(h3, p),
+.causes-more {
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+}
+.causes-list h3 {
+  padding-top: var(--space-4);
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+.causes-list ul,
+.cause-records {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.causes-list li > button {
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.causes-list li > button:hover {
+  background: var(--surface);
+}
+.causes-list li > button[aria-current] {
+  background: var(--selection);
+}
+.causes-list button:focus-visible {
+  outline-offset: -2px;
+}
+.causes-list :is(strong, li small) {
+  display: block;
+}
+.causes-list small {
+  color: var(--ink-2);
+}
+.causes-code {
+  padding: var(--space-4);
+}
+div.causes-code > p {
+  padding-inline: 0;
+}
+/* The quiet letters that an ID has in the list. */
+:is(.causes-list, .cause-records) code {
+  margin-left: var(--space-2);
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.causes-one {
+  padding: var(--space-4) var(--space-6) var(--space-8);
+  background: var(--surface);
+}
+.causes-back {
+  display: none;
+}
+.cause {
+  max-width: 760px;
+}
+.cause h2 {
+  margin: 0 0 var(--space-1);
+  overflow-wrap: anywhere;
+}
+.cause h3 {
+  margin: var(--space-4) 0 var(--space-1);
+  font-size: var(--text-body);
+}
+.cause-records li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+.cause-records li:first-child {
+  border-top: 0;
+}
+/* On the first line of the name, however many it has. */
+.cause-records :is(input, .no-tick) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: calc((1lh - 16px) / 2) 0 0;
+}
+.cause .target-change {
+  margin: var(--space-3) 0 0;
+}
+.cause-records li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cause-records div > small {
+  display: block;
+  color: var(--ink-2);
+}
+@media (max-width: 1100px) {
+  .causes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .causes-list {
+    border: 0;
+  }
+  .causes[data-open]:not([data-beside]) > .causes-list,
+  .causes:not([data-open]) > .causes-one {
+    display: none;
+  }
+  .button.causes-back {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--control);
+  }
+}
+@media (max-width: 700px) {
+  .causes-one {
+    padding: var(--space-3) var(--space-4) var(--space-6);
+  }
+  .button.causes-back {
+    margin-bottom: var(--space-2);
+  }
+  .cause-records :is(input, .no-tick) {
+    width: 20px;
+    height: 20px;
+    margin-top: calc((1lh - 20px) / 2);
+  }
+  .cause p > .button {
+    width: 100%;
+  }
+}

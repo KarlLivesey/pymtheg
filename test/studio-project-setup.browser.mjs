@@ -289,11 +289,13 @@ try {
     );
   }
   await page.getByRole("link", { name: "Designs", exact: true }).click();
-  // Without a design a phone has no list to choose from; beside, it is there.
+  // Without a design a phone has no list to choose from; beside, its room is
+  // there, and it has no name while nothing is in it.
   await page.setViewportSize({ width: 850, height: 1000 });
-  const files = await page
-    .getByRole("navigation", { name: "Design files" })
-    .boundingBox();
+  await expect(
+    page.getByRole("navigation", { name: "Design files" }),
+  ).toHaveCount(0);
+  const files = await page.locator(".file-list").boundingBox();
   assert.ok(
     files && files.width >= 100,
     `The design file list keeps its width beside a long project name at 850px: ${JSON.stringify(files)}`,

@@ -134,6 +134,38 @@
     grid-area: 1 / 2 / 3;
   }
 }
+/* What one asks of the list: words over it, no buttons beside those that say
+   where one is. */
+[role="group"].plan-which {
+  display: flex;
+  gap: var(--space-4);
+}
+.plan-which > button {
+  min-height: var(--control-bar);
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+/* As wide as when it is the chosen one: none moves as another is chosen. */
+.plan-which > button::after {
+  content: attr(data-words);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  font-weight: 600;
+  visibility: hidden;
+}
+.plan-which > button:hover {
+  color: var(--ink);
+}
+.plan-which > button[aria-current] {
+  border-color: var(--action);
+  color: var(--ink);
+  font-weight: 600;
+}
 @media (max-width: 700px) {
   .plan-records:has(.architecture-back) > .plan-list {
     display: none;
@@ -408,28 +440,23 @@
   .plan-list {
     overflow: visible;
   }
-  /* One row: which records, their filter as a sign, and a new one. The names
-     share what room there is; where it is short, "New" gives way. */
-  .tools:has(.plan-which),
-  .tools:has(.plan-which) > .tools-filter {
-    flex-wrap: nowrap;
+  /* One row: what is asked, the filter as a sign, and a new one; where there
+     is little room, "New" gives way. Below it what is filtered by. */
+  .tools:has(.plan-which) > .tools-views {
+    flex: 0 1 auto;
   }
   .tools:has(.plan-which) > .tools-filter {
-    flex: 1 1 auto;
-    min-width: min-content;
+    flex: none;
+    margin-left: auto;
   }
   .tools:has(.plan-which) > .tools-actions {
-    flex: 0 1 auto;
-    min-width: 44px;
+    flex: 1 1 44px;
+    max-width: max-content;
+    margin-left: 0;
   }
-  .tools .plan-which {
-    flex: 1 1 auto;
-    flex-wrap: nowrap;
-    gap: 0;
-  }
-  .plan-which button {
-    flex: 1 1 auto;
-    padding-inline: 3px;
+  .tools:has(.plan-which) > .tools-names {
+    flex: 1 0 100%;
+    order: 1;
   }
   .where-slot .segmented {
     flex: 1 1 auto;

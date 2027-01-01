@@ -34,35 +34,16 @@ export function useTraceSettings(runId: string | undefined, property: string) {
 
 export type TraceSettings = ReturnType<typeof useTraceSettings>;
 
-// Work and Evidence each keep their own search and page for the current run.
-export function useResultListSettings(
-  runId: string | undefined,
-  initialFilter = "all",
-) {
-  const defaults = {
-    runId,
-    query: "",
-    filter: "all",
-    method: "all",
-    start: 0,
-    includeScope: false,
-  };
-  const [settings, setSettings] = useState(() => ({
-    ...defaults,
-    filter: initialFilter,
-  }));
+// How much work and What was checked each keep their own search and page for the current run.
+export function useResultListSettings(runId: string | undefined) {
+  const defaults = { runId, query: "", start: 0 };
+  const [settings, setSettings] = useState(defaults);
   if (settings.runId !== runId) setSettings(defaults);
   return {
     ...settings,
     setQuery: (query: string) => setSettings({ ...settings, query, start: 0 }),
-    setIncludeScope: (includeScope: boolean) =>
-      setSettings({ ...settings, includeScope, start: 0 }),
-    setMethod: (method: string) =>
-      setSettings({ ...settings, method, start: 0 }),
-    setFilter: (filter: string) =>
-      setSettings({ ...settings, filter, start: 0 }),
     setStart: (start: number) => setSettings({ ...settings, start }),
-    reset: (filter = "all") => setSettings({ ...defaults, filter }),
+    reset: () => setSettings(defaults),
   };
 }
 

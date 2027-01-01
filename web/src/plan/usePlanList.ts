@@ -19,6 +19,10 @@ export interface PlanFilters {
   withoutCheck: boolean;
   /** They have a place of their own, and are left out here. */
   withoutQuestions: boolean;
+  /** Attention: each record by itself, and not what it comes from. */
+  byRecord: boolean;
+  /** The cause that is open there. */
+  cause: string;
 }
 
 export const pageSize = 100;
@@ -49,7 +53,9 @@ const pathOf = (
   states: readonly string[],
   page: number,
 ) => {
-  const { conflicts, withoutCheck, withoutQuestions, ...named } = filters;
+  const { conflicts, withoutCheck, withoutQuestions, view } = filters,
+    { query, kind, owner, group } = filters,
+    named = { view, query, kind, owner, group };
   const asks = new URLSearchParams({
     offset: String(page * pageSize),
     limit: String(pageSize),

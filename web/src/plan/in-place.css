@@ -23,7 +23,7 @@
   min-height: 24px;
   color: var(--ink-2);
 }
-.in-place svg {
+.in-place .icon-button svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.4;

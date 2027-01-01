@@ -51,7 +51,7 @@ problems of their own.
 
 In **Findings and checks** on Home, choose the design finding count
 to see all findings for the selected run. Choose the pending check count
-to see only its unresolved checks in Evidence.
+to see them in What was checked, under **Not known**.
 
 A check, simulation or verification that runs, or has just ended, stands as a
 small mark at the top right of every place, with its file and how it stands.
@@ -113,7 +113,7 @@ shows the others.
    **Undo**, the next finding, **Check** and **Done** are in the last line, and
    the tools come back with **Done**.
    The line above the findings says how the last check stands: its faults, what
-   is worth a look, and what is not proven or not tried. "3 proven" counts
+   is worth a look, and what could not be checked to the end or was not tried. "3 proven" counts
    conditions, invariants and budgets that the design states and the run
    derived; it does not say that these are all there is. Each number leads
    to what it counts. While a check runs, the result before it stays. After an edit the line says that it is from before, with
@@ -144,11 +144,16 @@ shows the others.
    you close them. **More** has the other views: Findings, How it comes to that
    where a check found such steps, Structure, Start the code, History and Compare.
    Look at Structure for
-   declarations, lifecycle transitions and reverse dependencies; What was
-   checked for each property's
-   completion, method and remaining obligations. Searching it opens
-   matching assumptions and shows the first matching page of assumptions
-   or obligations in each check. Expand **Replayed inputs** to see the entry
+   declarations, lifecycle transitions and reverse dependencies.
+   What was checked says first what does not hold, then what is not known. One
+   fault, or one thing still to decide, stands once with all that waits for it,
+   and a press leads to its line; where one line in the design would settle it,
+   that line can be copied. Then come what holds, and what that takes for
+   granted and did not check, each promise with its line: if one of them is
+   wrong, so is what holds. Below stands how far it was tried, and what the
+   check does not look at. Samples are no proof, and stand apart. A run that did not record what it took for granted
+   says so. **Details** has versions, seeds and the notes of the checker.
+   Expand **Replayed inputs** to see the entry
    and exact input values recorded for each failing example. For a call or
    return, **Open failed condition** highlights the rule that example violated.
    On the current check, **Run this example** tries the recorded inputs
@@ -160,12 +165,7 @@ shows the others.
    or your copy and choose **Create scenario from trial** to reuse its inputs.
    **Discard copy** returns to the recorded example. Moving to another
    example or closing the panel also discards your changes.
-   Choose **With a trace** to show only checks with a **How it comes to that** button.
-   Open the trace to inspect the property's recorded steps. Returning to What was checked in the
-   same run keeps your search, filters and page. When a run uses multiple
-   methods, use **All methods** to narrow the list by method alongside status.
-   **Pending checks** clears the search and method filter and shows unresolved
-   checks.
+   **How it comes to that** opens the recorded steps of what does not hold.
    How much work says for each flow what it comes to at most, in the units that
    the design names, and what its budget allows; a flow over its budget is first.
    Below stands what the count takes the design's word for:
@@ -618,37 +618,34 @@ simulations and verification runs. History and Compare show the recorded
 seed when an imported simulation has a matching state-domain result and
 the simulation results agree on the seed.
 
-After a completed machine simulation, open **Sampled events** in Evidence
+After a completed machine simulation, open **Sampled events** in What was checked
 to see how often each event ran. **Unobserved only** shows events the samples
 missed. In **Sampled events** or **Event coverage** for the current machine,
 choose **Verify event** to require that event in a new search with the
 currently selected scope. This applies to one run only.
-In long event lists in Evidence and Compare, select **Exact name** to match
+In long event lists there and in Compare, select **Exact name** to match
 the full declared name, including case and any machine prefix.
-In Evidence, folding an event list or switching tabs keeps its filters and
+There, folding an event list or switching tabs keeps its filters and
 page for the same result.
 
-Evidence shows whether the required event ran, including for reports imported
+What was checked shows whether the required event ran, including for reports imported
 from `verify --cover EVENT`. Open **Shortest path** to see the steps that
-reached it. In Evidence and Compare, select a linked step to open its
+reached it. There and in Compare, select a linked step to open its
 declaration in that run’s recorded source. Steps without a recorded location
 or source text remain readable. On longer paths, enter a **Path step**
 number and press Enter to jump there. The first event is step 1.
 In **Find event**, Enter finds the next match and Shift+Enter the previous
 one. **Find this event** uses the selected step’s exact name, including
-bindings and case. Returning to Evidence in
+bindings and case. Returning to it in
 the same run restores the open path, search and selected step. Each side
 of Compare has its own search. **Event coverage** shows counts for all
 declared events.
-When you import a completed `verify --deadlock-free` report, Evidence shows
-the selected machine’s **Deadlock freedom** result first.
-
-Findings, Evidence and Trace links show the file, line and column. If a recorded
+Links to a place show its line, and its file where that is another one. If a recorded
 location cannot be opened, these views show the file and offset with
 “source unavailable”.
 A completed session means that the tool finished, not that every design property
 was proved. Engine failures, unsupported features, cancellation and timeouts
-remain explicit in Evidence. The GUI and CLI use the same compiler and built-in
+stand under **Not known** in What was checked. The GUI and CLI use the same compiler and built-in
 engines.
 
 Local limits: 2,048 selected source files, 2 MiB/file, 8 MiB/request, ten runs.
@@ -694,8 +691,7 @@ coverage. Long forms retain their Apply action while scrolling.
 
 For imported designs, filter the file list, select a component in Structure and
 follow its direct dependencies. The impact count includes transitive consumers.
-Evidence filters isolate incomplete claims without hiding independent completed
-ones. In Compare, **Import previous report** adds a report to History and
+In Compare, **Import previous report** adds a report to History and
 selects it as the previous run without switching the current run or editor.
 Changing either run cancels a pending comparison import.
 **Use last matching run** switches the previous run to the latest earlier
@@ -746,7 +742,7 @@ Use **Previous source** or **Current source** to open the event
 in that run’s recorded source when available.
 Under **Eventually rules**, compare outcomes and fair events for the same
 file, machine and rule name. If a list is unavailable, check the original
-assumptions in Evidence.
+notes of the checker in What was checked, under **Details**.
 Work reductions are shown only for compatible bounds and cost
 assumptions. Compare lists estimates found in only one run separately.
 Search compared work by file, component or metric across both lists.
@@ -905,7 +901,7 @@ Historical views identify themselves. Independent edits rebase; conflicting
 edits offer a comparison before choosing the version to continue editing.
 Closing a form keeps its unfinished draft.
 
-While a version is open, **All** and **Built** list the plan by its groups, with
+While a version is open, **All records** and **Built** list the plan by its groups, with
 how far each is; the records that are not in the version come last. In a record,
 what is not said yet can be written in its place (**Say when it is done**), and
 the ID copies itself.
@@ -940,12 +936,20 @@ leave and return to see progress or choose **Cancel indexing** to stop
 the manual run. Choose **Read it again** to finish an interrupted index.
 `pymtheg link check` also re-indexes.
 
-**Plan** lists every record on one line. **Next** shows what can be built, in
-order, and what waits; **Attention** what is wrong, with the worst first;
-**Built** what is done. Document sections are in **Documents**, or here under
-**Filters**. Open a record in **Attention** to read everything found on it:
-code that changed or is gone, broken targets, and evidence whose linked records
-changed. Records that do not say when they are done are counted below the list.
+**Plan** lists every record on one line. Above the list, **Next to build** shows
+what can be built, in order, and what waits; **Needs attention** what has
+happened and what is to be decided, each cause once; **Built** what is done. On
+a phone they are in one menu. **Filter** shows only some kinds, states, groups
+or owners; each you choose stands beside it by its name, and its × takes it off.
+Document sections are in **Documents**, or here under **Filter**.
+In **Needs attention**, choose something that changed to see what it was and is, and
+the records that rest on it. Tick those that still fit and say so for all you
+ticked at once; it is one change of the plan and can be undone in one. A record
+that has another change too is opened by itself, as what you say counts for
+everything that it is connected with. Where something was dropped, open each.
+**Show the records** lists them one by one, the worst first. Open a record to
+read everything found on it. Records that do not say when they are done come
+last: they can wait.
 **Export all history** previews document paths,
 recorded authors, branch reviewers (including withdrawals), actor and machine IDs,
 and counts of included revisions and verification runs. Check for unfinished work
@@ -971,11 +975,11 @@ history keeps it. **It is another folder** denies that. For files, choose under
 wins. The patterns are kept for the next time. Files a source keeps as attachments
 stay in your folder; only their paths, sizes and SHA-256 hashes are sent.
 
-In **Attention**, your own records come before imported ones. If a page of the
+In **Needs attention**, your own records come before imported ones. If a page of the
 list fails, **Retry** keeps the others and requests that page again.
 After a transfer, expand **Missing revisions** to see which checkpoints a
 link comparison needs. Use **Add documents** to bring in a history archive
-with those revisions, then reopen **Attention**.
+with those revisions, then reopen **Needs attention**.
 
 Import preview highlights newly broken native
 links in addition to overall mapping counts. Unresolved imported types are

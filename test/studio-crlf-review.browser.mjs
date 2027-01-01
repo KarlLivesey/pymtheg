@@ -12,6 +12,7 @@ import * as studio from "../dist/studio/service.js";
 import * as queries from "../dist/studio/service-architecture-queries.js";
 import * as edits from "../dist/architecture/edits.js";
 import * as imports from "../dist/architecture/imports.js";
+import { planFilter } from "./studio-places.ts";
 const root = await mkdtemp(join(tmpdir(), "pym-crlf-review-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -64,7 +65,7 @@ try {
   });
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: /^Filters/ }).click();
+  await planFilter(page).click();
   await page.getByLabel("Record type").selectOption("decision");
   await page.getByLabel("Record status").selectOption("accepted");
   await page.keyboard.press("Escape");
@@ -106,7 +107,7 @@ try {
     signal,
   );
   await page.reload();
-  await page.getByRole("button", { name: /^Filters/ }).click();
+  await planFilter(page).click();
   await page.getByLabel("Record type").selectOption("decision");
   await page.getByLabel("Record status").selectOption("accepted");
   await page.keyboard.press("Escape");

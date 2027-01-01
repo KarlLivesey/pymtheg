@@ -836,6 +836,38 @@ async function findWrong(
   return found;
 }
 
+/** What is wrong in the plan as it is now, found as for its list and kept in
+ * `temp.causes`; none without a plan. */
+export async function wrongNow(
+  source: PlanListSource,
+  designs: PlanListAsk["designs"],
+  signal: AbortSignal,
+) {
+  const { standing } = source,
+    read = await revisionView(source.architecture, undefined);
+  if (!read) return null;
+  await checkStanding(standing, true);
+  const key = await findWrong(
+    source,
+    {
+      ...read,
+      ask: { view: "attention", designs, offset: 0, limit: 1 },
+      current: true,
+      stateOf: standingOf(standing),
+      group: undefined,
+    },
+    signal,
+  );
+  const { withoutCheck, designs: found } = standing.wrong!;
+  return {
+    ...read,
+    withoutCheck,
+    designs: found,
+    mark: hash(JSON.stringify([read.view.id, standing.mark, key])),
+    unread: standing.checked?.failed,
+  };
+}
+
 /** What needs attention by its causes: asked of the database once, for as long
  * as what was found stands. */
 function causesOf(

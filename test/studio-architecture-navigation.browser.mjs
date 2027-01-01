@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { draftInForm } from "./browser-new-record.ts";
 import assert from "node:assert/strict";
 import { interceptFirst } from "./browser-intercept.ts";
-import { openList, openMap } from "./studio-places.ts";
+import { findHere, openList, openMap } from "./studio-places.ts";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-arch-navigation-"));
 let app, browser, release;
@@ -180,7 +180,7 @@ try {
   // A filter is part of the address, but no step of its own.
   const before = await steps();
   await page.keyboard.press("/");
-  const filter = page.getByLabel("Search architecture");
+  const filter = findHere(page);
   await expect(filter).toBeFocused();
   // The rows stay, paler, until those of the words are there.
   const lists = "**/api/architecture/plan-list?*",
@@ -588,6 +588,37 @@ try {
   await further.getByText("Needed further on 1").click();
   await expect(further.getByRole("listitem")).toContainText("On that one");
   await expect(further.locator(".state-mark")).toHaveCount(1);
+  // What is open follows the plan. One answer on the way that is lost is asked
+  // for again: the record does not stay as it was.
+  const noted = (item, note) =>
+      changePlanVersion({ root, action: "plan", items: [{ item, note }] }),
+    record = page.locator(".architecture-detail");
+  await interceptFirst(page, /entities\?.*id=plan%3AR1$/, (route) =>
+    route.abort(),
+  );
+  await noted("R1", "Said since.");
+  await expect(record).toContainText("Said since.");
+  // Nor does one that is pressed once the newer plan is there, before the page
+  // has drawn it, open as it was: this press comes right behind the answer.
+  await page.evaluate(() => {
+    const { json } = Response.prototype,
+      behind = new MessageChannel();
+    behind.port1.onmessage = () =>
+      [...document.querySelectorAll(".plan-row")]
+        .find((row) => row.textContent.includes("Second record"))
+        .click();
+    Response.prototype.json = async function () {
+      const value = await json.call(this);
+      if (this.url.includes("/api/architecture?summary=1")) {
+        Response.prototype.json = json;
+        behind.port2.postMessage(0);
+      }
+      return value;
+    };
+  });
+  await noted("R2", "Said of the second.");
+  await expect(opened("Second record")).toBeVisible();
+  await expect(record).toContainText("Said of the second.");
   console.log(
     "Architecture navigation: unfinished form and pending save survive editor/planner switches using a held request handshake; Back, Forward, addresses, filter and keys.",
   );

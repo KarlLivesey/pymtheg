@@ -48,8 +48,11 @@ export function HistoryView({
   onOriginal,
   includeSource,
   onIncludeSource,
+  trouble,
 }: {
   runs: StudioRun[];
+  /** Why some that were kept are not among them. */
+  trouble: string | null | undefined;
   exporting: ReturnType<typeof useReportExport>;
   current: StudioRun | null;
   root: string | undefined;
@@ -101,6 +104,7 @@ export function HistoryView({
           </li>
         ))}
       </ul>
+      {trouble && <p role="status">{trouble}</p>}
       <div className="export-box">
         <h3>Share an evidence report</h3>
         <p>

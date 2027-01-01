@@ -260,9 +260,10 @@ export function MapView({
       }}
     >
       {views}
-      {narrow ? place : <Slot name="where">{place}</Slot>}
+      {narrow && place}
       <Slot name="filter">
         <DesignSearch follow={follow} planningChanges={recordChanges} />
+        {!narrow && place}
       </Slot>
       <Slot name="actions">{addModule}</Slot>
       {read.error && (plan || !isAway) && (

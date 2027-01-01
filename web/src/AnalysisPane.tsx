@@ -33,7 +33,7 @@ import {
 import { CompareView } from "./CompareView";
 import type { InspectComparison, SourceRange } from "./run-navigation";
 import { CostsView } from "./CostsView";
-import { EvidenceView } from "./EvidenceView";
+import { CheckedView } from "./CheckedView";
 import { FindingsView } from "./FindingsView";
 import { useReportExport } from "./useReportExport";
 import { HistoryView } from "./HistoryView";
@@ -244,8 +244,8 @@ export function AnalysisPane({
   const evidenceSettings = useEvidenceSettings(ended?.id, shown?.results);
   const workSettings = useResultListSettings(ended?.id);
   const [summaryVisit, setSummaryVisit] = useState(0);
-  function showEvidence(filter?: "unresolved") {
-    evidenceSettings.reset(filter);
+  function showEvidence() {
+    evidenceSettings.reset();
     // Start the counted list on page one, even when it is already open.
     setSummaryVisit((visit) => visit + 1);
     selection.selectTab("evidence");
@@ -305,6 +305,13 @@ export function AnalysisPane({
   );
   const ownActive = active?.request.file === file ? active : undefined;
   const isOlder = isBefore || !!ownActive || !!evidence?.warning;
+  /** That a panel is of an earlier text, and which file is another since. */
+  const older = (done: "Counted" | "Checked") =>
+    evidence?.warning && !isBefore && !ownActive
+      ? [evidence.isEdited && `${done} before your last edit.`, evidence.detail]
+          .filter(Boolean)
+          .join(" ")
+      : undefined;
   const titleOf = useMemo(() => shown && titlesOf(shown), [shown]);
   const stands = useMemo(
     () =>
@@ -455,7 +462,7 @@ export function AnalysisPane({
       onFaults={() => goTo(theFault)}
       onOthers={() => goTo(apart[0])}
       onLooks={() => goTo(theLook)}
-      onUnproven={() => showEvidence("unresolved")}
+      onUnproven={() => showEvidence()}
       onProven={() => showEvidence()}
       verify={
         onVerify &&
@@ -689,16 +696,7 @@ export function AnalysisPane({
             root={project?.root}
             current={ended}
             runs={runs}
-            older={
-              evidence?.warning && !isBefore && !ownActive
-                ? [
-                    evidence.isEdited && "Counted before your last edit.",
-                    evidence.detail,
-                  ]
-                    .filter(Boolean)
-                    .join(" ")
-                : undefined
-            }
+            older={older("Counted")}
           />
         )}
         {tab === "trace" && current && (
@@ -747,23 +745,21 @@ export function AnalysisPane({
                   fault: () => goTo(theFault),
                   others: () => goTo(apart[0]),
                   look: () => goTo(theLook),
-                  unproven: () => showEvidence("unresolved"),
+                  unproven: () => showEvidence(),
                   proven: () => showEvidence(),
                 }}
               />
             </p>
           )}
         {tab === "evidence" && current && (
-          <EvidenceView
+          <CheckedView
+            key={summaryVisit}
             pathSource={{ locate, onOpen: onJump }}
             settings={evidenceSettings}
-            priorityCheck={
-              ended?.request.deadlockFree
-                ? "deadlock-free"
-                : ended?.request.cover
-                  ? "state-domains"
-                  : undefined
-            }
+            file={absolutePath(project?.root, ended?.request.file ?? file)}
+            older={older("Checked")}
+            onWork={() => selection.selectTab("costs", true)}
+            onVerify={isOlder ? undefined : onVerify}
             onVerifyEvent={
               currentScenario && selectedEntry?.kind === "machine"
                 ? onVerifyEvent
@@ -782,6 +778,7 @@ export function AnalysisPane({
             onTrace={selection.openTrace}
             report={shown}
             symbols={symbols}
+            titleOf={titleOf ?? (({ message }) => message)}
             sourceLink={sourceLink}
           />
         )}
@@ -807,6 +804,7 @@ export function AnalysisPane({
         )}
         {tab === "history" && (
           <HistoryView
+            trouble={project?.recovery.error}
             exporting={exporting}
             key={current?.id}
             runs={runs}

@@ -209,6 +209,22 @@ test("history is bounded and interrupted runs are never restored as passes", asy
         ),
       );
       assert.ok(runs.every((r) => Object.keys(r.request.buffers).length === 0));
+      // One that this version cannot read costs no other, and is kept.
+      restored.runsDb.exec(
+        "UPDATE history SET payload=json_set(payload,'$.status','resting') WHERE id='2'",
+      );
+      assert.deepEqual(
+        recoveryStore.runs(restored).map(({ id }) => id),
+        ["3", "1"],
+      );
+      assert.match(
+        recoveryStore.read(restored).error,
+        /^One earlier run cannot be read by this version/,
+      );
+      assert.equal(
+        restored.runsDb.prepare("SELECT count(*) AS n FROM history").get().n,
+        3,
+      );
     } finally {
       recoveryStore.close(restored);
     }

@@ -54,6 +54,8 @@ export interface Reason {
   /** All of it as the plan has it, where nobody said it in an answer. */
   text?: string;
   by?: Who;
+  /** An agent told a person how it is: nobody decided that. */
+  isTold?: true;
   agreedWith?: string;
   at?: string;
   question?: string;
@@ -740,6 +742,7 @@ function reasonOf(now: Reading, { subject, way, caution }: Found): Reason {
     because: answer.title,
     ...whoseWords(turns, answer),
     ...(answer.by ? { by: answer.by } : {}),
+    ...(answer.isTold ? { isTold: true as const } : {}),
     ...(answer.agreedWith ? { agreedWith: answer.agreedWith } : {}),
     ...(answer.at ? { at: answer.at } : {}),
     question: record.id,

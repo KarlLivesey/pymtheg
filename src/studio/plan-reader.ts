@@ -93,10 +93,17 @@ import {
   type PlanListAsk,
   type ReadPlanList,
 } from "./service-plan-list.js";
+import {
+  causeRecords,
+  planCauses,
+  type CausesAsk,
+} from "./service-plan-causes.js";
 import type { StudioService } from "./service.js";
 
 export interface PlanAnswers {
   list: ReadPlanList | null;
+  causes: Awaited<ReturnType<typeof planCauses>>;
+  causeRecords: Awaited<ReturnType<typeof causeRecords>>;
   issues: WorkIssue[];
   version: RecordInVersion;
   /** None until the last of them was looked at. */
@@ -123,6 +130,12 @@ export interface PlanAnswers {
 }
 export type PlanAsk =
   | { what: "list"; ask: PlanListAsk }
+  /** What needs attention, each cause once, and the records of one. */
+  | { what: "causes"; ask: CausesAsk }
+  | {
+      what: "causeRecords";
+      ask: Parameters<typeof causeRecords>[1];
+    }
   /** Everything the checks say about one record. */
   | { what: "issues"; id: string; revision?: string | undefined }
   /** How one record stands in the open version. */
@@ -267,6 +280,9 @@ export function answerPlan(
         return undefined;
       }
       if (asked.what === "list") return planList(source, asked.ask, signal);
+      if (asked.what === "causes") return planCauses(source, asked.ask, signal);
+      if (asked.what === "causeRecords")
+        return causeRecords(source, asked.ask, signal);
       if (asked.what === "outside")
         return recordsOutside(architecture, standing, asked.version);
       if (asked.what === "documents" || asked.what === "ofDocument") {

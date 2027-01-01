@@ -195,6 +195,12 @@ test("while a run goes on, the last one of the same file that ended is shown", (
     [null, last, false],
   ])
     assert.equal(runToShow(now, before), isLast ? before : now);
+  // Another file was looked at in between: the newest of this one that is kept.
+  const other = run("completed", "b.pym"),
+    halted = run("cancelled", "a.pym", null),
+    kept = [halted, other, run("running"), last, run("completed")];
+  assert.equal(runToShow(halted, other, kept), last);
+  assert.equal(runToShow(halted, other, [halted, other]), halted);
 });
 
 test("no file is given the result of another, unless that was chosen since", () => {
