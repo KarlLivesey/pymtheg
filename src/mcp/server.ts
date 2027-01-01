@@ -3,6 +3,7 @@ import { agentWorksHere } from "../project/agents-here.js";
 import { agentNameOf, knowAgent } from "./saved-by.js";
 import { reportGuide, reportGuideMark } from "./report-words.js";
 import { registerGraphTools } from "./graph.js";
+import { registerTrustTool } from "./trust.js";
 import {
   closeOutputRegistry,
   emptyOutputRegistry,
@@ -107,6 +108,7 @@ export function createAgentServer(
   registerArchitectureTools(server, workspace, output);
   registerDesignDocumentTools(server, workspace, output);
   registerGraphTools(server, workspace);
+  registerTrustTool(server, workspace, output);
   server.registerResource(
     "language-syntax",
     "pymtheg://language/syntax",

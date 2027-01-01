@@ -27,6 +27,7 @@ import { loadConfig } from "./config.js";
 import {
   trustState,
   type ProjectTrust,
+  type TrustGivenBy,
   type TrustState,
 } from "../shared/config.js";
 import { readLocalTrust, writeLocalTrust } from "./local-trust.js";
@@ -34,6 +35,8 @@ import { readLocalTrust, writeLocalTrust } from "./local-trust.js";
 /** D22: the init answer to "do you trust this repository?". */
 export interface InitOptions {
   trust?: ProjectTrust;
+  /** Who gives that answer. */
+  by?: TrustGivenBy;
   /** The answer nobody gave (a command-line init with no terminal): source only. */
   defaulted?: boolean;
   /** The folder was named: it gets a project of its own, also inside another. */
@@ -58,7 +61,7 @@ export async function checkoutTrust(root: string): Promise<TrustState> {
  * does not change it. A committed `graph.trust: "source-only"` binds, so
  * "trusted" is refused there.
  */
-async function recordTrust(root: string, trust: ProjectTrust | undefined) {
+async function recordTrust(root: string, { trust, by }: InitOptions) {
   if (!trust) return false;
   const committed = (await loadConfig(root)).config.graph?.trust;
   if (committed === "source-only" && trust === "trusted")
@@ -71,7 +74,7 @@ async function recordTrust(root: string, trust: ProjectTrust | undefined) {
     throw Error(
       `This checkout's trust answer is already "${local.trust}". Init does not change it; run pymtheg trust --revoke to answer again.`,
     );
-  await writeLocalTrust(root, trust);
+  await writeLocalTrust(root, trust, by);
   return true;
 }
 const missing = (error: unknown) =>
@@ -293,8 +296,7 @@ async function initialize(
         `This folder belongs to “${ancestor.workspace.name}” at ${ancestor.root}, whose trust answer on this machine is "${before}". Revoke it with pymtheg trust --revoke ${ancestor.root} to answer again.`,
       );
     const trustRecorded =
-      before === "unanswered" &&
-      (await recordTrust(ancestor.root, options.trust));
+      before === "unanswered" && (await recordTrust(ancestor.root, options));
     return {
       ...ancestor,
       created: false,
@@ -320,8 +322,8 @@ async function initialize(
     // answered now; nothing else changes.
     const trustRecorded =
       (await checkoutTrust(root)) === "unanswered" &&
-      (await recordTrust(root, options.trust));
-    if (!trustRecorded) await recordTrust(root, options.trust);
+      (await recordTrust(root, options));
+    if (!trustRecorded) await recordTrust(root, options);
     return {
       root,
       workspace: previous,
@@ -356,8 +358,8 @@ async function initialize(
   // The answer is recorded once the project has its identity.
   const trustRecorded =
     (await checkoutTrust(root)) === "unanswered" &&
-    (await recordTrust(root, options.trust));
-  if (!trustRecorded) await recordTrust(root, options.trust);
+    (await recordTrust(root, options));
+  if (!trustRecorded) await recordTrust(root, options);
   return {
     root,
     workspace: actual,

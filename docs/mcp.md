@@ -47,6 +47,20 @@ const recipe = await call("design_recipe", { action: "list" });
 expect(recipe.recipes.some((r) => r.id === "decision"));
 ```
 
+Use **answer_trust** once your user says that they trust the repository: the
+languages' build tools may then run on it. Other tools take only
+`trust: "source-only"`.
+
+```js
+// verified-mcp
+const refused = await refuse("code_graph", {
+  action: "status",
+  trust: "trusted",
+});
+const answer = await call("answer_trust", { answer: "trusted" });
+expect(answer.trust === "trusted");
+```
+
 Use **read_source** for bounded lines of a design file (`.pym` only; read code
 with your own file tools), **check_design** after edits, and
 **read_run** for findings, costs, properties, traces or planning impact.

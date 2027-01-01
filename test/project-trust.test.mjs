@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
 import {
@@ -23,6 +23,7 @@ import {
 } from "../dist/project/workspace.js";
 import {
   trustFile,
+  readLocalTrust,
   trustLockHooks,
   writeLocalTrust,
 } from "../dist/project/local-trust.js";
@@ -424,6 +425,7 @@ test("Studio setup records the dialog's answer on this machine, or none", async 
           await fetch(new URL("/api/project", studio.url), { headers })
         ).json();
         assert.equal(view.trust, trust);
+        assert.equal(view.trustAnswered?.kind, recorded ? "Studio" : undefined);
       } finally {
         await studio.close();
       }
@@ -446,6 +448,21 @@ test("over MCP, the trust parameter answers a checkout (initialising one never s
     const workspace = await agentWorkspace.openAgentWorkspace(root);
     await agentWorkspace.answerTrust(workspace, "trusted");
     assert.equal(await checkoutTrust(root), "trusted");
+    // Who answered is kept with it; an answer from before says nothing of it.
+    const { answered } = await readLocalTrust(root);
+    assert.deepEqual([answered.kind, answered.name], ["agent", ""]);
+    await writeLocalTrust(root, "trusted");
+    assert.equal((await readLocalTrust(root)).answered, undefined);
+    const listed = () =>
+      spawnSync(process.execPath, [cli, "trust"], { encoding: "utf8" })
+        .stdout.split("\n")
+        .find((line) => line.includes(basename(root)));
+    assert.doesNotMatch(listed(), /answered/);
+    await writeLocalTrust(root, "trusted", { kind: "agent", name: "Kiln" });
+    assert.match(
+      listed(),
+      /trusted +\S+ {2}\(answered by the agent Kiln, \d{4}-\d\d-\d\d\)/,
+    );
   });
   await scratch(async (root) => {
     const workspace = await agentWorkspace.openAgentWorkspace(root);

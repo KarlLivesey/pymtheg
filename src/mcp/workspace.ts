@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { agentNameOf } from "./saved-by.js";
 import { noNews, type News } from "../architecture/questions-news.js";
 import { otherPlansLine } from "../architecture/other-plans.js";
 import { insideFolder } from "../project/repository-programs.js";
@@ -181,6 +182,11 @@ export function createAgentWorkspace(
     outputs,
   };
 }
+/** An answer with who gives it: the program that is connected. */
+const answer = (workspace: AgentWorkspace, trust: ProjectTrust) => ({
+  trust,
+  by: { kind: "agent" as const, name: agentNameOf(workspace) },
+});
 /**
  * D22: before the first planning write initialises the project, its owner
  * must say whether the repository is trusted. Without that answer nothing
@@ -194,7 +200,12 @@ export async function initialiseForWrite(
 ): Promise<void> {
   if (await readWorkspace(workspace.root)) {
     // An initialised checkout with no answer here (a clone) records it.
-    if (trust) await initializeWorkspace(workspace.root, undefined, { trust });
+    if (trust)
+      await initializeWorkspace(
+        workspace.root,
+        undefined,
+        answer(workspace, trust),
+      );
     return;
   }
   if (!trust)
@@ -204,7 +215,11 @@ export async function initialiseForWrite(
       ),
       { code: "trust_required" },
     );
-  await initializeWorkspace(workspace.root, undefined, { trust });
+  await initializeWorkspace(
+    workspace.root,
+    undefined,
+    answer(workspace, trust),
+  );
 }
 
 /**
@@ -217,7 +232,11 @@ export async function answerTrust(
   workspace: AgentWorkspace,
   trust: ProjectTrust,
 ): Promise<void> {
-  await initializeWorkspace(workspace.root, undefined, { trust });
+  await initializeWorkspace(
+    workspace.root,
+    undefined,
+    answer(workspace, trust),
+  );
 }
 
 /**
@@ -278,7 +297,12 @@ export async function writeWithTrust<T>(
   write: () => Promise<T>,
 ): Promise<T> {
   if (await readWorkspace(workspace.root)) {
-    if (trust) await initializeWorkspace(workspace.root, undefined, { trust });
+    if (trust)
+      await initializeWorkspace(
+        workspace.root,
+        undefined,
+        answer(workspace, trust),
+      );
     return await write();
   }
   if (!trust) await initialiseForWrite(workspace, undefined); // throws the question
@@ -301,7 +325,12 @@ export async function trustForFirstWrite(
   trust: ProjectTrust | undefined,
 ): Promise<boolean> {
   if (await readWorkspace(workspace.root)) {
-    if (trust) await initializeWorkspace(workspace.root, undefined, { trust });
+    if (trust)
+      await initializeWorkspace(
+        workspace.root,
+        undefined,
+        answer(workspace, trust),
+      );
     return false;
   }
   if (!trust) await initialiseForWrite(workspace, undefined); // throws the question

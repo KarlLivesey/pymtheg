@@ -39,6 +39,7 @@ import {
   type LocalTrust,
   type ProjectTrust,
   type RustInputs,
+  type TrustGivenBy,
 } from "../shared/config.js";
 
 const schema = "pymtheg.trust/v1";
@@ -142,6 +143,17 @@ interface Entry {
   /** C-109: declared Rust compiler inputs, for a trusted checkout only. */
   rustInputs?: RustInputs;
   recorded: string;
+  by?: TrustGivenBy;
+}
+
+/** Who gave an answer, as the file has it; nothing where it says it otherwise. */
+function givenBy(value: unknown): TrustGivenBy | undefined {
+  if (!object(value)) return undefined;
+  const { kind, name } = value;
+  if (kind === "command line" || kind === "Studio") return { kind };
+  return kind === "agent" && typeof name === "string"
+    ? { kind, name }
+    : undefined;
 }
 
 const object = (v: unknown): v is Record<string, unknown> =>
@@ -217,12 +229,14 @@ async function readFileEntries(): Promise<{
         continue;
       }
     }
+    const by = givenBy(entry.by);
     entries[path] = {
       project: entry.project,
       trust: entry.trust as ProjectTrust,
       ...(toolchain && Object.keys(toolchain).length ? { toolchain } : {}),
       ...(inputs ? { rustInputs: inputs } : {}),
       recorded: typeof entry.recorded === "string" ? entry.recorded : "",
+      ...(by ? { by } : {}),
     };
   }
   return { entries, whole };
@@ -258,6 +272,7 @@ export async function readLocalTrust(
   if (!entry || entry.project !== (await projectId(real))) return undefined;
   return {
     trust: entry.trust,
+    ...(entry.by && { answered: { ...entry.by, at: entry.recorded } }),
     ...(entry.toolchain ? { toolchain: entry.toolchain } : {}),
     ...(entry.rustInputs ? { rustInputs: entry.rustInputs } : {}),
   };
@@ -385,6 +400,7 @@ async function setAside(): Promise<string> {
 export async function writeLocalTrust(
   root: string,
   trust: ProjectTrust,
+  by?: TrustGivenBy,
 ): Promise<void> {
   const real = await realpath(root);
   const project = await projectId(real);
@@ -394,7 +410,12 @@ export async function writeLocalTrust(
       `The Pymtheg configuration folder ${userConfigDirectory()} lies inside this checkout, so no trust answer is kept there. Set PYMTHEG_CONFIG_HOME to a folder outside it.`,
     );
   await update((entries) => {
-    entries[real] = { project, trust, recorded: new Date().toISOString() };
+    entries[real] = {
+      project,
+      trust,
+      recorded: new Date().toISOString(),
+      ...(by ? { by } : {}),
+    };
   });
 }
 
@@ -438,6 +459,7 @@ export async function listTrust(): Promise<
     trust: ProjectTrust;
     recorded: string;
     rustInputs?: RustInputs;
+    by?: TrustGivenBy;
   }[]
 > {
   return Object.entries(await readAll())

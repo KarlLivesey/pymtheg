@@ -378,11 +378,12 @@ later tells you when that symbol changed. The first planning write in a project
 that was never initialised initialises it exactly as `pymtheg init` would
 (`.pymtheg/project.json`, `.pymtheg/settings.json` and `.pymtheg/.gitignore`;
 the planning database itself is ignored by Git). That write needs the answer
-to init's question, whether the repository is trusted (decision D22):
-`trust: "trusted"` lets the languages' official tools run on it, as building
-it would, and `trust: "source-only"` means none of its code (no build scripts, macros or tests) and no Git runs, though its declared dependencies may be fetched into the package cache as the download answer allows. Without it, the
+to init's question, whether the repository is trusted (decision D22).
+Trusted lets the languages' official tools run on it, as building it would; it
+is a call of its own, `answer_trust` with `answer: "trusted"`, or
+`pymtheg init --trust` on a terminal. `trust: "source-only"` on the write means none of its code (no build scripts, macros or tests) and no Git runs, though its declared dependencies may be fetched into the package cache as the download answer allows. Without an answer, the
 call returns the question and initialises nothing; ask your user or follow
-your standing instructions, then call again with `trust`.
+your standing instructions first.
 
 Arguments by action (anything else is refused, naming what the action
 accepts; `wait`, `section`, `limit` and `noSync` apply to all):
@@ -534,7 +535,7 @@ only from your own answer file (`"toolchain": {"go": "/usr/local/go/bin/go"}`).
 Over MCP, `summary.trust` says which applies: `trusted`, `source-only` or
 `unanswered` (with `summary.trustAnswer` saying how to answer). On an
 initialised checkout with no answer here, ask your user "Do you trust this
-repository?" and pass `trust: "trusted"` or `"source-only"` to `code_graph`; an
+repository?" and call `answer_trust`, or pass `trust: "source-only"` to `code_graph`; an
 existing answer is never changed. With the route on (and only then), `summary.toolchain`
 reports it: `go.state` is `used` (with counts of links it upgraded, confirmed
 or disagreed with), `unavailable` (with the reason, for example no `go.mod` at
@@ -549,7 +550,8 @@ expect(routed.summary.toolchain === undefined);
 // => this checkout was answered "source-only" by the first planning write above, so nothing runs and summary has no toolchain.
 ```
 
-`pymtheg trust` lists your answers and `pymtheg trust --revoke` removes one.
+`pymtheg trust` lists your answers, with who gave each and when, and
+`pymtheg trust --revoke` removes one.
 
 ## The Rust toolchain route
 

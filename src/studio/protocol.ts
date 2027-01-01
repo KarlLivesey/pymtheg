@@ -115,6 +115,8 @@ export interface ProjectView {
   workspace?: import("../shared/workspace.js").WorkspaceIdentity | null;
   /** D22: the trust that applies on this machine, for an initialised project. */
   trust?: import("../shared/config.js").TrustState;
+  /** Who gave the answer that applies, where that was kept. */
+  trustAnswered?: import("../shared/config.js").TrustAnswered;
   inventoryWarnings?: string[];
   outputTargets?: { id: string; label: string; builtin: boolean }[];
   root: string;

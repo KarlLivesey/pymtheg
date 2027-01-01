@@ -311,7 +311,13 @@ export async function installCommand(
     changed = false;
   for (const target of chosen) {
     try {
-      const line = await installOne(target, location, env, options.permissions);
+      const line = await installOne(
+        target,
+        location,
+        env,
+        // A refresh leaves the rule as it is: there, or not wanted.
+        options.permissions && !options.refresh,
+      );
       if (line.startsWith("✓")) changed = true;
       out(line);
     } catch (error) {

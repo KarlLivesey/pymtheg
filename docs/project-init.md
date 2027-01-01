@@ -82,14 +82,14 @@ How each path asks:
   input, CI) records source only and says so.
 - **MCP.** The first planning write on a project that was never initialised
   (`requirement_links` requirement or add) does not guess. It returns the trust question to the
-  calling model, which answers from its user or its standing instructions and
-  calls again with `trust: "trusted"` or `trust: "source-only"`.
+  calling model, which answers from its user or its standing instructions:
+  trusted with `answer_trust`, a tool for that alone, or source only by calling
+  again with `trust: "source-only"`.
 - **Studio.** Project setup shows the same question, with trusted
-  preselected, and shows the recorded answer afterwards.
+  preselected, and shows the recorded answer afterwards, with who gave it.
 - **A clone of an initialised project.** `pymtheg init` on it asks the
-  question (or takes a flag) and changes nothing else. Over MCP, `code_graph`
-  takes `trust` to record the answer, and the first planning write's `trust`
-  records it too. Studio setup asks when the checkout has no answer.
+  question (or takes a flag) and changes nothing else. Over MCP it is answered
+  in the same two ways, source only on `code_graph` or a planning write. Studio setup asks when the checkout has no answer.
 - **Nested folders.** A folder inside a project uses that project's answer; one
   that gets a project of its own starts with it.
 

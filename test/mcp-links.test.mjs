@@ -969,11 +969,12 @@ test("MCP Go toolchain decisions/state/warnings agree with CLI JSON", async () =
     const { promisify } = await import("node:util");
     const run = promisify(execFile);
     // D22 (C-44): the route runs on this machine's trusted answer, given
-    // over MCP with code_graph's trust parameter.
-    const answered = await call("code_graph", {
-      action: "status",
-      trust: "trusted",
-    });
+    // over MCP by the tool for it alone.
+    assert.equal(
+      (await call("answer_trust", { answer: "trusted" })).trust,
+      "trusted",
+    );
+    const answered = await call("code_graph", { action: "status" });
     assert.equal(answered.summary.trust, "trusted");
     const graph = async (action, query, extra = {}) => {
       const first = await call("code_graph", {

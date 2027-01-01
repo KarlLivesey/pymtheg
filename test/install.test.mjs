@@ -109,6 +109,17 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
     assert.match(read(".codex/config.toml"), /command = "npx"/);
     assert.ok(read(".codex/config.toml").endsWith(mine));
 
+    // Who said no to the rule is not given it by the next update.
+    const rules = () =>
+      JSON.parse(read(".claude/settings.json")).permissions.allow;
+    assert.deepEqual(rules(), ["mcp__pymtheg__*"]);
+    rmSync(join(home, ".claude/settings.json"));
+    run("install", "-t", "claude", "-l", "global", "--no-permissions");
+    run("install", "--refresh", "--yes");
+    assert.ok(!existsSync(join(home, ".claude/settings.json")));
+    run("install", "-t", "claude", "-l", "global");
+    assert.deepEqual(rules(), ["mcp__pymtheg__*"]);
+
     // --print-config writes nothing.
     assert.match(
       run("install", "--print-config", "codex"),
