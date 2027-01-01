@@ -45,6 +45,7 @@ const startOf = (results: AnalysisResult[]) => ({
   postAssumptions: new Set<string>(),
   exits: 0,
   steps: 0,
+  isAskedAgain: false,
 });
 /** The properties that hold, however often each was asked. */
 function standing(all: readonly AnalysisResult[]): Set<string> {
@@ -81,6 +82,7 @@ function nameNeeded(
             shared.guaranteesPossible(ir.symbols.get(id) as Callable),
           // Nobody reads why it falls.
           confirm: () => null,
+          isAskedAgain: true,
         });
         const now = standing(again),
           asks = new Set(again.map(({ propertyId }) => propertyId));
@@ -92,10 +94,8 @@ function nameNeeded(
   for (const one of own) {
     const { takes, isAll } = needed?.get(one.propertyId) ?? { takes: [] };
     // Several for one property have been put together since.
-    one.open = orNoted(
-      shared.blocked.has(owner.id) ? causes(owner.id) : [],
-      one.outstandingObligations,
-    );
+    if (shared.blocked.has(owner.id))
+      one.open = orNoted(causes(owner.id), one.outstandingObligations);
     one.takes = takes;
     if (isAll) one.takesAll = true;
   }

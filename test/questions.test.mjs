@@ -328,6 +328,12 @@ test("a question is asked, answered, talked about and taken back", async () => {
     await ask(claude, { title: "Still needed?", about, meanwhile: "waits" });
     assert.deepEqual((await waits()).N8, ["Q6"]);
     await withdrawQuestion({ ...saves, question: "Q6", by: claude });
+    // What came of an answer is counted by kind too.
+    const { items } = await listQuestions({ ...at, you: sam });
+    assert.deepEqual(items.find((one) => one.question === "Q2").cameOf, [
+      { kind: "requirement", state: "planned", count: 1 },
+      { kind: "requirement", state: "built", count: 1 },
+    ]);
     assert.deepEqual((await waits()).N8, []);
     // What an agent only told is the asker's to agree to, not an agent's.
     await ask(sam, { title: "Storage?" });
@@ -719,6 +725,74 @@ test("a question is asked, answered, talked about and taken back", async () => {
       together({ for: "person" }, known, [...apart([first]), lost]),
       known,
     );
+    // Where something waits for a decision that is open, what was answered about
+    // it is told, and decides nothing.
+    await changePlanVersion({
+      ...at,
+      action: "plan",
+      items: [
+        { item: "D5", title: "How far do we ride?", kind: "decision" },
+        {
+          item: "D6",
+          title: "Draw the map",
+          connections: [{ kind: "depends-on", to: "D5" }],
+        },
+      ],
+    });
+    const ride = {
+      title: "How far?",
+      about: [{ of: "record", id: "D5" }],
+      for: "person",
+    };
+    const { question: far } = await ask(claude, ride);
+    const nextOf = async () => {
+      const { items } = await planBuildOrder({ ...at, withAnswers: true }),
+        [d5, d6] = ["D5", "D6"].map((id) => items.find((i) => i.item === id));
+      return [d5?.answered, d6.ready, d6.waitsFor[0]?.answered];
+    };
+    assert.deepEqual(await nextOf(), [undefined, false, undefined]);
+    await answer(far, sam, { words: "Three kilometres" });
+    const three = [
+      { question: far, title: "How far?", answer: "Three kilometres", by: sam },
+    ];
+    assert.deepEqual(await nextOf(), [three, false, true]);
+    assert.match(
+      (await pym(twice, "plan", "next")).stdout,
+      /\n +Sam answered “How far\?”: Three kilometres \(Q\d+\)\. A person has to accept D5\.\n[^]*waits for D5 How far do we ride\? \(depends-on; answered, not accepted yet: see D5\)\n/,
+    );
+    const { status, answered } = await planItemDetail({ ...at, item: "D5" });
+    assert.deepEqual([status, answered], ["proposed", three]);
+    const client = await connect(twice);
+    try {
+      const shown = { action: "item", item: "D5" },
+        { next } = await client.call("plan_versions", shown);
+      assert.match(
+        next,
+        /ask the person whether it holds, and never accept it/,
+      );
+    } finally {
+      await client.close();
+    }
+    // It is what the question itself says by now, and nothing where that waits
+    // or is set aside.
+    const plan = (...items) =>
+        changePlanVersion({ ...at, action: "plan", items }),
+      decided = `${far}-answer`;
+    await plan({ item: decided, title: "Ten kilometres", status: "accepted" });
+    await plan({ item: decided, status: "accepted" });
+    const ten = { question: far, title: "How far?", answer: "Ten kilometres" };
+    assert.deepEqual(await nextOf(), [[ten], false, true]);
+    await plan({ item: far });
+    for (const item of [decided, far]) {
+      await changePlanVersion({ ...at, action: "drop", item });
+      assert.deepEqual(await nextOf(), [undefined, false, undefined], item);
+      await changePlanVersion({ ...at, action: "replan", item });
+      assert.deepEqual(await nextOf(), [[ten], false, true], item);
+    }
+    await plan({ item: decided, status: "superseded" });
+    assert.deepEqual(await nextOf(), [undefined, false, undefined]);
+    await plan({ item: "D5", status: "accepted" });
+    assert.deepEqual(await nextOf(), [undefined, true, undefined]);
   } finally {
     await p.clean();
   }
@@ -1004,6 +1078,31 @@ test("why something is as it is", async () => {
         .map(({ title, by }) => [title, by]),
       [["Does it begin twice?", claude.name]],
     );
+    // Who passes on that somebody agrees says to what: another can have proposed
+    // something else since it was read.
+    const isDark = { title: "Dark, or light?", for: "person" };
+    const { question: shade } = await ask(claude, isDark);
+    const suggests = (words) => answer(shade, codex, { words });
+    await suggests("Dark");
+    const { turnsTotal: seen } = await readQuestion({
+      ...at,
+      question: shade,
+    });
+    const client = await connect(twice);
+    const passes = (more) =>
+      client.call("questions", {
+        action: "answer",
+        question: shade,
+        by: "Claude",
+        person: "Sam",
+        reply: { agree: true },
+        ...more,
+      });
+    await assert.rejects(passes({}), /To agree, say what you have read: seen/);
+    await suggests("Light");
+    await assert.rejects(passes({ seen }), /got another answer meanwhile/);
+    assert.equal((await passes({ seen: seen + 1 })).answer.title, "Light");
+    await client.close();
   } finally {
     await p.clean();
   }
@@ -2456,7 +2555,15 @@ test("feedback is open until a person says that it is resolved", async () => {
     });
     await changePlanVersion({ ...there, action: "drop", item: "EXTRA" });
     for (const [input, became] of [
-      [there, { record: "EXTRA", title: "Wider", state: "dropped" }],
+      [
+        there,
+        {
+          record: "EXTRA",
+          kind: "requirement",
+          title: "Wider",
+          state: "dropped",
+        },
+      ],
       [at, { record: "EXTRA" }],
     ]) {
       const read = await readFeedback({ ...input, question: grown });
@@ -2703,7 +2810,12 @@ test("what waits for whom is one list, of questions and of feedback", async () =
       const read = await call("read", { question: jumps });
       assert.deepEqual(
         [read.kind, read.waitsFor, read.became, read.talk.total],
-        ["feedback", "person", { record: "B", title: "B", state: "built" }, 4],
+        [
+          "feedback",
+          "person",
+          { record: "B", kind: "requirement", title: "B", state: "built" },
+          4,
+        ],
       );
       const slow = await call("say", {
         words: "It is slow",

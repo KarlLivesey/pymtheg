@@ -25,9 +25,10 @@ import { chunks } from "./view.js";
 import * as table from "./plan-versions-table.js";
 import { withPlan } from "./plan-versions-store.js";
 import type { PlanReading } from "./plan-version-shape.js";
-import { readingOf } from "./questions-read.js";
+import { readingOf, type Reading } from "./questions-read.js";
 import type { ArchitectureStore } from "./store.js";
 import type { PlanLocation } from "./schema.js";
+import { answersAbout, type AnswerAbout } from "./answers-about.js";
 import { bare } from "./plan-records-read.js";
 import { buildScope, type ExcludedState } from "./plan-waits.js";
 import { orderedWork } from "./plan-order.js";
@@ -98,12 +99,16 @@ export interface NextItem {
     title: string;
     because: string;
     outOfScope?: ExcludedState;
+    /** It is open and was answered: its own row, or its item, says what. */
+    answered?: true;
   }[];
   location?: PlanLocation;
   parent?: string;
   /** Its planned connections, each saying whether the other record is
    * still to build in this version. */
   connections: { kind: string; to: string; toBuild: boolean }[];
+  /** Of a decision or a risk: what was answered about it. */
+  answered?: AnswerAbout[];
   /** Records in a cycle of waiting cannot be ordered: the cycle. */
   cycle?: string[];
   /** Other worktrees where it looks built (`withOthers`): to look at before
@@ -145,6 +150,8 @@ export interface PlanNextInput extends CodeLinkOptions {
   startFirst?: boolean;
   /** With what other worktrees of this machine have of it. */
   withOthers?: boolean;
+  /** With what was answered about decisions that are open. */
+  withAnswers?: boolean;
 }
 
 export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
@@ -207,6 +214,9 @@ async function orderHere(
         offset,
         limit,
         input,
+        input.withAnswers
+          ? () => readingOf(root, plan, { store, code })
+          : undefined,
         others && { have: others, code },
       );
     },
@@ -490,6 +500,8 @@ function workPage(
   offset: number,
   limit: number,
   { readiness, startFirst }: Pick<PlanNextInput, "readiness" | "startFirst">,
+  /** To tell what was answered about what is open. */
+  asRead?: () => Reading,
   there?: { have: OthersHave; code: PlanCode },
 ): PlanNext {
   const {
@@ -513,6 +525,15 @@ function workPage(
     titles.set(item, name);
     return name;
   }
+  // Several rows can wait for the same decision.
+  const answers = new Map<string, AnswerAbout[]>(),
+    questionsRead = asRead?.();
+  const answersTo = (item: string) => {
+    if (!questionsRead) return [];
+    const found = answers.get(item) ?? answersAbout(questionsRead, item);
+    answers.set(item, found);
+    return found;
+  };
   const canStart = (item: string) =>
     !waits.get(item)!.size &&
     !(startFirst && order[position.get(item)!]!.state === "unverified");
@@ -559,12 +580,17 @@ function workPage(
         item: on,
         title: title(on),
         because,
-        ...(outOfScope ? { outOfScope } : {}),
+        ...(outOfScope
+          ? { outOfScope }
+          : answersTo(on).length
+            ? { answered: true as const }
+            : {}),
       };
     });
     const cycle = cycleOf.get(item);
     const askedThere = there && record ? askedAbout(there.have, record) : [];
-    const state = order[position.get(item)!]!.state;
+    const state = order[position.get(item)!]!.state,
+      answered = answersTo(item);
     const row: NextItem = {
       item,
       title: record?.title ?? "",
@@ -575,6 +601,7 @@ function workPage(
       work: workFor(record?.kind, state),
       ready: canStart(item),
       waitsFor,
+      ...(answered.length ? { answered } : {}),
       ...(elsewhere.has(item) ? { elsewhere: elsewhere.get(item)! } : {}),
       ...(askedThere.length ? { askedThere } : {}),
       ...(record?.location ? { location: record.location } : {}),

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Why something is not known, in words: first what, then what one can do. */
+import { capital } from "../shared/project-sentence.js";
 import { either, listed } from "./explain-about.js";
 import type { Open } from "../shared/open.js";
 import type { Span } from "../shared/identity.js";
@@ -51,6 +52,27 @@ type Words = (
   within: string,
 ) => Omit<OpenSaid, "open">;
 const code = (text: string) => `\`${text}\``;
+/** Whether it holds there, and who asks that: none for what an operator, a
+ * position or a type needs. */
+const holds = ({ name, what }: Pick<Parameters<Words>[0], "name" | "what">) =>
+  `Whether ${what} holds here${name ? `, as ${name} asks` : ""}.`;
+/** Whether what an operation asks holds there, and the guard that says so. */
+function holdsHere(
+  one: Pick<Parameters<Words>[0], "name" | "what" | "write">,
+  within: string,
+  go: string,
+  /** What else comes of it. */
+  then = "",
+) {
+  const { what, write } = one,
+    guard = `${go} only where it does, with ${code(`if ${what}`)}${then}`;
+  return {
+    says: holds(one),
+    nextStep: write
+      ? `Write ${code(write)} in ${within}, and whoever calls it sees to that, or ${guard}.`
+      : `${capital(guard)}.`,
+  };
+}
 const words: Record<string, Words> = {
   cancel: ({ held, write }, within) => ({
     says: `What becomes of ${listed(held.map(({ name }) => name))} when ${within} is cancelled.`,
@@ -113,6 +135,32 @@ const words: Record<string, Words> = {
   "handed-round": ({ name, what }) => ({
     says: `Whether ${what} is settled in the end: ${name} hands it round in a circle, and the check does not follow that.`,
     nextStep: "Look at it yourself.",
+  }),
+  condition: (one, within) => holdsHere(one, within, "come here"),
+  "condition-of-parallel": (one, within) =>
+    holdsHere(
+      one,
+      within,
+      `begin the ${code("parallel")}`,
+      ": else none of its calls is made",
+    ),
+  "condition-each-time": (one) => ({
+    says: holds(one),
+    nextStep: "Look at it yourself.",
+  }),
+  "not-followed": ({ name, what }) => ({
+    says: name
+      ? `Whether ${name} is given here what it asks: ${what}.`
+      : holds({ name, what }),
+    nextStep: "Look at it yourself.",
+  }),
+  entry: (_, within) => ({
+    says: `Whether anything meets all that ${within} asks.`,
+    nextStep: "Look at it yourself.",
+  }),
+  "broken-if-reached": ({ name, what }) => ({
+    says: `${name ? `${name} asks for ${what}, and does not get it here` : `${what} does not hold here`}. Whether it ever comes here is not known.`,
+    nextStep: `If it can, ${name ? `change what ${name} is given` : "change that"}. If it cannot, leave this step out.`,
   }),
   "not-new": ({ name, what, write }) => ({
     says: what.startsWith("List<")

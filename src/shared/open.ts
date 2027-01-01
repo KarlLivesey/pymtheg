@@ -24,6 +24,19 @@ import type { Taken } from "./taken.js";
  * - handed-open: that is not known of the flow that gets it
  * - handed-round: it comes back to a flow that is under way
  * - not-new: whether an operation gives a new one
+ * - condition: whether what an operation or flow asks (`what`, in the words of
+ *   who calls it), or without `of` what an operator, a position or a ranged type
+ *   needs, holds there; a guard that says just that settles it
+ * - condition-of-parallel: the same of a call in a `parallel`; the guard stands
+ *   before that
+ * - condition-each-time: the same of what is another each time it is asked, in
+ *   a `parallel for` or the head of a `while`: there is no room for a guard, and
+ *   one before all of it can say too little
+ * - not-followed: whether what it asks (`what`, in its own words) is given
+ *   there; the check does not see it, also with such a guard
+ * - entry: whether anything meets all that it asks at its entry; no value that
+ *   was tried does, which says nothing
+ * - broken-if-reached: what it asks is not given there, if it ever comes there
  * - more: so many more places stop it beside those named (`number`), or that
  *   many at least (`atLeast`)
  * - noted: the checker's own sentence, which has no better words yet */
@@ -41,6 +54,12 @@ export type OpenKind =
   | "handed-open"
   | "handed-round"
   | "not-new"
+  | "condition"
+  | "condition-of-parallel"
+  | "condition-each-time"
+  | "not-followed"
+  | "entry"
+  | "broken-if-reached"
   | "more"
   | "noted";
 export type Open = Omit<Taken, "kind"> & {
@@ -70,5 +89,9 @@ export const orNoted = (
   open: readonly Open[],
   sentences: readonly string[],
 ): Open[] => (open.length ? [...open] : noted(sentences));
+/** Each once: a property can be asked several times. */
+export const eachOnce = (open: readonly Open[]): Open[] => [
+  ...new Map(open.map((one) => [JSON.stringify(one), one])).values(),
+];
 export const noted = (sentences: readonly string[]): Open[] =>
   sentences.map((what) => ({ kind: "noted", what }));

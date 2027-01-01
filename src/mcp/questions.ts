@@ -152,7 +152,7 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
             .min(0)
             .optional()
             .describe(
-              "answer, and always with take-back: turnsTotal as you read it, or turn as the answer gave it; refused if another answer came since",
+              "answer, and always with agree and take-back: turnsTotal as you read it, or turn as the answer gave it; refused if another answer came since",
             ),
           evenIfBuilt: z
             .boolean()
@@ -292,6 +292,12 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
               })),
             });
           case "answer":
+            // Somebody can have proposed another thing since it was read.
+            if (a.reply?.agree && a.seen === undefined)
+              throw new PlanVersionError(
+                "invalid-input",
+                `To agree, say what you have read: seen, with turnsTotal as read gives it. Read ${a.question ?? "the question"}, and agree if it still proposes that. Nothing was saved.`,
+              );
             return answer({
               ...(await answerQuestion({
                 ...common,

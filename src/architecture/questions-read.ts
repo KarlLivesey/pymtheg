@@ -73,6 +73,7 @@ export type Stands = "waits" | "answered" | "set-aside";
 /** A record that a question holds up or that rests on it. */
 export interface Resting {
   record: string;
+  kind: string;
   title: string;
   state: string;
   /** It cannot go on before whoever reads the question has answered it. */
@@ -704,7 +705,12 @@ export function resting(
   const records = ids.flatMap((id) => plan.records.record(id) ?? []);
   return store && code
     ? [...shownStates(store.db, plan, code, records)].map(
-        ([{ id, title }, { state }]) => ({ record: id, title, state }),
+        ([{ id, title, kind }, { state }]) => ({
+          record: id,
+          kind,
+          title,
+          state,
+        }),
       )
     : [];
 }

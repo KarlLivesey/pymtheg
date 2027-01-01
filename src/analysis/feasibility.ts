@@ -14,6 +14,8 @@ import { fieldPathsAsNames, pathKey } from "./facts-core.js";
 import { affine } from "./facts-affine.js";
 import { unitDifference } from "./facts-relations.js";
 import { scalarFields, type ScalarField } from "./facts.js";
+import { inputForm } from "../behaviour/map-values.js";
+import { entryValues } from "./entry-values.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding } from "../shared/finding.js";
 interface Interval {
@@ -348,24 +350,32 @@ export function feasibility(
       d.meta.bounds,
       d.meta.requires,
     );
+    // What is not understood can still be met, and one example shows it.
+    const found =
+      blocked || supported || impossible ? undefined : entryValues(ir, d);
+    const isMet = supported || !!found;
     results.push(
       result(ir, d.id + "/feasibility", "feasibility", {
         takes: [],
         outcome: impossible
           ? "counterexample"
-          : blocked || !supported
+          : blocked || !isMet
             ? "inconclusive"
             : "established",
         completion: blocked
           ? "incomplete"
-          : supported || impossible
+          : isMet || impossible
             ? "complete"
             : "unsupported",
         outstandingObligations: blocked
           ? ["Entry has semantic holes/errors"]
-          : supported || impossible
+          : isMet || impossible
             ? []
             : ["Unsupported entry satisfiability reasoning"],
+        open:
+          blocked || isMet || impossible
+            ? []
+            : [{ kind: "entry", span: d.meta.requires[0]!.span }],
         diagnostics: impossible
           ? [
               finding(
@@ -383,7 +393,18 @@ export function feasibility(
                 scope:
                   "literal/conjunctive integer intervals and Bool parameters or record fields only",
               }
-            : null,
+            : found
+              ? {
+                  entryWitness: Object.fromEntries(
+                    Object.entries(found).map(([name, value]) => [
+                      name,
+                      inputForm(value),
+                    ]),
+                  ),
+                  scope:
+                    "these values, put into all the conditions as a run does",
+                }
+              : null,
       }),
     );
   }

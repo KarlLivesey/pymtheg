@@ -911,6 +911,9 @@ test("what is not known says why, and doing what it says closes it", async () =>
     const file =
       "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; Closed -> Closed; }\n";
     const handler = " on cancel { transition f -> Closed; }",
+      // It works outside, so no run of it finds an example.
+      store =
+        "op store(n: Nat) -> Unit effects(remote.Store) requires n <= 12;\n",
       order =
         "resource Order { states New, Paid, Shipped, Dropped; initial New; terminal Shipped, Dropped; New -> Paid; New -> Dropped; Paid -> Shipped; }\n";
     const shut =
@@ -1052,6 +1055,122 @@ test("what is not known says why, and doing what it says closes it", async () =>
           "{ transition x -> Closed; } } on cancel { for one2 in l { transition one2 -> Closed; } }",
         ],
       ],
+      // What a call is given, in the words of who calls; and what settles it.
+      [
+        store +
+          "flow all(total: Nat) -> Unit effects(remote.Store) { call store(total); }\n",
+        [
+          "Whether total <= 12 holds here, as store asks. (line 2) Write `requires total <= 12` in all, and whoever calls it sees to that, or come here only where it does, with `if total <= 12`.",
+        ],
+        ["{ call store", "requires total <= 12 { call store"],
+      ],
+      [
+        store +
+          "op size() -> Nat;\nflow all() -> Unit effects(remote.Store) { call size() as total; call store(total + 1); }\n",
+        [
+          "Whether total + 1 <= 12 holds here, as store asks. (line 3) Come here only where it does, with `if total + 1 <= 12`.",
+        ],
+        [
+          "call store(total + 1);",
+          "if total + 1 <= 12 { call store(total + 1); }",
+        ],
+      ],
+      [
+        'op name(s: String) -> Unit effects(remote.Store) requires s != "";\nflow all(t: String) -> Unit effects(remote.Store) { call name(t); }\n',
+        [
+          'Whether name is given here what it asks: s != "". (line 2) Look at it yourself.',
+        ],
+        [' requires s != ""', ""],
+      ],
+      [
+        store +
+          "op ready() -> Bool;\nflow all() -> Unit effects(remote.Store) { call ready() as go; if go { call store(20); } }\n",
+        [
+          "store asks for 20 <= 12, and does not get it here. Whether it ever comes here is not known. (line 3) If it can, change what store is given. If it cannot, leave this step out.",
+        ],
+        ["call store(20);", "call store(2);"],
+      ],
+      // A guard has no room beside the calls of a `parallel`.
+      [
+        store +
+          "op size() -> Nat;\nflow all() -> Unit effects(remote.Store) { call size() as total; parallel { call store((total)); call store(2); } }\n",
+        [
+          "Whether total <= 12 holds here, as store asks. (line 3) Begin the `parallel` only where it does, with `if total <= 12`: else none of its calls is made.",
+        ],
+        [
+          "parallel { call store((total)); call store(2); }",
+          "if total <= 12 { parallel { call store((total)); call store(2); } }",
+        ],
+      ],
+      [
+        store +
+          "flow all(total: Nat) -> Unit effects(remote.Store) { parallel for one in total { call store(one); } }\n",
+        [
+          "Whether one <= 12 holds here, as store asks. (line 2) Look at it yourself.",
+        ],
+        ["for one in total", "for one in 12"],
+      ],
+      [
+        "rule low(ok: Bool, n: Nat) -> Nat requires (!(ok) && (n) <= 9) = n;\nflow all(off: Bool) -> Nat { let mut x = 0; while low(off, x) < 5 bound 5 { x = x + 1; } return x; }\n",
+        [
+          "Whether !(off) && (x) <= 9 holds here, as low asks. (line 2) Look at it yourself.",
+        ],
+        [" requires (!(ok) && (n) <= 9)", ""],
+      ],
+      // What an operator, a position or a ranged type needs.
+      [
+        store +
+          "flow all(xs: List<Nat>, at: Nat) -> Nat effects(remote.Store) { call store(2); return xs[at]; }\n",
+        [
+          "Whether at < xs.count holds here. (line 2) Write `requires at < xs.count` in all, and whoever calls it sees to that, or come here only where it does, with `if at < xs.count`.",
+        ],
+        ["{ call store(2);", "requires at < xs.count { call store(2);"],
+      ],
+      [
+        "op size() -> Nat;\nflow all(sum: Nat) -> Nat { call size() as n; return sum / n; }\n",
+        [
+          "Whether n != 0 holds here. (line 2) Come here only where it does, with `if n != 0`.",
+        ],
+        ["return sum / n;", "if n != 0 { return sum / n; } return 0;"],
+      ],
+      [
+        "type Small = Nat in 0..200;\nop size() -> Nat;\nflow all() -> Small { call size() as raw; if raw <= 200 { let n: Small = raw; return n + 2; } return 0; }\n",
+        [
+          "Whether n <= 198 holds here. (line 3) Come here only where it does, with `if n <= 198`.",
+        ],
+        ["return n + 2;", "if n <= 198 { return n + 2; }"],
+      ],
+      // One that no value tried fits says so; any that fits is proof.
+      [
+        "flow all(x: Int) -> Unit requires x * x == 169 { return unit; }\n",
+        [
+          "Whether anything meets all that all asks. (line 1) Look at it yourself.",
+        ],
+        ["x * x == 169", "x * x == 169 || x > 3"],
+      ],
+      // A bound on another input is asked too: here no value of it fits.
+      [
+        "type Port = Nat in 1024..65535;\nflow all(port: Port, n: Nat) -> Unit requires n % 2 == 0 && n >= 2 bound port <= 1000 { return unit; }\n",
+        [
+          "Whether anything meets all that all asks. (line 2) Look at it yourself.",
+        ],
+        ["port <= 1000", "port <= 2000"],
+      ],
+      // Something long is tried too.
+      [
+        "flow all(xs: List<Nat>, n: Nat) -> Unit requires n * n == 169 requires 2 * n < xs.count { return unit; }\n",
+        [
+          "Whether anything meets all that all asks. (line 1) Look at it yourself.",
+        ],
+        ["n * n == 169", "n * n >= 9"],
+      ],
+      // What it is taken from is no value of the type itself.
+      [
+        store +
+          "type Byte = Nat in 0..255;\nflow all(b: Byte) -> Byte effects(remote.Store) { call store(2); return 256 - b; }\n",
+        ["Whether 256 - b <= 255 holds here. (line 3) Look at it yourself."],
+        ["return 256 - b;", "return 255 - b;"],
+      ],
       // A list is gone through; what is used up already is passed over.
       [
         file +
@@ -1138,7 +1257,7 @@ test("what is not known says why, and doing what it says closes it", async () =>
     ]) {
       const { report, text: shown } = await check({ "main.pym": text });
       const [, lines] =
-        /^all\/ownership: inconclusive .*\n(?: {2}(?!Not known).*\n)* {2}Not known:\n((?: {4}.*\n)*)/m.exec(
+        /^all\/(?:ownership|feasibility|(?:call-contract|division|index|range)\S*): inconclusive .*\n(?: {2}(?!Not known).*\n)* {2}Not known:\n((?: {4}.*\n)*)/m.exec(
           shown,
         );
       assert.deepEqual(
@@ -1161,13 +1280,13 @@ test("what is not known says why, and doing what it says closes it", async () =>
         [],
         says[0],
       );
-      assert.equal(
-        after.report.results.find(({ propertyId }) =>
-          propertyId.endsWith("#all/ownership"),
-        ).outcome,
-        "established",
-        says[0],
-      );
+      for (const { propertyId, outcome } of after.report.results)
+        if (
+          /#all\/(ownership|feasibility|call-contract|division|index|range)/.test(
+            propertyId,
+          )
+        )
+          assert.equal(outcome, "established", says[0]);
     }
   } finally {
     await rm(root, { recursive: true, force: true });
