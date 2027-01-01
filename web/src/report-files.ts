@@ -61,6 +61,15 @@ function parseReportUpload(
     envelope ? envelope.report : raw,
     schema,
   );
+  // What a file says it is: anything else can be any JSON, picked by mistake.
+  const version =
+    object(report) && typeof report.schemaVersion === "string"
+      ? /^pymtheg\.report\/v(\d+)$/.exec(report.schemaVersion)?.[1]
+      : undefined;
+  if (version === undefined)
+    throw Error(
+      "This is not a Pymtheg check report. Choose a JSON report exported by Studio or the CLI.",
+    );
   if (!validateReport(report)) {
     const error = validateReport.errors?.[0];
     // Only name fields from the schema. An instance path or extra property
@@ -70,13 +79,8 @@ function parseReportUpload(
     if (error?.keyword === "required")
       detail = ` Missing required field “${error.params.missingProperty}”.`;
     else if (field) detail = ` Check the “${field}” field.`;
-    const isLater =
-      passedOver > 0 ||
-      (object(report) &&
-        typeof report.schemaVersion === "string" &&
-        /^pymtheg\.report\/v(?:[2-9]|\d{2,})$/.test(report.schemaVersion));
     throw Error(
-      isLater
+      passedOver > 0 || Number(version) > 1
         ? `A later Pymtheg wrote this report, and this version cannot read it.${detail} Update Pymtheg, or open the report with the version that wrote it.`
         : "This report does not match the Pymtheg evidence schema." +
             detail +

@@ -273,6 +273,8 @@ test("Studio opens a report of a later version without what it does not know, an
         (r) => (r.schemaVersion = "pymtheg.report/v2"),
         /A later Pymtheg wrote this/,
       ],
+      // Any other file, picked by mistake.
+      [(r) => delete r.schemaVersion, /^This is not a Pymtheg check report\./],
       [
         (r) => (r.diagnostics[0].about = { name: "f" }),
         /cannot read it|does not match/,

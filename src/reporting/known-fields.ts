@@ -52,7 +52,8 @@ export function knownFields(value: unknown, schema: Schema): KnownFields {
         : at.additionalProperties === false
           ? unknown
           : field;
-      if (read !== unknown) kept[name] = read;
+      // Set, `__proto__` would be no field.
+      if (read !== unknown && name !== "__proto__") kept[name] = read;
       else if (Array.isArray(at.required) && at.required.includes(name)) {
         // All of it goes, and counts once.
         passedOver = before;

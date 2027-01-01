@@ -65,7 +65,10 @@ export function runContext(
         "Imported report. Its recorded evidence has not been rerun in this session." +
         (snapshot.files.some((file) => file.text)
           ? ""
-          : " No source text is available to inspect."),
+          : " No source text is available to inspect.") +
+        (run.passedOver
+          ? " A later Pymtheg wrote it: what this version does not know is not shown."
+          : ""),
     };
 
   // A restored draft is the source a recheck would use. Ignore files
