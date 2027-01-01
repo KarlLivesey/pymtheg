@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { clauseSpan, placed } from "../reporting/promises.js";
 import { type ProjectIR, callable } from "../semantic/core.js";
 import {
   type Stmt,
@@ -154,6 +155,15 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
               safeToInvestigateHoist: hoist,
               batching: "No suggestion without API capacity contract",
             },
+            takes: hoist
+              ? [
+                  {
+                    kind: "same-answers",
+                    of: target.id,
+                    ...placed(clauseSpan(target, "stable")),
+                  },
+                ]
+              : [],
             assumptions: hoist
               ? [
                   `${target.id}: stable consistent reads for identical arguments`,

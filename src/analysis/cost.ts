@@ -1,4 +1,16 @@
 // SPDX-License-Identifier: MIT
+import {
+  askedAbout,
+  boundCondition,
+  condition,
+  inRounds,
+} from "../reporting/promises.js";
+import {
+  asResult,
+  noteWork,
+  type WorkNote,
+  type WorkNotes,
+} from "./cost-notes.js";
 import type { Expr, Callable, Stmt } from "../language/ast.js";
 import {
   assignedNames,
@@ -14,6 +26,11 @@ import { implementationsOf } from "../semantic/core-interfaces.js";
 import { samePlace, type Place } from "../semantic/core-types.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/finding.js";
+import {
+  openCauses,
+  throughImplementations,
+} from "../reporting/open-causes.js";
+import type { Taken } from "../shared/taken.js";
 import type { Span } from "../shared/identity.js";
 import { compareBudget, budgetLimits } from "./budget.js";
 import {
@@ -27,6 +44,7 @@ import {
   show,
   shownSize,
   sizesIn,
+  unknownsIn,
   zero,
   type Cost,
 } from "./cost-terms.js";
@@ -142,6 +160,7 @@ interface Summary {
   cost: Cost;
   upper: boolean;
   assumptions: string[];
+  notes: WorkNotes;
   path: string[];
 }
 interface Paths {
@@ -161,6 +180,12 @@ export function analyseCosts(
       ),
     ),
     blocked = blockedSymbols(ir, false),
+    causes = openCauses(ir, throughImplementations(ir)),
+    undecided = new Set(
+      ir.diagnostics.flatMap(({ about }) =>
+        about?.kind === "undecided" ? [about.what] : [],
+      ),
+    ),
     memo = new Map<string, Summary>(),
     active = new Set<string>(),
     results: AnalysisResult[] = [];
@@ -196,6 +221,7 @@ export function analyseCosts(
         cost: { kind: "unknown", reason: "call depth limit" },
         upper: true,
         assumptions: [],
+        notes: new Map(),
         path: [d.name],
       };
     if (active.has(key))
@@ -203,6 +229,7 @@ export function analyseCosts(
         cost: { kind: "unknown", reason: `recursive call ${d.name}` },
         upper: true,
         assumptions: [],
+        notes: new Map(),
         path: [d.name],
       };
     if (blocked.has(d.id))
@@ -214,16 +241,34 @@ export function analyseCosts(
         },
         upper: true,
         assumptions: [],
+        notes: new Map(),
         path: [d.name],
       };
     active.add(key);
     let upper = false;
     const assumptions = new Set<string>(),
+      notes = new Map<string, WorkNote>(),
+      note = (one: WorkNote) => noteWork(notes, one),
       path = [d.name],
       bounds = inputBounds(ir, d);
     /** How much `e` is at most, in terms of the inputs. */
     const size = (e: Expr, scope: Scope = inputsOf(d)) =>
       sizeOf(valueOf(ir, e, scope));
+    /** What its callers are asked about these sizes. */
+    const asked = (...costs: Cost[]) =>
+      askedAbout(
+        ir,
+        d,
+        costs.flatMap((cost) =>
+          [...sizesIn(cost)].map(([, { of }]) => of.name),
+        ),
+      );
+    /** Whether nothing goes round, by itself or by what callers are asked. */
+    const isNone = (count: Cost) => {
+      if (evaluate(count, bounds) !== 0n) return false;
+      for (const one of asked(count)) note({ taken: one });
+      return true;
+    };
     const isBudgetFixed = costClauses(d.meta).some(
       (c) =>
         c.kind === "budget" &&
@@ -354,8 +399,11 @@ export function analyseCosts(
         assumptions.add(
           `Cost contract for ${callee.id} assumes its declared preconditions`,
         );
+      for (const pre of callee.meta.requires)
+        note({ taken: condition(ir, "callers", callee.id, pre.span) });
       upper ||= summary.upper;
       for (const a of summary.assumptions) assumptions.add(a);
+      for (const one of summary.notes.values()) note(one);
       path.push(...summary.path);
       return asCalled(summary.cost, callee, handedOver(callee, args, scope));
     }
@@ -386,7 +434,12 @@ export function analyseCosts(
         if (a == null) return false;
         return b == null ? isBudgetFixed || (isWhole && !isCounted) : a < b;
       };
-      const learn = (path: readonly string[], cost: Cost, from: string) => {
+      const learn = (
+        path: readonly string[],
+        cost: Cost,
+        from: string,
+        taken: Taken,
+      ) => {
         const known = sizes.find((x) => x.path.join(".") === path.join("."));
         if (!known) sizes.push({ path, cost });
         else if (isTighter(cost, known.cost, !path.length)) known.cost = cost;
@@ -394,6 +447,7 @@ export function analyseCosts(
         assumptions.add(
           `Result size of ${callee.id} assumes its declared ${from}`,
         );
+        note({ taken });
       };
       // Comparisons, also inside `&&`.
       const clauses = (e: Expr, names: Scope): void => {
@@ -420,7 +474,12 @@ export function analyseCosts(
           if (e.op !== "==" && !isNumber(typeOf(ir, part!))) continue;
           const cost = asCalled(size(limit!, names), callee, given);
           if (!containsUnknown(cost))
-            learn(what.size.path, cost, "postcondition");
+            learn(
+              what.size.path,
+              cost,
+              "postcondition",
+              condition(ir, "answers", callee.id, e.span),
+            );
         }
       };
       // An impossible contract sizes nothing: no result satisfies it.
@@ -442,7 +501,13 @@ export function analyseCosts(
               clauses(arm.value, inArm(e.expr, arm, own));
       }
       const stated = declaredResultBound(callee);
-      if (stated !== undefined) learn([], constant(stated), "bound");
+      if (stated !== undefined)
+        learn(
+          [],
+          constant(stated),
+          "bound",
+          boundCondition(ir, callee, "result"),
+        );
       return withSizes(sizes, held(binding));
     }
     /** How much was sent on each channel once these statements have run. A
@@ -521,7 +586,7 @@ export function analyseCosts(
               // other work is per element.
               const count = size(s.each.count, scope);
               // A provably empty fan-out makes no call, as a loop.
-              if (evaluate(count, bounds) === 0n) {
+              if (isNone(count)) {
                 item.next = zero;
                 break;
               }
@@ -667,7 +732,7 @@ export function analyseCosts(
             grown = grownSizes(ir, s.body, count, scope);
             // Every iteration may see any value the body assigns.
             forgetReassigned(s, scope);
-            if (evaluate(count, bounds) === 0n) {
+            if (isNone(count)) {
               item.next = zero;
               break;
             }
@@ -714,10 +779,10 @@ export function analyseCosts(
                 : { kind: "unknown", reason: "while loop without a bound" },
               test = expression(s.test, scope),
               a = walk(s.body, new Map(scope)),
-              work = add(
-                test,
-                multiply(count, add(test, join(a.next, a.returned) ?? zero)),
-              );
+              round = add(test, join(a.next, a.returned) ?? zero),
+              work = add(test, multiply(count, round));
+            if (s.bound && (evaluate(round) !== 0n || grown?.size))
+              note({ taken: inRounds(ir, d, s.bound) });
             item = {
               next: work,
               returned: a.returned === null ? null : work,
@@ -751,6 +816,8 @@ export function analyseCosts(
         c.metric === metric &&
         c.kind === (d.kind === "op" ? "cost" : "overhead"),
     );
+    const amountOf = (e: Expr) =>
+      metric === "time" ? show(size(e), formatDuration) : show(size(e));
     let cost: Cost = zero;
     if (d.kind === "op") {
       // An op that states any cost has stated its cost profile: a metric it
@@ -789,14 +856,24 @@ export function analyseCosts(
           upper ||= impls.length > 1 || each.some((s) => s.upper);
           for (const s of each) {
             for (const a of s.assumptions) assumptions.add(a);
+            for (const one of s.notes.values()) note(one);
             path.push(...s.path);
           }
+          note({
+            counted: {
+              way: "implementations",
+              of: d.id,
+              number: impls.length,
+            },
+          });
           assumptions.add(
             `${d.id}: ${metric} is the maximum over its ${impls.length} implementation(s) in this project`,
           );
         }
-      } else if (!annotations.length && declaresCosts)
+      } else if (!annotations.length && declaresCosts) {
         assumptions.add(`${d.id}: ${metric} exact 0 (not declared)`);
+        note({ part: { of: d.id, span: d.span, says: "nothing" } });
+      }
       // A timeout bounds the stated time; it is not more time.
       const timeout = metric === "time" ? timeoutOf(ir, d) : null,
         stated = annotations.filter((c) => c.expr !== d.meta.timeout?.expr);
@@ -812,14 +889,25 @@ export function analyseCosts(
           upper ||= bound.upper;
         }
       }
-      for (const a of stated)
-        assumptions.add(
-          `${d.id}: ${metric} ${a.quality} ${metric === "time" ? show(size(a.expr), formatDuration) : show(size(a.expr))}`,
-        );
-      if (timeout)
-        assumptions.add(
-          `${d.id}: time is at most its timeout ${show(timeout, formatDuration)}`,
-        );
+      for (const a of stated) {
+        const amount = amountOf(a.expr);
+        assumptions.add(`${d.id}: ${metric} ${a.quality} ${amount}`);
+        note({
+          part: { of: d.id, span: a.span, says: a.quality, amount },
+        });
+      }
+      if (timeout) {
+        const amount = show(timeout, formatDuration);
+        assumptions.add(`${d.id}: time is at most its timeout ${amount}`);
+        note({
+          part: {
+            of: d.id,
+            span: d.meta.timeout?.span ?? d.span,
+            says: "timeout",
+            amount,
+          },
+        });
+      }
       upper ||= stated.some((a) => a.quality === "upper");
     } else {
       const p = d.body
@@ -834,6 +922,16 @@ export function analyseCosts(
         ...annotations.map((c) => size(c.expr)),
       );
       upper ||= p.upper || annotations.some((c) => c.quality === "upper");
+      for (const { span, quality, expr } of annotations)
+        note({
+          part: {
+            of: d.id,
+            overhead: true,
+            span,
+            says: quality,
+            amount: amountOf(expr),
+          },
+        });
       if (d.cancel) {
         const c = walk(d.cancel);
         cost = add(cost, join(c.next, c.returned) ?? zero);
@@ -841,12 +939,14 @@ export function analyseCosts(
         assumptions.add(
           "Cancellation may follow any prefix; sum with cleanup is a conservative bound",
         );
+        note({ counted: { way: "cancel", of: d.id } });
       }
     }
     const r = {
       cost,
       upper,
       assumptions: [...assumptions],
+      notes,
       path: [...new Set(path)],
     };
     active.delete(key);
@@ -871,10 +971,13 @@ export function analyseCosts(
             reason: string;
             inputs?: Record<string, string>;
           }[] = [];
+        const { takes, ...workNotes } = asResult(s.notes, metric),
+          sizes = new Map(sizesIn(s.cost));
         for (const b of costClauses(d.meta).filter(
           (c) => c.kind === "budget" && c.metric === metric,
         )) {
           const constraint = sizeOf(valueOf(ir, b.expr, inputsOf(d)));
+          for (const [key, size] of sizesIn(constraint)) sizes.set(key, size);
           const comparison = compareBudget(
             s.cost,
             constraint,
@@ -956,8 +1059,22 @@ export function analyseCosts(
           const over = statedOverTimeout(ir, d);
           if (over) diagnostics.push(over);
         }
+        // What is wrong or undecided is the reason, and no name of a term.
+        const stopped = unknown ? causes(d.id) : [],
+          isStop = ({ reason, isWrong }: { reason: string; isWrong?: true }) =>
+            isWrong || undecided.has(reason),
+          isStopped = unknownsIn(s.cost).some(isStop);
         const unvalidatedBudget =
           s.upper && diagnostics.some((d) => d.code === "K002");
+        const outstandingObligations = [
+          ...(unknown ? [display(s.cost)] : []),
+          ...pendingBudgets,
+          ...(unvalidatedBudget
+            ? [
+                "The upper work bound exceeds a budget, but source-path feasibility has not been validated. This is not a confirmed executable counterexample.",
+              ]
+            : []),
+        ];
         results.push(
           result(ir, d.id + "/cost/" + metric, "cost", {
             outcome:
@@ -980,15 +1097,17 @@ export function analyseCosts(
               ? { method: "abstract_interpretation" as const }
               : {}),
             assumptions: s.assumptions,
-            outstandingObligations: [
-              ...(unknown ? [display(s.cost)] : []),
-              ...pendingBudgets,
-              ...(unvalidatedBudget
-                ? [
-                    "The upper work bound exceeds a budget, but source-path feasibility has not been validated. This is not a confirmed executable counterexample.",
-                  ]
-                : []),
+            takes: [
+              ...takes,
+              ...askedAbout(
+                ir,
+                d,
+                [...sizes.values()].map(({ of }) => of.name),
+              ),
             ],
+            outstandingObligations,
+            // One is enough to stop it: the rest of the sum says nothing yet.
+            open: isStopped ? stopped : [],
             diagnostics,
             witnessOrDerivation: {
               metric,
@@ -1004,6 +1123,7 @@ export function analyseCosts(
                 ),
               },
               contributors: s.path,
+              ...workNotes,
               algebra: named(s.cost),
               budgetChecks,
             },

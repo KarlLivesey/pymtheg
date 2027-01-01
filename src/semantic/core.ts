@@ -368,16 +368,24 @@ export function diagnosticsBySymbol(ir: ProjectIR): Map<string, Finding[]> {
   }
   return out;
 }
+/** What is wrong by itself, or undecided: all that uses it is blocked. */
+export function causesOfBlocked(
+  ir: ProjectIR,
+  includeHoles = true,
+): Set<string> {
+  const causes = new Set(includeHoles ? ir.holes : []);
+  for (const source of ir.snapshot.sources)
+    if (source.recovered)
+      for (const d of source.parsed.declarations) causes.add(d.id);
+  for (const [id, findings] of diagnosticsBySymbol(ir))
+    if (findings.some((f) => f.severity === "error")) causes.add(id);
+  return causes;
+}
 export function blockedSymbols(
   ir: ProjectIR,
   includeHoles = true,
 ): Set<string> {
-  const blocked = new Set(includeHoles ? ir.holes : []);
-  for (const source of ir.snapshot.sources)
-    if (source.recovered)
-      for (const d of source.parsed.declarations) blocked.add(d.id);
-  for (const [id, findings] of diagnosticsBySymbol(ir))
-    if (findings.some((f) => f.severity === "error")) blocked.add(id);
+  const blocked = causesOfBlocked(ir, includeHoles);
   const reverse = new Map<string, string[]>();
   for (const e of ir.edges) {
     const a = reverse.get(e.to) ?? [];

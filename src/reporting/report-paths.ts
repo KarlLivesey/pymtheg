@@ -126,6 +126,8 @@ export function mapReportPaths(
               typeof text === "string" ? assumption(text) : text,
             );
         }
+        if (analysisKind === "cost" && typeof item.of === "string")
+          item.of = reference(item.of);
         for (const field of fields) {
           const location = item[field];
           if (isSpan(location)) item[field] = span(location);
@@ -144,14 +146,26 @@ export function mapReportPaths(
       /^source-.*-counterexamples$/.test(value.kind)
     )
       locations("examples", ["call", "condition"]);
+    if (analysisKind === "cost") {
+      locations("parts", ["span"]);
+      locations("counted", []);
+    }
     if (value.kind === "candidate-call-arguments")
       locations("candidates", ["precondition"]);
     return result;
   }
+  /** What is said of a declaration: its ID and its place. */
+  const placed = <T extends { of?: string; span?: Span }>(one: T): T => ({
+    ...one,
+    ...(one.of !== undefined && { of: reference(one.of) }),
+    ...(one.span && { span: span(one.span) }),
+  });
   const analysis = (value: AnalysisResult) => ({
     ...value,
     propertyId: reference(value.propertyId),
     assumptions: value.assumptions.map(assumption),
+    ...(value.takes && { takes: value.takes.map(placed) }),
+    ...(value.open && { open: value.open.map(placed) }),
     diagnostics: value.diagnostics.map(finding),
     witnessOrDerivation: witness(value),
   });

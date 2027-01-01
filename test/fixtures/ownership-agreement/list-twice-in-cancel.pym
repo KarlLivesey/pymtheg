@@ -1,0 +1,20 @@
+// What the handler goes through itself is its own still: the second time it
+// would lose what it has returned.
+resource Lease {
+  states Held, Returned, Lost;
+  initial Held;
+  terminal Returned, Lost;
+  Held -> Returned;
+  Returned -> Returned;
+}
+op acquire_all() -> List<Lease> effects(state.Lease)
+  creates result bound result <= 2;
+op hand_back(take lease: Lease) -> Unit effects(state.Lease)
+  settles lease on (Unit, Cancelled);
+flow main() -> Unit effects(state.Lease) {
+  call acquire_all() as all;
+  for one in all { call hand_back(take one); }
+} on cancel {
+  for one in all { transition one -> Returned; }
+  for one in all { transition one -> Lost; }
+}

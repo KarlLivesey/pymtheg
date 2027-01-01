@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Flow programs: the explored state shapes and the compilation of
 // structured flows into instruction lists with their protocol links.
+import type { Taken } from "../shared/taken.js";
 import type { Callable, Decl, Stmt, Machine } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import {
@@ -172,6 +173,8 @@ export interface FlowProgram {
   programs: ReadonlyMap<string, Program>;
   scope: FlowScope;
   assumptions: Set<string>;
+  /** What was taken of each operation that was run, by its ID. */
+  takes: Map<string, Taken[]>;
   protocols: Map<string, { machine: Machine; submits: Set<string> }>;
   operationProtocols: Map<string, string>;
   usedScope: Set<string>;
@@ -355,6 +358,7 @@ export function compileFlow(
     entry,
     programs,
     scope,
+    takes: new Map(),
     assumptions: new Set([
       "Sequential structured flow semantics; abstract operation outcomes are contract assumptions; safety only",
     ]),

@@ -5,6 +5,9 @@
 import { formatDuration } from "../language/duration.js";
 import { listed } from "./explain-about.js";
 import type { AnalysisResult } from "./report.js";
+import { takenSentence } from "./taken-sentence.js";
+import type { Span } from "../shared/identity.js";
+import type { Taken } from "../shared/taken.js";
 
 /** One thing the design says and the count rests on. */
 export interface WorkPart {
@@ -12,6 +15,8 @@ export interface WorkPart {
   id: string;
   name: string;
   words: string;
+  /** Where the design says it, if the run has that. */
+  span?: Span;
 }
 export interface WorkSaid {
   property: string;
@@ -88,64 +93,85 @@ function sumOf(value: unknown): Sum {
 
 /** An operation that states no cost at all: then the sum is not known. */
 const unstated = /^no \S+ summary for (\S+)$/;
-type Note = [form: RegExp, words: (id: string, more: string) => string];
-/** What else the checker notes beside a count, in words: of the design's word,
- * or of how it is counted. */
-const taken: Note[] = [
-  [
-    /^Cost contract for (.+) assumes its declared preconditions$/,
-    () => "is only called where what it requires holds",
-  ],
-  [
-    /^Result size of (.+) assumes its declared \w+$/,
-    () => "gives back no more than it says",
-  ],
-  [
-    /^(.+): time is at most its timeout (.+)$/,
-    (_, time) => `is given up after ${time} at the latest`,
-  ],
-];
-const counted: Note[] = [
-  [
-    /^(.+): \S+ is the maximum over its (\d+) implementation\(s\) in this project$/,
-    (id, n) =>
-      n === "1"
-        ? `${nameOf(id)} counts as its one implementation in this project does.`
-        : `Of the ${n} implementations of ${nameOf(id)} in this project the costliest counts.`,
-  ],
-];
-/** The note does not say whose cancel it is, and a caller has it too. */
-const cancelled = /^Cancellation may follow any prefix; /;
-/** "#price: remote_calls exact 1" */
-const promised = /^(.+#[^:/]+): (\S+) (exact|upper) (.+)$/;
-function partOf(assumption: string, metric: string): WorkPart | undefined {
-  const [, id, of, quality, amount] = promised.exec(assumption) ?? [];
-  if (!id || of !== metric) return;
-  const name = nameOf(id);
+/** A list of a run. One that was kept can be of a version without it. */
+const listOf = (value: unknown) =>
+  Array.isArray(value) ? value.filter(object) : undefined;
+type Row = Record<string, unknown>;
+const is = (row: Row) => {
+  const id = typeof row.of === "string" ? row.of : "",
+    { start, end, file } = object(row.span) ? row.span : {};
   return {
-    ...{ id, name },
-    words: amount!.endsWith("(not declared)")
-      ? // It says what it costs, only not in this unit.
-        `does not name ${metric}, so it counts as none`
-      : `makes ${quality === "exact" ? "exactly" : "at most"} ${written(amount!)} each time`,
+    ...{ id, name: nameOf(id) },
+    ...(typeof file === "string" &&
+      typeof start === "number" &&
+      typeof end === "number" && { span: { file, start, end } }),
+  };
+};
+/** One part of the count, in words. */
+function partOf(
+  row: Row,
+  metric: string,
+  /** Whether it calls nothing. */
+  isLone: (id: string) => boolean,
+): WorkPart {
+  const amount = written(textOf(row.amount)),
+    much = `${row.says === "exact" ? "exactly" : "at most"} ${amount}`;
+  return {
+    ...is(row),
+    words:
+      row.says === "nothing"
+        ? // It says what it costs, only not in this unit.
+          `does not name ${metric}, so it counts as none`
+        : row.says === "timeout"
+          ? `is given up after ${amount} at the latest`
+          : row.overhead
+            ? `itself${isLone(is(row).id) ? "" : ", beside what it calls,"} makes ${much} each time`
+            : `makes ${much} each time`,
   };
 }
-
-/** What stands for a note of the checker, where one of these is known for it. */
-function match(known: readonly Note[], note: string): WorkPart | undefined {
-  for (const [form, words] of known) {
-    const found = form.exec(note);
-    if (!found) continue;
-    const [, id = "", more = ""] = found;
-    return { id, name: nameOf(id), words: words(id, more) };
-  }
-  return;
+const inWords: Record<string, (what: string) => string> = {
+  callers: (what) => `is only called with ${what}`,
+  answers: (what) => `answers with ${what}`,
+  rounds: (what) =>
+    `goes round its loop at most ${what === "1" ? "once" : `${what} times`}`,
+};
+/** What the count rests on beside its parts. */
+function takenOf(taken: Taken): WorkPart {
+  const { kind, what } = taken,
+    words = Object.hasOwn(inWords, kind) ? inWords[kind] : undefined;
+  return words && what !== undefined
+    ? { ...is({ ...taken }), words: words(written(what)) }
+    : { id: "", name: "", words: takenSentence(taken).replace(/\.$/, "") };
+}
+/** These stand with the parts already. */
+const ofParts = ["cost", "cost-not-named", "timeout", "overhead"];
+/** How it is counted, which is not the design's word. */
+function waysOf(rows: readonly Row[], own: string): string[] {
+  const how = rows
+      .filter(({ way }) => way === "implementations")
+      .map((row) =>
+        row.number === 1
+          ? `${is(row).name} counts as its one implementation in this project does.`
+          : `Of the ${textOf(row.number)} implementations of ${is(row).name} in this project the costliest counts.`,
+      ),
+    cancelled = new Set(
+      rows.flatMap((row) => (row.way === "cancel" ? [is(row).id] : [])),
+    );
+  if (!cancelled.size) return how;
+  const others = [...cancelled].filter((id) => id !== own).map(nameOf),
+    all = [
+      ...(cancelled.has(own) ? [others.length ? nameOf(own) : "It"] : []),
+      ...others,
+    ];
+  return [
+    ...how,
+    `${listed(all)} can be cancelled at any step, so what is done then is counted on top of all the rest.`,
+  ];
 }
 
 export function workSaid(
   result: AnalysisResult,
-  /** Those it calls whose cancel it counts; none where that is its own. */
-  cancels: readonly string[] = [],
+  lone: ReadonlySet<string> = new Set(),
 ): WorkSaid {
   const w = object(result.witnessOrDerivation)
       ? result.witnessOrDerivation
@@ -215,27 +241,23 @@ export function workSaid(
     (most === null || !/^\d+\w*$/.test(allowed))
   )
     how.push("It never comes to more than is allowed.");
-  const parts: WorkPart[] = [],
-    rests: WorkPart[] = [];
-  let from: WorkSaid["from"] = [...open].some(
+  const rows = listOf(w.parts),
+    ways = listOf(w.counted),
+    isOwn = (row: Row) => is(row).id === id && !row.overhead,
+    isTimeout = ({ says }: Row) => says === "timeout";
+  const isLone = (one: string) =>
+    lone.has(one) || (one === id && callsNothing(w));
+  const isKept = rows && ways && result.takes;
+  if (isKept) how.push(...waysOf(ways, id));
+  else how.push("This run did not record what it takes for granted.");
+  const from: WorkSaid["from"] = [...open].some(
     (reason) => unstated.exec(reason)?.[1] === nameOf(id),
   )
     ? "nothing"
-    : "calls";
-  for (const assumption of result.assumptions) {
-    const part = partOf(assumption, metric);
-    if (cancelled.test(assumption))
-      how.push(
-        `${cancels.length ? listed(cancels) : "It"} can be cancelled at any step, so what is done then is counted on top of all the rest.`,
-      );
-    else if (!part) {
-      const word = match(taken, assumption),
-        way = match(counted, assumption);
-      if (way) how.push(way.words);
-      else rests.push(word ?? { id: "", name: "", words: assumption });
-    } else if (part.id !== id) parts.push(part);
-    else from = "its-word";
-  }
+    : rows?.some((row) => isOwn(row) && !isTimeout(row)) ||
+        (!rows && callsNothing(w))
+      ? "its-word"
+      : "calls";
   return {
     ...{ property: result.propertyId, id, name: nameOf(id), isOver: !!over },
     unit: metric,
@@ -247,34 +269,45 @@ export function workSaid(
       budget && most !== null && isNumber(budget.allowed) && !isTime
         ? { most: Number(most), allowed: Number(budget.allowed) }
         : null,
-    ...{ how, parts, taken: rests },
+    how,
+    parts: isKept
+      ? rows
+          .filter((row) => !isOwn(row) && !isTimeout(row))
+          .map((row) => partOf(row, metric, isLone))
+      : [],
+    taken: isKept
+      ? [
+          ...rows.filter(isTimeout).map((row) => partOf(row, metric, isLone)),
+          ...result
+            .takes!.filter(({ kind }) => !ofParts.includes(kind))
+            .map(takenOf),
+        ]
+      : [],
     from,
   };
 }
 
-const hasCancel = ({ assumptions }: AnalysisResult) =>
-  assumptions.some((note) => cancelled.test(note));
 const unitOf = (property: string) => property.slice(property.lastIndexOf("/"));
-/** Those a flow calls, also through others, whose own cancel its count has: they
- * have the note, and none that they call has it. */
-function cancelsOf(
-  result: AnalysisResult,
-  /** All that have the note. */
-  all: readonly AnalysisResult[],
-): string[] {
-  if (!hasCancel(result)) return [];
-  const unit = unitOf(result.propertyId),
-    noted = all.filter(({ propertyId }) => unitOf(propertyId) === unit);
-  const calledBy = (of: AnalysisResult) => {
-    const w = of.witnessOrDerivation,
-      names = object(w) && Array.isArray(w.contributors) ? w.contributors : [];
-    return noted.filter(
-      (one) => one !== of && names.includes(nameOf(ownerOf(one.propertyId))),
-    );
-  };
-  return calledBy(result)
-    .filter((one) => !calledBy(one).length)
-    .map(({ propertyId }) => nameOf(ownerOf(propertyId)));
+/** The names of what it goes through, its own first. */
+const through = (w: Row) =>
+  Array.isArray(w.contributors) ? w.contributors.map(String) : [];
+const callsNothing = (w: Row) => through(w).length < 2;
+/** The operations that a count goes through, with their unit. */
+function countedIn(result: AnalysisResult): string[] {
+  const w = object(result.witnessOrDerivation)
+      ? result.witnessOrDerivation
+      : {},
+    own = ownerOf(result.propertyId),
+    unit = unitOf(result.propertyId),
+    rows = listOf(w.parts);
+  // A run without the parts has the names alone.
+  return rows
+    ? rows
+        .filter((row) => !row.overhead && is(row).id !== own)
+        .map((row) => is(row).id + unit)
+    : through(w)
+        .slice(1)
+        .map((name) => name + unit);
 }
 
 /** All that is to be told of a design: each unit for itself, what is over its
@@ -284,19 +317,22 @@ function cancelsOf(
  * is none and nothing allowed. */
 export function allWork(results: readonly AnalysisResult[]): WorkSaid[] {
   const costs = results.filter((one) => one.analysisKind === "cost"),
-    noted = costs.filter(hasCancel),
-    said = costs.map((one) => workSaid(one, cancelsOf(one, noted)));
-  const used = new Set(
-    said.flatMap(({ property, parts }) =>
-      parts.map(({ id }) => id + unitOf(property)),
+    lone = new Set(
+      costs.flatMap(({ propertyId, witnessOrDerivation: w }) =>
+        object(w) && callsNothing(w) ? [ownerOf(propertyId)] : [],
+      ),
     ),
-  );
+    said = costs.map((one) => workSaid(one, lone)),
+    used = new Set(costs.flatMap(countedIn));
   return said
     .filter(
-      ({ id, property, from, sum, allowed }) =>
+      ({ id, name, property, from, sum, allowed }) =>
         from !== "nothing" &&
-        (allowed || sum !== "exactly 0.") &&
-        !used.has(id + unitOf(property)),
+        (allowed || !/^(exactly|at most) 0(ms)?\.$/.test(sum)) &&
+        !(
+          from === "its-word" &&
+          (used.has(id + unitOf(property)) || used.has(name + unitOf(property)))
+        ),
     )
     .sort(
       (a, b) =>

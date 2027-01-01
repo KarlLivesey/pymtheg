@@ -1,7 +1,18 @@
 // SPDX-License-Identifier: MIT
 import { costMaximum } from "../reporting/compare.js";
 import type { AnalysisResult } from "../reporting/report.js";
+import {
+  isSaidToHold,
+  limitSentence,
+  looksNotAt,
+  standsWords,
+  takenLines,
+  takenSentence,
+  takesAllInReach,
+  takesForGranted,
+} from "../reporting/taken-sentence.js";
 import { traceSummary } from "../reporting/trace.js";
+import { capital } from "../shared/project-sentence.js";
 import { pathLocations } from "../reporting/recorded-events.js";
 import { isSpan, object } from "../shared/guards.js";
 import { json, type Span } from "../shared/identity.js";
@@ -15,11 +26,16 @@ import { agentLimits } from "./limits.js";
 import { runCounts } from "./run-counts.js";
 import { eventLocation } from "./run-source.js";
 import type { AgentRun } from "./workspace.js";
+import type { Open } from "../shared/open.js";
+import { notKnown, openLines } from "../reporting/open-sentence.js";
+import type { Taken } from "../shared/taken.js";
 
 export const evidenceSections = [
   "property_index",
   "assumptions",
+  "takes",
   "obligations",
+  "open",
   "budget_checks",
   "event_coverage",
   "event_path",
@@ -196,7 +212,11 @@ function eventOutput(
   return event;
 }
 
-function propertySummary(root: string, r: AnalysisResult) {
+function propertySummary(
+  root: string,
+  r: AnalysisResult,
+  locate: ReturnType<typeof eventLocation>,
+) {
   const work = r.witnessOrDerivation;
   const events = recordedEvents(r, "eventCoverage");
   return {
@@ -215,6 +235,9 @@ function propertySummary(root: string, r: AnalysisResult) {
       ? r.diagnostics.reduce((n, d) => n + Number(d.code === "B019"), 0)
       : undefined,
     assumptionCount: r.assumptions.length,
+    // What an agent tells a person: no "established" without it, and why
+    // something is not known.
+    says: saidOf(r) ?? openOf(r, locate),
     obligationCount: r.outstandingObligations.length,
     ...(r.analysisKind === "cost"
       ? {
@@ -230,6 +253,67 @@ function propertySummary(root: string, r: AnalysisResult) {
         }
       : {}),
   };
+}
+
+const takenOutput = (
+  root: string,
+  taken: Taken,
+  locate: ReturnType<typeof eventLocation>,
+) => ({
+  says: takenSentence(taken),
+  kind: taken.kind,
+  ...(taken.of !== undefined && { of: agentSource(root, taken.of) }),
+  ...(taken.what !== undefined && { what: taken.what }),
+  ...(taken.ends && { ends: taken.ends }),
+  ...(taken.effects && { effects: taken.effects }),
+  ...(taken.amount !== undefined && {
+    ...{ amount: taken.amount, quality: taken.quality },
+  }),
+  ...(taken.span && { span: locate(taken.span) }),
+});
+
+/** One cause by itself: what is not known, and what to do. */
+function wordsOf(
+  { propertyId }: AnalysisResult,
+  one: Open,
+  locate: ReturnType<typeof eventLocation>,
+): string {
+  const [line] = openLines({ propertyId, open: [one] }, locate);
+  return line
+    ? [line.says, line.nextStep].filter(Boolean).join(" ")
+    : `There are ${one.atLeast ? "more than " : ""}${one.number} more.`;
+}
+
+function openOf(
+  r: AnalysisResult,
+  locate: ReturnType<typeof eventLocation>,
+): string | undefined {
+  const lines = openLines(r, locate);
+  return lines.length
+    ? [
+        notKnown,
+        ...lines.flatMap(({ says, nextStep }) =>
+          nextStep ? [says, nextStep] : [says],
+        ),
+      ].join(" ")
+    : undefined;
+}
+
+/** So many lines are said with a property; the section "takes" has each thing. */
+const mostLines = 6;
+function saidOf(r: AnalysisResult): string | undefined {
+  if (!isSaidToHold(r) || !(r.takes?.length || r.limits?.length))
+    return undefined;
+  const lines = takenLines(r.takes ?? []),
+    more = lines.length - mostLines;
+  return [
+    `${capital(standsWords(r))}.`,
+    ...(lines.length ? [takesForGranted] : []),
+    ...lines.slice(0, mostLines).map(({ says }) => says),
+    ...(r.takesAll ? [takesAllInReach] : []),
+    ...(more > 0 ? [`And ${more} more: section takes.`] : []),
+    ...(r.limits?.length ? [looksNotAt, ...r.limits.map(limitSentence)] : []),
+  ].join(" ");
 }
 
 function entriesFor(
@@ -258,6 +342,10 @@ function recordedEntries(
       return budgetChecks(result);
     case "assumptions":
       return result.assumptions;
+    case "takes":
+      return result.takes ?? [];
+    case "open":
+      return result.open ?? [];
     case "obligations":
       return result.outstandingObligations;
   }
@@ -315,6 +403,7 @@ function* entriesFrom(
     position: number;
   },
 ) {
+  const locate = eventLocation(root, run);
   if (section === "property_index" && filter) {
     const last = filter.position;
     const start =
@@ -326,7 +415,7 @@ function* entriesFrom(
       if (matched >= offset) {
         // A byte-limited page can stop before accepting this very row.
         filter.position = { index, offset: matched };
-        yield propertySummary(root, result);
+        yield propertySummary(root, result, locate);
       }
       matched++;
     }
@@ -334,12 +423,11 @@ function* entriesFrom(
   }
   if (section === "property_index") {
     for (let i = offset; i < results.length; i++)
-      yield propertySummary(root, results[i]!);
+      yield propertySummary(root, results[i]!, locate);
     return;
   }
   let skip = offset;
   let position = offset;
-  const locate = eventLocation(root, run);
   for (const result of results) {
     const { entries, spanAt } = entriesFor(result, section);
     if (skip >= entries.length) {
@@ -380,6 +468,22 @@ function* entriesFrom(
           outcome: result.outcome,
           witnessValidation: result.witnessValidation,
           check: entry,
+        };
+      else if (section === "open") {
+        const { span, of, ...one } = entry as Open;
+        yield {
+          propertyId,
+          index,
+          says: wordsOf(result, entry as Open, locate),
+          ...one,
+          ...(of !== undefined && { of: agentSource(root, of) }),
+          ...(span && { span: locate(span) }),
+        };
+      } else if (section === "takes")
+        yield {
+          propertyId,
+          index,
+          ...takenOutput(root, entry as Taken, locate),
         };
       else yield { propertyId, index, text: entry };
     }

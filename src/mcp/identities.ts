@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { object } from "../shared/guards.js";
 import { identity } from "../shared/identity-values.js";
 import { relativeSource } from "../editing/interface-search.js";
 import type { AgentWorkspace } from "./workspace.js";
@@ -56,6 +57,14 @@ export function withLocation(
   return { ...item, [key]: interfaceOutput(root, { span: location }).span };
 }
 
+/** What is said of a declaration: its ID and its place. */
+function named(root: string, item: unknown) {
+  const one = withLocation(root, item, "span");
+  return object(one) && typeof one.of === "string"
+    ? { ...one, of: agentSource(root, one.of) }
+    : one;
+}
+
 /** Translate provenance only. Modelled values and authored text stay exact. */
 export function propertyOutput(root: string, result: AnalysisResult) {
   const witness = result.witnessOrDerivation;
@@ -71,6 +80,17 @@ export function propertyOutput(root: string, result: AnalysisResult) {
         ...data,
         definitions: data.definitions.map((id: unknown) =>
           typeof id === "string" ? agentSource(root, id) : id,
+        ),
+      };
+    if (result.analysisKind === "cost")
+      translated = {
+        ...data,
+        ...Object.fromEntries(
+          ["parts", "counted"].flatMap((key) =>
+            Array.isArray(data[key])
+              ? [[key, data[key].map((one: unknown) => named(root, one))]]
+              : [],
+          ),
         ),
       };
     const examples = sourceExamples(data);
@@ -118,6 +138,10 @@ export function propertyOutput(root: string, result: AnalysisResult) {
   return {
     ...result,
     propertyId: agentSource(root, result.propertyId),
+    ...(result.takes && {
+      takes: result.takes.map((one) => named(root, one)),
+    }),
+    ...(result.open && { open: result.open.map((one) => named(root, one)) }),
     diagnostics: diagnostics.map((d) => interfaceOutput(root, { ...d })),
     witnessOrDerivation: translated,
   };
