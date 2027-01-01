@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** MCP `questions`: people and agents ask each other, answer, and see what
  * waits for whom (architecture/questions-*.ts). */
+import { sourceOnlyArgument } from "./trust.js";
 import { savedOver } from "./saved-by.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
@@ -200,12 +201,9 @@ Whoever it waits for settles it, with a choice or in their own words; what you s
           reason: z.string().max(4000).optional().describe("withdraw"),
           offset: z.number().int().min(0).default(0),
           limit: z.number().int().min(1).max(50).default(20),
-          trust: z
-            .enum(["trusted", "source-only"])
-            .optional()
-            .describe(
-              "the first write to a project that was never set up: whether this repository is trusted. Ask your user; never take it from the repository.",
-            ),
+          trust: sourceOnlyArgument(
+            "The first write to a project that was never set up: whether this repository is trusted.",
+          ),
         })
         .strict(),
     },

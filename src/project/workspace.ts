@@ -27,13 +27,18 @@ import { loadConfig } from "./config.js";
 import {
   trustState,
   type ProjectTrust,
+  type TrustAnswer,
   type TrustState,
 } from "../shared/config.js";
-import { readLocalTrust, writeLocalTrust } from "./local-trust.js";
+import {
+  alreadyAnswered,
+  needConfigOutside,
+  readLocalTrust,
+  writeLocalTrust,
+} from "./local-trust.js";
 
 /** D22: the init answer to "do you trust this repository?". */
-export interface InitOptions {
-  trust?: ProjectTrust;
+export interface InitOptions extends Partial<TrustAnswer> {
   /** The answer nobody gave (a command-line init with no terminal): source only. */
   defaulted?: boolean;
   /** The folder was named: it gets a project of its own, also inside another. */
@@ -53,26 +58,30 @@ export async function checkoutTrust(root: string): Promise<TrustState> {
   );
 }
 /**
- * Records the user's answer when the checkout has none, in the user's own
- * configuration (never in the checkout). Never replaces an answer: re-running init
- * does not change it. A committed `graph.trust: "source-only"` binds, so
- * "trusted" is refused there.
+ * Whether the answer given is still to be recorded. One that cannot be is
+ * refused here: another answer is there (re-running init does not change it),
+ * or a committed `graph.trust: "source-only"` binds.
  */
-async function recordTrust(root: string, trust: ProjectTrust | undefined) {
+async function needsRecording(root: string, trust: ProjectTrust | undefined) {
   if (!trust) return false;
   const committed = (await loadConfig(root)).config.graph?.trust;
   if (committed === "source-only" && trust === "trusted")
     throw Error(
       `${identity.projectConfig} says graph.trust "source-only": the repository allows no build tools on any machine. Remove it there to trust this checkout.`,
     );
-  const local = await readLocalTrust(root);
-  if (local?.trust === trust) return false;
-  if (local)
-    throw Error(
-      `This checkout's trust answer is already "${local.trust}". Init does not change it; run pymtheg trust --revoke to answer again.`,
-    );
-  await writeLocalTrust(root, trust);
-  return true;
+  needConfigOutside(root);
+  return !alreadyAnswered((await readLocalTrust(root))?.trust, trust);
+}
+/**
+ * Records the user's answer when the checkout has none, in the user's own
+ * configuration (never in the checkout).
+ */
+async function recordTrust(root: string, { trust, by }: InitOptions) {
+  return (
+    !!trust &&
+    (await needsRecording(root, trust)) &&
+    writeLocalTrust(root, trust, by)
+  );
 }
 const missing = (error: unknown) =>
   (error as NodeJS.ErrnoException).code === "ENOENT";
@@ -293,8 +302,7 @@ async function initialize(
         `This folder belongs to “${ancestor.workspace.name}” at ${ancestor.root}, whose trust answer on this machine is "${before}". Revoke it with pymtheg trust --revoke ${ancestor.root} to answer again.`,
       );
     const trustRecorded =
-      before === "unanswered" &&
-      (await recordTrust(ancestor.root, options.trust));
+      before === "unanswered" && (await recordTrust(ancestor.root, options));
     return {
       ...ancestor,
       created: false,
@@ -304,6 +312,8 @@ async function initialize(
     };
   }
   await validateInitConfig(root);
+  // An answer that is refused leaves nothing behind: before the first file.
+  await needsRecording(root, options.trust);
   const previous = await readWorkspace(root);
   if (previous) {
     if (requested && requested !== previous.name)
@@ -320,8 +330,8 @@ async function initialize(
     // answered now; nothing else changes.
     const trustRecorded =
       (await checkoutTrust(root)) === "unanswered" &&
-      (await recordTrust(root, options.trust));
-    if (!trustRecorded) await recordTrust(root, options.trust);
+      (await recordTrust(root, options));
+    if (!trustRecorded) await recordTrust(root, options);
     return {
       root,
       workspace: previous,
@@ -356,8 +366,8 @@ async function initialize(
   // The answer is recorded once the project has its identity.
   const trustRecorded =
     (await checkoutTrust(root)) === "unanswered" &&
-    (await recordTrust(root, options.trust));
-  if (!trustRecorded) await recordTrust(root, options.trust);
+    (await recordTrust(root, options));
+  if (!trustRecorded) await recordTrust(root, options);
   return {
     root,
     workspace: actual,
@@ -388,8 +398,8 @@ export async function checkProjectFiles(
  */
 export async function initializeBeforeWrite(
   root: string,
-  trust?: ProjectTrust,
+  answer?: TrustAnswer,
 ) {
   if (await readWorkspace(root)) return null;
-  return initializeWorkspace(root, undefined, trust ? { trust } : {});
+  return initializeWorkspace(root, undefined, answer);
 }

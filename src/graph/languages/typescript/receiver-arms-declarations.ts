@@ -15,6 +15,7 @@ import {
   declarationsOf,
   NO_ARMS,
   noteRead,
+  noteSearch,
   type Walk,
   WRITTEN,
 } from "./receiver-arms-walk.js";
@@ -234,6 +235,14 @@ export function declarationSteps(w: Walk) {
     return merge(values.map((value) => (value ? w.arms(value) : undefined)));
   }
 
+  /** Notes that what is written to a name is asked for. A function's own name
+   * is written in it alone; the module's wherever its name stands. */
+  function noteWrites(name: ts.Identifier): void {
+    noteRead(name);
+    if (!ts.findAncestor(name, (node) => ts.isFunctionLike(node)))
+      noteSearch(name.getSourceFile(), [name.text]);
+  }
+
   /** Every value assigned to the `let` or `var` `declaration`, if knowable. */
   function assignments(
     declaration:
@@ -242,11 +251,8 @@ export function declarationSteps(w: Walk) {
       | ts.ParameterDeclaration,
   ): (ts.Expression | undefined)[] | undefined {
     if (!ts.isIdentifier(declaration.name)) return undefined;
-    // The scan reads the declaring file only (cached by file below). A write
-    // that is new, gone or another is not looked for by a note: a function's
-    // own name is written where it is declared, and the file's other writes
-    // are compared as such (scoped.ts `scannedSurface`).
-    noteRead(declaration);
+    // The scan reads the declaring file only (cached by file below).
+    noteWrites(declaration.name);
     const file = declaration.getSourceFile();
     // A script's top-level `var` can be assigned from any file.
     if (
@@ -308,9 +314,8 @@ export function declarationSteps(w: Walk) {
     const scope =
       ts.findAncestor(name.parent, (node) => ts.isFunctionLike(node)) ??
       name.getSourceFile();
+    noteWrites(name);
     let written = false;
-    // Only writes. Who asks for the name came from inside its function, which is
-    // noted; the file's other writes are compared as such.
     const visit = (node: ts.Node): void => {
       if (written) return;
       if (

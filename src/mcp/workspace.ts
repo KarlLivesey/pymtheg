@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { agentNameOf } from "./saved-by.js";
 import { noNews, type News } from "../architecture/questions-news.js";
 import { otherPlansLine } from "../architecture/other-plans.js";
 import { insideFolder } from "../project/repository-programs.js";
@@ -33,7 +34,11 @@ import {
   trustNextStep,
   trustQuestion,
 } from "../project/trust.js";
-import type { ProjectConfig, ProjectTrust } from "../shared/config.js";
+import type {
+  ProjectConfig,
+  ProjectTrust,
+  TrustAnswer,
+} from "../shared/config.js";
 import { loadConfig } from "../project/config.js";
 import { entryDeclaration, requireMachineEntry } from "../behaviour/model.js";
 import { deadlockCheck, requiredEvent } from "./run-evidence.js";
@@ -181,6 +186,14 @@ export function createAgentWorkspace(
     outputs,
   };
 }
+/** An answer with who gives it: the program that is connected. */
+const answer = (
+  workspace: AgentWorkspace,
+  trust: ProjectTrust,
+): TrustAnswer => ({
+  trust,
+  by: { kind: "agent", name: agentNameOf(workspace) },
+});
 /**
  * D22: before the first planning write initialises the project, its owner
  * must say whether the repository is trusted. Without that answer nothing
@@ -194,7 +207,12 @@ export async function initialiseForWrite(
 ): Promise<void> {
   if (await readWorkspace(workspace.root)) {
     // An initialised checkout with no answer here (a clone) records it.
-    if (trust) await initializeWorkspace(workspace.root, undefined, { trust });
+    if (trust)
+      await initializeWorkspace(
+        workspace.root,
+        undefined,
+        answer(workspace, trust),
+      );
     return;
   }
   if (!trust)
@@ -204,7 +222,11 @@ export async function initialiseForWrite(
       ),
       { code: "trust_required" },
     );
-  await initializeWorkspace(workspace.root, undefined, { trust });
+  await initializeWorkspace(
+    workspace.root,
+    undefined,
+    answer(workspace, trust),
+  );
 }
 
 /**
@@ -217,7 +239,11 @@ export async function answerTrust(
   workspace: AgentWorkspace,
   trust: ProjectTrust,
 ): Promise<void> {
-  await initializeWorkspace(workspace.root, undefined, { trust });
+  await initializeWorkspace(
+    workspace.root,
+    undefined,
+    answer(workspace, trust),
+  );
 }
 
 /**
@@ -278,11 +304,16 @@ export async function writeWithTrust<T>(
   write: () => Promise<T>,
 ): Promise<T> {
   if (await readWorkspace(workspace.root)) {
-    if (trust) await initializeWorkspace(workspace.root, undefined, { trust });
+    if (trust)
+      await initializeWorkspace(
+        workspace.root,
+        undefined,
+        answer(workspace, trust),
+      );
     return await write();
   }
   if (!trust) await initialiseForWrite(workspace, undefined); // throws the question
-  workspace.access.firstWriteTrust = trust;
+  workspace.access.firstWriteTrust = trust && answer(workspace, trust);
   try {
     return await write();
   } finally {
@@ -294,18 +325,26 @@ export async function writeWithTrust<T>(
  * D22 for writes that initialise the project themselves once they proceed
  * (requirement_links): an initialised checkout records a given answer
  * now; a never-initialised one without an answer gets the question; with
- * one, true: pass it to the write.
+ * one, what comes back is for the write to record.
  */
 export async function trustForFirstWrite(
   workspace: AgentWorkspace,
   trust: ProjectTrust | undefined,
-): Promise<boolean> {
+): Promise<TrustAnswer | undefined> {
   if (await readWorkspace(workspace.root)) {
-    if (trust) await initializeWorkspace(workspace.root, undefined, { trust });
-    return false;
+    if (trust)
+      await initializeWorkspace(
+        workspace.root,
+        undefined,
+        answer(workspace, trust),
+      );
+    return undefined;
   }
-  if (!trust) await initialiseForWrite(workspace, undefined); // throws the question
-  return true;
+  if (!trust) {
+    await initialiseForWrite(workspace, undefined); // throws the question
+    return undefined;
+  }
+  return answer(workspace, trust);
 }
 
 /** Whether the project has been initialised (has its project.json). */

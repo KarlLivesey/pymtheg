@@ -158,7 +158,8 @@ cd your-project && pymtheg init
 (`--yes` takes every agent it finds, globally); it keeps other servers in each
 file and backs a file up before changing it. For Claude Code it also allows
 Pymtheg's tools without a prompt each time (`--no-permissions` leaves that
-out). One global entry serves whichever project the agent is opened in.
+out). One of them, the answer that you trust a project, is marked as needing
+you all the same. One global entry serves whichever project the agent is opened in.
 `pymtheg uninstall` removes only Pymtheg's entries; `pymtheg install
 --print-config <agent>` prints the entry to add by hand.
 

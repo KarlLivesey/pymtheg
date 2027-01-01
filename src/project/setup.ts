@@ -12,6 +12,7 @@ export async function setupProject(
   signal: AbortSignal,
   {
     trust,
+    by,
     defaulted,
     own,
     ...options
@@ -20,6 +21,7 @@ export async function setupProject(
   signal.throwIfAborted();
   const initialized = await initializeWorkspace(root, name, {
     ...(trust ? { trust } : {}),
+    ...(by ? { by } : {}),
     ...(defaulted ? { defaulted } : {}),
     ...(own ? { own } : {}),
   });

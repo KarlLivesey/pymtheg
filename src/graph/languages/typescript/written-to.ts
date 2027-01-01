@@ -22,6 +22,10 @@ export function wrapped(node: ts.Node): ts.Node {
     at = at.parent;
   return at;
 }
+/** What the compiler itself takes `node` for where it follows a variable: a
+ * value given, an update, or no write, as one behind an assertion is. */
+export const followedAs = (node: ts.Node): "given" | "updated" | undefined =>
+  ([undefined, "given", "updated"] as const)[getAssignmentTargetKind(node)];
 /** The compiler's kind of write to `node`, 0 for none: also an update, a
  * pattern's part and the variable of a loop. */
 export const writeKind = (node: ts.Node): number =>

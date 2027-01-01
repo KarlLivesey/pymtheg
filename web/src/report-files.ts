@@ -2,7 +2,9 @@
 // Read an exported report back as a frozen, imported run.
 import { decodeUtf8 } from "../../src/shared/text";
 import type { StudioRun } from "../../src/studio/protocol";
+import schema from "../../docs/report.schema.json";
 import validateReport from "./generated/report.js";
+import { knownFields } from "../../src/reporting/known-fields";
 import {
   importedFiles,
   mapReportPaths,
@@ -55,7 +57,19 @@ function parseReportUpload(
   const envelope =
     object(raw) && raw.format === "pymtheg.export/v1" ? raw : null;
   progress?.("Validating");
-  const report = envelope ? envelope.report : raw;
+  const { value: report, passedOver } = knownFields(
+    envelope ? envelope.report : raw,
+    schema,
+  );
+  // What a file says it is: anything else can be any JSON, picked by mistake.
+  const version =
+    object(report) && typeof report.schemaVersion === "string"
+      ? /^pymtheg\.report\/v(\d+)$/.exec(report.schemaVersion)?.[1]
+      : undefined;
+  if (version === undefined)
+    throw Error(
+      "This is not a Pymtheg check report. Choose a JSON report exported by Studio or the CLI.",
+    );
   if (!validateReport(report)) {
     const error = validateReport.errors?.[0];
     // Only name fields from the schema. An instance path or extra property
@@ -66,9 +80,11 @@ function parseReportUpload(
       detail = ` Missing required field “${error.params.missingProperty}”.`;
     else if (field) detail = ` Check the “${field}” field.`;
     throw Error(
-      "This report does not match the Pymtheg evidence schema." +
-        detail +
-        " Export the report again from Studio or the CLI.",
+      passedOver > 0 || Number(version) > 1
+        ? `A later Pymtheg wrote this report, and this version cannot read it.${detail} Update Pymtheg, or open the report with the version that wrote it.`
+        : "This report does not match the Pymtheg evidence schema." +
+            detail +
+            " Export the report again from Studio or the CLI, or update Pymtheg if a later version wrote it.",
     );
   }
   progress?.("Preparing");
@@ -104,6 +120,7 @@ function parseReportUpload(
     report: imported,
     symbols: [],
     error: null,
+    ...(passedOver > 0 && { passedOver }),
   };
   return r;
 }

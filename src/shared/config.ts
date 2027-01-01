@@ -21,9 +21,25 @@ export interface Scenario {
 export type ProjectTrust = "trusted" | "source-only";
 /** The trust that applies: an answer, or none on this machine yet. */
 export type TrustState = ProjectTrust | "unanswered";
+/** Where a trust answer was given. An agent is told by its kind, for the name
+ * is its own to choose. */
+export type TrustGivenBy =
+  | { kind: "command line" | "Studio" }
+  | { kind: "agent"; name: string };
+/** An answer to be recorded, with who gives it. */
+export interface TrustAnswer {
+  trust: ProjectTrust;
+  by?: TrustGivenBy;
+}
+export type TrustAnswered = TrustGivenBy & {
+  /** ISO 8601, UTC. */
+  at: string;
+};
 /** This machine's answer for one checkout, and its local tool settings. */
 export interface LocalTrust {
   trust: ProjectTrust;
+  /** Who gave it and when; an answer from before this was kept has none. */
+  answered?: TrustAnswered;
   /** Local-only per-language settings: true, false or an absolute tool path. */
   toolchain?: Record<string, boolean | string>;
   /** C-109: prepared compiler inputs the owner declared for the Rust route. */

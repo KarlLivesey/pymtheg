@@ -9,7 +9,7 @@ import {
   closeOutputRegistry,
   type OutputRegistry,
 } from "../contracts/registry.js";
-import type { ProjectTrust } from "../shared/config.js";
+import type { TrustAnswer } from "../shared/config.js";
 import { ArchitectureConflict } from "../architecture/import-merge.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "../architecture/access.js";
@@ -48,7 +48,7 @@ export interface StudioService extends StudioWorkspace {
    * a caller for one write (an MCP write or a requirement link), so a
    * project is initialised only once that write proceeds.
    */
-  firstWriteTrust: ProjectTrust | undefined;
+  firstWriteTrust: TrustAnswer | undefined;
   closing: Promise<void> | null;
   /** This Studio as the writer of its tabs' recovery drafts. */
   readonly draftWriter: { pid: number; instance: string };
@@ -71,7 +71,7 @@ export function createStudioService(
     isClosed,
     firstWrite: () => ({
       initialize: service.initializeOnFirstWrite,
-      trust: service.firstWriteTrust,
+      answer: service.firstWriteTrust,
     }),
   });
   // The workspace record itself gains the service fields, so the closures

@@ -698,6 +698,7 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
     stop = "",
     inner = "",
     set = "",
+    done = "",
     grown = "",
     held = "",
     either = "return new A();",
@@ -708,7 +709,7 @@ export const flat = (list: string[]): string => {\n  const all = list.map((one) 
 export function ensure(value: unknown): asserts value is A {\n  if (!value) throw 0;\n}
 const log = (...all: unknown[]) => void all;
 export function open(value: A | B) {\n  ${open}\n  return value;\n}
-export function get() {\n  let __item: A | undefined = new A();\n  const set: () => void = () => {\n    ${set}\n  };\n  set();\n  return () => __item;\n}
+export function get() {\n  let __item: A | undefined = new A();\n  const set: () => void = () => {\n    ${set}\n  };\n  set();\n  const done = () => {\n    ${done}\n    return 1;\n  };\n  void done;\n  return () => __item;\n}
 export function grown() {\n  const all = [];\n  ${grown}\n  return all;\n}
 type Held = (flag: boolean) => () => { a(): void };\nexport const held: Held = (flag) => () => {\n  ${held}\n  return new A();\n};
 type Either = (() => A) | (() => B);\nexport function either() {\n  const one: Either = () => {\n    ${either}\n  };\n  return one;\n}
@@ -716,6 +717,15 @@ export async function* later() {\n  let value: A | B = new A();\n  ${later}\n  y
 export const stop = () => {\n  ${stop}\n};
 export class Inner {\n  #stop(): never {\n    throw 0;\n  }\n  give = () => {\n    ${inner}\n  };\n}
 export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};\nexport { log };\n`;
+  // A variable of the module, which one function writes to and one gives.
+  const state = (line) =>
+    `import { make } from "./made";\nconst held = make();\nconst one = { run() {} };\nconst two = { run() {} };\nlet now: any = one;\nexport const get = () => now;\nexport function write(): void {\n  now.go = () => held;\n}\nfunction first() {\n  return undefined ?? { go() {} };\n}\nexport { first };\nlet count = 0;\nexport function set(): void {\n  count++;\n  void [two, count];\n  ${line}\n}\n`;
+  const writes = (name, line, compared) => ({
+    name,
+    edit: { "src/state.ts": state(line) },
+    scoped: true,
+    compared,
+  });
   // Whether an edit is known to be unseen without a description of the file.
   let steps = 0;
   const shape = (name, body, unseen = false) => ({
@@ -762,6 +772,12 @@ export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};
       "src/apart.ts":
         "function made() {}\nconst tools = { run: made };\ntools.run();\n",
       "src/inner.ts": inner("return make();", ""),
+      "src/state.ts": state(""),
+      "src/made.ts": "export const make = () => ({ go() {} });\n",
+      "src/makes.ts":
+        'import { make } from "./made";\nconst other = { go: () => 2 };\nconst one = Math.random() ? make() : other;\none.go();\n',
+      "src/first.ts": 'import { first } from "./state";\nfirst().go();\n',
+      "src/given.ts": 'import { get } from "./state";\nget().run();\n',
       // What `gate` is rests on whether an inner function's end is reached,
       // which its written type does not say, and `left` on one whose type does.
       "src/gates.ts":
@@ -789,6 +805,27 @@ export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};
         name: "all undone",
         edit: { "src/inner.ts": inner("return make();", "") },
       },
+      {
+        name: "a variable of their own that added lines write to",
+        edit: edit(
+          "const size = 1;",
+          "const size = 1;\n  let own = 1;\n  [own] = [2];\n  own++;",
+        ),
+        scoped: true,
+        compared: false,
+      },
+      {
+        name: "and gone again",
+        edit: { "src/f.ts": f },
+        scoped: true,
+        compared: false,
+      },
+      writes("a write to the module's variable that is given", "now = two;"),
+      writes("of something else", "now = one;", false),
+      writes("another file's object, whose member is written", "now = held;"),
+      writes("one that nobody asks for", "count++;"),
+      writes("once more", "count++;\n  count++;", false),
+      writes("a function of the module", "(first as unknown) = get;"),
       {
         name: "a local in a method that gives nothing",
         edit: edit(
@@ -1053,8 +1090,15 @@ made.b();
       shape("another one of that name", {
         set: "let __item: undefined;\n    __item = undefined;",
       }),
+      shape("the one around it, behind an assertion", {
+        set: "(__item as unknown) = undefined;",
+      }),
       shape("the one around it again", { set: "__item = undefined;" }),
       shape("and it is read alone", { set: "log(__item);" }),
+      shape("none of it", {}),
+      shape("one whose name a local's member has", {
+        done: "const was = { __item };\n    log(was);\n    __item = undefined;",
+      }),
       shape("an array that grows", { grown: "all.push(new A());" }),
       shape("by another type", { grown: "all.push(new B());" }),
       shape("what is given back later", { later: "value = new B();" }),

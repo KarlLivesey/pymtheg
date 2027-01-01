@@ -84,7 +84,7 @@ import { projectReport } from "../dist/architecture/report.js";
 import { reportLines } from "../dist/reporting/report-lines.js";
 import { happened } from "../dist/architecture/happened.js";
 import { changesToMain } from "../dist/shared/git-changes.js";
-import { writeLocalTrust } from "../dist/project/local-trust.js";
+import { revokeTrust, writeLocalTrust } from "../dist/project/local-trust.js";
 import {
   closeArchitectureStore,
   loadSaveHooks,
@@ -2823,6 +2823,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     git(day(10), "init", "-q", "-b", "main");
     await writeLocalTrust(root, "source-only");
     assert.deepEqual(await changed(), { unknown: "not-trusted" });
+    await revokeTrust(root);
     await writeLocalTrust(root, "trusted");
     assert.deepEqual(await changed(), {
       branch: "main",

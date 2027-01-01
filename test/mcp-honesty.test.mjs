@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { connect } from "./fixtures/mcp-graph/client.mjs";
+import { readLocalTrust } from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 
 const cli = (root, ...args) =>
@@ -84,6 +85,12 @@ test("D and H: refusals name the accepted arguments; project_info says files are
         true,
         name,
       );
+    // The one tool marked as needing a person, whatever a rule for all allows.
+    const mark = "anthropic/requiresUserInteraction";
+    assert.deepEqual(
+      tools.filter((t) => t._meta?.[mark] === true).map((t) => t.name),
+      ["answer_trust"],
+    );
     assert.match(links_.description, /unlinked symbols, symbolLimit;/);
     const refresh = await errorText(s, "requirement_links", {
       action: "refresh",
@@ -141,8 +148,27 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
             id: "R1",
             title: "Save",
           }),
-          /Do you trust this repository\?[\s\S]*trust: "trusted" or "source-only"/,
+          /Do you trust this repository\?[\s\S]*answer_trust, or have them run pymtheg init --trust[\s\S]*trust: "source-only"/,
         );
+        assert.equal((await s.call("project_info", {})).initialised, false);
+        // "Trusted" is answered by its own tool alone: elsewhere it is refused,
+        // with both ways to answer it, and nothing is done.
+        for (const [name, rest] of [
+          ["code_graph", { action: "index" }],
+          [
+            "requirement_links",
+            { action: "requirement", id: "R1", title: "S" },
+          ],
+          ["plan_versions", { action: "status" }],
+          ["questions", { action: "ask", by: "Flint", ask: { title: "S?" } }],
+          ["design_documents", { action: "put", path: "a.md", text: "x" }],
+          ["design_history", { action: "import", source: "x" }],
+        ])
+          assert.match(
+            await errorText(s, name, { ...rest, trust: "trusted" }),
+            /"trusted" is not answered here, and nothing was done\.[\s\S]*answer_trust[\s\S]*pymtheg init --trust/,
+            name,
+          );
         assert.equal((await s.call("project_info", {})).initialised, false);
         // A first add that fails (no such record), with the answer, also
         // initialises nothing: only a write that proceeds does.
@@ -159,6 +185,11 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
           trust: "source-only",
         });
         assert.equal(created.summary.status, "created");
+        const { answered } = await readLocalTrust(root);
+        assert.deepEqual(
+          [answered.kind, answered.name],
+          ["agent", "r1c-agent"],
+        );
         const after = await s.call("project_info", {});
         assert.equal(after.initialised, true);
         assert.equal(after.initialisation, undefined);
@@ -219,7 +250,7 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
         assert.match(
           await errorText(s, "requirement_links", {
             action: "list",
-            trust: "trusted",
+            trust: "source-only",
           }),
           /trust is not accepted by list/,
         );

@@ -5,11 +5,12 @@
 // another text, wherever a lookup can come to them.
 import ts from "typescript";
 import { bodiesWithin } from "./function-bodies.js";
-import { RETURNS } from "./looked-bodies.js";
+import { OUTSIDE, RETURNS } from "./looked-bodies.js";
 import { returnedBy, writingNodes } from "./object-producers.js";
 import { valueAssigned, writeKind } from "./written-to.js";
 
-/** For each body, what changed there of what a lookup can rest on. */
+/** For each body, what changed there of what a lookup can rest on; and outside,
+ * the variables of the module that bodies write to otherwise. */
 export type ChangedItems = ReadonlyMap<number, ReadonlySet<string>>;
 /** The bodies are the same ones in the two texts, and both texts are bound. */
 export function changedItems(
@@ -18,7 +19,7 @@ export function changedItems(
 ): ChangedItems {
   const [was, now] = [bodiesWithin(before), bodiesWithin(after)];
   const [writes, writesNow] = [writesOf(before, was), writesOf(after, now)];
-  const changed = new Map<number, ReadonlySet<string>>();
+  const changed = new Map<number, Set<string>>();
   // Many names stand in one text: each text is said, and compared, by a number.
   const known = new Map<string, number>();
   const numberOf = (text: string) => {
@@ -29,19 +30,49 @@ export function changedItems(
   for (const [at, body] of was.entries()) {
     const other = now[at]!;
     if (body.getText(before) === other.getText(after)) continue;
+    for (const name of differing(
+      writtenOutside(writes[at]!),
+      writtenOutside(writesNow[at]!),
+    ))
+      changed.set(OUTSIDE, (changed.get(OUTSIDE) ?? new Set()).add(name));
     const [left, right] = [
       itemsOf(body, writes[at]!, numberOf),
       itemsOf(other, writesNow[at]!, numberOf),
     ];
-    const items = new Set<string>();
-    for (const item of new Set([...left.keys(), ...right.keys()])) {
-      const [old, own] = [left.get(item) ?? [], right.get(item) ?? []];
-      if (old.length !== own.length || old.some((text, i) => text !== own[i]))
-        items.add(item);
-    }
+    const items = differing(left, right);
     if (items.size) changed.set(at, items);
   }
   return changed;
+}
+
+type Said<T> = ReadonlyMap<string, readonly T[]>;
+/** The items of which the two do not say the same. */
+function differing<T>(left: Said<T>, right: Said<T>): Set<string> {
+  const items = new Set<string>();
+  for (const item of new Set([...left.keys(), ...right.keys()])) {
+    const [old, own] = [left.get(item) ?? [], right.get(item) ?? []];
+    if (old.length !== own.length || old.some((text, i) => text !== own[i]))
+      items.add(item);
+  }
+  return items;
+}
+/** What is written to each variable of the module, in order. */
+function writtenOutside(writes: ReadonlySet<ts.Node>): Said<string> {
+  const said = new Map<string, string[]>();
+  for (const name of writes) {
+    if (!ts.isIdentifier(name) || !ts.isSourceFile(scopeOf(name))) continue;
+    const value = valueAssigned(name);
+    const text = value ? asRead(value) : "";
+    said.set(name.text, [...(said.get(name.text) ?? []), text]);
+  }
+  return said;
+}
+/** The nearest scope that declares a name, or the file. */
+function scopeOf(name: ts.Identifier): ts.Node {
+  let at: ts.Node & { locals?: ReadonlyMap<ts.__String, unknown> } = name;
+  while (!ts.isSourceFile(at) && !at.locals?.has(name.escapedText))
+    at = at.parent;
+  return at;
 }
 
 /** The writes in each of a file's bodies. */

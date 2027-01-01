@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: MIT
 // What each answer to the trust question means (D22), for the command line, the
 // MCP server and Studio.
+import type { TrustGivenBy } from "./config.js";
+
+/** Who gave an answer, inside a sentence. An agent chose its name itself. */
+export const answeredBy = (by: TrustGivenBy): string =>
+  by.kind !== "agent"
+    ? by.kind === "Studio"
+      ? "Studio"
+      : "the command line"
+    : by.name
+      ? `the agent ${by.name}`
+      : "an agent";
 
 /** What trusted allows. */
 export const trustedMeaning =

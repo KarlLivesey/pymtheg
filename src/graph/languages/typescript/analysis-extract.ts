@@ -4,7 +4,12 @@
 // program would include.
 import { endlessTypes } from "./endless-types.js";
 import type { ReadPlace } from "./function-bodies.js";
-import { collectLooked, type LookedPlace } from "./looked-bodies.js";
+import {
+  collectLooked,
+  OUTSIDE,
+  RETURNS,
+  type LookedPlace,
+} from "./looked-bodies.js";
 import { absentBaseAssumption } from "./absent-base.js";
 import ts from "typescript";
 import { validSourceRange } from "../../identity.js";
@@ -66,6 +71,7 @@ export interface GroupExtraction {
  * The files that a file's lookups of object producers come to, but for itself,
  * sorted; and of each, in the same order, what they rest on in its function
  * bodies: each body's number, and there the names and "" for what is returned.
+ * Under -1 the variables of the module whose writes count.
  */
 function lookedPlaces(looked: ReadonlySet<LookedPlace>, path: string) {
   const byPath = new Map<string, Map<number, string[]>>();
@@ -74,7 +80,8 @@ function lookedPlaces(looked: ReadonlySet<LookedPlace>, path: string) {
     if (read === undefined || read === path) continue;
     const bodies = byPath.get(read) ?? new Map<number, string[]>();
     byPath.set(read, bodies);
-    if (body >= 0) bodies.set(body, [...(bodies.get(body) ?? []), item]);
+    if (body !== OUTSIDE || item !== RETURNS)
+      bodies.set(body, [...(bodies.get(body) ?? []), item]);
   }
   const lookedInto = [...byPath.keys()].sort();
   return {

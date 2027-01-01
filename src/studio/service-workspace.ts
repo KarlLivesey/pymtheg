@@ -5,6 +5,7 @@
 // implementation records; this layer never depends on those.
 import { existsSync } from "node:fs";
 import { storagePath } from "../storage/local.js";
+import { readLocalTrust } from "../project/local-trust.js";
 import { checkoutTrust, readWorkspace } from "../project/workspace.js";
 import { loadConfig } from "../project/config.js";
 import { designLeftOut } from "../architecture/left-out.js";
@@ -576,6 +577,20 @@ export async function files(service: StudioWorkspace): Promise<StudioFile[]> {
   return (await projectInventory(service)).files;
 }
 
+/** The trust that applies, and who gave it where it is this machine's answer. */
+async function trustAndWhoAnswered(
+  root: string,
+): Promise<Pick<ProjectView, "trust" | "trustAnswered">> {
+  const trust = await checkoutTrust(root),
+    local = await readLocalTrust(root);
+  return {
+    trust,
+    ...(local?.answered && local.trust === trust
+      ? { trustAnswered: local.answered }
+      : {}),
+  };
+}
+
 export async function project(service: StudioWorkspace): Promise<ProjectView> {
   const { config, hash: configHash } = await loadConfig(service.root);
   const inventory = await projectInventory(
@@ -588,7 +603,7 @@ export async function project(service: StudioWorkspace): Promise<ProjectView> {
     ...(leftOut ? { leftOut } : {}),
     inventoryWarnings: inventory.warnings,
     workspace,
-    ...(workspace ? { trust: await checkoutTrust(service.root) } : {}),
+    ...(workspace ? await trustAndWhoAnswered(service.root) : {}),
     root: service.root,
     outputTargets: outputRegistryTargets(service.outputRegistry),
     architectureAvailable: existsSync(storagePath(service.root, "planning")),

@@ -2,6 +2,7 @@
 // `pymtheg trust`: list, revoke and extend this machine's trust answers.
 import { resolve } from "node:path";
 import { json } from "../shared/identity.js";
+import { answeredBy } from "../shared/trust-words.js";
 import type { CliRun } from "./main-run.js";
 export async function trustCommand(run: CliRun): Promise<void> {
   const { args, wantsJson } = run;
@@ -73,7 +74,7 @@ export async function trustCommand(run: CliRun): Promise<void> {
           ...(answers.length
             ? answers.map(
                 (a) =>
-                  `  ${a.trust === "trusted" ? "trusted    " : "source only"}  ${a.root}${a.rustInputs ? `  (Rust inputs: ${a.rustInputs.gitlinks.length} Git link(s)${a.rustInputs.native ? ", native" : ""})` : ""}`,
+                  `  ${a.trust === "trusted" ? "trusted    " : "source only"}  ${a.root}${a.by ? `  (answered by ${answeredBy(a.by)}, ${a.recorded.slice(0, 10)})` : ""}${a.rustInputs ? `  (Rust inputs: ${a.rustInputs.gitlinks.length} Git link(s)${a.rustInputs.native ? ", native" : ""})` : ""}`,
               )
             : ["  none"]),
           "",
@@ -111,5 +112,8 @@ export async function initialiseForCliWrite(
     process.stderr.write(
       "No terminal to ask whether you trust this repository, so recorded source only (pymtheg trust --revoke, then pymtheg init --trust, changes it).\n",
     );
-  await initializeWorkspace(start, undefined, { trust });
+  await initializeWorkspace(start, undefined, {
+    trust,
+    ...(asked ? { by: { kind: "command line" } } : {}),
+  });
 }
