@@ -3,6 +3,7 @@
 // and the keys of the search over everything. Before anything is typed it shows
 // those that are likely.
 import {
+  useContext,
   useEffect,
   useEffectEvent,
   useId,
@@ -11,6 +12,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { maxSearchLength } from "../../../src/shared/search-match";
+import { IsYoursHere } from "../plan/is-yours";
 import { isComposing, pageStep } from "../search-keys";
 import { IconButton } from "../ui/IconButton";
 import { FoundLine } from "./FoundLine";
@@ -53,17 +55,19 @@ export function RecordField({
   const id = useId();
   const input = useRef<HTMLInputElement>(null),
     chosenRow = useRef<HTMLDivElement>(null);
-  const { typed, list, failed, slow, type, again, choose } = useFoundList({
-    here: "",
-    kind: "records",
-    notInVersion,
-    own: [],
-    start: () => [],
-    lead: (_, __, ___, silent) =>
-      silent.length ? [commandRow(retry, () => {})] : [],
-    // Enter takes only what stands here chosen, never what is still to come.
-    onOpen: () => {},
-  });
+  const isYours = useContext(IsYoursHere);
+  const { typed, list, failed, slow, standsSaid, type, again, choose } =
+    useFoundList({
+      here: "",
+      kind: "records",
+      notInVersion,
+      own: [],
+      start: () => [],
+      lead: (_, __, ___, silent) =>
+        silent.length ? [commandRow(retry, () => {})] : [],
+      // Enter takes only what stands here chosen, never what is still to come.
+      onOpen: () => {},
+    });
   const { words, waiting } = list;
   // Those of a design are no records of the plan.
   const canBe = ({ key, leads }: FoundRow) =>
@@ -134,6 +138,7 @@ export function RecordField({
       id={`${id}-${rows.indexOf(row)}`}
       row={row}
       words={words}
+      isYours={isYours}
       chosen={row === chosen}
       line={row === chosen ? chosenRow : undefined}
       onPoint={() => {
@@ -151,7 +156,7 @@ export function RecordField({
       : failed.length
         ? "The plan did not answer."
         : rows.length
-          ? ""
+          ? standsSaid
           : `No record ${notInVersion === undefined ? "" : `outside ${notInVersion} `}is called “${typed.query.trim()}”.`;
   return (
     <div

@@ -3242,8 +3242,10 @@ test("a planning record shows its requirement links to code and their state afte
     // superseded. What was judged before is not reused once the saves below
     // land.
     const stateOf = async (id) =>
-      (await ok("architecture/plan-list?view=all&query=" + id)).items[0]
-        ?.status;
+      // The text finds the hash of a link too, where the ID is in that.
+      (await ok("architecture/plan-list?view=all&query=" + id)).items.find(
+        (row) => row.id === "plan:" + id,
+      )?.status;
     assert.equal(await stateOf("F3"), undefined);
     for (const [id, title, status] of [
       ["F2", "later", "accepted"],

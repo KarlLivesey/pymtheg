@@ -185,6 +185,23 @@ export function createPlanStanding(
   };
 }
 
+/** The plan's file and the code index as they are now, in few words; null
+ * where they say nothing. */
+function filesRead({ root, store }: Pick<PlanStanding, "root" | "store">) {
+  const state = storeStateKey(root, store),
+    graph = publishedGraph(root);
+  return { graph, files: state && JSON.stringify([state, graph]) };
+}
+/** What the plan was read from that is judged, checked and in its order: who
+ * asks how a record stands is answered in a moment while `planNow` is the
+ * same. */
+export const planJudged = (standing: PlanStanding) =>
+  standing.checked && standing.ordered === standing.basis
+    ? standing.files
+    : null;
+export const planNow = (root: string, store: ArchitectureStore) =>
+  filesRead({ root, store }).files;
+
 /** Runs `use` with the states brought up to date, all of it from one state of
  * the plan. No transaction is held for long, and none across an await: a
  * save in between is found, and the reading begins again. */
@@ -197,11 +214,9 @@ export async function withStanding<T>(
     signal.throwIfAborted();
     const still = unsaved(standing.store.db);
     // Taken first: files changed since are found changed the next time.
-    const state = storeStateKey(standing.root, standing.store);
-    const graph = publishedGraph(standing.root);
+    const { graph, files } = filesRead(standing);
     // An index being made says nothing yet; once there was one, it does.
     if (graph !== null) standing.codeRead = graph !== noIndex;
-    const files = state && JSON.stringify([state, graph]);
     const last = attempt >= attempts;
     standing.same = last ? undefined : still;
     try {

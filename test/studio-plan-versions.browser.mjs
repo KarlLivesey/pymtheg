@@ -387,7 +387,32 @@ try {
   await expect(
     page.getByRole("heading", { level: 2, name: "Total", exact: true }),
   ).toBeVisible();
+  // Of a large plan the table is there before it is known how all of it stands:
+  // that is still to come, and where it could not be read it is asked for again.
+  const stands = Promise.withResolvers(),
+    table = /\/api\/plan-versions(\?|$)/;
+  let times = 0;
+  await page.route(table, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    if (/[?&]stands=1/.test(route.request().url())) {
+      await stands.promise;
+      return times++
+        ? route.fallback()
+        : route.fulfill({ status: 503, json: { error: "Busy." } });
+    }
+    const response = await route.fetch(),
+      json = await response.json();
+    json.version.isStateToCome = true;
+    await route.fulfill({ response, json });
+  });
   await page.getByRole("button", { name: "Versions", exact: true }).click();
+  const state = items.locator("thead th").nth(1);
+  await expect(state).toHaveText("State still being read");
+  await expect(items.getByRole("row", { name: /R1 Start/ })).toBeVisible();
+  stands.resolve();
+  await state.getByRole("button", { name: /try again/ }).click();
+  await expect(state).toHaveText("State");
+  await page.unroute(table);
   await expect(driftFilter).toHaveValue("unplanned");
   // Carry and drop ask for a reason, stored as the CLI and MCP store it.
   const actions = items.getByRole("button", { name: "Actions for R1" });

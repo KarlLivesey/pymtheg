@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef } from "react";
+import type { IsYours } from "./plan/slates";
 import { Menu } from "./ui/Menu";
 import { shownRecordId } from "./display";
 import {
@@ -33,6 +34,7 @@ export function PlannedRecords({
   toBuildOnly,
   refresh,
   onOpenRecord,
+  isYours,
   busy,
   change,
   takeBack,
@@ -44,6 +46,7 @@ export function PlannedRecords({
   toBuildOnly: boolean;
   refresh: () => void;
   onOpenRecord: (item: string) => void;
+  isYours: IsYours;
   busy: boolean;
   change: ChangeVersion;
   /** Sends the reverse of a change; it fails when that is refused. */
@@ -280,7 +283,23 @@ export function PlannedRecords({
         <thead>
           <tr>
             <th>Record</th>
-            <th>State</th>
+            <th>
+              State{" "}
+              <small role="status">
+                {records.standsError ? (
+                  <button
+                    type="button"
+                    className="text-link"
+                    title={records.standsError}
+                    onClick={records.readStands}
+                  >
+                    could not all be read: try again
+                  </button>
+                ) : (
+                  records.isToCome && "still being read"
+                )}
+              </small>
+            </th>
             <th>Code</th>
             {open ? <th>Actions</th> : null}
           </tr>
@@ -311,11 +330,10 @@ export function PlannedRecords({
               </td>
               <td>
                 <StateMark
-                  state={howItStands({
-                    state: i.status ?? i.state,
-                    kind: i.kind,
-                    drift: i.drift,
-                  })}
+                  state={howItStands(
+                    { ...i, state: i.status ?? i.state },
+                    isYours,
+                  )}
                 />
                 {i.reason ? ` (${i.reason})` : ""}
                 {i.unchangedSincePlanned && (

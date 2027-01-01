@@ -12,6 +12,8 @@ export interface VersionItem {
   status?: string;
   /** In the open version: its code and the plan have come apart since. */
   drift?: true;
+  /** The questions it cannot be built before, whoever is to answer them. */
+  waitsForAnswers?: string[];
   reason?: string;
   /** The stored entry as shown; sent back with a drop, carry or replan. */
   entry?: string;
@@ -38,18 +40,34 @@ export interface VersionPage {
   itemsTotal: number;
   items: VersionItem[];
   nextOffset: number | null;
+  /** Whether their code fits, and what they wait for, is not known yet. */
+  isStateToCome?: true;
 }
+type Stands = ReadonlyMap<
+  string,
+  Pick<VersionItem, "drift" | "waitsForAnswers">
+>;
+const standsOf = ({ items }: VersionPage): Stands =>
+  new Map(
+    items.map(({ item, drift, waitsForAnswers }) => [
+      item,
+      { ...(drift && { drift }), ...(waitsForAnswers && { waitsForAnswers }) },
+    ]),
+  );
 
 /** The same filter applies before paging, including the first read. */
 export function versionItemsPath(
   version: string,
   toBuildOnly: boolean,
   offset = 0,
+  /** With how they stand, however long that takes. */
+  withStands = false,
 ) {
   const query = new URLSearchParams();
   if (version) query.set("version", version);
   if (toBuildOnly) query.set("toBuildOnly", "true");
   if (offset) query.set("offset", String(offset));
+  if (withStands) query.set("stands", "1");
   return "plan-versions" + (query.size ? "?" + query.toString() : "");
 }
 
@@ -81,8 +99,33 @@ export function useVersionItems(
       page.entriesDigest !== first.entriesDigest ||
       page.filterDigest !== first.filterDigest ||
       page.itemsTotal !== first.itemsTotal);
+  // What takes long to know comes after the table. What was known of its
+  // records a moment ago stays until then.
+  const isToCome = !changed && !!page?.isStateToCome;
+  const stands = usePanelRead<{ version: VersionPage | null }>(
+    isToCome ? versionItemsPath(first.id, toBuildOnly, offset, true) : "",
+    page ?? first,
+  );
+  const told = isToCome ? stands.data?.version : page;
+  const [known, setKnown] = useState<{ of: VersionPage; stands: Stands }>();
+  if (told && known?.of !== told)
+    setKnown({ of: told, stands: standsOf(told) });
+  const asKnown =
+    page && isToCome
+      ? {
+          ...page,
+          items: page.items.map((one) => ({
+            ...one,
+            ...known?.stands.get(one.item),
+          })),
+        }
+      : page;
   return {
-    page: changed ? null : page,
+    page: changed ? null : asKnown,
+    /** How they stand: still being read, or why it could not be. */
+    isToCome: isToCome && !told,
+    standsError: isToCome ? stands.error : "",
+    readStands: stands.retry,
     changed,
     offset,
     previous: Math.max(0, offset - size),

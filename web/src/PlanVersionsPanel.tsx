@@ -893,6 +893,7 @@ export function PlanVersionsPanel({
                 toBuildOnly={toBuildOnly}
                 refresh={() => readNow(versions.current, read)}
                 onOpenRecord={onOpenRecord}
+                isYours={isYours}
                 busy={busy}
                 change={change}
                 takeBack={takeBack}

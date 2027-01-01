@@ -36,7 +36,12 @@ import { editPlanned } from "../dist/studio/code-graph-planning.js";
 import * as studio from "../dist/studio/service.js";
 import { architectureHead } from "../dist/architecture/access.js";
 import { planShownStates } from "../dist/architecture/plan-shown-state.js";
-import { answerPlan, closePlan } from "../dist/studio/plan-reader.js";
+import {
+  answerPlan,
+  askPlan,
+  closePlan,
+  standsSoon,
+} from "../dist/studio/plan-reader.js";
 import { codeAttentionHooks } from "../dist/studio/code-attention.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { withdrawQuestion } from "../dist/architecture/questions-change.js";
@@ -588,6 +593,44 @@ test("the states are kept between calls while nothing they read changes", async 
     assert.notEqual((await read()).F1, "built");
   } finally {
     await rm(fresh, { recursive: true, force: true });
+  }
+  // Nobody waits for how records of a large plan stand: it is told at once
+  // where the reader has the plan as it is now and is at no other work.
+  const large = await project(),
+    service = studio.createStudioService(large);
+  try {
+    const save = (items) =>
+      changePlanVersion({ root: large, writer, action: "plan", items });
+    const many = Array.from({ length: 1_600 }, (_, i) => ({
+      item: `L${i}`,
+      title: `Record ${i}`,
+      kind: "requirement",
+    }));
+    await changePlanVersion({
+      root: large,
+      writer,
+      action: "start",
+      id: "v1",
+      items: many,
+    });
+    const { signal } = new AbortController(),
+      asked = { what: "stands", ids: ["plan:L1"] },
+      soon = () => standsSoon(service, asked.ids, signal),
+      stands = { "plan:L1": { state: "planned", kind: "requirement" } };
+    assert.equal(await soon(), undefined);
+    assert.deepEqual(await askPlan(service, asked, signal), stands);
+    assert.deepEqual(await soon(), stands);
+    await save([{ item: "L2", note: "Changed since" }]);
+    assert.equal(await soon(), undefined);
+    assert.deepEqual(await askPlan(service, asked, signal), stands);
+    assert.deepEqual(await soon(), stands);
+    const atWork = askPlan(service, { what: "map" }, signal);
+    assert.equal(await soon(), undefined);
+    await atWork;
+    assert.deepEqual(await soon(), stands);
+  } finally {
+    await studio.close(service);
+    await rm(large, { recursive: true, force: true });
   }
 });
 

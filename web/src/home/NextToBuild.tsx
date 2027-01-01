@@ -16,6 +16,7 @@ import {
 import { capital } from "../../../src/shared/project-sentence";
 import { shownRecordId } from "../display";
 import { remarkOf } from "../plan/useElsewhere";
+import type { IsYours } from "../plan/slates";
 import { Button } from "../ui/Button";
 import { StateMark } from "../ui/StateMark";
 import { howItStands } from "../ui/state";
@@ -37,6 +38,7 @@ export function NextToBuild({
   unsaid,
   onWithoutCheck,
   noRecords,
+  isYours,
   onQuestions,
   onOpen,
   onAll,
@@ -58,6 +60,8 @@ export function NextToBuild({
   onWithoutCheck: () => void;
   /** The plan holds documents only. */
   noRecords: boolean;
+  /** Whether a question is one that whoever looks is to answer. */
+  isYours: IsYours;
   onQuestions: () => void;
   onOpen: (record: string) => void;
   onAll: () => void;
@@ -87,6 +91,7 @@ export function NextToBuild({
             row={first}
             remark={remarkOf(elsewhere, first)}
             acceptance={acceptance}
+            isYours={isYours}
             onOpen={onOpen}
           />
           {rest.length > 0 && (
@@ -98,7 +103,7 @@ export function NextToBuild({
                     className={`home-row ${row.trouble?.waits ? "waits" : ""}`.trim()}
                     onOpen={onOpen}
                   >
-                    <Mark row={row} />
+                    <Mark row={row} isYours={isYours} />
                     <span className="home-name">{row.name}</span>
                     <code>{shownRecordId(row.id)}</code>
                     <span className="home-why">
@@ -161,8 +166,8 @@ function whyOf(
 }
 
 /** The mark says how it stands, its name what it is. */
-function Mark({ row }: { row: PlanListRow }) {
-  const shown = howItStands({ state: row.status, kind: row.kind });
+function Mark({ row, isYours }: { row: PlanListRow; isYours: IsYours }) {
+  const shown = howItStands({ ...row, state: row.status }, isYours);
   return (
     <StateMark state={shown}>
       <span className="sr-only">{shown.word}</span>
@@ -174,17 +179,19 @@ function First({
   row,
   remark,
   acceptance,
+  isYours,
   onOpen,
 }: {
   row: PlanListRow;
   remark: Remarks[string] | undefined;
   acceptance: string;
+  isYours: IsYours;
   onOpen: (record: string) => void;
 }) {
   const answer = toAnswer[row.kind];
   return (
     <RecordLink id={row.id} className="home-first" onOpen={onOpen}>
-      <Mark row={row} />
+      <Mark row={row} isYours={isYours} />
       <span>
         <strong>{row.name}</strong> <code>{shownRecordId(row.id)}</code>
         {row.gist && (

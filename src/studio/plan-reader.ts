@@ -77,6 +77,7 @@ import {
   createPlanStanding,
   orderStanding,
   ownStanding,
+  planNow,
   remarksOf,
   withStanding,
   type PlanStanding,
@@ -365,19 +366,26 @@ export interface ChildAsk {
 }
 export type ChildReply =
   | { ready: true }
-  | { id: number; value: PlanAnswers[PlanAsk["what"]] }
+  | {
+      id: number;
+      value: PlanAnswers[PlanAsk["what"]];
+      /** What it has judged by now (`planJudged`). */
+      judged: string | null;
+    }
   | { id: number; error: { status?: number; message: string } };
 
 interface Reader extends PlanHeld {
   /** The request being answered, and those behind it. */
   turn: Promise<unknown>;
+  /** How many of them ask for more than how some records stand. */
+  long: number;
   child?: Child | undefined;
   idle?: NodeJS.Timeout | undefined;
   asked: number;
 }
 interface Child {
-  /** It has the plan read and judged: what is asked next takes moments. */
-  hasAnswered?: boolean;
+  /** What it has judged, and the changes of files noticed by then. */
+  judged?: { files: string | null; notices: number | null };
   worker: ChildWorker;
   ready: Promise<void>;
   waiting: ((reply: ChildReply | undefined) => void) | undefined;
@@ -394,18 +402,34 @@ export async function askPlan<W extends PlanAsk["what"]>(
   asked: PlanAsk & { what: W },
   signal: AbortSignal,
 ): Promise<PlanAnswers[W]> {
+  let reader = readers.get(service);
+  if (!reader)
+    readers.set(
+      service,
+      (reader = { turn: Promise.resolve(), long: 0, asked: 0 }),
+    );
+  const isLong = asked.what !== "stands";
+  if (isLong) reader.long++;
+  try {
+    return (await askInTurn(service, reader, asked, signal)) as PlanAnswers[W];
+  } finally {
+    if (isLong) reader.long--;
+  }
+}
+async function askInTurn(
+  service: StudioService,
+  mine: Reader,
+  asked: PlanAsk,
+  signal: AbortSignal,
+): Promise<PlanAnswers[PlanAsk["what"]]> {
   await loadDesignTextForRead(service.root);
   const store = await openArchitecture(service.architecture);
   if (!store) {
     // The map has the design files as well, and says how a plan begins.
-    if (asked.what === "map") return emptyMap as PlanAnswers[W];
+    if (asked.what === "map") return emptyMap;
     throw new StudioError(404, "There is no plan yet.");
   }
   const large = isLarge(store) || isOfLarge(store, asked);
-  let reader = readers.get(service);
-  if (!reader)
-    readers.set(service, (reader = { turn: Promise.resolve(), asked: 0 }));
-  const mine = reader;
   const answer = mine.turn.then(async () => {
     signal.throwIfAborted();
     if (service.closed) throw new StudioError(503, "Studio is closing");
@@ -425,12 +449,12 @@ export async function askPlan<W extends PlanAsk["what"]>(
     }
   });
   mine.turn = answer.catch(() => {});
-  return answer as Promise<PlanAnswers[W]>;
+  return answer;
 }
 
-/** How these stand, where that is known in a moment. A large plan that nobody
- * has looked at yet is read and judged first, for seconds: none then, and the
- * reading begins. */
+/** How these stand, where that is known in a moment: none of a large plan that
+ * is to be judged first, for seconds, or while the reader is at other work.
+ * Who wants them all the same asks for them (`askPlan`). */
 export async function standsSoon(
   service: StudioService,
   ids: readonly string[],
@@ -438,12 +462,16 @@ export async function standsSoon(
 ): Promise<PlanAnswers["stands"] | undefined> {
   const asked = { what: "stands", ids } as const;
   const store = await openArchitecture(service.architecture),
-    child = readers.get(service)?.child;
-  if (!store || !isLarge(store) || child?.hasAnswered)
-    return askPlan(service, asked, signal);
-  if (!child)
-    void askPlan(service, asked, new AbortController().signal).catch(() => {});
-  return undefined;
+    reader = readers.get(service),
+    judged = reader?.child?.judged;
+  const isSoon =
+    !store ||
+    !isLarge(store) ||
+    (!reader?.long &&
+      !!judged?.files &&
+      judged.files === planNow(service.root, store) &&
+      judged.notices === (await noticed(service.root)));
+  return isSoon ? askPlan(service, asked, signal) : undefined;
 }
 
 /** Of a small plan compared with a large branch the branch decides. */
@@ -477,6 +505,12 @@ function isLarge({ db }: ArchitectureStore) {
   return rows + (hasCodeLinkTable(db) ? some("code_links") : 0) > smallPlan;
 }
 
+/** How many changes of the files were noticed and have settled. */
+async function noticed(root: string) {
+  const source = registeredSource(root);
+  return source?.settled && (await source.settled()) ? source.notices() : null;
+}
+
 async function askChild(
   service: StudioService,
   reader: Reader,
@@ -484,9 +518,7 @@ async function askChild(
 ) {
   const child = (reader.child ??= startChild(service.root, reader));
   await child.ready;
-  const source = registeredSource(service.root);
-  const notices =
-    source?.settled && (await source.settled()) ? source.notices() : null;
+  const notices = await noticed(service.root);
   const id = reader.asked++;
   const reply = await new Promise<ChildReply | undefined>((resolve) => {
     if (reader.child !== child) return resolve(undefined);
@@ -495,7 +527,7 @@ async function askChild(
   });
   child.waiting = undefined;
   if (reply && "value" in reply) {
-    child.hasAnswered = true;
+    child.judged = { files: reply.judged, notices };
     return reply.value;
   }
   if (reply && "error" in reply)

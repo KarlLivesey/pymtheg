@@ -247,6 +247,28 @@ try {
   assert.deepEqual(await chosen.boundingBox(), place);
   await expect(line("Stale record")).toHaveCount(0);
   await page.unroute("**/api/search?in=documents*");
+  // The records of a large plan are found before it is known how they stand:
+  // the lines say nothing of it then, and say it where they are once it is.
+  let tell;
+  const isKnown = new Promise((r) => (tell = r));
+  await page.route("**/api/search?in=records*", async (route) => {
+    const isNamed = new URL(route.request().url()).searchParams.has("id");
+    if (isNamed) await isKnown;
+    const response = await route.fetch(),
+      json = await response.json();
+    if (!isNamed) {
+      json.isStateToCome = true;
+      for (const one of json.items) one.status = "";
+    }
+    await route.fulfill({ response, json }).catch(() => {});
+  });
+  await everything.fill("second recor");
+  const stands = line(/Second record/).locator(".search-where");
+  await expect(stands).toHaveText("");
+  tell();
+  await expect(stands).toHaveText("proposed");
+  assert.match(await chosen.textContent(), /Second record/);
+  await page.unroute("**/api/search?in=records*");
   // A title comes before a record that only says so, though that is earlier.
   await everything.fill("second record");
   await expect(line("First record")).toBeVisible();

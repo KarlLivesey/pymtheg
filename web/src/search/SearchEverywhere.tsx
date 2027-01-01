@@ -234,7 +234,7 @@ function SearchPanel({
    * answer to the last stands in place of the list. */
   const [asks, setAsks] = useState<AskedWhy[]>([]);
   const asked = asks.at(-1);
-  const { typed, list, failed, slow, index, type, again, move, choose, enter } =
+  const { typed, list, failed, slow, standsSaid, index, ...finds } =
     useFoundList({
       here,
       own: [...designs, ...commands.all],
@@ -275,6 +275,7 @@ function SearchPanel({
               ? again()
               : onDone(row),
     });
+  const { type, again, move, choose, enter } = finds;
   const { query, only } = typed;
   const { rows, chosen, waiting, words } = list;
   const at = rows.findIndex(({ key }) => key === chosen);
@@ -489,9 +490,9 @@ function SearchPanel({
               )}
         </div>
       )}
-      {!asked && (aboutCode || asking) && (
+      {!asked && (aboutCode || asking || standsSaid) && (
         <p className="search-note">
-          {asking} {aboutCode}
+          {asking} {aboutCode} {standsSaid}
         </p>
       )}
       <p className="search-hints" id={`${id}-keys`}>
@@ -523,7 +524,8 @@ function SearchPanel({
               ? nothing || isSimilar
                 ? said
                 : `${matches} found`
-              : ""}
+              : ""}{" "}
+        {!asked && standsSaid}
       </p>
     </div>
   );

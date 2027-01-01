@@ -85,6 +85,8 @@ export function useFoundList({
   const [list, setList] = useState<FoundList>(() => asked([], "", start(), []));
   const [failed, setFailed] = useState<readonly SearchedKind[]>([]);
   const [slow, setSlow] = useState(false);
+  /** Whether it is still to come how the records found stand. */
+  const [stands, setStands] = useState<"" | "to come" | "unread">("");
   const [index, setIndex] = useState<FoundInCode["index"]>();
   // The list as it is now, for answers and keys between two renders.
   const now = useRef(list);
@@ -127,6 +129,7 @@ export function useFoundList({
     setTyped(next);
     setFailed([]);
     setSlow(false);
+    setStands("");
     const words = searchWords(next.query);
     const isHere = next.only === "here",
       kindAsked: RowKind | "" = isHere ? "code" : (next.only as RowKind | "");
@@ -225,10 +228,13 @@ export function useFoundList({
     const asks = rows
       .slice(0, 20)
       .map(({ key }): [string, string] => ["id", key.replace("record ", "")]);
+    setStands("to come");
     const answer = await api(address("records", asks), undefined, signal).catch(
       () => undefined,
     );
-    if (signal.aborted || !answer) return;
+    if (signal.aborted) return;
+    setStands(answer ? "" : "unread");
+    if (!answer) return;
     const stand = new Map(
       (answer as FoundOf["records"]).items
         .map((one) => recordRow(one))
@@ -293,6 +299,13 @@ export function useFoundList({
     list,
     failed,
     slow,
+    /** Said of the records found where that takes a while, or failed. */
+    standsSaid:
+      stands === "unread"
+        ? "How they stand could not be read."
+        : stands && slow
+          ? "How they stand is still being read."
+          : "",
     index,
     type,
     /** Asks once more. In a field one stays at the line one went to, at

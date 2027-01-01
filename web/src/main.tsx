@@ -70,6 +70,7 @@ import { useDesignWaiting } from "./two-versions/useDesignWaiting";
 import { useDesignsSides } from "./useDesignsSides";
 import { StatusBar } from "./StatusBar";
 import { RunMark, useRunSaid, type NotStarted } from "./RunMark";
+import { IsYoursHere } from "./plan/is-yours";
 import { Shell } from "./Shell";
 import { ShownSlots, Slot } from "./Slots";
 import { saidByOthers } from "./design-words";
@@ -972,7 +973,7 @@ function App() {
   const isRunInBar = phone && !editorOpen;
   const notInGit = useLeftOut(project, `${places.place} ${recordChanges}`),
     leftOut = notInGit && { ...notInGit, root: root ?? "" };
-  return (
+  const page = (
     <LeftOut value={leftOut}>
       <SavingWaits
         value={
@@ -1840,6 +1841,7 @@ function App() {
       </SavingWaits>
     </LeftOut>
   );
+  return <IsYoursHere value={isYours}>{page}</IsYoursHere>;
 }
 const page = createRoot(document.getElementById("root")!);
 page.render(session ? <App /> : <NoSession />);
