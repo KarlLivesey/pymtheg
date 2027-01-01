@@ -23,7 +23,7 @@ import {
   resolve,
 } from "node:path";
 import { finding, type Finding } from "../shared/finding.js";
-import { hash, identity } from "../shared/identity.js";
+import { hash, identity, type Span } from "../shared/identity.js";
 import { parse } from "./parser.js";
 import { decodeUtf8 } from "../shared/text.js";
 import type { Parsed } from "./ast.js";
@@ -41,6 +41,8 @@ export interface Source {
    * is among the sources, and nothing tells when it leads elsewhere. */
   followsLink?: boolean;
   recovered: boolean;
+  /** Where it first could not be read, if so. */
+  unread?: Span;
 }
 export interface Snapshot {
   id: string;
@@ -77,7 +79,8 @@ export function loadProject(
 ): Snapshot {
   const sources = new Map<string, Source>(),
     diagnostics: Finding[] = [],
-    active = new Set<string>();
+    /** The files under way, each with the import of it that is followed. */
+    active = new Map<string, Span | undefined>();
   const parsedCache = new Map<
     string,
     { text: string; result: ReturnType<typeof parse> }
@@ -131,11 +134,11 @@ export function loadProject(
       const existing = sources.get(file);
       if (existing) existing.recovered = true;
       diagnostics.push(
-        finding("L002", "Import cycles are unsupported", {
-          file,
-          start: 0,
-          end: 0,
-        }),
+        finding(
+          "L002",
+          "Import cycles are unsupported",
+          active.get(file) ?? { file, start: 0, end: 0 },
+        ),
       );
       return file;
     }
@@ -210,11 +213,13 @@ export function loadProject(
       parsed: result,
       imports: [],
       recovered: result.diagnostics.length > 0,
+      ...(result.diagnostics[0] && { unread: result.diagnostics[0].span }),
     };
     sources.set(file, source);
-    active.add(file);
+    active.set(file, undefined);
     for (const imp of result.imports) {
       const path = resolve(dirname(file), imp.path);
+      active.set(file, imp.span);
       try {
         const found = visit(path);
         source.imports.push(found);

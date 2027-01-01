@@ -2560,10 +2560,12 @@ test("feedback is open until a person says that it is resolved", async () => {
       0,
       `${jumps} is resolved.\n`,
     ]);
-    assert.deepEqual(await typed("reopen", slip, "--by", "Sam"), [
-      3,
-      `There is no feedback ${slip}.\n`,
-    ]);
+    // IDs are made by chance: one that is there can be close to it, and is named.
+    const [notThere, words] = await typed("reopen", slip, "--by", "Sam");
+    assert.deepEqual(
+      [notThere, words.replace(/ Close to it: .*/, "")],
+      [3, `There is no feedback ${slip}.\n`],
+    );
     assert.equal((await planBuildOrder(there)).revision, before);
     assert.ok((await listQuestions({ ...at, you: sam })).resolved > 0);
   } finally {

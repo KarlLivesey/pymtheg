@@ -259,6 +259,9 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   });
   run.snapshot = session.snapshot;
   run.report = session.report;
+  // For names alone: settings that cannot be read are told where they count.
+  const project = await findConfig(dirname(sourceFile)).catch(() => null);
+  run.root = project?.hash ? await realpath(project.root) : dirname(sourceFile);
   const report = session.report;
   const ir = session.ir;
   report.session.requested = command;

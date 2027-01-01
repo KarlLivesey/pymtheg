@@ -421,7 +421,7 @@ test("the work of a design is said by what is known of it, and by no more", () =
       [
         "It can be cancelled at any step, so what is done then is counted on top of all the rest.",
       ],
-      ["read is only called where what it requires holds"],
+      ["read is only called with N > 0"],
     ],
   );
   // A cancel is told of the flow that has it, and a time limit is no end; a
@@ -443,6 +443,75 @@ test("the work of a design is said by what is known of it, and by no more", () =
   assert.ok(
     around.every(({ name, unit }) => name !== "plain" || unit !== "mails"),
   );
+  // Its own cancel and that of one it calls are both told of, and with them what
+  // it adds itself and how often its loop goes round.
+  const both =
+    "op read() -> Unit cost calls exact 1; op more() -> Bool cost mails exact 1; flow inner() -> Unit { call read(); } on cancel { call read(); } " +
+    "flow outer() -> Unit overhead calls exact 2 { call more() as first; let mut go = first; while go bound 5 { call inner(); call more() as next; go = next; } } on cancel { call read(); }";
+  const counts = (results) =>
+    allWork(results).find(
+      ({ name, unit }) => name === "outer" && unit === "calls",
+    );
+  const { results } = check(both),
+    outer = counts(results);
+  assert.deepEqual(
+    [
+      outer.sum,
+      outer.how,
+      [...outer.parts, ...outer.taken].map(
+        ({ name, words, span }) =>
+          `${name} ${words}: ${both.slice(span.start, span.end)}`,
+      ),
+    ],
+    [
+      "at most 13.",
+      [
+        "outer and inner can be cancelled at any step, so what is done then is counted on top of all the rest.",
+      ],
+      [
+        "more does not name calls, so it counts as none: op more() -> Bool cost mails exact 1;",
+        "read makes exactly 1 each time: cost calls exact 1",
+        "outer itself, beside what it calls, makes exactly 2 each time: overhead calls exact 2",
+        "outer goes round its loop at most 5 times: 5",
+      ],
+    ],
+  );
+  // A run that was kept from an earlier version has the sum, and says so.
+  const kept = structuredClone(results);
+  for (const one of kept) {
+    delete one.takes;
+    delete one.witnessOrDerivation?.parts;
+    delete one.witnessOrDerivation?.counted;
+  }
+  const earlier = counts(kept);
+  assert.deepEqual(
+    [earlier.sum, earlier.how, earlier.parts, earlier.taken],
+    [outer.sum, ["This run did not record what it takes for granted."], [], []],
+  );
+  // One that calls nothing has no rest beside it; and a sum is written one way.
+  const alone = said(
+    "op put(n: Nat) -> Unit requires n <= 2 * 9 cost calls exact 2 * n; flow alone(n: Nat) -> Unit overhead calls exact 2 * n bound n <= 9 { } flow with(n: Nat) -> Unit bound n <= 9 { call alone(n); call put(n); }",
+  );
+  const pageOf = (wanted) =>
+    alone
+      .filter(({ name }) => name === wanted)
+      .flatMap(({ parts, taken }) =>
+        [...parts, ...taken].map(({ name, words }) => `${name} ${words}`),
+      );
+  assert.deepEqual(pageOf("alone"), [
+    "alone itself makes exactly 2 × n each time",
+    "alone is only called with n <= 9",
+  ]);
+  assert.deepEqual(pageOf("with"), [
+    "alone itself makes exactly 2 × n each time",
+    "put makes exactly 2 × n each time",
+    "put is only called with n <= 2 × 9",
+    "with is only called with n <= 9",
+  ]);
+  const told = (all) => allWork(all).map(({ property }) => property);
+  // One that has a cancel of its own makes none of a unit that nobody names.
+  assert.ok(!told(results).some((one) => one.endsWith("#inner/cost/mails")));
+  assert.deepEqual(told(kept), told(results));
   const [late] = said(
     "type Err = Timeout; op a() -> Result<Unit, Err> cost time exact 1s timeout 5s; flow f() -> Result<Unit, Err> { call a() as r; propagate r; }",
   );

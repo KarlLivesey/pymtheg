@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { condition } from "../reporting/promises.js";
 import type {
   Callable,
   Expr,
@@ -349,6 +350,7 @@ export function feasibility(
     );
     results.push(
       result(ir, d.id + "/feasibility", "feasibility", {
+        takes: [],
         outcome: impossible
           ? "counterexample"
           : blocked || !supported
@@ -392,6 +394,9 @@ export function feasibility(
         outcome: impossible ? "counterexample" : "not_run",
         completion: blocked ? "incomplete" : "complete",
         assumptions: [`Trusted abstract postconditions of ${d.id}`],
+        takes: d.meta.ensures.map(({ span }) =>
+          condition(ir, "answers", d.id, span),
+        ),
         diagnostics: impossible
           ? [
               finding(

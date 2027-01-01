@@ -136,7 +136,7 @@ function laterReport(file) {
         diagnostics: [],
         toolVersions: {},
         measurements: {},
-        takes: [{ kind: "outcomes" }],
+        weather: [{ kind: "wet" }],
       },
     ],
   };
@@ -191,7 +191,7 @@ test("history is bounded and interrupted runs are never restored as passes", asy
       assert.equal(runs[1].passedOver, 3);
       const [result] = runs[1].report.results;
       assert.deepEqual(
-        ["later" in runs[1].report, "takes" in result, "outcome" in result],
+        ["later" in runs[1].report, "weather" in result, "outcome" in result],
         [false, false, true],
       );
       assert.ok(!("about" in runs[1].report.diagnostics[0]));
@@ -239,10 +239,12 @@ test("Studio opens a report of a later version without what it does not know, an
     };
     const { run } = open(() => {});
     assert.equal(run.passedOver, 3);
-    assert.doesNotMatch(JSON.stringify(run), /takes|never-heard-of|any/);
+    assert.doesNotMatch(JSON.stringify(run), /weather|never-heard-of|any/);
     const own = open((report) => {
       delete report.later;
-      delete report.results[0].takes;
+      delete report.results[0].weather;
+      // A kind of a later version in a field that is known: that one is kept.
+      report.results[0].takes = [{ kind: "later-kind", what: "so" }];
       report.diagnostics[0].about = {
         kind: "not-tried",
         name: "f",
@@ -250,6 +252,7 @@ test("Studio opens a report of a later version without what it does not know, an
       };
     });
     assert.equal(own.run.passedOver, undefined);
+    assert.equal(own.run.report.results[0].takes[0].kind, "later-kind");
     assert.equal(own.run.report.diagnostics[0].about.name, "f");
     // Known, for a reason that is new.
     const reason = open((report) => {
@@ -282,7 +285,7 @@ test("Studio opens a report of a later version without what it does not know, an
       [
         (r) => {
           delete r.later;
-          delete r.results[0].takes;
+          delete r.results[0].weather;
           delete r.diagnostics[0].about;
           r.diagnostics[0].severity = 3;
         },

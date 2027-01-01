@@ -45,7 +45,17 @@ export interface ContractScope {
   postAssumptions: Set<string>;
   /** Returns (and fall-through exits) checked against the postconditions. */
   exits: number;
+  /** How much was done: at each step all that is known is gone through. */
+  steps: number;
 }
+export const countStep = (
+  scope: ContractScope,
+  env: Facts,
+  times = 1,
+): void => {
+  // A step has work of its own too, as much as for so many facts.
+  scope.steps += times * (30 + env.size);
+};
 
 export function hasCall(e: Expr): boolean {
   return e.kind === "call" || exprChildren(e).some(hasCall);

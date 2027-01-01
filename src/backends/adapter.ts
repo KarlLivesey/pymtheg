@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { openCauses } from "../reporting/open-causes.js";
+import { noted } from "../shared/open.js";
 import type { PropertyVerdict } from "../behaviour/explore.js";
 import { searchSettingsDigest } from "./search-settings.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
@@ -223,13 +225,16 @@ export async function runBackend(
     completion: AnalysisResult["completion"] = "failed",
     about?: AboutFor<C>,
     related: Span[] = [],
+    open = noted([message]),
   ): AnalysisResult[] => [
     result(ir, id + "/backend", "behaviour", {
       outcome: "inconclusive",
+      takes: [],
       completion,
       method: options.method === "sample" ? "simulation" : "finite_model_check",
       exhaustive: false,
       outstandingObligations: [message],
+      open,
       diagnostics: [
         finding(
           category,
@@ -277,6 +282,9 @@ export async function runBackend(
         ? { kind: "not-tried", name: d.name, because: plan.why }
         : undefined,
       plan.why && "operation" in plan.why ? declaredAs(plan.why.operation) : [],
+      d && plan.why && "isUnsettled" in plan.why
+        ? openCauses(ir)(d.id)
+        : undefined,
     );
   const model = plan.model;
   if (!sourceMappingValid(model, ir))
@@ -467,6 +475,8 @@ export async function runBackend(
         exhaustive: method === "exhaustive" && search.completion === "complete",
         scope,
         assumptions: model.assumptions,
+        takes: model.takes,
+        limits: [...model.limits, { kind: "safety-only" }],
         outstandingObligations: unresolved ? [message] : [],
         witnessValidation: violation ? "source_replayed" : "not_applicable",
         witnessOrDerivation: {
@@ -603,6 +613,8 @@ export async function runBackend(
       exhaustive: method === "exhaustive" && search.completion === "complete",
       scope,
       assumptions: model.assumptions,
+      takes: [...model.takes, ...model.takesToHappen],
+      limits: model.limits,
       outstandingObligations: unresolved || vacuous ? [message] : [],
       witnessValidation: violation ? "source_replayed" : "not_applicable",
       witnessOrDerivation: {

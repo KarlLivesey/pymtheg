@@ -1,10 +1,21 @@
 // SPDX-License-Identifier: MIT
 /** The CLI's text view. The JSON report keeps every finding and scope. */
+import { relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { Snapshot } from "../language/project.js";
 import type { Finding } from "../shared/finding.js";
 import { json, type Span } from "../shared/identity.js";
 import type { AnalysisResult, Report } from "./report.js";
+import {
+  isSaidToHold,
+  limitSentence,
+  looksNotAt,
+  outcomeWords,
+  takesAllInReach,
+  takenLines,
+  takesForGranted,
+} from "./taken-sentence.js";
+import { isStop, notKnown, openLines } from "./open-sentence.js";
 import { findingKey } from "./finding-traces.js";
 import { isBehaviourSearch } from "./status.js";
 
@@ -137,6 +148,54 @@ function searchReasons(results: AnalysisResult[]) {
   return groups;
 }
 
+/** What is not known, and what to do; not what a finding above has said. */
+function openText(
+  { open = [], propertyId }: AnalysisResult,
+  snapshot: Snapshot,
+  root: string,
+  said?: ReadonlySet<string>,
+) {
+  const lines = openLines(
+    {
+      propertyId,
+      open: open.filter(({ what }) => !what || !said?.has(what)),
+    },
+    (span) => ({
+      file: relative(root, span.file).replaceAll("\\", "/"),
+      line: Number(location(snapshot, span).split(":").at(-2)),
+    }),
+  );
+  return lines.length
+    ? [
+        `  ${notKnown}`,
+        ...lines.map(({ says, nextStep, open: [one] }) => {
+          // One that stops the check has its line in the sentence.
+          const at =
+            isStop(one!) || !one!.span
+              ? ""
+              : ` (${location(snapshot, one!.span)})`;
+          return `    ${says}${at}${nextStep ? ` ${nextStep}` : ""}`;
+        }),
+      ]
+    : [];
+}
+/** With the line that says it: one can look there, and change it. */
+function takesText(x: AnalysisResult, snapshot: Snapshot) {
+  if (!isSaidToHold(x)) return [];
+  return [
+    ...(x.takes?.length ? [`  ${takesForGranted}`] : []),
+    ...takenLines(x.takes ?? []).map(({ says, taken }) => {
+      // Of several declarations together, each has a line of its own elsewhere.
+      const places = taken.every(({ of }) => of === taken[0]?.of)
+        ? taken.flatMap(({ span }) => (span ? [location(snapshot, span)] : []))
+        : [];
+      return `    ${says}${places.length ? ` (${places.join(", ")})` : ""}`;
+    }),
+    ...(x.takesAll ? [`    ${takesAllInReach}`] : []),
+    ...(x.limits?.length ? [`  ${looksNotAt}`] : []),
+    ...(x.limits ?? []).map((one) => `    ${limitSentence(one)}`),
+  ];
+}
 function scopeText(x: AnalysisResult) {
   const { bounds, seed } = x.scope;
   const lines: string[] = [];
@@ -164,7 +223,15 @@ function sameScope(a: AnalysisResult, b: AnalysisResult) {
   );
 }
 
-export function renderText(r: Report, snapshot: Snapshot): string {
+const sameTaken = (a: AnalysisResult, b: AnalysisResult) =>
+  isDeepStrictEqual([a.takes, a.limits], [b.takes, b.limits]);
+
+export function renderText(
+  r: Report,
+  snapshot: Snapshot,
+  /** The project's folder, from which another file is named. */
+  root = process.cwd(),
+): string {
   const lines: string[] = [];
   const reasons = searchReasons(r.results);
   const printed = new Set<string>();
@@ -203,12 +270,15 @@ export function renderText(r: Report, snapshot: Snapshot): string {
     const scope = scopeText(first);
     if (shared && scope.length)
       lines.push(`Shared settings for ${end - start} properties`, ...scope);
+    // Most often the same for all of them, as one search found them.
+    const holds = shared && r.results.slice(start, end).find(isSaidToHold);
+    if (holds) lines.push(...takesText(holds, snapshot));
     for (let i = start; i < end; i++) {
       const x = r.results[i]!;
       const outcome =
         x.outcome === "counterexample" && x.analysisKind !== "behaviour"
           ? "finding"
-          : x.outcome;
+          : outcomeWords(x);
       const completion =
         x.method === "simulation" &&
         x.outcome === "no_counterexample" &&
@@ -218,11 +288,9 @@ export function renderText(r: Report, snapshot: Snapshot): string {
       lines.push(`${propertyName(x)}: ${outcome} (${x.method}, ${completion})`);
       const detail = derivation(x);
       if (detail) lines.push("  " + detail);
+      if (!holds || !sameTaken(holds, x)) lines.push(...takesText(x, snapshot));
       if (!shared) lines.push(...scope);
-      const pending = x.outstandingObligations.filter(
-        (reason) => !explained.get(x)?.has(reason),
-      );
-      if (pending.length) lines.push("  pending: " + pending.join("; "));
+      lines.push(...openText(x, snapshot, root, explained.get(x)));
     }
     start = end;
   }

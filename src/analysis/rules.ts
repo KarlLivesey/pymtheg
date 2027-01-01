@@ -102,6 +102,7 @@ export function compareRules(ir: ProjectIR): AnalysisResult[] {
         result(ir, "rules/" + key, "rule-copies", {
           outcome: "established",
           method: "structural",
+          takes: [],
           diagnostics: [
             finding(
               "D001",
