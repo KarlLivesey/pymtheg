@@ -790,6 +790,21 @@ export const made = () => {\n  ${made}\n  return { a: new A(), b: new B() };\n};
         edit: { "src/inner.ts": inner("return make();", "") },
       },
       {
+        name: "a variable of their own that added lines write to",
+        edit: edit(
+          "const size = 1;",
+          "const size = 1;\n  let own = 1;\n  [own] = [2];\n  own++;",
+        ),
+        scoped: true,
+        compared: false,
+      },
+      {
+        name: "and gone again",
+        edit: { "src/f.ts": f },
+        scoped: true,
+        compared: false,
+      },
+      {
         name: "a local in a method that gives nothing",
         edit: edit(
           "if (flag)",

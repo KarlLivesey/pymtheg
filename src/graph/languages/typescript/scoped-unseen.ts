@@ -268,7 +268,7 @@ const FOLLOWED = new Set<ts.SyntaxKind>([
 ]);
 /**
  * The calls among statements of a function that are run and leave nothing:
- * expressions, and constants the rest of it does not name. Undefined for any
+ * expressions, and variables the rest of it does not name. Undefined for any
  * other, and in a `try`, whose `catch` can follow each of them. A call can
  * still tell the compiler something: that is left to ask.
  */
@@ -280,9 +280,18 @@ function onlyRun(
     changed.includes(at as ts.Statement),
   );
   const calls: ts.CallExpression[] = [];
+  /** What they declare: the rest of the function names none of it (below), so
+   * what is written to one is read by them alone. */
+  const own = new Set(
+    changed
+      .filter(ts.isVariableStatement)
+      .flatMap((statement) => [...namesIn(statement, isDeclared)]),
+  );
+  const writtenOutside = (node: ts.Node) =>
+    isWritten(node) && !(ts.isIdentifier(node) && own.has(node.text));
   /** `inner`: in a function written there, which is not run in line. */
   const leaves = (node: ts.Node, inner: boolean): boolean =>
-    isWritten(node) ||
+    writtenOutside(node) ||
     ts.isClassLike(node) ||
     ts.isDeleteExpression(node) ||
     (!inner &&
