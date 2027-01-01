@@ -1146,6 +1146,7 @@ export async function recordInVersion(
               recordChanged: !!link.recordChanged,
             })),
             codeRead: standing.codeRead,
+            reasonIn: (one) => versionEntry(db, one, id.slice(5))?.reason,
             issues,
             partsOnly: !!shown.partsOnly,
             openParts: parts.filter((part) => ordered.get(part)).map(named),

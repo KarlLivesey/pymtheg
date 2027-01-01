@@ -42,6 +42,8 @@ export interface RecordFacts {
   otherParts: readonly NamedRecord[];
   hasParts: boolean;
   liveParts: boolean;
+  /** Why it is out of a version, where somebody said so. */
+  reasonIn: (version: string) => string | undefined;
   /** The other record of a connection. */
   named: (id: string) => NamedRecord;
 }
@@ -66,10 +68,11 @@ export function recordNext(facts: RecordFacts): RecordNext {
   const by = shown.endedIn ?? shown.openIn;
   // What was taken out of the work asks for none, whatever else is said.
   if (state === "superseded") return { do: "nothing", why: "superseded" };
+  const reason = by && facts.reasonIn(by),
+    out = { version: by, ...(reason ? { reason } : {}) };
   if (state === "dropped" || state === "carried")
-    return { do: "nothing", why: state, version: by };
-  if (state === "disabled")
-    return { do: "nothing", why: "left-out", version: by };
+    return { do: "nothing", why: state, ...out };
+  if (state === "disabled") return { do: "nothing", why: "left-out", ...out };
   if (facts.waits) return { do: "wait" };
 
   const linked = (

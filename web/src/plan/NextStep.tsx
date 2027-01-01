@@ -105,6 +105,8 @@ export function NextStep({
       {more > 0 && ` and ${more} more`}
     </>
   );
+  const because = (reason: string | undefined) =>
+    reason ? `. Somebody wrote: “${reason}”` : ".";
   function said(): ReactNode {
     switch (next.do) {
       case "nothing":
@@ -116,11 +118,11 @@ export function NextStep({
           case "superseded":
             return "Nothing to do: it has been replaced.";
           case "dropped":
-            return `Nothing to do: dropped from ${next.version ?? "the plan"}.`;
+            return `Nothing to do: dropped from ${next.version ?? "the plan"}${because(next.reason)}`;
           case "carried":
-            return `Nothing to do in ${next.version ?? "this version"}: a later one has it.`;
+            return `Nothing to do in ${next.version ?? "this version"}: a later one has it${because(next.reason)}`;
           case "left-out":
-            return `Nothing to do: left out of ${next.version ?? "the plan"}.`;
+            return `Nothing to do: left out of ${next.version ?? "the plan"}${because(next.reason)}`;
         }
         break;
       case "wait":

@@ -957,9 +957,13 @@ function App() {
   // Who was in Designs has seen there why a check did not start.
   if (useChanged([editorOpen]) && !editorOpen && notStarted)
     setNotStarted(null);
+  // Studio checks the first design by itself. Who has not been in Designs asked
+  // for nothing, and is told of no file that they never opened.
+  const [wasInDesigns, setWasInDesigns] = useState(editorOpen);
+  if (editorOpen && !wasInDesigns) setWasInDesigns(true);
   const run = useRunSaid({
     place: editorOpen ? "designs" : "elsewhere",
-    active,
+    active: wasInDesigns ? active : undefined,
     runs,
     root,
     // The editor says it over its text.

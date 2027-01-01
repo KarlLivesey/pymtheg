@@ -248,10 +248,11 @@ test("each state says what it comes from, and what to do next", async () => {
       assert.deepEqual(await next("OWN"), {
         OWN: { do: "change-code", owner: undefined, version: "v2" },
       });
-      await changePlanVersion({ ...at, action: "drop", item: "OWN" });
+      const reason = "Another shop has it";
+      await changePlanVersion({ ...at, action: "drop", item: "OWN", reason });
       // Dropped, it asks for no work, whatever its link says.
       assert.deepEqual(await next("OWN"), {
-        OWN: { do: "nothing", why: "dropped", version: "v2" },
+        OWN: { do: "nothing", why: "dropped", version: "v2", reason },
       });
       // Moved with the same text, its code is not said to have changed.
       await changePlanVersion({ ...at, action: "replan", item: "F" });
