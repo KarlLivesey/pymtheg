@@ -2,7 +2,10 @@
 // What a run settled and what it did not, for somebody who asks whether they
 // can rely on it: what is not known first, then what is broken, what holds, what
 // that takes for granted, and how far it was tried.
+import type { Span } from "../shared/identity.js";
+import { orNoted, type Open } from "../shared/open.js";
 import type { Taken } from "../shared/taken.js";
+import { openLines, type OpenSaid } from "./open-sentence.js";
 import type { AnalysisResult } from "./report.js";
 import {
   isAdvice,
@@ -38,8 +41,21 @@ export interface Of {
 }
 /** What is open for one and the same reason. */
 export interface StillOpen {
-  /** As the checker wrote it: nobody has other words for it yet. */
-  reasons: readonly string[];
+  /** In the words of the command line, of the first that waits for it. */
+  says: string;
+  /** What one can do first, and where; none for a sentence of the checker's
+   * own, which is said of all of them. */
+  stop?: {
+    nextStep: string;
+    at: Span | undefined;
+    first: Asked;
+    kind: Open["kind"];
+    /** The question that is open, where it is one. */
+    what: string | undefined;
+    /** That there is more after that, as a sentence; "" with nothing. */
+    more: string;
+  };
+  /** Those that wait for it; not the first where that is named already. */
   of: Of[];
 }
 /** One search through the states of a flow or a machine. */
@@ -193,19 +209,96 @@ function limitsOf(results: readonly AnalysisResult[]): LeftOut[] {
   }));
 }
 
-export function checkedSaid(all: readonly AnalysisResult[]): CheckedSaid {
+type PlaceOf = Parameters<typeof openLines>[1];
+/** Each reason once, with all that wait for it: what stops the look at one stops
+ * it at all that use it. */
+function openBy(
+  results: readonly AnalysisResult[],
+  placeOf: PlaceOf,
+): StillOpen[] {
+  const reasons = new Map<
+    string,
+    { lines: [OpenSaid, AnalysisResult][]; isStop: boolean }
+  >();
+  for (const result of results) {
+    const { propertyId, outstandingObligations } = result,
+      // A run of an earlier version has the sentences alone.
+      open = orNoted(result.open ?? [], outstandingObligations);
+    for (const line of openLines({ propertyId, open }, placeOf)) {
+      const isStop = line.nextStep !== undefined,
+        [{ kind, span, what }] = line.open as [Open],
+        key = isStop
+          ? JSON.stringify([kind, span?.file, span?.start, what])
+          : line.says,
+        one = reasons.get(key) ?? { lines: [], isStop };
+      one.lines.push([line, result]);
+      reasons.set(key, one);
+    }
+  }
+  return [...reasons.values()].map(({ lines, isStop }) => {
+    // Where it stands itself comes before those that use it.
+    const [line, result] =
+      lines.find(
+        ([{ open }, result]) => open[0]!.of === ownerOf(result.propertyId),
+      ) ?? lines[0]!;
+    const of = byOwner(lines.map(([, one]) => one));
+    if (!isStop) return { says: line.says, of };
+    const first = askedBy(result),
+      [{ kind, span: at, what }] = line.open as [Open],
+      { nextStep = "", more = "" } = line;
+    return {
+      says: line.says,
+      stop: {
+        ...{ at, first, kind, what, more },
+        nextStep: nextStep.slice(0, nextStep.length - more.length),
+      },
+      of: of.filter(({ id }) => id !== first.id),
+    };
+  });
+}
+
+const becauseOf: Record<string, string> = {
+  unread: "the text there cannot be read",
+  fault: "there is a fault",
+  undecided: "something is still to be decided",
+};
+/** What stops the look in the same way, together: what is so of all is said
+ * once. Of one alone its own sentence says it. */
+export function openBySame(
+  all: readonly StillOpen[],
+): { says?: string; all: StillOpen[] }[] {
+  const same = new Map<string | StillOpen, StillOpen[]>();
+  for (const one of all) {
+    const key = one.stop?.kind ?? one,
+      others = same.get(key);
+    if (others) others.push(one);
+    else same.set(key, [one]);
+  }
+  return [...same].map(([kind, all]) => {
+    const because = typeof kind === "string" && becauseOf[kind];
+    if (all.length < 2 || !because) return { all };
+    const ids = new Set(
+      all.flatMap(({ stop, of }) => [stop!.first, ...of].map(({ id }) => id)),
+    );
+    return {
+      says: `${count(ids.size, "part", "parts")} could not be checked to the end, because ${because}:`,
+      all,
+    };
+  });
+}
+
+export function checkedSaid(
+  all: readonly AnalysisResult[],
+  placeOf: PlaceOf = () => undefined,
+): CheckedSaid {
   const results = all.filter((one) => !isAdvice(one)),
     settled = results.filter(isSettled),
     // Work is told by itself; here only whether a budget is kept.
     told = settled.filter((one) => !isWork(one) || isStated(one));
-  const open = new Map<string, AnalysisResult[]>();
-  for (const result of results) {
-    if (!isUnproven(result) || isWork(result)) continue;
-    const key = JSON.stringify([...new Set(result.outstandingObligations)]),
-      same = open.get(key);
-    if (same) same.push(result);
-    else open.set(key, [result]);
-  }
+  const open = openBy(
+    results.filter((one) => isUnproven(one) && !isWork(one)),
+    placeOf,
+  );
   const isSampled = ({ method }: AnalysisResult) => method === "simulation";
   const taken = new Map<string, Taken>(),
     resting = [...told, ...results.filter(isTrusted)];
@@ -223,10 +316,7 @@ export function checkedSaid(all: readonly AnalysisResult[]): CheckedSaid {
     if (one) tried.set(`${one.id} ${one.says}`, one);
   }
   return {
-    open: [...open].map(([reasons, of]) => ({
-      reasons: JSON.parse(reasons) as string[],
-      of: byOwner(of),
-    })),
+    open,
     openWork: results
       .filter((one) => isWork(one) && isUnproven(one))
       .map(askedBy),

@@ -72,7 +72,9 @@ try {
       .first(),
   ).toBeVisible();
   console.log("stage: unresolved");
-  await expect(checkedPart(page, "Not known")).toContainText("pay: ");
+  await expect(checkedPart(page, "Not known")).toContainText(
+    /pay.*Who reconciles a possible capture before another attempt\?/,
+  );
   console.log("stage: structure");
   await openView(page, "Structure");
   await page.getByLabel("Search components").fill("checkout");

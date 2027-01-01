@@ -11,7 +11,11 @@ import {
   standingWords,
 } from "../dist/reporting/standing.js";
 import { machineStanding } from "../dist/reporting/machine-standing.js";
-import { bySame, checkedSaid } from "../dist/reporting/checked-said.js";
+import {
+  bySame,
+  checkedSaid,
+  openBySame,
+} from "../dist/reporting/checked-said.js";
 import { atItsRule } from "../dist/reporting/explain-about.js";
 /** As it is read, with its full stops. */
 const spoken = (sentences) =>
@@ -467,12 +471,59 @@ test("what was checked: first what is not known, and nothing holds more than it 
   ]);
   // One reason stands once, for all that is open by it; work has its own panel.
   assert.deepEqual(
-    said.open.map(({ reasons, of }) => [reasons, of.map(({ says }) => says)]),
+    said.open.map(({ says, of }) => [says, of.map(({ says }) => says)]),
+    [["ask again", [["Result conditions", "Resource ownership and cleanup"]]]],
+  );
+  // What stops the look at one stops it at all that use it: once, where it
+  // stands itself, with what to do first.
+  const fault = { kind: "fault", of: "q.pym#quote", span: { file: "q.pym" } },
+    halted = {
+      ...why,
+      open: [{ ...fault, span: { ...fault.span, start: 7 } }],
+    },
+    own = { ...one("quote/contracts", "inconclusive", halted) };
+  const [stopped, ...others] = checkedSaid(
+    [
+      one("pay/contracts", "inconclusive", halted),
+      one("pay/ownership", "inconclusive", halted),
+      { ...own, propertyId: "q.pym#quote/contracts" },
+      one("refund/contracts", "inconclusive", halted),
+    ],
+    () => ({ file: "q.pym", line: 8 }),
+  ).open;
+  assert.deepEqual(others, []);
+  assert.equal(
+    stopped.says,
+    "quote could not be checked to the end: line 8 has a fault.",
+  );
+  assert.equal(stopped.stop.nextStep, "Put that right first.");
+  assert.deepEqual(
+    [stopped.stop.first.name, ...stopped.of.map(({ name }) => name)],
+    ["quote", "pay", "refund"],
+  );
+  // Several that are stopped in the same way stand under one sentence.
+  const undecided = (name, start) => ({
+    ...one(`${name}/contracts`, "inconclusive", {
+      ...why,
+      open: [
+        {
+          ...{ kind: "undecided", of: `m.pym#${name}`, what: "who pays" },
+          span: { file: "m.pym", start },
+        },
+      ],
+    }),
+  });
+  assert.deepEqual(
+    openBySame([
+      ...checkedSaid([undecided("ask", 3), undecided("tell", 9)]).open,
+      stopped,
+    ]).map(({ says, all }) => [says, all.length]),
     [
       [
-        ["ask again"],
-        [["Result conditions", "Resource ownership and cleanup"]],
+        "2 parts could not be checked to the end, because something is still to be decided:",
+        2,
       ],
+      [undefined, 1],
     ],
   );
   assert.deepEqual(

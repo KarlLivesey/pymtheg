@@ -3,7 +3,7 @@
 // what is not known, then what is broken, what holds, what that takes for
 // granted, and how far it was tried. What stands in which of them, and its
 // words, is decided in checked-said.ts.
-import { Fragment, useMemo, type ReactNode } from "react";
+import { Fragment, useCallback, useMemo, type ReactNode } from "react";
 import {
   bySame,
   checkedSaid,
@@ -12,7 +12,9 @@ import {
   notRecorded,
   ofTheDesign,
   type Broken,
+  openBySame,
   type Of,
+  type StillOpen,
 } from "../../src/reporting/checked-said";
 import {
   looksNotAt,
@@ -84,16 +86,30 @@ export function CheckedView({
   projectRoot: string;
 }) {
   const results = report?.results;
+  const { locate } = pathSource;
+  const placeOf = useCallback(
+    (span: Span) => {
+      const { path, line } = locate(span);
+      return line === undefined ? undefined : { file: path, line };
+    },
+    [locate],
+  );
   const needle = settings.query.trim().toLowerCase();
-  const whole = useMemo(() => checkedSaid(results ?? []), [results]);
+  const whole = useMemo(
+    () => checkedSaid(results ?? [], placeOf),
+    [results, placeOf],
+  );
   /** Of the flow or machine one looks for: also what that takes for granted, and
    * how far it was tried. */
   const said = useMemo(
     () =>
       needle
-        ? checkedSaid((results ?? []).filter((one) => isOfName(one, needle)))
+        ? checkedSaid(
+            (results ?? []).filter((one) => isOfName(one, needle)),
+            placeOf,
+          )
         : whole,
-    [whole, results, needle],
+    [whole, results, needle, placeOf],
   );
   const { open, openWork, broken, holds, notBroken } = said;
   const owners = useMemo(() => {
@@ -165,7 +181,9 @@ export function CheckedView({
   };
   const traces = traceTargets(results);
   const count = new Set([
-    ...whole.open.flatMap(({ of }) => of.map(({ id }) => id)),
+    ...whole.open.flatMap(({ stop, of }) =>
+      [...(stop ? [stop.first] : []), ...of].map(({ id }) => id),
+    ),
     ...[
       ...whole.broken,
       ...whole.holds,
@@ -184,6 +202,49 @@ export function CheckedView({
         <>these take: {names(openWork)}</>
       )}
     </p>
+  );
+  const openAlone = ({ says, stop, of }: StillOpen) => (
+    <>
+      <p className="checker-says">
+        {stop ? (
+          <>
+            {named(stop.first)}
+            {says.slice(stop.first.name.length)}{" "}
+            {stop.at && locate(stop.at).available ? (
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => pathSource.onOpen(stop.at!)}
+              >
+                {stop.nextStep}
+              </button>
+            ) : (
+              stop.nextStep
+            )}
+            {stop.more}
+          </>
+        ) : (
+          displayProjectPaths(says, projectRoot)
+        )}
+      </p>
+      {stop ? (
+        of.length > 0 && <p>Waiting for that too: {names(of)}</p>
+      ) : (
+        <Rows rows={of} most={fewOwners} label="Not known of these: pages">
+          {held}
+        </Rows>
+      )}
+    </>
+  );
+  /** Under the sentence that is so of all of them. */
+  const openShort = ({ stop, of }: StillOpen) => (
+    <>
+      {named(stop!.first)}
+      {stop!.what && `: "${stop!.what}"`}{" "}
+      <Bracketed all={[place(stop!.at)].filter(Boolean)} />
+      {stop!.more}
+      {of.length > 0 && <> · waiting for that too: {names(of)}</>}
+    </>
   );
   const heldBySame = ({ says, of }: ReturnType<typeof bySame>[number]) => (
     <>
@@ -231,19 +292,24 @@ export function CheckedView({
         ![open, openWork, broken, holds, notBroken].some(
           (one) => one.length,
         ) && <p role="status">None of that name.</p>}
-      <Part title="Not known" rows={open} foot={workOpen} isFootAlone>
-        {({ reasons, of }) => (
-          <>
-            {reasons.map((reason) => (
-              <p key={reason} className="checker-says">
-                {displayProjectPaths(reason, projectRoot)}
-              </p>
-            ))}
-            <Rows rows={of} most={fewOwners} label="Not known of these: pages">
-              {held}
-            </Rows>
-          </>
-        )}
+      <Part
+        title="Not known"
+        rows={openBySame(open)}
+        foot={workOpen}
+        isFootAlone
+      >
+        {({ says, all }) =>
+          says ? (
+            <>
+              <p className="checker-says">{says}</p>
+              <Rows rows={all} most={fewRows} label={`${says} pages`}>
+                {openShort}
+              </Rows>
+            </>
+          ) : (
+            openAlone(all[0]!)
+          )
+        }
       </Part>
       <Part title="What does not hold" rows={broken}>
         {(one) => (
