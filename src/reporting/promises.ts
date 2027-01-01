@@ -66,8 +66,8 @@ export const boundCondition = (
     };
   });
 /** What makes two the same. A loop has no name: it is known by its place. */
-export const takenKey = ({ kind, of, what, ends, span }: Taken): string =>
-  `${kind} ${of} ${what} ${ends?.join()}${kind === "rounds" ? ` ${span?.start}` : ""}`;
+export const takenKey = ({ span, ...taken }: Taken): string =>
+  JSON.stringify([taken, taken.kind === "rounds" && span?.start]);
 /** Each once, as they came. */
 export const once = (takes: readonly Taken[]): Taken[] => [
   ...new Map(takes.map((one) => [takenKey(one), one])).values(),
@@ -260,7 +260,7 @@ export function promisesOf(ir: ProjectIR): (d: Callable) => Taken[] {
           kind: "effects",
           of: op.id,
           span: op.meta.effectSpans?.[0] ?? op.span,
-          ...(effects.length && { what: effects.join(", ") }),
+          ...(effects.length && { effects }),
         };
       }),
     ];

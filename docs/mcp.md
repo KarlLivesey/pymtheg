@@ -292,15 +292,19 @@ operation ends only in the ways it names or costs what it says, or that whoever
 calls a flow keeps to its conditions. Then `says` has it in words, and what the
 check does not look at. Tell a person that, and not "established" alone. With
 `takesAll` the list can be more than the result needs, as it was not tried one by
-one. `read_run` with `section: "takes"` lists each one with the line that says it.
+one. `read_run` with `section: "takes"` lists each one with the line that says it:
+`effects` are all that an operation does outside, `amount` and `quality` how much of
+a unit (`what`) it counts as, exactly or at most.
 
 Of a result that is not known, `says` has why, and what to do about it;
-`section: "open"` lists the nearest causes with their lines; `more` says how many
-there are beside them (`number`). `write` is what one would write in the design to
-close it: only if it is so, so ask whoever knows. `what` is one name or one text
-of the design; `ends` are the ends of an operation or a resource, in `takes` too;
-`states` are where a resource can be, `held` what a flow holds when it is cancelled,
-`ways` steps that would do, each list by itself.
+`section: "open"` lists the nearest causes, each with its words and its line;
+`more` says how many there are beside them (`number`, or more where it has
+`atLeast`). `write` is what one would write in the design to close it: only if it
+is so, so ask whoever knows. `what` is one name or one text of the design; `ends`
+are the ends of an operation or a resource, in `takes` too; `states` are where a
+resource can be, `first` the state in which an operation can still take it, `held`
+what a flow holds when it is cancelled (`isList`: a list, each of which is to be
+settled), `ways` steps that would do, each list by itself.
 
 Use `read_run` with `section: "assumptions"` or `"obligations"` to page through
 individual entries in report order, even when a whole property is too large.

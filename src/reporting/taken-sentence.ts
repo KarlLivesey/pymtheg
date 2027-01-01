@@ -10,29 +10,25 @@ export const takesForGranted = "It takes for granted, and did not check:";
 const said: Partial<
   Record<
     TakenKind,
-    (
-      name: string,
-      what: string | undefined,
-      ends: readonly string[] | undefined,
-    ) => string
+    (name: string, what: string | undefined, rest: Taken) => string
   >
 > = {
-  outcomes: (name, _, ends) =>
+  outcomes: (name, _, { ends }) =>
     ends ? `${name} ends only as ${either(ends)}.` : `${name} always answers.`,
-  effects: (name, what) =>
-    `${name} does nothing outside${what ? ` but ${what}` : ""}.`,
+  effects: (name, _, { effects }) =>
+    `${name} does nothing outside${effects ? ` but ${effects.join(", ")}` : ""}.`,
   answers: (name, what) => `${name} answers with ${what}.`,
   callers: (name, what) => `Whoever calls ${name} gives it ${what}.`,
   // A unit is a name of the design's own: the number stands behind it.
-  cost: (name, what) => `${name} counts as ${what} each time.`,
+  cost: (name, _, taken) => `${name} counts as ${muchOf(taken)} each time.`,
   "cost-not-named": (name, what) =>
     `${name} does not name ${what}, so it counts as none.`,
   timeout: (name, what) => `${name} is given up after ${what} at the latest.`,
   rounds: (name, what) =>
     `The loop in ${name} goes round at most ${times(what)}.`,
-  overhead: (name, what) =>
-    `${name} itself, beside what it calls, counts as ${what} each time.`,
-  settles: (name, what, ends) =>
+  overhead: (name, _, taken) =>
+    `${name} itself, beside what it calls, counts as ${muchOf(taken)} each time.`,
+  settles: (name, what, { ends }) =>
     `${name} is done with ${what}${ends ? ` ${whenEnded(ends)}` : ", however it ends"}.`,
   "gives-back": (name, what) =>
     `${name} leaves ${what} in the state it was in.`,
@@ -50,6 +46,9 @@ const said: Partial<
   scenario: (_, what = "") =>
     `As you said with this run: ${what}${/[.!?]$/.test(what) ? "" : "."}`,
 };
+/** "calls: at most 2": a unit is a name of the design's own. */
+const muchOf = ({ what, amount, quality }: Taken) =>
+  `${what}: ${quality === "exact" ? "exactly" : "at most"} ${amount}`;
 const times = (what: string | undefined) =>
   what === "1" ? "once" : `${what} times`;
 /** Being cancelled is no outcome that it gives. */
@@ -70,25 +69,28 @@ const nameOf = ({ of }: Taken) => of?.slice(of.lastIndexOf("#") + 1) ?? "";
 
 /** Above what a check leaves out. */
 export const looksNotAt = "It does not look at:";
-const leftOut: Record<string, (what: string) => string> = {
+const leftOut: Record<string, (limit: Limit) => string> = {
   "one-instance": () => "Two at the same time: one alone was tried.",
   "safety-only": () =>
     "Whether anything ever gets done: only whether something forbidden can happen.",
-  "fixed-parameters": (what) => `Any other than ${what}.`,
-  "chosen-scope": (what) => `Other values than those chosen for ${what}.`,
+  "fixed-parameters": ({ sizes = [] }) =>
+    `Any other than ${sizes.map(({ name, value }) => `${name} = ${value}`).join(", ")}.`,
+  "chosen-scope": ({ names = [] }) =>
+    `Other values than those chosen for ${names.join(", ")}.`,
   "nothing-asked": () =>
     "Anything but that it runs: it asserts nothing, and no rule is linked to it.",
 };
-export const limitSentence = ({ kind, what = "" }: Limit): string =>
-  (Object.hasOwn(leftOut, kind) ? leftOut[kind] : undefined)?.(what) ??
-  `${kind}${what ? `, ${what}` : ""}.`;
+export const limitSentence = (limit: Limit): string =>
+  (Object.hasOwn(leftOut, limit.kind) ? leftOut[limit.kind] : undefined)?.(
+    limit,
+  ) ?? `${limit.kind}.`;
 
 export function takenSentence(taken: Taken): string {
   const name = nameOf(taken),
     words = Object.hasOwn(said, taken.kind)
       ? said[taken.kind as TakenKind]
       : undefined;
-  if (words) return words(name, taken.what, taken.ends);
+  if (words) return words(name, taken.what, taken);
   const what = taken.what === undefined ? "" : `, ${taken.what}`;
   return `${name ? `${name}: ` : ""}${taken.kind}${what}.`;
 }
@@ -140,7 +142,7 @@ export function takenLines(takes: readonly Taken[]): TakenLine[] {
   together(takes.filter(answers), (names) => `${names} always answer.`);
   const effects = takes.filter(isEffect);
   together(effects, (names) =>
-    effects.some(({ what }) => what !== undefined)
+    effects.some(({ effects }) => effects !== undefined)
       ? `${names} do nothing outside but the effects that they name.`
       : `${names} do nothing outside.`,
   );

@@ -936,7 +936,7 @@ test("what is not known says why, and doing what it says closes it", async () =>
           "op commit(take t: Tx) -> Unit effects(state.Tx) settles t on (Unit, Cancelled);\n" +
           "flow all(n: Nat, take t: Tx) -> Unit effects(state.Tx) { if n >= 1 { transition t -> Committed; } else { transition t -> RolledBack; } }\n",
         [
-          "t can be Begun, Committed or RolledBack when all is cancelled, and no end can be reached from each of them in one step. (line 1) Hand it to an operation that settles it while it is still Begun: then a handler passes over it.",
+          "t can be Begun, Committed or RolledBack when all is cancelled, and no end can be reached from each of them in one step. (line 1)",
         ],
         ["transition t -> Committed; }", "call commit(take t); }"],
         [
@@ -951,7 +951,7 @@ test("what is not known says why, and doing what it says closes it", async () =>
           "op ship(take o: Order) -> Unit effects(state.Order) settles o on (Unit, Cancelled);\n" +
           "flow all(take o: Order) -> Unit effects(state.Order) { transition o -> Paid; move o; }\n",
         [
-          "o can be New or Paid when all is cancelled, and no end can be reached from both in one step. (line 1) Let Order have `New -> Shipped` or `Paid -> Dropped`, whichever may happen, or hand it to an operation that settles it while it is still New: then a handler passes over it.",
+          "o can be New or Paid when all is cancelled, and no end can be reached from both in one step. (line 1) Let Order have `New -> Shipped` or `Paid -> Dropped`, whichever may happen.",
           "Who has o after `move o`. (line 3)",
         ],
         [
@@ -963,7 +963,7 @@ test("what is not known says why, and doing what it says closes it", async () =>
         order +
           "flow all(take l: List<Order>) -> Unit effects(state.Order) { for x in l { transition x -> Dropped; } }\n",
         [
-          "l can be New or Dropped when all is cancelled, and no end can be reached from both in one step. (line 1) Hand it to an operation that settles it while it is still New: then a handler passes over it.",
+          "l can be New or Dropped when all is cancelled, and no end can be reached from both in one step. (line 1)",
         ],
         ["Paid -> Shipped;", "Paid -> Shipped; Dropped -> Dropped;"],
         [
@@ -1011,6 +1011,19 @@ test("what is not known says why, and doing what it says closes it", async () =>
           "propagate r; }",
           "match r { Ok(f) => { return Ok(f); } Busy => { return Busy; } } }" +
             handler,
+        ],
+      ],
+      // Two of one name at a time: one line of a handler settles one of them.
+      [
+        file +
+          "type Full = Busy;\nop open() -> Result<File, Full> effects(state.File) creates result;\n" +
+          "flow all() -> Unit effects(state.File) { call open() as a; call open() as b; match a { Ok(f) => { transition f -> Closed; } Busy => { } } match b { Ok(f) => { transition f -> Closed; } Busy => { } } }\n",
+        [
+          "What becomes of f when all is cancelled: two different things have that name. (line 4) Give each a name of its own first.",
+        ],
+        [
+          "match b { Ok(f) => { transition f -> Closed; } Busy => { } } }",
+          "match b { Ok(g) => { transition g -> Closed; } Busy => { } } } on cancel { transition f -> Closed; transition g -> Closed; }",
         ],
       ],
       // An answer without outcomes has no words for how it ends.

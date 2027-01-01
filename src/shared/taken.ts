@@ -8,7 +8,7 @@ import type { Span } from "./identity.js";
  * - outcomes: it ends only in these ways (`ends`), or always answers
  * - effects: it does only this outside, or nothing
  * - answers: what it gives is so
- * - cost: it counts as so much of a unit (`what`)
+ * - cost: it counts as so much (`amount`, `quality`) of a unit (`what`)
  * - cost-not-named: it does not name this unit, and counts as none of it
  * - timeout: it is given up after this time at the latest
  * - rounds: a loop of it goes round at most so often
@@ -54,6 +54,11 @@ export interface Taken {
   readonly what?: string;
   /** The ways it can end that this is said of, as the design names them. */
   readonly ends?: readonly string[];
+  /** All that it does outside. */
+  readonly effects?: readonly string[];
+  /** Of a unit (`what`): how much, and whether exactly so or at most. */
+  readonly amount?: string;
+  readonly quality?: "exact" | "upper";
 }
 /** What a check does not look at: two at the same time, whether anything ever
  * gets done, other values than these. */
@@ -65,5 +70,8 @@ export interface Limit {
     | "chosen-scope"
     | "nothing-asked"
     | (string & {});
-  readonly what?: string;
+  /** Those with chosen values. */
+  readonly names?: readonly string[];
+  /** The sizes that a machine was given. */
+  readonly sizes?: readonly { readonly name: string; readonly value: string }[];
 }

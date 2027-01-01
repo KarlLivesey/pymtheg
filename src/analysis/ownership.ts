@@ -336,22 +336,25 @@ export function analyseOwnership(
     function cancel(s: State, span: Span): void {
       if (![...s.values()].some((r) => !r.borrow && r.moved !== "yes")) return;
       if (!d.cancel) {
+        const now = new Set<string>();
         for (const [name, r] of s)
-          if (!r.borrow && r.moved !== "yes")
-            heldAtCancel(
-              atCancel,
-              // As it is called where it is taken out of a result.
-              r.element ?? aliases.get(r.guard?.result ?? "") ?? nameOf(name),
-              r.resource,
-              {
-                states: r.states,
-                // One that a loop has in hand is settled with its list.
-                isSome: !!r.collection || !!r.element,
-                isInResult: !!r.guard && !aliases.has(r.guard.result),
-                isLost: name.includes("\0"),
-                origin: r.origin,
-              },
-            );
+          if (!r.borrow && r.moved !== "yes") {
+            // As it is called where it is taken out of a result.
+            const called =
+              r.element ?? aliases.get(r.guard?.result ?? "") ?? nameOf(name);
+            // What a loop has in hand goes with its list; any other two of one
+            // name a handler cannot tell apart.
+            const isSecond = !r.element && now.has(called);
+            if (!r.element) now.add(called);
+            heldAtCancel(atCancel, called, r.resource, {
+              states: r.states,
+              // One that a loop has in hand is settled with its list.
+              isSome: !!r.collection || !!r.element,
+              isInResult: !!r.guard && !aliases.has(r.guard.result),
+              isLost: isSecond || name.includes("\0"),
+              origin: r.origin,
+            });
+          }
         obligations.set(
           "Cancellation cleanup is unspecified for owned resources",
           cancelOpen(ir, d, atCancel),

@@ -26,7 +26,7 @@ interface Held {
   /** It is in a result of that name that nothing is taken out of: a handler
    * can name only what was. */
   isInResult: boolean;
-  /** Something else has the name by then. */
+  /** Something else has the name by then, or has it too. */
   isLost: boolean;
   origin: Span;
 }
@@ -48,8 +48,8 @@ export function heldAtCancel(
     };
   known.resources.set(resource.id, resource);
   for (const state of states) known.states.add(state);
-  known.isSome ||= now.isSome;
-  known.isLost ||= now.isLost;
+  // A list on one way and a single one on another: no handler is for both.
+  known.isLost ||= now.isLost || known.isSome !== now.isSome;
   all.set(key, known);
 }
 
@@ -97,7 +97,7 @@ const free = (word: string, taken: ReadonlySet<string>): string => {
 /** The ends of a resource as a handler comes to them, which brings it there in
  * one step: what leads there from each state that it can be in by then. */
 function endsFrom(
-  { transitions, terminal, initial }: Resource,
+  { transitions, terminal }: Resource,
   states: readonly string[],
 ) {
   const leads = (from: string, to: string) =>
@@ -110,11 +110,6 @@ function endsFrom(
     ways: terminal.map((end) =>
       missing(end).map((from) => `${from} -> ${end};`),
     ),
-    /** An operation takes it in its first state alone. Handed on then, it is
-     * in no other when the flow is cancelled. */
-    isSettledAtFirst:
-      states.some((state) => state !== initial) &&
-      terminal.some((end) => leads(initial, end)),
   };
 }
 /** More than these nobody reads in one sentence. */
@@ -131,14 +126,14 @@ export function cancelOpen(ir: ProjectIR, d: Callable, all: AtCancel): Open[] {
   for (const [key, { resources, isInResult, isLost, ...held }] of all) {
     const name = key.split(" ")[0]!,
       [resource, other] = [...resources.values()] as [Resource, Resource?],
-      { terminal, initial } = resource,
+      { terminal } = resource,
       place = { of: resource.id, span: held.origin, what: name };
     if (isInResult || other || isLost) {
       blocking.push({ kind: isInResult ? "in-result" : "one-name", ...place });
       continue;
     }
     const states = resource.states.filter((state) => held.states.has(state)),
-      { common, ways, isSettledAtFirst } = endsFrom(resource, states),
+      { common, ways } = endsFrom(resource, states),
       of = {
         of: resource.id,
         span: resource.nameSpan ?? resource.span,
@@ -158,7 +153,6 @@ export function cancelOpen(ir: ProjectIR, d: Callable, all: AtCancel): Open[] {
         ...of,
         states,
         ...(isShown && { ways }),
-        ...(isSettledAtFirst && { first: initial }),
       });
       continue;
     }

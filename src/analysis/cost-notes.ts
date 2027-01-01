@@ -33,7 +33,9 @@ function taken(
   return {
     kind: overhead ? "overhead" : "cost",
     ...from,
-    what: `${metric}: ${says === "exact" ? "exactly" : "at most"} ${amount}`,
+    what: metric,
+    amount: amount!,
+    quality: says,
   };
 }
 

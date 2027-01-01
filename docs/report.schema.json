@@ -966,7 +966,7 @@
               },
               "first": {
                 "type": "string",
-                "description": "The state in which an operation can take it, where that would close it."
+                "description": "Of `moved`: the state in which an operation can take it, where it is still in that."
               },
               "held": {
                 "type": "array",
@@ -1023,6 +1023,18 @@
               "ends": {
                 "description": "The ends of the operation that this is said of.",
                 "$ref": "#/definitions/strings"
+              },
+              "effects": {
+                "description": "All that the operation does outside.",
+                "$ref": "#/definitions/strings"
+              },
+              "amount": {
+                "type": "string",
+                "description": "How much of the unit (`what`) it counts as."
+              },
+              "quality": {
+                "enum": ["exact", "upper"],
+                "description": "Whether it is exactly that amount, or at most."
               }
             }
           }
@@ -1042,8 +1054,26 @@
               "kind": {
                 "type": "string"
               },
-              "what": {
-                "type": "string"
+              "names": {
+                "description": "The inputs and answers that had chosen values.",
+                "$ref": "#/definitions/strings"
+              },
+              "sizes": {
+                "type": "array",
+                "description": "The sizes that a machine was given.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "value"],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           }

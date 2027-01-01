@@ -57,7 +57,8 @@ export type Open = Omit<Taken, "kind"> & {
   /** Steps that would do, if the design may have them: each of these lists by
    * itself. */
   readonly ways?: readonly (readonly string[])[];
-  /** The state in which an operation can take it, where that would do. */
+  /** Of `moved`: the state in which an operation can take it, where it is still
+   * in that. */
   readonly first?: string;
   readonly number?: number;
   readonly atLeast?: true;

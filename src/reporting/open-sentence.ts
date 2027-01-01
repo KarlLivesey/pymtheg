@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 /** Why something is not known, in words: first what, then what one can do. */
-import { capital } from "../shared/project-sentence.js";
 import { either, listed } from "./explain-about.js";
 import type { Open } from "../shared/open.js";
 import type { Span } from "../shared/identity.js";
@@ -74,27 +73,20 @@ const words: Record<string, Words> = {
     says: `${what} can be ${either(states)} when ${within} is cancelled, and no single step leads from ${either(states)} to ${either(ends)}.`,
     nextStep: `Write ${code(write)} in ${name}, if ${states.join() === ends.join() ? "to do it twice does no harm" : "that may happen"}.`,
   }),
-  "no-common-end": ({ name, what, states, ways, first }, within) => {
-    const allowed =
-        ways.length &&
-        `let ${name} have ${either(
-          ways.map((way) =>
-            listed(way.map((step) => code(step.replace(";", "")))),
-          ),
-        )}, ${ways.length > 1 ? "whichever" : "if that"} may happen`,
-      handed =
-        first &&
-        `hand it to an operation that settles it while it is still ${first}: then a handler passes over it`,
-      nextStep = [allowed, handed].filter(Boolean).join(", or ");
-    return {
-      says: `${what} can be ${either(states)} when ${within} is cancelled, and ${
-        states.length > 1
-          ? `no end can be reached from ${states.length > 2 ? "each of them" : "both"} in one step`
-          : `no single step leads from ${states[0]} to an end`
-      }.`,
-      ...(nextStep && { nextStep: `${capital(nextStep)}.` }),
-    };
-  },
+  "no-common-end": ({ name, what, states, ways }, within) => ({
+    says: `${what} can be ${either(states)} when ${within} is cancelled, and ${
+      states.length > 1
+        ? `no end can be reached from ${states.length > 2 ? "each of them" : "both"} in one step`
+        : `no single step leads from ${states[0]} to an end`
+    }.`,
+    ...(ways.length && {
+      nextStep: `Let ${name} have ${either(
+        ways.map((way) =>
+          listed(way.map((step) => code(step.replace(";", "")))),
+        ),
+      )}, ${ways.length > 1 ? "whichever" : "if that"} may happen.`,
+    }),
+  }),
   moved: ({ what, first }) => ({
     says: `Who has ${what} after ${code(`move ${what}`)}.`,
     ...(first && {

@@ -230,9 +230,7 @@ export function lower(
       lowered.model.limits = [
         ...lowered.model.limits,
         ...protocols.flatMap(({ limits }) => limits),
-        ...(chosen.length
-          ? [{ kind: "chosen-scope", what: chosen.join(", ") }]
-          : []),
+        ...(chosen.length ? [{ kind: "chosen-scope", names: chosen }] : []),
         ...(graph.assumptions.includes(NO_PROPERTY)
           ? [{ kind: "nothing-asked" }]
           : []),
@@ -396,7 +394,10 @@ const asMade = (
     ? [
         {
           kind: "fixed-parameters",
-          what: params.map((p) => `${p.name} = ${p.value}`).join(", "),
+          sizes: params.map(({ name, value }) => ({
+            name,
+            value: String(value),
+          })),
         },
       ]
     : [],

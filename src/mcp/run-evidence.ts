@@ -265,8 +265,24 @@ const takenOutput = (
   ...(taken.of !== undefined && { of: agentSource(root, taken.of) }),
   ...(taken.what !== undefined && { what: taken.what }),
   ...(taken.ends && { ends: taken.ends }),
+  ...(taken.effects && { effects: taken.effects }),
+  ...(taken.amount !== undefined && {
+    ...{ amount: taken.amount, quality: taken.quality },
+  }),
   ...(taken.span && { span: locate(taken.span) }),
 });
+
+/** One cause by itself: what is not known, and what to do. */
+function wordsOf(
+  { propertyId }: AnalysisResult,
+  one: Open,
+  locate: ReturnType<typeof eventLocation>,
+): string {
+  const [line] = openLines({ propertyId, open: [one] }, locate);
+  return line
+    ? [line.says, line.nextStep].filter(Boolean).join(" ")
+    : `There are ${one.atLeast ? "more than " : ""}${one.number} more.`;
+}
 
 function openOf(
   r: AnalysisResult,
@@ -458,6 +474,7 @@ function* entriesFrom(
         yield {
           propertyId,
           index,
+          says: wordsOf(result, entry as Open, locate),
           ...one,
           ...(of !== undefined && { of: agentSource(root, of) }),
           ...(span && { span: locate(span) }),
